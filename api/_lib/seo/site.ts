@@ -25,7 +25,7 @@ export const SITE_FACTS = {
     platformFeePercent: Math.round(PLATFORM_FEE_RATE * 100),   // 5 — added on top of the price, buyer pays it, online (Stripe) payments only
     shippingFeeMxn: SHIPPING_FEE_MXN,                          // 50 — flat, paid by the buyer
     paymentWindowHours: 24,                                    // unpaid online orders expire
-    paymentMethods: ['card', 'OXXO', 'SPEI', 'cash on meetup'],
+    paymentMethods: ['card', 'cash on meetup'],
     languages: ['es', 'en', 'zh'],
     country: 'MX',
 };
@@ -104,7 +104,7 @@ export const howItWorksContent = (lang: SeoLang) => {
         es: {
             title: 'Cómo funciona DESCU',
             metaTitle: 'Cómo funciona DESCU: vender y comprar segunda mano con IA | DESCU',
-            metaDesc: `Guía de DESCU: publica con una foto, la IA redacta y valúa; compra con pago en custodia (tarjeta, OXXO, SPEI) o en efectivo al entregar. Publicar es gratis; el comprador paga una comisión del ${fee}% solo en pagos en línea. Envío fijo de $${ship} MXN.`,
+            metaDesc: `Guía de DESCU: publica con una foto, la IA redacta y valúa; compra con pago en custodia (tarjeta) o en efectivo al entregar. Publicar es gratis; el comprador paga una comisión del ${fee}% solo en pagos en línea. Envío fijo de $${ship} MXN.`,
             intro: `DESCU es un marketplace de segunda mano en México. Publicar es gratis: tomas una foto, la inteligencia artificial identifica el artículo, escribe título y descripción en español, inglés y chino, y sugiere un precio de mercado. Los compradores ven primero lo que está cerca de ellos, chatean con el vendedor y pagan con custodia (escrow) a través de Stripe o en efectivo al recoger el artículo.`,
             sellHeading: 'Cómo vender',
             buyHeading: 'Cómo comprar',
@@ -118,13 +118,13 @@ export const howItWorksContent = (lang: SeoLang) => {
             buySteps: [
                 { name: 'Explora cerca de ti', text: 'La portada muestra artículos ordenados por distancia. Filtra por categoría o busca por palabra clave.' },
                 { name: 'Chatea y negocia', text: 'Pregunta al vendedor, pide más fotos o envía una oferta desde el chat.' },
-                { name: 'Elige cómo pagar', text: `Pago en línea con tarjeta, OXXO o SPEI (el dinero queda en custodia) o en efectivo al momento de la entrega. El envío a domicilio cuesta $${ship} MXN fijos y solo está disponible con pago en línea.` },
+                { name: 'Elige cómo pagar', text: `Pago en línea con tarjeta (el dinero queda en custodia) o en efectivo al momento de la entrega. El envío a domicilio cuesta $${ship} MXN fijos y solo está disponible con pago en línea.` },
                 { name: 'Confirma la recepción', text: 'Cuando recibes el artículo confirmas en la app y el pago se libera al vendedor. Si algo sale mal, abres una disputa y el equipo de DESCU interviene.' },
             ],
             faq: [
                 { q: '¿Cuánto cuesta publicar en DESCU?', a: 'Publicar es gratis y sin límite de anuncios. El vendedor no paga comisión: en las ventas pagadas en línea el comprador cubre una comisión de servicio sobre el precio.' },
-                { q: `¿Cuál es la comisión de DESCU?`, a: `Una comisión de servicio del ${fee}% del precio del artículo que paga el comprador al pagar en línea (tarjeta, OXXO o SPEI); el vendedor recibe el precio completo. Las ventas en efectivo acordadas en persona no tienen comisión.` },
-                { q: '¿Qué métodos de pago acepta DESCU?', a: 'Tarjeta de crédito o débito, OXXO y transferencia SPEI a través de Stripe, además de efectivo al entregar en persona.' },
+                { q: `¿Cuál es la comisión de DESCU?`, a: `Una comisión de servicio del ${fee}% del precio del artículo que paga el comprador al pagar en línea (tarjeta); el vendedor recibe el precio completo. Las ventas en efectivo acordadas en persona no tienen comisión.` },
+                { q: '¿Qué métodos de pago acepta DESCU?', a: 'Tarjeta de crédito o débito a través de Stripe, además de efectivo al entregar en persona.' },
                 { q: '¿Cómo funciona el pago en custodia (escrow)?', a: 'Cuando pagas en línea, Stripe retiene el dinero. El vendedor solo lo recibe cuando confirmas que recibiste el artículo. Si hay un problema puedes abrir una disputa antes de confirmar.' },
                 { q: '¿Cuánto cuesta el envío?', a: `El envío a domicilio tiene un costo fijo de $${ship} MXN que paga el comprador. También puedes acordar una entrega en persona sin costo.` },
                 { q: '¿Puedo cancelar un pedido?', a: `Sí. El comprador puede cancelar un pedido en línea mientras no esté pagado, y cualquiera de las dos partes puede cancelar un pedido en efectivo que aún no se haya completado. Los pedidos en línea sin pagar expiran automáticamente a las ${hours} horas.` },
@@ -136,7 +136,7 @@ export const howItWorksContent = (lang: SeoLang) => {
         en: {
             title: 'How DESCU works',
             metaTitle: 'How DESCU works: sell and buy secondhand with AI | DESCU',
-            metaDesc: `DESCU guide: list with one photo and let AI write and price it; buy with escrow (card, OXXO, SPEI) or cash on handoff. Listing is free; buyers pay a ${fee}% service fee only on online payments. Flat MX$${ship} shipping.`,
+            metaDesc: `DESCU guide: list with one photo and let AI write and price it; buy with escrow (card) or cash on handoff. Listing is free; buyers pay a ${fee}% service fee only on online payments. Flat MX$${ship} shipping.`,
             intro: `DESCU is a secondhand marketplace in Mexico. Listing is free: take a photo, the AI identifies the item, writes a title and description in Spanish, English and Chinese, and suggests a market price. Buyers see what is near them first, chat with the seller, and pay through Stripe escrow or in cash when they pick the item up.`,
             sellHeading: 'How to sell',
             buyHeading: 'How to buy',
@@ -150,13 +150,13 @@ export const howItWorksContent = (lang: SeoLang) => {
             buySteps: [
                 { name: 'Browse nearby', text: 'The home feed is sorted by distance. Filter by category or search by keyword.' },
                 { name: 'Chat and negotiate', text: 'Ask the seller questions, request more photos or send an offer from the chat.' },
-                { name: 'Choose how to pay', text: `Pay online by card, OXXO or SPEI (funds are held in escrow) or in cash at handoff. Home delivery costs a flat MX$${ship} and is only available with online payment.` },
+                { name: 'Choose how to pay', text: `Pay online by card (funds are held in escrow) or in cash at handoff. Home delivery costs a flat MX$${ship} and is only available with online payment.` },
                 { name: 'Confirm receipt', text: 'Once you have the item you confirm in the app and the payment is released to the seller. If something is wrong you open a dispute and the DESCU team steps in.' },
             ],
             faq: [
                 { q: 'How much does it cost to list on DESCU?', a: 'Listing is free with no limit on the number of listings. Sellers pay no commission: on sales paid online the buyer covers a service fee on top of the price.' },
-                { q: 'What is the DESCU fee?', a: `A ${fee}% service fee on the item price, paid by the buyer when paying online (card, OXXO or SPEI); the seller receives the full price. Cash sales arranged in person carry no fee.` },
-                { q: 'Which payment methods does DESCU accept?', a: 'Credit or debit card, OXXO and SPEI bank transfer through Stripe, plus cash when meeting in person.' },
+                { q: 'What is the DESCU fee?', a: `A ${fee}% service fee on the item price, paid by the buyer when paying online (card); the seller receives the full price. Cash sales arranged in person carry no fee.` },
+                { q: 'Which payment methods does DESCU accept?', a: 'Credit or debit card through Stripe, plus cash when meeting in person.' },
                 { q: 'How does escrow work?', a: 'When you pay online, Stripe holds the money. The seller only receives it once you confirm you got the item. If there is a problem you can open a dispute before confirming.' },
                 { q: 'How much is shipping?', a: `Home delivery is a flat MX$${ship}, paid by the buyer. You can also arrange a free in-person handoff.` },
                 { q: 'Can I cancel an order?', a: `Yes. A buyer can cancel an online order while it is unpaid, and either party can cancel a cash order that has not been completed. Unpaid online orders expire automatically after ${hours} hours.` },
@@ -168,7 +168,7 @@ export const howItWorksContent = (lang: SeoLang) => {
         zh: {
             title: 'DESCU 是如何运作的',
             metaTitle: 'DESCU 使用指南：用 AI 买卖二手 | DESCU',
-            metaDesc: `DESCU 指南：拍照发布，AI 自动撰写描述并定价；支持担保支付（银行卡、OXXO、SPEI）或当面付现。发布免费；仅在线支付时由买家承担 ${fee}% 服务费，配送固定 ${ship} 比索。`,
+            metaDesc: `DESCU 指南：拍照发布，AI 自动撰写描述并定价；支持担保支付（银行卡）或当面付现。发布免费；仅在线支付时由买家承担 ${fee}% 服务费，配送固定 ${ship} 比索。`,
             intro: `DESCU 是墨西哥的二手交易平台。发布完全免费：拍一张照片，AI 会识别物品、用西班牙语、英语和中文撰写标题与描述，并给出市场参考价。买家优先看到附近的商品，通过聊天联系卖家，可选择 Stripe 担保支付或当面付现。`,
             sellHeading: '如何出售',
             buyHeading: '如何购买',
@@ -182,13 +182,13 @@ export const howItWorksContent = (lang: SeoLang) => {
             buySteps: [
                 { name: '浏览附近商品', text: '首页按距离排序。可按分类筛选或关键词搜索。' },
                 { name: '聊天议价', text: '在聊天中向卖家提问、索取更多照片或直接出价。' },
-                { name: '选择支付方式', text: `在线支付支持银行卡、OXXO 和 SPEI（资金由平台担保），或当面付现。送货上门固定收费 ${ship} 比索，仅限在线支付。` },
+                { name: '选择支付方式', text: `在线支付支持银行卡（资金由平台担保），或当面付现。送货上门固定收费 ${ship} 比索，仅限在线支付。` },
                 { name: '确认收货', text: '收到商品后在应用内确认，款项随即释放给卖家。如有问题，可在确认前发起争议，由 DESCU 团队介入处理。' },
             ],
             faq: [
                 { q: '在 DESCU 发布商品要收费吗？', a: '发布免费且不限数量。卖家不付佣金：在线支付成交时，由买家在价格之上支付一笔服务费。' },
-                { q: 'DESCU 的手续费是多少？', a: `买家在线支付（银行卡、OXXO、SPEI）时按商品价格支付 ${fee}% 的服务费，卖家收到全额价款。当面现金交易不收费。` },
-                { q: 'DESCU 支持哪些支付方式？', a: '通过 Stripe 支持信用卡/借记卡、OXXO 便利店付款和 SPEI 银行转账，也支持当面付现。' },
+                { q: 'DESCU 的手续费是多少？', a: `买家在线支付（银行卡）时按商品价格支付 ${fee}% 的服务费，卖家收到全额价款。当面现金交易不收费。` },
+                { q: 'DESCU 支持哪些支付方式？', a: '通过 Stripe 支持信用卡/借记卡，也支持当面付现。' },
                 { q: '担保支付（escrow）如何运作？', a: '在线支付时，款项由 Stripe 托管。只有在你确认收货后卖家才能收到钱。如有问题，可在确认前发起争议。' },
                 { q: '配送费多少？', a: `送货上门固定 ${ship} 比索，由买家承担。也可以约定免费当面交易。` },
                 { q: '可以取消订单吗？', a: `可以。买家可在未付款前取消在线订单；现金订单在完成前双方均可取消。未付款的在线订单在 ${hours} 小时后自动过期。` },

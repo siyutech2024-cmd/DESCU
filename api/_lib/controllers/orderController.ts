@@ -5,6 +5,8 @@ import {
     confirmBlockReason,
     initialOrderStatus,
     isOrderStatus,
+    listingCurrency,
+    onlinePaymentBlockReason,
 } from '../domain/orders.js';
 import { HttpError, asyncHandler, badRequest, conflict, forbidden, notFound, parseBody, parseParams } from '../lib/http.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
@@ -57,13 +59,19 @@ export const createOrder = asyncHandler<AuthenticatedRequest>(async (req, res) =
 
     const { data: product, error: pInfoError } = await supabase
         .from('products')
-        .select('id, seller_id, price, status, deleted_at')
+        .select('id, seller_id, price, currency, status, deleted_at')
         .eq('id', productId)
         .maybeSingle();
     if (pInfoError) throw pInfoError;
     if (!product) throw notFound('Product not found');
     if (product.status !== 'active' || product.deleted_at) throw badRequest('Product is not available for purchase');
     if (product.seller_id === buyerId) throw badRequest('Cannot buy your own product');
+    // The order is in the listing's own currency; only peso listings can be paid online (or shipped).
+    const currency = listingCurrency(product.currency);
+    if (paymentMethod === 'online') {
+        const blocked = onlinePaymentBlockReason(currency);
+        if (blocked) throw badRequest(blocked);
+    }
 
     // An offer the seller accepted for this buyer replaces the listing price for this order.
     const deal = await acceptedOfferFor(productId, buyerId);
@@ -74,7 +82,7 @@ export const createOrder = asyncHandler<AuthenticatedRequest>(async (req, res) =
         product_id: productId, buyer_id: buyerId, seller_id: product.seller_id,
         order_type: orderType, payment_method: paymentMethod,
         product_amount: productAmount, shipping_fee: shippingFee, platform_fee: platformFee, total_amount: totalAmount,
-        currency: 'MXN', status: initialOrderStatus(paymentMethod),
+        currency, status: initialOrderStatus(paymentMethod),
         expires_at: new Date(Date.now() + ORDER_PAYMENT_WINDOW_MS),
     };
     if (orderType === 'shipping') orderData.shipping_address = shippingAddress;

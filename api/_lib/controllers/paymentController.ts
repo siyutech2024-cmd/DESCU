@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { supabase } from '../db/supabase.js';
-import { getStripe } from '../lib/stripe.js';
+import { getStripe, stripeWebhookSecrets } from '../lib/stripe.js';
 import { HttpError, asyncHandler, badRequest, conflict, forbidden, notFound, parseBody, parseQuery, unauthorized } from '../lib/http.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { getAuthClient } from '../utils/supabaseHelper.js';
@@ -170,21 +170,26 @@ export const getUserOrders = asyncHandler<AuthenticatedRequest>(async (req, res)
  */
 export const verifyStripeSignature = (req: Request, res: Response, tag: string) => {
     const sig = req.headers['stripe-signature'];
-    const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    const secrets = stripeWebhookSecrets();
 
-    if (!endpointSecret || typeof sig !== 'string') {
+    if (secrets.length === 0 || typeof sig !== 'string') {
         // Fail closed: an unsigned payload must never be able to mark orders as paid.
         console.error(`[${tag}] Webhook rejected: missing STRIPE_WEBHOOK_SECRET or stripe-signature header`);
         res.status(400).json({ error: 'Webhook signature required' });
         return null;
     }
-    try {
-        return getStripe().webhooks.constructEvent(req.body, sig, endpointSecret);
-    } catch (err: any) {
-        console.error(`[${tag}] Signature verification failed: ${err.message}`);
-        res.status(400).json({ error: 'Webhook signature verification failed' });
-        return null;
+    // Each Stripe endpoint signs with its own secret: accept the event if any configured secret verifies it.
+    let lastError = 'no secret matched';
+    for (const secret of secrets) {
+        try {
+            return getStripe().webhooks.constructEvent(req.body, sig, secret);
+        } catch (err: any) {
+            lastError = err?.message ?? String(err);
+        }
     }
+    console.error(`[${tag}] Signature verification failed: ${lastError}`);
+    res.status(400).json({ error: 'Webhook signature verification failed' });
+    return null;
 };
 
 /** Legacy webhook URL (POST /api/payment/webhook). Processing errors → 500 via asyncHandler so Stripe retries. */

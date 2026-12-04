@@ -222,8 +222,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, p
         switch (step) {
             case 'type-selection': {
                 // Filter options based on product.deliveryType
-                const showMeetup = product.deliveryType === 'meetup' || product.deliveryType === 'both';
-                const showShipping = product.deliveryType === 'shipping' || product.deliveryType === 'both';
+                const isPesoListing = productCurrency.toUpperCase() === 'MXN';
+                // Outside pesos a meetup is the only way to close the deal, whatever the listing says.
+                const showMeetup = product.deliveryType === 'meetup' || product.deliveryType === 'both' || !isPesoListing;
+                // Shipping is paid online, and online payment exists for peso listings only (server enforces it too).
+                const showShipping = (product.deliveryType === 'shipping' || product.deliveryType === 'both') && isPesoListing;
 
                 return (
                     <div className="space-y-4">

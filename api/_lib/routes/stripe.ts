@@ -6,6 +6,7 @@ import {
     createConnectAccount,
     createDashboardLink,
     createPaymentIntent,
+    getStripeConfig,
     getConnectAccountStatus,
     handleStripeV2Webhook,
 } from '../controllers/stripeController.js';
@@ -28,5 +29,6 @@ router.get('/api/stripe/v2/account-status', requireAuth, getConnectAccountStatus
 router.get('/api/stripe/v2/dashboard-link', requireAuth, createDashboardLink);
 router.post('/api/stripe/v2/webhook', handleStripeV2Webhook);
 
+router.get('/api/stripe/config', getStripeConfig);
 router.post('/api/stripe/create-payment-intent', requireAuth, createPaymentIntent);
 router.post('/api/stripe/confirm-payment', requireAuth, confirmPayment);

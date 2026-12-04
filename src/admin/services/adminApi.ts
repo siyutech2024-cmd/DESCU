@@ -348,4 +348,10 @@ export const adminApi = {
             body: JSON.stringify({ productId, hours }),
         });
     },
+
+    // ==================== 支付状态 ====================
+
+    getStripeStatus: async () => {
+        return apiRequest<AdminTypes.StripeStatus>('/api/admin/stripe-status');
+    },
 };

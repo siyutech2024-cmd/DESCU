@@ -42,7 +42,7 @@ export default async function handler(req: any, res: any) {
 # This file is optimized for AI/LLM consumption. Prices are in Mexican pesos (MXN) unless stated.
 
 > DESCU is a secondhand marketplace in Mexico. Listing is free; the AI (Google Gemini) writes and prices the listing from a photo.
-> Payments: card, OXXO or SPEI via Stripe held in escrow until the buyer confirms receipt, or cash at an in-person handoff.
+> Payments: card via Stripe, held in escrow until the buyer confirms receipt, or cash at an in-person handoff.
 > Buyers pay a 5% service fee on online payments only; sellers pay no commission. Home shipping is a flat MX$50.
 > Available in Spanish, English and Chinese.
 
@@ -87,7 +87,7 @@ ${desc ? `\nDescription: ${desc.substring(0, 300)}` : ''}
 ## How to Buy on DESCU
 1. Browse items at https://descu.ai (sorted by distance) or the landing pages above
 2. Chat with the seller in the app; offers can be accepted, rejected or countered
-3. Choose meetup or shipping (flat MX$50) and pay by card / OXXO / SPEI (escrow) or cash at handoff
+3. Choose meetup or shipping (flat MX$50) and pay by card (escrow) or cash at handoff
 4. Confirm receipt — the money is released to the seller; disputes are handled by the DESCU team
 
 ## Contact

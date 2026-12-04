@@ -68,7 +68,7 @@ const UI: Record<SeoLang, Record<string, string>> = {
     es: {
         home: 'Inicio', browse: 'Artículos recientes', categories: 'Categorías', cities: 'Ciudades', howItWorks: 'Cómo funciona',
         category: 'Categoría', seller: 'Vendedor', condition: 'Condición', new: 'Nuevo', used: 'Usado', desc: 'Descripción',
-        location: 'Ubicación', payment: 'Pago', paymentDesc: 'Tarjeta, OXXO o SPEI con custodia (Stripe), o efectivo al entregar',
+        location: 'Ubicación', payment: 'Pago', paymentDesc: 'Tarjeta con custodia (Stripe), o efectivo al entregar',
         faq: 'Preguntas frecuentes', related: 'Artículos similares', moreIn: 'Más en', otherCities: 'en otras ciudades', otherCategories: 'Otras categorías en',
         sold: 'Vendido', unavailable: 'No disponible', allItems: 'Todo', inAllMexico: 'en todo México', items: 'artículos', publishedOn: 'Publicado el', privacy: 'Privacidad',
         noItems: 'Por ahora no hay artículos publicados aquí. Sé el primero en vender o explora otras ciudades.', viewAll: 'Ver todos los artículos', download: 'Descargar en Google Play',
@@ -76,7 +76,7 @@ const UI: Record<SeoLang, Record<string, string>> = {
     en: {
         home: 'Home', browse: 'Latest items', categories: 'Categories', cities: 'Cities', howItWorks: 'How it works',
         category: 'Category', seller: 'Seller', condition: 'Condition', new: 'New', used: 'Used', desc: 'Description',
-        location: 'Location', payment: 'Payment', paymentDesc: 'Card, OXXO or SPEI held in escrow (Stripe), or cash at handoff',
+        location: 'Location', payment: 'Payment', paymentDesc: 'Card held in escrow (Stripe), or cash at handoff',
         faq: 'Frequently asked questions', related: 'Similar items', moreIn: 'More in', otherCities: 'in other cities', otherCategories: 'Other categories in',
         sold: 'Sold', unavailable: 'Unavailable', allItems: 'All items', inAllMexico: 'across Mexico', items: 'items', publishedOn: 'Listed on', privacy: 'Privacy',
         noItems: 'Nothing listed here yet. Be the first to sell, or browse other cities.', viewAll: 'Browse all items', download: 'Get it on Google Play',
@@ -84,7 +84,7 @@ const UI: Record<SeoLang, Record<string, string>> = {
     zh: {
         home: '首页', browse: '最新商品', categories: '分类', cities: '城市', howItWorks: '使用指南',
         category: '分类', seller: '卖家', condition: '成色', new: '全新', used: '二手', desc: '商品描述',
-        location: '位置', payment: '支付', paymentDesc: '银行卡、OXXO 或 SPEI 担保支付（Stripe），或当面付现',
+        location: '位置', payment: '支付', paymentDesc: '银行卡担保支付（Stripe），或当面付现',
         faq: '常见问题', related: '相似商品', moreIn: '更多', otherCities: '其他城市', otherCategories: '该城市的其他分类',
         sold: '已售出', unavailable: '暂不可用', allItems: '全部商品', inAllMexico: '全墨西哥', items: '件商品', publishedOn: '发布于', privacy: '隐私政策',
         noItems: '这里暂时还没有商品。成为第一个卖家，或浏览其他城市。', viewAll: '浏览全部商品', download: '在 Google Play 下载',
@@ -376,9 +376,9 @@ function landingPage(products: Listing[], category: CanonicalCategory | null, ci
         zh: `${place}的二手${catLabel}`,
     };
     const descs: Record<SeoLang, string> = {
-        es: `${products.length} ${catLabel.toLowerCase()} de segunda mano en venta en ${place}${city ? `, ${city.state}` : ''}. Compra cerca de ti con pago en custodia (tarjeta, OXXO, SPEI) o en efectivo al entregar. Publica gratis con una foto en DESCU.`,
-        en: `${products.length} used ${catLabel.toLowerCase()} for sale in ${place}${city ? `, ${city.state}` : ''}, Mexico. Buy nearby with escrow payment (card, OXXO, SPEI) or cash at handoff. List for free with one photo on DESCU.`,
-        zh: `${place}${city ? `（${city.state}）` : ''}共 ${products.length} 件二手${catLabel}在售。就近购买，支持担保支付（银行卡、OXXO、SPEI）或当面付现。在 DESCU 拍照免费发布。`,
+        es: `${products.length} ${catLabel.toLowerCase()} de segunda mano en venta en ${place}${city ? `, ${city.state}` : ''}. Compra cerca de ti con pago en custodia (tarjeta) o en efectivo al entregar. Publica gratis con una foto en DESCU.`,
+        en: `${products.length} used ${catLabel.toLowerCase()} for sale in ${place}${city ? `, ${city.state}` : ''}, Mexico. Buy nearby with escrow payment (card) or cash at handoff. List for free with one photo on DESCU.`,
+        zh: `${place}${city ? `（${city.state}）` : ''}共 ${products.length} 件二手${catLabel}在售。就近购买，支持担保支付（银行卡）或当面付现。在 DESCU 拍照免费发布。`,
     };
     const intro: Record<SeoLang, string> = {
         es: `Anuncios de ${catLabel.toLowerCase()} publicados por personas en ${place}. Cada anuncio muestra precio, fotos y ubicación aproximada; escribe al vendedor por el chat de DESCU para acordar la entrega en persona o el envío ($${SITE_FACTS.shippingFeeMxn} MXN fijos).`,
@@ -429,17 +429,17 @@ function productFaq(p: Listing, lang: SeoLang) {
     const faqs: Record<SeoLang, { q: string; a: string }[]> = {
         es: [
             { q: `¿Cuánto cuesta ${title}?`, a: `${title} está a la venta en DESCU por ${priceStr}. Es un artículo de segunda mano de la categoría ${cat}. Si pagas en línea se añade una comisión de servicio del ${SITE_FACTS.platformFeePercent}%; en efectivo no hay comisión.` },
-            { q: `¿Cómo compro ${title} en DESCU?`, a: `Escribe al vendedor por el chat de DESCU, acuerda entrega en persona o envío ($${SITE_FACTS.shippingFeeMxn} MXN fijos) y paga con tarjeta, OXXO o SPEI con custodia, o en efectivo al recibirlo. En pagos en línea el dinero se libera al vendedor solo cuando confirmas la recepción.` },
+            { q: `¿Cómo compro ${title} en DESCU?`, a: `Escribe al vendedor por el chat de DESCU, acuerda entrega en persona o envío ($${SITE_FACTS.shippingFeeMxn} MXN fijos) y paga con tarjeta con custodia, o en efectivo al recibirlo. En pagos en línea el dinero se libera al vendedor solo cuando confirmas la recepción.` },
             { q: `¿Dónde se entrega este artículo?`, a: `El artículo se encuentra en ${city}, México. Puedes recogerlo en persona coordinando el punto de encuentro por chat, o pedir envío a domicilio.` },
         ],
         en: [
             { q: `How much is ${title}?`, a: `${title} is listed on DESCU for ${priceStr}. It is a pre-owned item in the ${cat} category. Paying online adds a ${SITE_FACTS.platformFeePercent}% service fee; cash payments carry no fee.` },
-            { q: `How do I buy ${title} on DESCU?`, a: `Message the seller in the DESCU chat, agree on an in-person handoff or shipping (flat MX$${SITE_FACTS.shippingFeeMxn}) and pay by card, OXXO or SPEI with escrow, or in cash on receipt. For online payments the money is released to the seller only after you confirm receipt.` },
+            { q: `How do I buy ${title} on DESCU?`, a: `Message the seller in the DESCU chat, agree on an in-person handoff or shipping (flat MX$${SITE_FACTS.shippingFeeMxn}) and pay by card with escrow, or in cash on receipt. For online payments the money is released to the seller only after you confirm receipt.` },
             { q: `Where is this item located?`, a: `The item is in ${city}, Mexico. Pick it up in person by arranging a meeting point in the chat, or request home delivery.` },
         ],
         zh: [
             { q: `${title}多少钱？`, a: `${title}在 DESCU 上的售价为 ${priceStr}，属于${cat}类二手商品。在线支付需另付 ${SITE_FACTS.platformFeePercent}% 服务费，现金交易不收费。` },
-            { q: `如何在 DESCU 购买${title}？`, a: `通过 DESCU 聊天联系卖家，约定当面交易或配送（固定 ${SITE_FACTS.shippingFeeMxn} 比索），可用银行卡、OXXO 或 SPEI 担保支付，或收货时付现。在线支付的款项在你确认收货后才释放给卖家。` },
+            { q: `如何在 DESCU 购买${title}？`, a: `通过 DESCU 聊天联系卖家，约定当面交易或配送（固定 ${SITE_FACTS.shippingFeeMxn} 比索），可用银行卡担保支付，或收货时付现。在线支付的款项在你确认收货后才释放给卖家。` },
             { q: `这个商品在哪里交易？`, a: `商品位于墨西哥${city}。可在聊天中约定见面地点当面取货，或选择送货上门。` },
         ],
     };

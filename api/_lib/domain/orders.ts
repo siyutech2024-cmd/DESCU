@@ -26,6 +26,21 @@ export interface OrderLike {
     escrow_status?: string | null;
 }
 
+/** Currencies the platform can charge online (Stripe MX, pesos). Elsewhere deals are cash at a meetup. */
+export const ONLINE_PAYMENT_CURRENCIES = ['MXN'] as const;
+
+/** A listing's currency, normalised; legacy rows without one are pesos. */
+export const listingCurrency = (currency: unknown): string => String(currency || 'MXN').trim().toUpperCase() || 'MXN';
+
+/**
+ * Why this listing cannot be paid online (null = it can). A listing priced in dollars or yuan
+ * must never be charged the same number in pesos: online payment and shipping exist for MXN only.
+ */
+export const onlinePaymentBlockReason = (currency: unknown): string | null =>
+    (ONLINE_PAYMENT_CURRENCIES as readonly string[]).includes(listingCurrency(currency))
+        ? null
+        : 'Online payment is not available for this listing; arrange a meetup and pay in cash';
+
 export const isOrderType = (v: unknown): v is OrderType => ORDER_TYPES.includes(v as OrderType);
 export const isPaymentMethod = (v: unknown): v is PaymentMethod => PAYMENT_METHODS.includes(v as PaymentMethod);
 

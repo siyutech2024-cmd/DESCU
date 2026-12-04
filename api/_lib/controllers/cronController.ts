@@ -6,6 +6,7 @@ import { expireUnpaidOrders } from '../services/orderTransitionService.js';
 import { autoCompleteOrders } from '../services/autoCompleteService.js';
 import { expirePromotions } from '../services/promotionService.js';
 import { purgeReviewedIdentityFiles } from '../services/verificationService.js';
+import { reconcilePendingPayments } from '../services/paymentReconcileService.js';
 
 /**
  * Cron job handlers — triggered by an external scheduler holding CRON_SECRET
@@ -42,9 +43,11 @@ export const runAutoReview = asyncHandler(async (req, res) => {
     const stats = await autoReviewPendingProducts(CRON_REVIEW_BATCH);
     // Listings the rule check published while AI was down get their real AI audit now.
     const recheck = await recheckRuleApprovedProducts(10);
-    console.log('[Cron] Auto-review completed:', stats, 'recheck:', recheck);
+    // Same payment safety net as the :30 job, so a missed payment is booked within half an hour.
+    const reconcile = await reconcilePendingPayments(20).catch(err => { console.error('[Cron] reconcile failed:', err); return null; });
+    console.log('[Cron] Auto-review completed:', stats, 'recheck:', recheck, 'reconcile:', reconcile);
 
-    res.json({ success: true, message: 'Auto-review completed', stats, recheck, timestamp: new Date().toISOString() });
+    res.json({ success: true, message: 'Auto-review completed', stats, recheck, reconcile, timestamp: new Date().toISOString() });
 });
 
 /**
@@ -52,13 +55,15 @@ export const runAutoReview = asyncHandler(async (req, res) => {
  * and put their products back on sale. See domain/orderStatus.ts for the window.
  */
 export const runExpireOrders = asyncHandler(async (_req, res) => {
+    // First ask Stripe about every payment still marked pending, so a paid order is never expired as unpaid.
+    const reconcile = await reconcilePendingPayments(40).catch(err => { console.error('[Cron] reconcile failed:', err); return null; });
     const result = await expireUnpaidOrders(200);
     // Same hourly slot: shipped orders past 7 days and one-sided confirmations past 48 h complete themselves.
     const autoComplete = await autoCompleteOrders(50);
     // Paid promotions whose window ended are un-pinned in the same run; identity photos past retention are deleted.
     const promotions = await expirePromotions();
     const identityFiles = await purgeReviewedIdentityFiles(20);
-    console.log('[Cron] expire-orders:', result, 'auto-complete:', autoComplete, 'promotions:', promotions, 'identity:', identityFiles);
+    console.log('[Cron] expire-orders:', result, 'reconcile:', reconcile, 'auto-complete:', autoComplete, 'promotions:', promotions, 'identity:', identityFiles);
 
-    res.json({ success: true, ...result, autoComplete, promotions, identityFiles, timestamp: new Date().toISOString() });
+    res.json({ success: true, ...result, reconcile, autoComplete, promotions, identityFiles, timestamp: new Date().toISOString() });
 });

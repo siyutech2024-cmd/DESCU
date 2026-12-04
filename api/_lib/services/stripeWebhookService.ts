@@ -22,9 +22,11 @@ export type WebhookOutcome = 'processed' | 'duplicate' | 'ignored';
 
 /** Returns false when this event id was already processed. */
 const claimEvent = async (event: Stripe.Event): Promise<boolean> => {
+    // Snapshot events carry `created` as a unix timestamp; v2 thin events carry an ISO string.
+    const created = typeof event.created === 'number' ? new Date(event.created * 1000) : new Date(event.created as unknown as string);
     const { error } = await supabase
         .from('stripe_events')
-        .insert({ event_id: event.id, event_type: event.type, created_at: new Date(event.created * 1000).toISOString() });
+        .insert({ event_id: event.id, event_type: event.type, created_at: (Number.isNaN(created.getTime()) ? new Date() : created).toISOString() });
     if (!error) return true;
     if (error.code === '23505') return false; // unique_violation → already processed
     // Table missing or other DB failure: log loudly but do not drop the event.
@@ -32,7 +34,11 @@ const claimEvent = async (event: Stripe.Event): Promise<boolean> => {
     return true;
 };
 
-const markOrderPaid = async (params: {
+/**
+ * Book a payment Stripe says it captured. Shared by the webhook and by the reconciliation
+ * job (services/paymentReconcileService), so both apply exactly the same guards.
+ */
+export const markOrderPaid = async (params: {
     orderId: string;
     paymentIntentId: string | null;
     amountReceivedCents: number | null;

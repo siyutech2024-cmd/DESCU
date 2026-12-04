@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import { Settings as SettingsIcon, Save, AlertTriangle, CheckCircle, RefreshCw } from 'lucide-react';
 import { SystemSetting } from '../types/admin';
+import { StripeStatusCard } from '../components/StripeStatusCard';
 
 export const Settings: React.FC = () => {
     const [settings, setSettings] = useState<SystemSetting[]>([]);
@@ -118,6 +119,9 @@ export const Settings: React.FC = () => {
                     </button>
                 </div>
             </div>
+
+            {/* Payments health (read-only) */}
+            <StripeStatusCard />
 
             {/* Messages */}
             {error && (

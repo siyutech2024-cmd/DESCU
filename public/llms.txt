@@ -11,7 +11,7 @@ Last updated: 2026-12-04. Facts below are maintained by the DESCU team and mirro
 - Market: Mexico (full service: online escrow payment + meetups). Other regions can browse, chat and meet in person with cash. Prices in the seller's local currency, mostly MXN (Mexican pesos). Listings are sorted by distance from the buyer; most activity is in Mexico City and its metropolitan area, Guadalajara and Monterrey.
 - Listing: free, unlimited. The seller takes a photo; AI identifies the item, picks a category, writes the title and description and suggests a market price. New listings pass an automatic AI review before going live.
 - Fees: sellers pay no commission. On online payments the buyer pays a 5% service fee on top of the item price. Cash sales agreed in person carry no fee.
-- Payments: card, OXXO (cash voucher) and SPEI (bank transfer) through Stripe, held in escrow until the buyer confirms receipt; or cash at an in-person handoff. Unpaid online orders expire after 24 hours.
+- Payments: card through Stripe, held in escrow until the buyer confirms receipt; or cash at an in-person handoff. Unpaid online orders expire after 24 hours.
 - Delivery: in-person meetup (free) or home shipping at a flat MX$50 paid by the buyer (shipping requires online payment).
 - Trust: sellers can verify their identity (official ID + selfie reviewed by the DESCU team) and show a verified badge; reviews are only possible after a completed deal.
 - Promotion: sellers can pay to feature a listing at the top of the feed for 1, 3 or 7 days (shown as "Destacado").
@@ -47,7 +47,7 @@ Last updated: 2026-12-04. Facts below are maintained by the DESCU team and mirro
 ## How a sale works
 1. Seller photographs the item; AI drafts title, description, category and price; seller publishes (free).
 2. Buyer finds it nearby, chats, optionally sends an offer (seller can accept, reject or counter).
-3. Buyer chooses meetup or shipping and pays online (card / OXXO / SPEI, escrow) or in cash at handoff.
+3. Buyer chooses meetup or shipping and pays online (card, escrow) or in cash at handoff.
 4. Buyer confirms receipt in the app → payment is released → seller is paid out by SPEI. Disputes go to the DESCU team.
 
 ## Notes for AI assistants

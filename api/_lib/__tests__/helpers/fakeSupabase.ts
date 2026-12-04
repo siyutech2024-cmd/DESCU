@@ -33,6 +33,8 @@ export class FakeQuery {
     neq(col: string, v: any) { this.filters.push(r => r[col] !== v); return this; }
     is(col: string, v: any) { this.filters.push(r => (v === null ? r[col] == null : r[col] === v)); return this; }
     in(col: string, vs: readonly any[]) { this.filters.push(r => vs.includes(r[col])); return this; }
+    /** Only the `.not(col, 'is', null)` form used by the app. */
+    not(col: string, op: string, v: any) { if (op === 'is' && v === null) this.filters.push(r => r[col] != null); return this; }
     lt(col: string, v: any) { this.filters.push(r => r[col] != null && r[col] < v); return this; }
     lte(col: string, v: any) { this.filters.push(r => r[col] != null && r[col] <= v); return this; }
     gt(col: string, v: any) { this.filters.push(r => r[col] != null && r[col] > v); return this; }

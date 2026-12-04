@@ -151,3 +151,20 @@ export interface IdentityVerification {
     backUrl: string | null;
     selfieUrl: string | null;
 }
+
+export interface StripeStatus {
+    ok: boolean;
+    checks: { id: string; ok: boolean }[];
+    mode: { secret: string | null; publishable: string | null };
+    webhookSecrets: number;
+    account: { id: string; country: string | null; defaultCurrency: string | null; chargesEnabled: boolean | null; payoutsEnabled: boolean | null; name: string | null } | null;
+    accountError: string | null;
+    publishableKeyAccount: string | null;
+    balance: { currency: string; available: number; pending: number }[];
+    webhook: {
+        endpoints: { url: string; status: string; events: string[]; pointsHere: boolean; coversPayments: boolean; connect: boolean }[];
+        error: string | null;
+        eventsProcessed: number;
+        lastEvent: { event_type: string; created_at: string } | null;
+    };
+}
