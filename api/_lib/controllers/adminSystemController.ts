@@ -3,7 +3,7 @@ import { asyncHandler, notFound, parseBody, parseParams } from '../lib/http.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { AdminMessageSchema, ConversationIdParamSchema } from '../schemas/admin.js';
 import { autoReviewPendingProducts } from '../services/auditService.js';
-import { isAiConfigured as isAnyAiConfigured, lastGeminiModel, geminiModelChain } from '../lib/gemini.js';
+import { isAiConfigured as isAnyAiConfigured, lastGeminiModel, geminiModelChain, discoveredOpenAiModels, openAiModels } from '../lib/gemini.js';
 
 /**
  * Admin system endpoints: manual AI review trigger, AI/cron configuration status,
@@ -41,6 +41,8 @@ export const getAiStatus = asyncHandler<AdminRequest>(async (_req, res) => {
         pendingReviewCount: count || 0,
         models: geminiModelChain(),
         lastWorkingModel: lastGeminiModel(),
+        openAiModels: openAiModels(),
+        openAiAvailableModels: discoveredOpenAiModels().slice(0, 200),
         message: aiConfigured
             ? 'AI service is configured and ready'
             : 'GEMINI_API_KEY is not configured - AI review will not work',

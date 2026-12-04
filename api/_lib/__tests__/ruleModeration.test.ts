@@ -40,3 +40,14 @@ describe('OpenAI-compatible endpoint config', () => {
         expect(openAiModels({ OPENAI_MODEL: 'gpt-4o-mini, gpt-4.1-mini' } as NodeJS.ProcessEnv)).toEqual(['gpt-4o-mini', 'gpt-4.1-mini']);
     });
 });
+
+import { pickModel } from '../lib/gemini';
+
+describe('pickModel', () => {
+    it('prefers an exact cheap vision model, else a close match, never audio/embedding variants', () => {
+        expect(pickModel(['gpt-5', 'gpt-4.1-mini', 'claude-sonnet'])).toBe('gpt-4.1-mini');
+        expect(pickModel(['openai/gpt-4o-mini-2024-07-18', 'text-embedding-3-small'])).toBe('openai/gpt-4o-mini-2024-07-18');
+        expect(pickModel(['gpt-4o-mini-audio-preview', 'gpt-4o'])).toBe('gpt-4o');
+        expect(pickModel(['text-embedding-3-small'])).toBeNull();
+    });
+});

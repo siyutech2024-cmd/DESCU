@@ -88,6 +88,43 @@ export const toOpenAiContent = (contents: unknown): OpenAiPart[] => {
     });
 };
 
+/** Cheap vision-capable chat models, best first. Matched against the endpoint's /models list. */
+export const PREFERRED_OPENAI_MODELS = [
+    'gpt-4o-mini', 'gpt-4.1-mini', 'gpt-5-mini', 'gpt-5.1-mini', 'gpt-4o', 'gpt-4.1',
+    'gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-3.6-flash', 'claude-haiku', 'qwen-vl', 'gpt-5',
+];
+
+/** Picks the first preferred model the endpoint offers (exact id, else an id that contains it). */
+export const pickModel = (available: string[], preferred: string[] = PREFERRED_OPENAI_MODELS): string | null => {
+    const ids = available.map(m => m.toLowerCase());
+    for (const want of preferred) {
+        const exact = ids.indexOf(want);
+        if (exact >= 0) return available[exact];
+    }
+    for (const want of preferred) {
+        const i = ids.findIndex(id => id.includes(want) && !/(audio|realtime|tts|transcribe|embedding|image|search|instruct)/.test(id));
+        if (i >= 0) return available[i];
+    }
+    return null;
+};
+
+let discoveredModel: string | null = null;
+let discoveredModels: string[] = [];
+/** Ids the endpoint listed last time we asked (for the admin AI status page). */
+export const discoveredOpenAiModels = (): string[] => discoveredModels;
+
+const discoverOpenAiModel = async (key: string): Promise<string | null> => {
+    try {
+        const r = await fetch(`${openAiBaseUrl()}/models`, { headers: { Authorization: `Bearer ${key}` } });
+        if (!r.ok) return null;
+        const body = await r.json() as { data?: { id?: string }[] };
+        discoveredModels = (body.data ?? []).map(m => String(m.id ?? '')).filter(Boolean);
+        return pickModel(discoveredModels);
+    } catch {
+        return null;
+    }
+};
+
 const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>): Promise<string> => {
     const key = openAiKey();
     if (!key) throw new Error('OpenAI is not configured (OPENAI_API_KEY)');
@@ -97,7 +134,12 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>): Promis
         ? `Respond with a single JSON object only.${config.responseSchema ? ` It must match this schema: ${JSON.stringify(config.responseSchema)}` : ''}`
         : undefined;
     let lastError: unknown = null;
-    for (const model of openAiModels()) {
+    const tried = new Set<string>();
+    const candidates = discoveredModel ? [discoveredModel, ...openAiModels()] : openAiModels();
+    for (let i = 0; i < candidates.length; i++) {
+        const model = candidates[i];
+        if (tried.has(model)) continue;
+        tried.add(model);
         const response = await fetch(`${openAiBaseUrl()}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
@@ -114,12 +156,22 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>): Promis
         const body = await response.json().catch(() => ({})) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
         if (!response.ok) {
             const error = Object.assign(new Error(`OpenAI-compatible ${response.status} (${model}): ${body.error?.message ?? 'request failed'}`), { status: response.status });
-            if (isModelUnavailable(error) || /model/i.test(body.error?.message ?? '') && response.status !== 401) { lastError = error; continue; }
+            if (isModelUnavailable(error) || /model/i.test(body.error?.message ?? '') && response.status !== 401) {
+                lastError = error;
+                if (discoveredModel === model) discoveredModel = null;
+                // Configured ids exhausted: ask the endpoint which models it actually serves.
+                if (i === candidates.length - 1 && !discoveredModel) {
+                    const found = await discoverOpenAiModel(key);
+                    if (found && !tried.has(found)) { discoveredModel = found; candidates.push(found); }
+                }
+                continue;
+            }
             throw error;
         }
         const text = body.choices?.[0]?.message?.content;
         if (!text) { lastError = new Error(`Empty response from ${model}`); continue; }
         lastWorkingModel = `openai:${model}`;
+        if (!openAiModels().includes(model)) discoveredModel = model;
         return stripCodeFence(text);
     }
     throw lastError ?? new Error('No OpenAI-compatible model answered');
