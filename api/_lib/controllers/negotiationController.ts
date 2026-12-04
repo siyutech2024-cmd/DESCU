@@ -2,6 +2,7 @@ import { supabase } from '../db/supabase.js';
 import { asyncHandler, badRequest, forbidden, notFound, parseBody, parseParams } from '../lib/http.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { isParticipant } from './chatController.js';
+import { createNotifications } from '../services/notificationService.js';
 import {
     NegotiationIdParamSchema,
     ProductIdParamSchema,
@@ -98,6 +99,10 @@ export const proposeNegotiation = asyncHandler<AuthenticatedRequest>(async (req,
         pinned_until: new Date(Date.now() + PROPOSAL_PIN_MS),
     });
     if (messageError) console.error(`[Negotiation] Failed to insert proposal message for ${negotiation.id}:`, messageError);
+    await createNotifications([{
+        userId: sellerId, type: 'offer_event', title: 'Recibiste una oferta', body: product.title ?? '',
+        productId, conversationId, data: { event: 'proposed', price: offeredPrice, productTitle: product.title ?? null },
+    }]);
 
     res.json({ negotiation });
 });
@@ -172,6 +177,12 @@ export const respondToNegotiation = asyncHandler<AuthenticatedRequest>(async (re
         pinned_until: new Date(Date.now() + RESPONSE_PIN_MS),
     });
     if (msgError) console.error(`[Negotiation] Failed to insert response message for ${id}:`, msgError);
+    const offerTitles = { accept: 'Aceptaron tu oferta', reject: 'Rechazaron tu oferta', counter: 'Te hicieron una contraoferta' } as const;
+    await createNotifications([{
+        userId: negotiation.buyer_id, type: 'offer_event', title: offerTitles[action], body: product?.title ?? '',
+        productId: negotiation.product_id, conversationId: negotiation.conversation_id,
+        data: { event: status, price: action === 'counter' ? counterPrice : negotiation.offered_price, productTitle: product?.title ?? null },
+    }]);
 
     // Flip the status on the original proposal card so the buyer's chat reflects the outcome.
     const { data: originalMsg } = await supabase

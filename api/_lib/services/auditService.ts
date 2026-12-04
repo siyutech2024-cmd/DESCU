@@ -8,6 +8,7 @@ import { normalizeCategory } from '../domain/categories.js';
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import { translateProductContent } from './productTranslation.js';
 import { RULE_APPROVED_NOTE, RULE_FLAGGED_PREFIX, ruleCheckListing } from '../domain/ruleModeration.js';
+import { notify } from './notificationService.js';
 
 // 系统支持的分类
 const SYSTEM_CATEGORIES = [
@@ -63,6 +64,16 @@ const mapToSystemCategory = (suggestedCategory: string | null): string => {
     }
 
     return 'other';
+};
+
+
+/** Tell the seller their listing is live (fire-and-forget). */
+const notifyListingApproved = (product: { id: string; title: string; seller_id?: string | null }) => {
+    if (!product.seller_id) return;
+    void notify({
+        userId: product.seller_id, type: 'listing_review', title: 'Tu anuncio ya está publicado',
+        body: product.title, productId: product.id, data: { result: 'approved', productTitle: product.title },
+    });
 };
 
 export interface AuditResult {
@@ -158,7 +169,7 @@ export const recheckRuleApprovedProducts = async (limit = 20): Promise<RecheckSt
     if (!isAiConfigured()) return stats;
     const { data, error } = await getSupabase()
         .from('products')
-        .select('id, title, description, category')
+        .select('id, title, description, category, seller_id')
         .eq('status', 'active')
         .eq('review_note', RULE_APPROVED_NOTE)
         .order('created_at', { ascending: true })
@@ -185,6 +196,13 @@ export const recheckRuleApprovedProducts = async (limit = 20): Promise<RecheckSt
                 .update({ status: 'inactive', review_note: `[AI复查-下架] ${audit.flaggedReason || '安全性需人工确认'}` })
                 .eq('id', product.id).eq('review_note', RULE_APPROVED_NOTE);
             stats.delisted++;
+            if (product.seller_id) {
+                void notify({
+                    userId: product.seller_id, type: 'listing_review', title: 'Tu anuncio fue retirado tras la revisión',
+                    body: product.title, productId: product.id,
+                    data: { result: 'delisted', productTitle: product.title, reason: audit.flaggedReason ?? null },
+                });
+            }
         }
         await new Promise(resolve => setTimeout(resolve, 200));
     }
@@ -201,7 +219,7 @@ export const autoReviewPendingProducts = async (
         // 构建查询
         let query = getSupabase()
             .from('products')
-            .select('id, title, description, category')
+            .select('id, title, description, category, seller_id')
             .eq('status', 'pending_review')
             .order('created_at', { ascending: true })
             .limit(limit);
@@ -245,7 +263,7 @@ export const autoReviewPendingProducts = async (
                     const { error: ruleError } = await getSupabase()
                         .from('products').update(update).eq('id', product.id).eq('status', 'pending_review');
                     if (ruleError) { stats.errors++; continue; }
-                    if (rule.ok) { stats.approved++; stats.ruleApproved++; } else { stats.flagged++; }
+                    if (rule.ok) { stats.approved++; stats.ruleApproved++; notifyListingApproved(product); } else { stats.flagged++; }
                     continue;
                 }
 
@@ -310,6 +328,7 @@ export const autoReviewPendingProducts = async (
                     }
 
                     stats.approved++;
+                    notifyListingApproved(product);
                     console.log(`[AutoReview] Approved: ${product.id}${wasCorrected ? ` (category: ${product.category} → ${finalCategory})` : ''}`);
 
                 } else {

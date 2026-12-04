@@ -1,4 +1,5 @@
 import { supabase } from '../db/supabase.js';
+import { notifyOrderEvent } from './notificationService.js';
 
 /**
  * 订单状态变化时发送聊天通知
@@ -113,6 +114,9 @@ export async function notifyOrderStatus(orderId: string, status: string, extraDa
         });
 
         await supabase.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversationId);
+
+        // The bell: the party who did not act hears about it even when the chat is closed.
+        await notifyOrderEvent({ ...order, productTitle: order.product?.title ?? null }, status, conversationId);
 
         if (msgError) {
             console.error('[OrderNotification] Failed to send message:', msgError);

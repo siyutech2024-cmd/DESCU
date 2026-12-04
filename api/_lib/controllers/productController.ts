@@ -6,6 +6,12 @@ import { resolveViewer, type AuthenticatedRequest } from '../middleware/userAuth
 import { CreateProductSchema, ListProductsQuerySchema, ProductIdParamSchema, REVIEWED_PRODUCT_FIELDS, UpdateOwnProductSchema, UpdateOwnProductStatusSchema, type ListProductsQuery, type ProductSort } from '../schemas/products.js';
 import { categoryVariants, normalizeCategory } from '../domain/categories.js';
 
+/** users.verified_at is set by an approved identity review (column absent before the 2026-12-04 migration → false). */
+const isUserVerified = async (userId: string): Promise<boolean> => {
+    const { data, error } = await supabase.from('users').select('verified_at').eq('id', userId).maybeSingle();
+    return !error && !!data?.verified_at;
+};
+
 export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const user = req.user; // Set by requireAuth
     if (!user) throw unauthorized();
@@ -18,8 +24,8 @@ export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res)
         // Email comes from the verified auth user, never from the request body
         seller_email: user.email || '',
         seller_avatar: typeof body.seller_avatar === 'string' ? body.seller_avatar : null,
-        // Verification is an admin-granted attribute; clients cannot self-award it
-        seller_verified: false,
+        // Verification is an admin-granted attribute (identity review); clients cannot self-award it
+        seller_verified: await isUserVerified(user.id),
         title: body.title,
         description: body.description || '',
         price: body.price,

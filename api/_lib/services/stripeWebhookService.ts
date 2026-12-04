@@ -2,6 +2,7 @@ import type Stripe from 'stripe';
 import { supabase } from '../db/supabase.js';
 import { AWAITING_PAYMENT_STATUSES, isAwaitingPayment, toCents } from '../domain/orders.js';
 import { closeCompetingOrders, transitionOrder } from './orderTransitionService.js';
+import { activatePromotion } from './promotionService.js';
 
 /**
  * Single implementation behind both Stripe webhook endpoints
@@ -145,6 +146,17 @@ const handleAsyncPaymentFailed = async (session: Stripe.Checkout.Session) => {
 };
 
 const handlePaymentIntentSucceeded = async (pi: Stripe.PaymentIntent, source: string) => {
+    // Paid promotion ("Destacar"): see controllers/promotionController.
+    if (pi.metadata?.type === 'promotion' && pi.metadata.promotion_id) {
+        const { data: promo } = await supabase.from('promotions').select('amount, currency').eq('id', pi.metadata.promotion_id).maybeSingle();
+        if (promo && pi.amount_received >= toCents(Number(promo.amount))
+            && pi.currency.toLowerCase() === String(promo.currency).toLowerCase()) {
+            await activatePromotion(pi.metadata.promotion_id, pi.id);
+        } else {
+            console.warn(`[Stripe webhook] ${source}: promotion PI ${pi.id} does not match its promotion`);
+        }
+        return;
+    }
     // PaymentElement flow: the PI carries order_id (see /api/stripe/create-payment-intent).
     const orderId = pi.metadata?.order_id;
     if (!orderId) return;

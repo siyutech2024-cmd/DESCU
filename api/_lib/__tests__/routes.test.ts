@@ -42,6 +42,13 @@ const EXPECTED_ROUTES = [
     'POST /api/users/me', 'GET /api/users/favorites', 'POST /api/users/favorites/:productId/toggle', 'GET /api/users/:userId',
     'POST /api/negotiations/propose', 'POST /api/negotiations/:id/respond', 'GET /api/negotiations/product/:productId',
     'POST /api/ratings', 'GET /api/ratings/:userId/stats', 'GET /api/ratings/:userId/can-rate',
+    // notifications
+    'GET /api/notifications', 'GET /api/notifications/unread-count', 'POST /api/notifications/read',
+    // promotion + identity verification
+    'GET /api/promotions/plans', 'POST /api/promotions/intent', 'POST /api/promotions/confirm', 'GET /api/promotions/mine',
+    'POST /api/admin/promotions/grant',
+    'GET /api/verification', 'POST /api/verification/upload-urls', 'POST /api/verification',
+    'GET /api/admin/verifications', 'POST /api/admin/verifications/:id/decide',
     'POST /api/reports', 'GET /api/blocks', 'POST /api/blocks', 'DELETE /api/blocks/:userId',
     'GET /api/location/reverse', 'GET /api/location/ip', 'GET /api/location/search',
     'GET /api/cron/auto-review', 'POST /api/cron/auto-review', 'GET /api/cron/expire-orders', 'POST /api/cron/expire-orders',
