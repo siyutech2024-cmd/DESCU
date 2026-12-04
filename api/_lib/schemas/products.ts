@@ -84,3 +84,21 @@ export const UpdateOwnProductStatusSchema = z.object({
     status: z.enum(['sold', 'active']),
 });
 export type UpdateOwnProductStatusInput = z.infer<typeof UpdateOwnProductStatusSchema>;
+
+/**
+ * PATCH /api/products/:id — the seller edits their own listing. Only these fields; changing the
+ * title, description, photos or category sends the listing back through review, price/delivery do not.
+ */
+export const UpdateOwnProductSchema = z.object({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().max(5000).optional(),
+    price: z.coerce.number().finite().positive().max(PRODUCT_MAX_PRICE).optional(),
+    images: z.array(z.string().max(2000)).min(1).max(PRODUCT_MAX_IMAGES).optional(),
+    category: z.string().max(100).optional(),
+    subcategory: z.string().max(100).nullable().optional(),
+    delivery_type: z.enum(PRODUCT_DELIVERY_TYPES).optional(),
+}).refine(v => Object.keys(v).length > 0, 'Nothing to update');
+export type UpdateOwnProductInput = z.infer<typeof UpdateOwnProductSchema>;
+
+/** Fields whose change needs a new review. */
+export const REVIEWED_PRODUCT_FIELDS = ['title', 'description', 'images', 'category'] as const;

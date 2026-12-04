@@ -3,7 +3,7 @@ import { supabase } from '../db/supabase.js';
 import { t } from '../utils/i18n.js';
 import { asyncHandler, conflict, forbidden, notFound, parseBody, parseParams, parseQuery, unauthorized } from '../lib/http.js';
 import { resolveViewer, type AuthenticatedRequest } from '../middleware/userAuth.js';
-import { CreateProductSchema, ListProductsQuerySchema, ProductIdParamSchema, UpdateOwnProductStatusSchema, type ListProductsQuery, type ProductSort } from '../schemas/products.js';
+import { CreateProductSchema, ListProductsQuerySchema, ProductIdParamSchema, REVIEWED_PRODUCT_FIELDS, UpdateOwnProductSchema, UpdateOwnProductStatusSchema, type ListProductsQuery, type ProductSort } from '../schemas/products.js';
 import { categoryVariants, normalizeCategory } from '../domain/categories.js';
 
 export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res) => {
@@ -228,4 +228,63 @@ export const updateOwnProductStatus = asyncHandler<AuthenticatedRequest>(async (
         .single();
     if (updateError) throw updateError;
     res.json({ success: true, product: updated });
+});
+
+/** Orders that hold the item: while one exists the seller cannot edit the deal terms or delete the listing. */
+const OPEN_ORDER_STATUSES = ['pending_payment', 'paid', 'escrow_held', 'meetup_arranged', 'shipped', 'delivered', 'disputed'];
+
+const loadOwnListing = async (req: AuthenticatedRequest) => {
+    const { id } = parseParams(ProductIdParamSchema, req.params);
+    const { data: product, error } = await supabase
+        .from('products').select('id, seller_id, status, deleted_at, title, description, images, category, price')
+        .eq('id', id).maybeSingle();
+    if (error) throw error;
+    if (!product || product.deleted_at) throw notFound(t(req, 'PRODUCT_NOT_FOUND'));
+    if (product.seller_id !== req.user!.id) throw forbidden('Only the seller can change this listing');
+    return product;
+};
+
+const hasOpenOrder = async (productId: string): Promise<boolean> => {
+    const { data, error } = await supabase.from('orders').select('id')
+        .eq('product_id', productId).in('status', OPEN_ORDER_STATUSES).limit(1);
+    if (error) throw error;
+    return !!data && data.length > 0;
+};
+
+/** True when `next` changes a field that the review looked at. */
+export const needsNewReview = (current: Record<string, unknown>, next: Record<string, unknown>): boolean =>
+    REVIEWED_PRODUCT_FIELDS.some(f => f in next && JSON.stringify(next[f]) !== JSON.stringify(current[f]));
+
+/** PATCH /api/products/:id — seller edits their listing. */
+export const updateOwnProduct = asyncHandler<AuthenticatedRequest>(async (req, res) => {
+    const product = await loadOwnListing(req);
+    const changes = parseBody(UpdateOwnProductSchema, req.body);
+    if (product.status === 'sold') throw conflict('A sold listing cannot be edited');
+    if (await hasOpenOrder(product.id)) throw conflict('This item has an order in progress and cannot be edited');
+
+    const patch: Record<string, unknown> = { ...changes, updated_at: new Date().toISOString() };
+    if (changes.category) patch.category = normalizeCategory(changes.category);
+    const review = needsNewReview(product, patch);
+    if (review) {
+        // Text and photos changed: back to review; the stored translations no longer match.
+        Object.assign(patch, {
+            status: 'pending_review', review_note: null,
+            title_es: null, title_en: null, title_zh: null, description_es: null, description_en: null, description_zh: null,
+        });
+    }
+    const { data, error } = await supabase.from('products').update(patch)
+        .eq('id', product.id).eq('seller_id', req.user!.id).select().single();
+    if (error) throw error;
+    res.json({ success: true, product: publicProduct(data), needsReview: review });
+});
+
+/** DELETE /api/products/:id — seller removes their listing (soft delete; history and orders keep it). */
+export const deleteOwnProduct = asyncHandler<AuthenticatedRequest>(async (req, res) => {
+    const product = await loadOwnListing(req);
+    if (await hasOpenOrder(product.id)) throw conflict('This item has an order in progress and cannot be deleted');
+    const { error } = await supabase.from('products')
+        .update({ deleted_at: new Date().toISOString(), status: 'inactive', is_promoted: false })
+        .eq('id', product.id).eq('seller_id', req.user!.id);
+    if (error) throw error;
+    res.json({ success: true });
 });

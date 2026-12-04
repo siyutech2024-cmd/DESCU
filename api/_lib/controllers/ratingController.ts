@@ -1,6 +1,6 @@
 import type { Request } from 'express';
 import { supabase } from '../db/supabase.js';
-import { asyncHandler, badRequest, parseBody, parseParams, unauthorized } from '../lib/http.js';
+import { asyncHandler, badRequest, forbidden, parseBody, parseParams, unauthorized } from '../lib/http.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { RatingUserIdParamSchema, SubmitRatingSchema } from '../schemas/ratings.js';
 
@@ -11,6 +11,9 @@ export const submitRating = asyncHandler<AuthenticatedRequest>(async (req, res) 
 
     const { target_user_id, score, comment } = parseBody(SubmitRatingSchema, req.body);
     if (target_user_id === rater_id) throw badRequest('You cannot rate yourself');
+    if (!(await haveCompletedOrder(rater_id, target_user_id))) {
+        throw forbidden('You can rate someone only after completing an order with them');
+    }
 
     const { data, error } = await supabase
         .from('ratings')
@@ -36,4 +39,22 @@ export const getUserRatingStats = asyncHandler<Request>(async (req, res) => {
     if (error && error.code !== 'PGRST116') throw error;
 
     res.json(data || { total_reviews: 0, average_rating: 0 });
+});
+
+/** Ratings count only between people who actually traded: a completed order in either direction. */
+export const haveCompletedOrder = async (a: string, b: string): Promise<boolean> => {
+    const { data, error } = await supabase.from('orders')
+        .select('id')
+        .in('status', ['completed', 'completed_pending_payout'])
+        .or(`and(buyer_id.eq.${a},seller_id.eq.${b}),and(buyer_id.eq.${b},seller_id.eq.${a})`)
+        .limit(1);
+    if (error) throw error;
+    return !!data && data.length > 0;
+};
+
+/** GET /api/ratings/:userId/can-rate — whether the caller may rate this user (drives the button). */
+export const canRateUser = asyncHandler<AuthenticatedRequest>(async (req, res) => {
+    const { userId } = parseParams(RatingUserIdParamSchema, req.params);
+    const me = req.user!.id;
+    res.json({ canRate: me !== userId && await haveCompletedOrder(me, userId) });
 });

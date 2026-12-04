@@ -18,20 +18,33 @@ import {
  */
 
 const DEFAULT_CREDIT_SCORE = 500;
-const PGRST_NO_ROWS = 'PGRST116';
 
-/** Public: a seller's credit score (defaults when no row exists yet). */
+/**
+ * Public trust summary for a user. `score` stays for old app versions (500 when nothing is known);
+ * the app shows the real numbers: completed sales/purchases, rating, verification and member-since.
+ */
 export const getCreditScore = asyncHandler(async (req, res) => {
     const { userId } = parseParams(UserIdParamSchema, req.params);
-
-    const { data, error } = await supabase
-        .from('credit_scores')
-        .select('score')
-        .eq('user_id', userId)
-        .single();
-    if (error && error.code !== PGRST_NO_ROWS) throw error;
-
-    res.json({ score: data?.score || DEFAULT_CREDIT_SCORE });
+    const done = ['completed', 'completed_pending_payout'];
+    const [sales, purchases, rating, legacy, user] = await Promise.all([
+        supabase.from('orders').select('id', { count: 'exact', head: true }).eq('seller_id', userId).in('status', done),
+        supabase.from('orders').select('id', { count: 'exact', head: true }).eq('buyer_id', userId).in('status', done),
+        supabase.from('user_rating_stats').select('total_reviews, average_rating').eq('target_user_id', userId).maybeSingle(),
+        supabase.from('credit_scores').select('score').eq('user_id', userId).maybeSingle(),
+        supabase.from('users').select('created_at').eq('id', userId).maybeSingle(),
+    ]);
+    const completedSales = sales.count ?? 0;
+    const completedPurchases = purchases.count ?? 0;
+    const totalReviews = Number(rating.data?.total_reviews ?? 0);
+    const averageRating = Number(rating.data?.average_rating ?? 0);
+    res.json({
+        score: legacy.data?.score ?? DEFAULT_CREDIT_SCORE,
+        completedSales,
+        completedPurchases,
+        totalReviews,
+        averageRating,
+        memberSince: user.data?.created_at ?? null,
+    });
 });
 
 /** Seller's own payout history for captured online orders, with an earnings summary. */

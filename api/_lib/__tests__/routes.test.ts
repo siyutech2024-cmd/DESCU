@@ -29,7 +29,7 @@ const collectRoutes = (app: any): Route[] => {
 
 const EXPECTED_ROUTES = [
     'GET /', 'GET /api/health',
-    'POST /api/analyze', 'GET /api/products', 'POST /api/products', 'GET /api/products/:id', 'PATCH /api/products/:id/status',
+    'POST /api/analyze', 'GET /api/products', 'POST /api/products', 'GET /api/products/:id', 'PATCH /api/products/:id/status', 'PATCH /api/products/:id', 'DELETE /api/products/:id',
     'POST /api/conversations', 'DELETE /api/conversations/:conversationId',
     'GET /api/users/:userId/conversations', 'POST /api/messages', 'GET /api/messages/:conversationId', 'PUT /api/messages/:conversationId/read',
     'GET /api/orders', 'POST /api/orders/create', 'GET /api/orders/:id', 'POST /api/orders/:id/confirm', 'POST /api/orders/:id/arrange-meetup', 'POST /api/orders/:id/cancel',
@@ -41,7 +41,7 @@ const EXPECTED_ROUTES = [
     'GET /api/users/addresses', 'POST /api/users/addresses', 'PUT /api/users/addresses/:id', 'DELETE /api/users/addresses/:id',
     'POST /api/users/me', 'GET /api/users/favorites', 'POST /api/users/favorites/:productId/toggle', 'GET /api/users/:userId',
     'POST /api/negotiations/propose', 'POST /api/negotiations/:id/respond', 'GET /api/negotiations/product/:productId',
-    'POST /api/ratings', 'GET /api/ratings/:userId/stats',
+    'POST /api/ratings', 'GET /api/ratings/:userId/stats', 'GET /api/ratings/:userId/can-rate',
     'POST /api/reports', 'GET /api/blocks', 'POST /api/blocks', 'DELETE /api/blocks/:userId',
     'GET /api/location/reverse', 'GET /api/location/ip', 'GET /api/location/search',
     'GET /api/cron/auto-review', 'POST /api/cron/auto-review', 'GET /api/cron/expire-orders', 'POST /api/cron/expire-orders',

@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { asyncHandler, unauthorized } from '../lib/http.js';
 import { autoReviewPendingProducts, recheckRuleApprovedProducts } from '../services/auditService.js';
 import { expireUnpaidOrders } from '../services/orderTransitionService.js';
+import { autoCompleteOrders } from '../services/autoCompleteService.js';
 
 /**
  * Cron job handlers — triggered by an external scheduler holding CRON_SECRET
@@ -50,7 +51,9 @@ export const runAutoReview = asyncHandler(async (req, res) => {
  */
 export const runExpireOrders = asyncHandler(async (_req, res) => {
     const result = await expireUnpaidOrders(200);
-    console.log('[Cron] expire-orders:', result);
+    // Same hourly slot: shipped orders past 7 days and one-sided confirmations past 48 h complete themselves.
+    const autoComplete = await autoCompleteOrders(50);
+    console.log('[Cron] expire-orders:', result, 'auto-complete:', autoComplete);
 
-    res.json({ success: true, ...result, timestamp: new Date().toISOString() });
+    res.json({ success: true, ...result, autoComplete, timestamp: new Date().toISOString() });
 });

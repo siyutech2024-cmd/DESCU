@@ -33,7 +33,7 @@ interface OrderStatusMessageProps {
 
 const KNOWN_EVENTS = new Set([
     'created', 'paid', 'escrow_held', 'shipped', 'meetup_arranged',
-    'buyer_confirmed', 'seller_confirmed', 'completed', 'cancelled', 'disputed',
+    'buyer_confirmed', 'seller_confirmed', 'completed', 'cancelled', 'disputed', 'auto_release_reminder',
 ]);
 
 const EVENT_STYLE: Record<string, { icon: React.ReactNode; tone: ChipTone }> = {

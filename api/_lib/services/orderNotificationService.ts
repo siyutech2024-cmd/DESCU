@@ -6,51 +6,20 @@ import { supabase } from '../db/supabase.js';
  */
 
 // 订单状态消息模板
+/** Chat-list preview text (the card itself is localized by the app from `eventType`). Spanish: primary market. */
 const ORDER_STATUS_MESSAGES: { [key: string]: { buyer: string; seller: string } } = {
-    created: {
-        buyer: '📦 您已下单！等待卖家确认...',
-        seller: '📦 新订单！买家正在等待您的确认'
-    },
-    paid: {
-        buyer: '💰 付款成功！等待卖家发货/确认见面',
-        seller: '💰 买家已付款！请尽快发货或确认见面时间'
-    },
-    escrow_held: {
-        buyer: '💰 付款成功！资金已进入担保，等待卖家发货/确认见面',
-        seller: '💰 买家已付款（担保中）！请尽快发货或确认见面时间'
-    },
-    shipped: {
-        buyer: '🚚 卖家已发货！请注意查收',
-        seller: '🚚 您已发货！等待买家确认收货'
-    },
-    meetup_arranged: {
-        buyer: '📍 见面地点和时间已安排！请确认详情',
-        seller: '📍 见面信息已更新！等待买家确认'
-    },
-    meetup_confirmed: {
-        buyer: '✅ 见面时间已确认！请按时到达',
-        seller: '✅ 见面时间已确认！请按时到达'
-    },
-    buyer_confirmed: {
-        buyer: '✅ 您已确认交易完成',
-        seller: '✅ 买家已确认交易！等待您确认以完成订单'
-    },
-    seller_confirmed: {
-        buyer: '✅ 卖家已确认！等待您确认以完成订单',
-        seller: '✅ 您已确认交易完成'
-    },
-    completed: {
-        buyer: '🎉 交易完成！感谢您的购买',
-        seller: '🎉 交易完成！款项将在确认后到账'
-    },
-    cancelled: {
-        buyer: '❌ 订单已取消',
-        seller: '❌ 订单已取消'
-    },
-    disputed: {
-        buyer: '⚠️ 订单存在争议，客服将介入处理',
-        seller: '⚠️ 订单存在争议，客服将介入处理'
-    }
+    created: { buyer: 'Pedido realizado', seller: 'Nuevo pedido' },
+    paid: { buyer: 'Pago recibido', seller: 'El comprador pagó' },
+    escrow_held: { buyer: 'Pago en garantía', seller: 'El comprador pagó (en garantía)' },
+    shipped: { buyer: 'Artículo enviado', seller: 'Artículo enviado' },
+    meetup_arranged: { buyer: 'Cita acordada', seller: 'Cita acordada' },
+    meetup_confirmed: { buyer: 'Cita confirmada', seller: 'Cita confirmada' },
+    buyer_confirmed: { buyer: 'Confirmaste la operación', seller: 'El comprador confirmó' },
+    seller_confirmed: { buyer: 'El vendedor confirmó', seller: 'Confirmaste la operación' },
+    completed: { buyer: 'Pedido completado', seller: 'Pedido completado' },
+    cancelled: { buyer: 'Pedido cancelado', seller: 'Pedido cancelado' },
+    disputed: { buyer: 'Disputa abierta', seller: 'Disputa abierta' },
+    auto_release_reminder: { buyer: 'Confirma la recepción', seller: 'Liberación automática en 2 días' },
 };
 
 /**
