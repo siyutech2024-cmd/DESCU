@@ -20,17 +20,24 @@ type ProductPages = InfiniteData<ApiProduct[], number>;
 export interface UseProductsOptions {
     /** Category filter applied server-side (the feed is paginated, so filtering only the loaded page would hide results). */
     category?: string;
+    /** Debounced search text; searched on the server. */
+    q?: string;
+    /** Real viewer position (null while unknown) — sent so the server sorts by distance. */
+    near?: Coordinates | null;
 }
 
-export const useProducts = (origin: Coordinates | null, { category = 'all' }: UseProductsOptions = {}) => {
+export const useProducts = (origin: Coordinates | null, { category = 'all', q = '', near = null }: UseProductsOptions = {}) => {
     const { language } = useLanguage();
     const queryClient = useQueryClient();
-    const queryKey = useMemo(() => queryKeys.products.list(language, category), [language, category]);
+    const nearKey = near ? `${near.latitude.toFixed(2)},${near.longitude.toFixed(2)}` : '';
+    const query_ = q.trim();
+    const queryKey = useMemo(() => queryKeys.products.list(language, category, query_, nearKey), [language, category, query_, nearKey]);
 
     const query = useInfiniteQuery<ApiProduct[], Error, ProductPages, typeof queryKey, number>({
         queryKey,
         initialPageParam: 1,
-        queryFn: ({ pageParam, signal }) => listProducts({ language, page: pageParam, category }, signal),
+        queryFn: ({ pageParam, signal }) => listProducts({ language, page: pageParam, category, q: query_, near }, signal),
+        placeholderData: previous => previous,
         getNextPageParam: (lastPage, pages) => (lastPage.length < PRODUCTS_PAGE_SIZE ? undefined : pages.length + 1),
     });
 

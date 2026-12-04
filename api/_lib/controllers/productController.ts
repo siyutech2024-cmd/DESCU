@@ -1,24 +1,14 @@
 import type { Request } from 'express';
 import { supabase } from '../db/supabase.js';
-import { createClient } from '@supabase/supabase-js';
 import { t } from '../utils/i18n.js';
 import { asyncHandler, conflict, forbidden, notFound, parseBody, parseParams, parseQuery, unauthorized } from '../lib/http.js';
 import { resolveViewer, type AuthenticatedRequest } from '../middleware/userAuth.js';
-import { CreateProductSchema, ListProductsQuerySchema, ProductIdParamSchema, UpdateOwnProductStatusSchema } from '../schemas/products.js';
+import { CreateProductSchema, ListProductsQuerySchema, ProductIdParamSchema, UpdateOwnProductStatusSchema, type ListProductsQuery, type ProductSort } from '../schemas/products.js';
 import { categoryVariants, normalizeCategory } from '../domain/categories.js';
-
-/** Supabase client scoped to the caller's JWT so RLS applies (anon key + Bearer token). */
-const scopedClient = (authHeader: string) => {
-    const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-    const sbKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-    if (!sbUrl || !sbKey) throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY must be configured');
-    return createClient(sbUrl, sbKey, { global: { headers: { Authorization: authHeader } } });
-};
 
 export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const user = req.user; // Set by requireAuth
-    const authHeader = req.headers.authorization;
-    if (!user || !authHeader) throw unauthorized();
+    if (!user) throw unauthorized();
 
     const body = parseBody(CreateProductSchema, req.body);
 
@@ -55,8 +45,9 @@ export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res)
 
     console.log('[Product] Creating product with status:', productData.status);
 
-    // Insert through a client scoped to this user so the RLS insert policy applies.
-    const { data, error } = await scopedClient(authHeader)
+    // Server-side insert: seller_id, status, is_promoted and seller_verified are set above from
+    // the verified user, never from the body (clients have no direct write access to products).
+    const { data, error } = await supabase
         .from('products')
         .insert([productData])
         .select()
@@ -103,24 +94,34 @@ export const allowedListStatuses = (
 };
 
 export const getProducts = asyncHandler<Request>(async (req, res) => {
-    const { limit, offset, status, seller_id, category } = parseQuery(ListProductsQuerySchema, req.query);
+    const query = parseQuery(ListProductsQuerySchema, req.query);
+    const { limit, offset, status, seller_id, category } = query;
+
+    // The public feed (no seller, no explicit status) goes through the search function:
+    // full-text search, filters, distance and sorting happen in the database, over every listing.
+    if (!seller_id && (!status || status === 'active')) {
+        const searched = await searchProducts(query);
+        if (searched) return res.json(searched.map(publicProduct));
+        // search_products not installed yet → fall through to the plain listing below
+    }
+
     const viewer = status && status !== 'active' ? await resolveViewer(req) : null;
     const canSeePrivate = !!viewer && (viewer.isAdmin || (!!seller_id && seller_id === viewer.id));
     const statuses = allowedListStatuses(status, canSeePrivate);
     if (statuses && statuses.length === 0) return res.json([]);
 
-    let query = supabase
+    let listing = supabase
         .from('products')
         .select('*')
         .is('deleted_at', null);
 
-    if (seller_id) query = query.eq('seller_id', seller_id);
+    if (seller_id) listing = listing.eq('seller_id', seller_id);
     // Category: stored spellings vary (Electronics / electronics / real_estate …), match all of them.
-    if (category && category !== 'all') query = query.in('category', categoryVariants(category));
-    if (statuses) query = query.in('status', statuses);
+    if (category && category !== 'all') listing = listing.in('category', categoryVariants(category));
+    if (statuses) listing = listing.in('status', statuses);
 
     // Supabase range is inclusive [start, end]
-    const { data, error } = await query
+    const { data, error } = await listing
         .order('created_at', { ascending: false })
         .range(offset, offset + limit - 1);
     if (error) throw error;
@@ -128,6 +129,38 @@ export const getProducts = asyncHandler<Request>(async (req, res) => {
     // 翻译已通过预翻译字段实现，前端根据语言读取对应字段
     res.json((data || []).map(publicProduct));
 });
+
+const MISSING_FUNCTION = new Set(['42883', 'PGRST202']);
+
+/** Default sort: nearest when we know where the viewer is, newest otherwise; relevance when searching. */
+export const resolveSort = (q: ListProductsQuery): ProductSort =>
+    q.sort ?? (q.q ? 'relevance' : (q.lat !== undefined && q.lng !== undefined ? 'nearest' : 'newest'));
+
+/** Calls public.search_products; returns null when the function is not installed. */
+const searchProducts = async (q: ListProductsQuery): Promise<Record<string, unknown>[] | null> => {
+    const { data, error } = await supabase.rpc('search_products', {
+        p_q: q.q ?? null,
+        p_categories: q.category && q.category !== 'all' ? categoryVariants(q.category) : null,
+        p_country: q.country ? q.country.toUpperCase() : null,
+        p_lat: q.lat ?? null,
+        p_lng: q.lng ?? null,
+        p_radius_km: q.lat !== undefined && q.lng !== undefined ? q.radius_km ?? null : null,
+        p_min_price: q.min_price ?? null,
+        p_max_price: q.max_price ?? null,
+        p_delivery: q.delivery ?? null,
+        p_sort: resolveSort(q),
+        p_limit: Math.min(q.limit, 100),
+        p_offset: q.offset,
+    });
+    if (error) {
+        if (MISSING_FUNCTION.has(String(error.code))) {
+            console.warn('[Products] search_products is not installed; using the plain feed');
+            return null;
+        }
+        throw error;
+    }
+    return (data ?? []) as Record<string, unknown>[];
+};
 
 // Get single product — non-public listings (in review, rejected, deleted) only for their seller or an admin.
 export const getProductById = asyncHandler<Request>(async (req, res) => {

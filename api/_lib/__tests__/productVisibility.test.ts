@@ -18,3 +18,25 @@ describe('allowedListStatuses', () => {
         expect(allowedListStatuses('pending_review', true)).toEqual(['pending_review']);
     });
 });
+
+import { resolveSort } from '../controllers/productController';
+import { ListProductsQuerySchema } from '../schemas/products';
+
+describe('feed sort and search query parsing', () => {
+    const parse = (q: Record<string, string>) => ListProductsQuerySchema.parse(q);
+
+    it('searches by relevance, otherwise nearest when the position is known, else newest', () => {
+        expect(resolveSort(parse({ q: 'bici' }))).toBe('relevance');
+        expect(resolveSort(parse({ lat: '19.4', lng: '-99.1' }))).toBe('nearest');
+        expect(resolveSort(parse({}))).toBe('newest');
+        expect(resolveSort(parse({ q: 'bici', sort: 'price_asc' }))).toBe('price_asc');
+    });
+
+    it('drops bad optional values instead of rejecting the request', () => {
+        const q = parse({ lat: 'abc', sort: 'weird', country: 'Mexico', q: '   ' });
+        expect(q.lat).toBeUndefined();
+        expect(q.sort).toBeUndefined();
+        expect(q.country).toBeUndefined();
+        expect(q.q).toBeUndefined();
+    });
+});

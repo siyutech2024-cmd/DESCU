@@ -12,6 +12,7 @@ import { useOrders } from '@/features/orders';
 import { notify } from '@/lib/toast';
 import { getErrorMessage } from '@/lib/errors';
 import { useUrlModal } from '@/lib/useUrlModal';
+import { useDebounce } from '@/hooks/useDebounce';
 import { PageLoader } from './PageLoader';
 
 // Pages — code-split
@@ -56,8 +57,11 @@ export const MarketplaceApp: React.FC = () => {
 
     // Category lives here so the feed refetches server-side (filtering only the loaded page hid results).
     const [selectedCategory, setSelectedCategory] = useState<string>('all');
-    const feed = useProducts(feedOrigin, { category: selectedCategory });
-    const filters = useProductFilters(feed.products, feedOrigin, selectedCategory);
+    // Search text lives here; the server searches every listing (not just the loaded page).
+    const [searchQuery, setSearchQuery] = useState('');
+    const debouncedQuery = useDebounce(searchQuery, 350);
+    const feed = useProducts(feedOrigin, { category: selectedCategory, q: debouncedQuery, near: origin });
+    const filters = useProductFilters(feed.products, feedOrigin);
     const { favorites, toggleFavorite } = useFavorites();
     const chat = useConversations();
     const { actionRequiredCount } = useOrders();
@@ -106,7 +110,7 @@ export const MarketplaceApp: React.FC = () => {
             isLoadingLoc={geo.isLoading}
             isLoadingProducts={feed.isLoading}
             permissionDenied={geo.permissionDenied}
-            searchQuery={filters.searchQuery}
+            searchQuery={searchQuery}
             onSellClick={handleSellClick}
             hasMore={feed.hasMore}
             isLoadingMore={feed.isLoadingMore}
@@ -123,8 +127,8 @@ export const MarketplaceApp: React.FC = () => {
                 user={user}
                 onLogin={login}
                 onSellClick={handleSellClick}
-                searchQuery={filters.searchQuery}
-                onSearchChange={filters.setSearchQuery}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
                 onProfileClick={() => navigate('/profile')}
                 onLogoClick={() => navigate('/')}
                 onChatClick={() => navigate('/chat')}

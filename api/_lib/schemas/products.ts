@@ -38,6 +38,9 @@ export const CreateProductSchema = z.object({
 });
 export type CreateProductInput = z.infer<typeof CreateProductSchema>;
 
+export const PRODUCT_SORTS = ['relevance', 'newest', 'nearest', 'price_asc', 'price_desc'] as const;
+export type ProductSort = typeof PRODUCT_SORTS[number];
+
 export const PRODUCTS_DEFAULT_LIMIT = 50;
 export const PRODUCTS_MAX_LIMIT = 200;
 
@@ -54,6 +57,16 @@ export const ListProductsQuerySchema = z.object({
     status: z.string().max(50).optional(),
     seller_id: z.guid().optional(),
     category: z.string().max(60).optional(),
+    // Search / feed (public feed only; ignored for seller and status listings)
+    q: z.string().trim().max(120).optional().transform(v => v || undefined),
+    lat: z.coerce.number().min(-90).max(90).optional().catch(undefined),
+    lng: z.coerce.number().min(-180).max(180).optional().catch(undefined),
+    radius_km: z.coerce.number().positive().max(20000).optional().catch(undefined),
+    sort: z.enum(PRODUCT_SORTS).optional().catch(undefined),
+    min_price: z.coerce.number().min(0).optional().catch(undefined),
+    max_price: z.coerce.number().min(0).optional().catch(undefined),
+    delivery: z.enum(['meetup', 'shipping']).optional().catch(undefined),
+    country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional().catch(undefined),
 });
 export type ListProductsQuery = z.infer<typeof ListProductsQuerySchema>;
 

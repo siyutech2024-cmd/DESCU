@@ -11,11 +11,27 @@ export interface ListProductsParams {
     sellerId?: string;
     /** Canonical category id, or 'all'. */
     category?: string;
+    /** Free-text search, done on the server over every listing. */
+    q?: string;
+    /** Viewer position: the server sorts by distance when known. */
+    near?: { latitude: number; longitude: number } | null;
+    sort?: 'relevance' | 'newest' | 'nearest' | 'price_asc' | 'price_desc';
 }
 
-export const listProducts = ({ language, page, limit = PRODUCTS_PAGE_SIZE, sellerId, category }: ListProductsParams, signal?: AbortSignal) =>
+export const listProducts = ({ language, page, limit = PRODUCTS_PAGE_SIZE, sellerId, category, q, near, sort }: ListProductsParams, signal?: AbortSignal) =>
     api.get<ApiProduct[]>('/api/products', {
-        params: { lang: language, limit, offset: (page - 1) * limit, seller_id: sellerId, category: category && category !== 'all' ? category : undefined },
+        params: {
+            lang: language,
+            limit,
+            offset: (page - 1) * limit,
+            seller_id: sellerId,
+            category: category && category !== 'all' ? category : undefined,
+            q: q?.trim() || undefined,
+            // Rounded to ~1 km: enough for sorting, and keeps the cache key stable while the GPS settles.
+            lat: near ? Math.round(near.latitude * 100) / 100 : undefined,
+            lng: near ? Math.round(near.longitude * 100) / 100 : undefined,
+            sort,
+        },
         signal,
     });
 
