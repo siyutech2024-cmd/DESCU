@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api/client';
 import { queryKeys } from '@/lib/queryClient';
 import { useLanguage, useLocale } from '@/i18n';
+import { notify } from '@/lib/toast';
 
 interface SellerPayoutCardProps {
     userId: string;
@@ -112,11 +113,11 @@ export const SellerPayoutCard: React.FC<SellerPayoutCardProps> = ({ userId }) =>
 
     const handleSaveBank = async () => {
         if (!bankForm.clabe || bankForm.clabe.length !== 18) {
-            alert(t('payout.clabe_error'));
+            notify.error(t('payout.clabe_error'));
             return;
         }
         if (!bankForm.bankName.trim() || !bankForm.holderName.trim()) {
-            alert(t('payout.bank_fields_required'));
+            notify.error(t('payout.bank_fields_required'));
             return;
         }
 
@@ -137,7 +138,7 @@ export const SellerPayoutCard: React.FC<SellerPayoutCardProps> = ({ userId }) =>
         } catch (err) {
             console.error('Save bank info error:', err);
             const detail = err instanceof ApiError && Array.isArray((err.body as any)?.details) ? (err.body as any).details[0]?.message : null;
-            alert(detail || t('payout.save_error'));
+            notify.error(detail || t('payout.save_error'));
         } finally {
             setSaving(false);
         }

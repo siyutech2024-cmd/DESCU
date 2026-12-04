@@ -1,10 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { MapPin, Clock, Calendar } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { MapPin, Clock, ShieldCheck } from 'lucide-react';
 import { Order } from '@/types';
-import { LocationPicker } from '@/features/products/components/LocationPicker';
 import { api } from '@/lib/api/client';
-import toast from 'react-hot-toast';
+import { notify } from '@/lib/toast';
+import { useLanguage } from '@/i18n';
+import { useRegion } from '@/contexts/RegionContext';
 import { Sheet } from '@/components/ui/Sheet';
+import { Button, Field, inputClass } from '@/components/ui/primitives';
+import { PlacePicker } from '@/features/location/PlacePicker';
+import { hasCoords, searchCountry, type PlaceValue } from '@/features/location/places';
+import { toLocalInputValue } from '@/lib/datetime';
 
 interface MeetupArrangementModalProps {
     isOpen: boolean;
@@ -13,109 +18,85 @@ interface MeetupArrangementModalProps {
     onSuccess: () => void;
 }
 
+const placeOfOrder = (order: Order): PlaceValue | null =>
+    order.meetup_location ? { label: order.meetup_location, lat: order.meetup_location_lat ?? null, lng: order.meetup_location_lng ?? null } : null;
+
+/** Set (or change) where and when buyer and seller meet for an in-person order. */
 export const MeetupArrangementModal: React.FC<MeetupArrangementModalProps> = ({ isOpen, onClose, order, onSuccess }) => {
-    const [location, setLocation] = useState(order.meetup_location || '');
-    const [coords, setCoords] = useState<{ lat: number, lng: number } | null>(null);
-    const [time, setTime] = useState(order.meetup_time ? new Date(order.meetup_time).toISOString().slice(0, 16) : '');
-    const [isLoading, setIsLoading] = useState(false);
+    const { t } = useLanguage();
+    const { region } = useRegion();
+    const [place, setPlace] = useState<PlaceValue | null>(placeOfOrder(order));
+    const [time, setTime] = useState('');
+    const [isSaving, setIsSaving] = useState(false);
 
     useEffect(() => {
-        if (isOpen) {
-            setLocation(order.meetup_location || '');
-            setTime(order.meetup_time ? new Date(order.meetup_time).toISOString().slice(0, 16) : '');
-            // Removed incorrect order.location check
-        }
+        if (!isOpen) return;
+        setPlace(placeOfOrder(order));
+        const saved = order.meetup_time ? new Date(order.meetup_time) : null;
+        setTime(saved && !Number.isNaN(saved.getTime()) ? toLocalInputValue(saved) : '');
     }, [isOpen, order]);
 
-    const handleSubmit = async () => {
-        if (!location || !time) {
-            toast.error('Please provide both location and time');
-            return;
-        }
+    // Search around where the item is; it is the natural area for the two of them to meet.
+    const product = order.product;
+    const near = product?.location && Number.isFinite(product.location.latitude) && Number.isFinite(product.location.longitude)
+        ? { lat: product.location.latitude, lng: product.location.longitude }
+        : null;
+    const country = searchCountry(product?.country || region);
 
-        setIsLoading(true);
+    const save = async () => {
+        if (!place?.label.trim()) { notify.error(t('meetup.need_place')); return; }
+        const when = time ? new Date(time) : null;
+        if (!when || Number.isNaN(when.getTime())) { notify.error(t('meetup.alert_datetime')); return; }
+        if (when.getTime() < Date.now()) { notify.error(t('meetup.time_past')); return; }
+
+        setIsSaving(true);
         try {
-            const payload = {
-                location,
-                time: new Date(time).toISOString(),
-                lat: coords?.lat,
-                lng: coords?.lng
-            };
-
-            await api.post(`/api/orders/${order.id}/arrange-meetup`, payload, { auth: 'optional' });
-
-            toast.success('Meetup arranged successfully!');
+            await api.post(`/api/orders/${order.id}/arrange-meetup`, {
+                location: place.label.trim().slice(0, 300),
+                time: when.toISOString(),
+                ...(hasCoords(place) ? { lat: place.lat, lng: place.lng } : {}),
+            }, { auth: 'required' });
+            notify.success(t('meetup.saved'));
             onSuccess();
             onClose();
         } catch (error) {
-            console.error(error);
-            toast.error('Failed to arrange meetup');
+            notify.fromError(error, t('meetup.save_failed'));
         } finally {
-            setIsLoading(false);
+            setIsSaving(false);
         }
     };
-
-    if (!isOpen) return null;
 
     return (
         <Sheet
             open={isOpen}
             onClose={onClose}
+            variant="bottom"
             size="md"
             layer="modal-top"
-            title={
-                <span className="flex items-center gap-2">
-                    <MapPin className="text-brand-600" />
-                    Arrange Meetup
-                </span>
-            }
+            title={t('meetup.arrange_title')}
+            closeLabel={t('modal.close')}
+            footer={<Button block size="lg" onClick={save} loading={isSaving} icon={<MapPin size={18} />}>{t('meetup.save')}</Button>}
         >
-            <div className="space-y-6">
-                {/* Location Section */}
-                <div className="space-y-2">
-                    <label className="text-sm font-bold text-gray-700 flex items-center gap-2">
-                        <MapPin size={16} /> Location
-                    </label>
-                    <LocationPicker
-                        value={location}
-                        onChange={(val, c) => {
-                            setLocation(val);
-                            if (c) setCoords({ lat: c.latitude, lng: c.longitude });
-                        }}
+            <div className="space-y-5 pb-2">
+                <Field label={<span className="inline-flex items-center gap-1.5"><MapPin size={15} />{t('meetup.location_detail')}</span>} htmlFor="meetup-place">
+                    <PlacePicker value={place} onChange={setPlace} country={country} near={near} inputId="meetup-place" />
+                </Field>
+
+                <Field label={<span className="inline-flex items-center gap-1.5"><Clock size={15} />{t('meetup.when')}</span>} htmlFor="meetup-time">
+                    <input
+                        id="meetup-time"
+                        type="datetime-local"
+                        value={time}
+                        min={toLocalInputValue(new Date())}
+                        onChange={e => setTime(e.target.value)}
+                        className={`${inputClass} tabular-nums`}
                     />
-                </div>
+                </Field>
 
-                {/* Time Section */}
-                <div className="space-y-2">
-                    <label className="text-sm font-bold text-gray-700 flex items-center gap-2">
-                        <Clock size={16} /> Time
-                    </label>
-                    <div className="relative">
-                        <input
-                            type="datetime-local"
-                            value={time}
-                            onChange={(e) => setTime(e.target.value)}
-                            className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none font-medium text-gray-800"
-                        />
-                        {/* Custom calendar icon overlay could go here if removing native picker indicator, but native is best for mobile */}
-                    </div>
+                <div className="flex gap-3 rounded-xl bg-emerald-50 border border-emerald-100 p-3.5 text-sm text-emerald-900 leading-relaxed">
+                    <ShieldCheck size={18} className="flex-shrink-0 mt-0.5 text-emerald-600" />
+                    <p>{t(order.payment_method === 'cash' ? 'meetup.safety_cash' : 'meetup.safety_online')}</p>
                 </div>
-
-                <div className="bg-blue-50 p-4 rounded-xl flex gap-3 items-start text-sm text-blue-800 border border-blue-100">
-                    <Calendar size={20} className="flex-shrink-0 mt-0.5" />
-                    <p>
-                        Choose a safe, public location (like a cafe or mall) and a time that works for both.
-                        Payment will be released only after you confirm the meetup.
-                    </p>
-                </div>
-
-                <button
-                    onClick={handleSubmit}
-                    disabled={isLoading}
-                    className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-brand-200"
-                >
-                    {isLoading ? <span className="animate-spin">⌛</span> : 'Confirm Details'}
-                </button>
             </div>
         </Sheet>
     );

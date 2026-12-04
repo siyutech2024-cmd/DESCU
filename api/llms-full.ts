@@ -43,7 +43,7 @@ export default async function handler(req: any, res: any) {
 
 > DESCU is a secondhand marketplace in Mexico. Listing is free; the AI (Google Gemini) writes and prices the listing from a photo.
 > Payments: card via Stripe, held in escrow until the buyer confirms receipt, or cash at an in-person handoff.
-> Buyers pay a 5% service fee on online payments only; sellers pay no commission. Home shipping is a flat MX$50.
+> Fees apply to online (card) payments only: buyers pay a 5% service fee on top of the price and sellers pay 5% of the price + MX$5 per order, deducted from the payout. Cash sales carry no fee. Home shipping is a flat MX$50.
 > Available in Spanish, English and Chinese.
 
 ## Categories

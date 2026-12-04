@@ -143,6 +143,7 @@ export const ADMIN_ES: ReadonlyArray<readonly [string, string]> = [
     ["账户可以收款", "La cuenta puede cobrar"],
     ["正式环境密钥", "Claves de producción"],
     ["包含付款事件", "incluye eventos de pago"],
+    ["卖家手续费", "Comisión del vendedor"],
     ["买家/卖家", "Comprador/Vendedor"],
     ["今日已审核", "Revisados hoy"],
     ["今日已拒绝", "Rechazados hoy"],

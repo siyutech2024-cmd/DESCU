@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
-import { api, ApiError } from '@/lib/api/client';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Info } from 'lucide-react';
+import { api } from '@/lib/api/client';
+import { notify } from '@/lib/toast';
+import { useLanguage } from '@/i18n';
 import { Sheet } from '@/components/ui/Sheet';
+import { Button, Field, inputClass } from '@/components/ui/primitives';
 
 interface DisputeModalProps {
     isOpen: boolean;
@@ -10,34 +13,30 @@ interface DisputeModalProps {
     onSuccess: () => void;
 }
 
+/** Reason codes stored on the dispute; the label shown is translated. */
+const REASONS = ['not_received', 'not_as_described', 'damaged', 'other'] as const;
+
+/** Report a problem with an order. The payment stays on hold until the team resolves it. */
 export const DisputeModal: React.FC<DisputeModalProps> = ({ isOpen, onClose, orderId, onSuccess }) => {
-    const [reason, setReason] = useState('not_received');
+    const { t } = useLanguage();
+    const [reason, setReason] = useState<typeof REASONS[number]>('not_received');
     const [description, setDescription] = useState('');
     const [loading, setLoading] = useState(false);
 
-    if (!isOpen) return null;
+    useEffect(() => {
+        if (isOpen) { setReason('not_received'); setDescription(''); }
+    }, [isOpen, orderId]);
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const submit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
-
         try {
-            await api.post('/api/disputes', {
-                orderId,
-                reason,
-                description
-            }, { auth: 'optional' });
-
-            alert('Dispute submitted. Admin will review within 24 hours.');
+            await api.post('/api/disputes', { orderId, reason, description: description.trim() }, { auth: 'required' });
+            notify.success(t('dispute.sent'));
             onSuccess();
             onClose();
-
-        } catch (error: any) {
-            // Old code surfaced the raw response body text for non-2xx responses
-            const message = error instanceof ApiError
-                ? (error.body === undefined ? '' : typeof error.body === 'string' ? error.body : JSON.stringify(error.body))
-                : error.message;
-            alert(`Error: ${message}`);
+        } catch (error) {
+            notify.fromError(error, t('dispute.send_failed'));
         } finally {
             setLoading(false);
         }
@@ -47,50 +46,38 @@ export const DisputeModal: React.FC<DisputeModalProps> = ({ isOpen, onClose, ord
         <Sheet
             open={isOpen}
             onClose={onClose}
+            variant="bottom"
             size="md"
-            title={
-                <span className="flex items-center gap-2 text-red-600">
-                    <AlertTriangle />
-                    Report Issue
-                </span>
-            }
+            layer="modal-top"
+            closeLabel={t('modal.close')}
+            title={<span className="flex items-center gap-2"><AlertTriangle size={20} className="text-red-600" />{t('dispute.title')}</span>}
         >
-            <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Reason</label>
-                    <select
-                        value={reason}
-                        onChange={e => setReason(e.target.value)}
-                        className="w-full border border-gray-300 rounded-lg p-2.5 bg-white"
-                    >
-                        <option value="not_received">Item Not Received</option>
-                        <option value="not_as_described">Not as Described</option>
-                        <option value="damaged">Damaged</option>
-                        <option value="other">Other</option>
+            <form onSubmit={submit} className="space-y-4 pb-2">
+                <Field label={t('dispute.reason')} htmlFor="dispute-reason">
+                    <select id="dispute-reason" value={reason} onChange={e => setReason(e.target.value as typeof REASONS[number])} className={inputClass}>
+                        {REASONS.map(r => <option key={r} value={r}>{t(`dispute.reason.${r}`)}</option>)}
                     </select>
-                </div>
+                </Field>
 
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <Field label={t('dispute.description')} htmlFor="dispute-description">
                     <textarea
+                        id="dispute-description"
                         value={description}
                         onChange={e => setDescription(e.target.value)}
                         rows={4}
-                        className="w-full border border-gray-300 rounded-lg p-3"
-                        placeholder="Please provide details about the issue..."
+                        maxLength={2000}
+                        required
+                        className={inputClass}
+                        placeholder={t('dispute.description_placeholder')}
                     />
+                </Field>
+
+                <div className="flex gap-3 rounded-xl bg-blue-50 border border-blue-100 p-3.5 text-xs text-blue-900 leading-relaxed">
+                    <Info size={16} className="flex-shrink-0 mt-0.5 text-blue-600" />
+                    <p>{t('dispute.note')}</p>
                 </div>
 
-                <div className="bg-blue-50 p-4 rounded-xl text-xs text-blue-800 leading-relaxed">
-                    Funds will be held by the platform until the dispute is resolved. Admin may contact you for further evidence.
-                </div>
-
-                <button
-                    disabled={loading}
-                    className="w-full bg-red-600 text-white font-bold py-3 rounded-xl hover:bg-red-700 transition-colors disabled:opacity-50"
-                >
-                    {loading ? 'Submitting...' : 'Submit Dispute'}
-                </button>
+                <Button type="submit" block size="lg" variant="danger" loading={loading} disabled={!description.trim()}>{t('dispute.submit')}</Button>
             </form>
         </Sheet>
     );

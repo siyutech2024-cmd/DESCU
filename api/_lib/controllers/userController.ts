@@ -1,6 +1,7 @@
 import { supabase } from '../db/supabase.js';
 import { asyncHandler, notFound, parseBody, parseParams } from '../lib/http.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
+import { computeReleaseAmounts } from '../domain/orders.js';
 import {
     AddressIdParamSchema,
     BankInfoSchema,
@@ -57,6 +58,7 @@ export const getUserPayouts = asyncHandler<AuthenticatedRequest>(async (req, res
             id,
             total_amount,
             platform_fee,
+            seller_fee,
             payout_status,
             payout_at,
             payout_reference,
@@ -64,7 +66,7 @@ export const getUserPayouts = asyncHandler<AuthenticatedRequest>(async (req, res
             products:product_id(id, title, images)
         `)
         .eq('seller_id', userId)
-        .in('status', ['completed', 'delivered'])
+        .in('status', ['completed', 'completed_pending_payout', 'delivered'])
         .eq('payment_method', 'online')
         .eq('payment_captured', true)
         .order('completed_at', { ascending: false })
@@ -73,7 +75,8 @@ export const getUserPayouts = asyncHandler<AuthenticatedRequest>(async (req, res
 
     const result = (payouts || []).map(p => ({
         ...p,
-        payoutAmount: p.total_amount - (p.platform_fee || p.total_amount * 0.05),
+        // Same rule as the admin payout queue and the Stripe transfer.
+        payoutAmount: computeReleaseAmounts(p).transferCents / 100,
         status: p.payout_status || 'pending',
     }));
 

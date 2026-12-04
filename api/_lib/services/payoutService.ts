@@ -36,6 +36,7 @@ export const PAYOUT_SELECT = `
     id,
     total_amount,
     platform_fee,
+    seller_fee,
     status,
     payment_method,
     transferred_to_seller,
@@ -74,7 +75,7 @@ export const payoutBucket = (order: Record<string, any>): Exclude<PayoutQueueSta
 };
 
 /** What the seller receives, in major units, using the same rule as the Stripe transfer. */
-export const payoutAmountFor = (order: { total_amount?: number | string | null; amount?: number | string | null; platform_fee?: number | string | null }): number =>
+export const payoutAmountFor = (order: { total_amount?: number | string | null; amount?: number | string | null; platform_fee?: number | string | null; seller_fee?: number | string | null }): number =>
     computeReleaseAmounts(order).transferCents / 100;
 
 const LEGACY_OPEN_STATUSES = ['completed', 'delivered'];

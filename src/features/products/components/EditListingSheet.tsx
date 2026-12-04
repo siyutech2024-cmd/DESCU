@@ -6,6 +6,7 @@ import { notify } from '@/lib/toast';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button, Field, inputClass } from '@/components/ui/primitives';
 import type { Product } from '@/types';
+import { SellerFeeHint } from './SellerFeeHint';
 
 /**
  * Edit title / price / description of your own listing. A price-only change stays live;
@@ -57,6 +58,7 @@ export const EditListingSheet: React.FC<{ product: Product | null; onClose: () =
                 <Field label={`${t('modal.label.price')} (${product.currency || 'MXN'})`} htmlFor="edit-price">
                     <input id="edit-price" type="number" inputMode="decimal" min={1} value={price} onChange={e => setPrice(e.target.value)} className={`${inputClass} text-lg font-bold tabular-nums`} />
                 </Field>
+                <SellerFeeHint price={price} currency={product.currency || 'MXN'} className="-mt-2" />
                 <Field label={t('modal.label.desc')} htmlFor="edit-desc">
                     <textarea id="edit-desc" rows={5} maxLength={5000} value={description} onChange={e => setDescription(e.target.value)} className={`${inputClass} h-auto py-3 resize-none`} />
                 </Field>

@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { Loader2, Truck } from 'lucide-react';
-import { toast } from 'react-hot-toast';
-import { api, ApiError } from '@/lib/api/client';
+import React, { useEffect, useState } from 'react';
+import { Truck } from 'lucide-react';
+import { api } from '@/lib/api/client';
+import { notify } from '@/lib/toast';
+import { useLanguage } from '@/i18n';
 import { Sheet } from '@/components/ui/Sheet';
+import { Button, Field, inputClass } from '@/components/ui/primitives';
 
 interface ShipmentModalProps {
     isOpen: boolean;
@@ -11,34 +13,31 @@ interface ShipmentModalProps {
     onSuccess: () => void;
 }
 
+/** Carriers offered to sellers in Mexico; the stored value is the carrier's own name. */
+const CARRIERS = ['Estafeta', 'DHL', 'FedEx', 'Paquetexpress', 'Redpack', 'UPS', 'Correos de México'] as const;
+const OTHER = 'Other';
+
+/** Seller marks an order as shipped with carrier and tracking number. */
 export const ShipmentModal: React.FC<ShipmentModalProps> = ({ isOpen, onClose, orderId, onSuccess }) => {
+    const { t } = useLanguage();
     const [carrier, setCarrier] = useState('');
     const [trackingNumber, setTrackingNumber] = useState('');
     const [loading, setLoading] = useState(false);
 
-    if (!isOpen) return null;
+    useEffect(() => {
+        if (isOpen) { setCarrier(''); setTrackingNumber(''); }
+    }, [isOpen, orderId]);
 
-    const handleSubmit = async (e: React.FormEvent) => {
+    const submit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
-
         try {
-            await api.post('/api/orders/ship', {
-                orderId,
-                carrier,
-                trackingNumber
-            }, { auth: 'optional' });
-
-            toast.success('Order marked as shipped!');
+            await api.post('/api/orders/ship', { orderId, carrier, trackingNumber: trackingNumber.trim() }, { auth: 'required' });
+            notify.success(t('ship.saved'));
             onSuccess();
             onClose();
         } catch (error) {
-            if (error instanceof ApiError) {
-                const err = error.body as any;
-                toast.error(err?.error || 'Failed to update shipment');
-            } else {
-                toast.error('Network error');
-            }
+            notify.fromError(error, t('ship.save_failed'));
         } finally {
             setLoading(false);
         }
@@ -48,54 +47,36 @@ export const ShipmentModal: React.FC<ShipmentModalProps> = ({ isOpen, onClose, o
         <Sheet
             open={isOpen}
             onClose={onClose}
+            variant="bottom"
             size="md"
-            title={
-                <span className="flex items-center gap-2 text-gray-800">
-                    <Truck className="text-brand-600" />
-                    Shipment Details
-                </span>
-            }
+            layer="modal-top"
+            closeLabel={t('modal.close')}
+            title={<span className="flex items-center gap-2"><Truck size={20} className="text-brand-600" />{t('ship.title')}</span>}
         >
-            <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Carrier / Courier</label>
-                    <select
-                        value={carrier}
-                        onChange={e => setCarrier(e.target.value)}
-                        className="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 bg-white"
-                        required
-                    >
-                        <option value="">Select Carrier</option>
-                        <option value="DHL">DHL</option>
-                        <option value="FedEx">FedEx</option>
-                        <option value="UPS">UPS</option>
-                        <option value="Estafeta">Estafeta (MX)</option>
-                        <option value="Correos de Mexico">Correos de Mexico</option>
-                        <option value="Other">Other</option>
+            <form onSubmit={submit} className="space-y-4 pb-2">
+                <Field label={t('ship.carrier')} htmlFor="ship-carrier">
+                    <select id="ship-carrier" value={carrier} onChange={e => setCarrier(e.target.value)} className={inputClass} required>
+                        <option value="">{t('ship.carrier_select')}</option>
+                        {CARRIERS.map(c => <option key={c} value={c}>{c}</option>)}
+                        <option value={OTHER}>{t('ship.carrier_other')}</option>
                     </select>
-                </div>
+                </Field>
 
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Tracking Number</label>
+                <Field label={t('ship.tracking')} htmlFor="ship-tracking" hint={t('ship.tracking_hint')}>
                     <input
+                        id="ship-tracking"
                         type="text"
                         value={trackingNumber}
                         onChange={e => setTrackingNumber(e.target.value)}
-                        className="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-mono"
-                        placeholder="e.g. 1Z9999999999999999"
+                        className={`${inputClass} font-mono`}
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        maxLength={100}
                         required
                     />
-                </div>
+                </Field>
 
-                <div className="pt-2">
-                    <button
-                        type="submit"
-                        disabled={loading || !carrier || !trackingNumber}
-                        className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 rounded-xl disabled:opacity-50 flex items-center justify-center gap-2"
-                    >
-                        {loading ? <Loader2 className="animate-spin" /> : 'Confirm Shipment'}
-                    </button>
-                </div>
+                <Button type="submit" block size="lg" loading={loading} disabled={!carrier || !trackingNumber.trim()} icon={<Truck size={18} />}>{t('ship.confirm')}</Button>
             </form>
         </Sheet>
     );

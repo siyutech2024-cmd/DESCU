@@ -26,6 +26,7 @@ import { SellModal } from '@/features/products/components/SellModal';
 import { CheckoutModal } from '@/features/products/components/CheckoutModal';
 import { UserProfile } from '@/features/users/components/UserProfile';
 import { OrderStatusCard } from '@/features/orders/components/OrderStatusCard';
+import { MeetupArrangementModal } from '@/features/orders/components/MeetupArrangementModal';
 import { LoginModal } from '@/features/auth/components/LoginModal';
 import { HomePage } from '@/pages/HomePage';
 import { HowItWorksPage } from '@/pages/HowItWorksPage';
@@ -67,9 +68,12 @@ const feed: Product[] = Array.from({ length: 8 }, (_, i) => ({
 const orders: Order[] = [
     { id: 'da555c3f-0001', product_id: 'p1', buyer_id: 'me', seller_id: 'ana', order_type: 'meetup', payment_method: 'cash', status: 'paid', product_amount: 300, shipping_fee: 0, platform_fee: 0, total_amount: 300, currency: 'MXN', created_at: new Date().toISOString(), product },
     { id: 'da555c3f-0002', product_id: 'f0', buyer_id: 'me', seller_id: 'luis', order_type: 'shipping', payment_method: 'online', status: 'shipped', product_amount: 5000, shipping_fee: 50, platform_fee: 250, total_amount: 5300, currency: 'MXN', created_at: new Date(Date.now() - 86400_000 * 3).toISOString(), product: feed[0], tracking_number: 'DHL123456789' },
-    { id: 'da555c3f-0003', product_id: 'f1', buyer_id: 'me', seller_id: 'luis', order_type: 'meetup', payment_method: 'online', status: 'meetup_arranged', product_amount: 3200, shipping_fee: 0, platform_fee: 160, total_amount: 3360, currency: 'MXN', created_at: new Date(Date.now() - 86400_000 * 5).toISOString(), product: feed[1], meetup_location: 'Starbucks Reforma 222', meetup_time: new Date(Date.now() + 86400_000).toISOString(), seller_confirmed_at: new Date().toISOString() },
+    { id: 'da555c3f-0003', product_id: 'f1', buyer_id: 'me', seller_id: 'luis', order_type: 'meetup', payment_method: 'online', status: 'meetup_arranged', product_amount: 3200, shipping_fee: 0, platform_fee: 160, total_amount: 3360, currency: 'MXN', created_at: new Date(Date.now() - 86400_000 * 5).toISOString(), product: feed[1], meetup_location: 'Starbucks — Paseo de la Reforma 222, Juárez, Ciudad de México', meetup_location_lat: 19.4270, meetup_location_lng: -99.1617, meetup_time: new Date(Date.now() + 86400_000).toISOString(), seller_confirmed_at: new Date().toISOString() },
     { id: 'da555c3f-0004', product_id: 'f2', buyer_id: 'me', seller_id: 'ana', order_type: 'meetup', payment_method: 'cash', status: 'completed', product_amount: 4500, shipping_fee: 0, platform_fee: 0, total_amount: 4500, currency: 'MXN', created_at: new Date(Date.now() - 86400_000 * 20).toISOString(), product: feed[2] },
 ];
+
+// The same card as the seller sees it: an online order with the seller fee deducted.
+const soldOrder: Order = { id: 'da555c3f-0005', product_id: 'f3', buyer_id: 'ana', seller_id: 'me', order_type: 'shipping', payment_method: 'online', status: 'paid', product_amount: 1000, shipping_fee: 50, platform_fee: 50, seller_fee: 55, total_amount: 1100, currency: 'MXN', created_at: new Date().toISOString(), product: feed[3] };
 
 const Frame: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <div className="min-h-dvh bg-gradient-to-br from-indigo-50/50 via-purple-50/50 to-pink-50/50 flex flex-col font-sans text-gray-900">
@@ -115,6 +119,8 @@ const Gallery: React.FC = () => {
     if (view === 'how') return <Frame><HowItWorksPage onSellClick={() => undefined} /></Frame>;
     if (view === 'profile') return <Frame><UserProfile user={me} userProducts={[feed[0], feed[5], { ...feed[2], status: 'pending_review' }, feed[3]]} onUpdateUser={() => undefined} onBack={() => undefined} onProductClick={() => undefined} onBoostProduct={() => undefined} favorites={new Set(['f1'])} allProducts={feed} /></Frame>;
     if (view === 'orders') return <Frame><div className="max-w-3xl mx-auto w-full px-4 pt-4 space-y-3">{orders.map(o => <OrderStatusCard key={o.id} order={o} currentUser={me} actions={o.status === 'shipped' ? [<Button key="d" size="sm" variant="ghost" className="text-red-600">Disputa</Button>, <Button key="c" size="sm">Confirmar recepción</Button>] : o.status === 'paid' ? <Button size="sm" variant="ghost" className="text-gray-500">Cancelar</Button> : undefined} />)}</div></Frame>;
+    if (view === 'meetup') return <Frame><MeetupArrangementModal isOpen onClose={() => undefined} order={new URLSearchParams(location.search).get('saved') ? orders[2] : orders[0]} onSuccess={() => undefined} /></Frame>;
+    if (view === 'sold') return <Frame><div className="max-w-3xl mx-auto w-full px-4 pt-4 space-y-3"><OrderStatusCard order={soldOrder} currentUser={me} /></div></Frame>;
     if (view === 'sell') return <Frame><SellModal isOpen onClose={() => undefined} onSubmit={() => undefined} user={me} userLocation={{ latitude: 19.4, longitude: -99.1 }} /></Frame>;
     if (view === 'checkout') return <Frame><CheckoutModal isOpen onClose={() => undefined} product={product} user={me} /></Frame>;
     if (view === 'login') return <Frame><LoginModal isOpen onClose={() => undefined} onLogin={() => undefined} /></Frame>;

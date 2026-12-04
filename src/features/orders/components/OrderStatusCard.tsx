@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Clock, CheckCircle, MapPin, ChevronRight, Package, Truck, Handshake, Banknote, CreditCard } from 'lucide-react';
+import { Clock, CheckCircle, MapPin, ChevronRight, Package, Truck, Handshake, Banknote, CreditCard, Navigation } from 'lucide-react';
 import { Order, User } from '@/types';
 import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
@@ -13,6 +13,9 @@ import { orderStatusLabel, orderStatusTone } from '../orderStatusLabel';
 import { MeetupArrangementModal } from './MeetupArrangementModal';
 import { RatingModal } from '@/features/users/components/RatingModal';
 import { submitRating } from '@/services/ratingService';
+import { sellerNetOfOrder } from '@/lib/pricing';
+import { MapPreview } from '@/features/location/MapPreview';
+import { directionsUrl, hasCoords, mapSearchUrl } from '@/features/location/places';
 import { Star } from 'lucide-react';
 
 interface OrderStatusCardProps {
@@ -97,11 +100,16 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
 
     const createdAt = (order as any).created_at ? new Date((order as any).created_at) : null;
     const total = Number(order.total_amount || 0);
+    // The headline amount is what the buyer pays; on online orders the seller also sees what reaches them.
+    const sellerNet = !isBuyer && order.payment_method === 'online' && !['cancelled', 'refunded'].includes(order.status) ? sellerNetOfOrder(order) : null;
 
     /** Location / time of the meetup with an Arrange / Update button. */
     const renderMeetupDetails = () => {
         const hasDetails = !!order.meetup_location;
         const canArrange = !CLOSED_STATUSES.includes(order.status);
+        const point = { lat: order.meetup_location_lat, lng: order.meetup_location_lng };
+        // Directions to the pin when there is one; otherwise a map search for the written place.
+        const mapsUrl = !hasDetails ? null : hasCoords(point) ? directionsUrl(point.lat, point.lng) : mapSearchUrl(order.meetup_location!);
         return (
             <div className="rounded-xl border border-gray-100 bg-gray-50 p-3.5">
                 <div className="flex items-start gap-3">
@@ -124,6 +132,12 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
                         </Button>
                     )}
                 </div>
+                {hasDetails && canArrange && hasCoords(point) && <MapPreview lat={point.lat} lng={point.lng} heightClass="h-32" className="mt-3" />}
+                {mapsUrl && canArrange && (
+                    <a href={mapsUrl} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:underline min-h-[32px]">
+                        <Navigation size={14} />{t(hasCoords(point) ? 'location.navigate' : 'location.open_maps')}
+                    </a>
+                )}
                 <MeetupArrangementModal isOpen={isMeetupModalOpen} onClose={() => setIsMeetupModalOpen(false)} order={order} onSuccess={refresh} />
             </div>
         );
@@ -193,6 +207,12 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
                         {createdAt && !Number.isNaN(createdAt.getTime()) && <span className="tabular-nums">{createdAt.toLocaleDateString(locale, { day: 'numeric', month: 'short' })}</span>}
                         <span className="sm:hidden text-gray-400 font-mono">#{order.id.slice(0, 8)}</span>
                     </span>
+                    {sellerNet && (
+                        <span className="block mt-1 text-xs text-gray-600">
+                            <span className="font-bold text-gray-900 tabular-nums">{t('orders.seller_net').replace('{0}', formatCurrency(sellerNet.net, order.currency || 'MXN'))}</span>
+                            {sellerNet.sellerFee > 0 && <span className="tabular-nums"> · {t('orders.seller_fee_note').replace('{0}', formatCurrency(sellerNet.sellerFee, order.currency || 'MXN'))}</span>}
+                        </span>
+                    )}
                 </span>
                 <ChevronRight size={16} className="text-gray-300 flex-shrink-0 mt-5" />
             </button>

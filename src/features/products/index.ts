@@ -14,4 +14,3 @@ export { SellModal } from './components/SellModal';
 export { CheckoutModal } from './components/CheckoutModal';
 export { AddressForm } from './components/AddressForm';
 export { AddressList } from './components/AddressList';
-export { LocationPicker } from './components/LocationPicker';

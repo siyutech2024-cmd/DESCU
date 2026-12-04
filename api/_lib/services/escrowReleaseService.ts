@@ -41,6 +41,7 @@ export interface ReleasableOrder extends OrderLike {
     total_amount?: number | string | null;
     amount?: number | string | null;
     platform_fee?: number | string | null;
+    seller_fee?: number | string | null;
     transferred_to_seller?: boolean | null;
     stripe_transfer_id?: string | null;
     [key: string]: unknown;
@@ -75,14 +76,16 @@ export const releaseEscrow = async (order: ReleasableOrder, ctx: ReleaseContext)
     let newStatus: 'completed' | 'completed_pending_payout' = 'completed';
     let transferId: string | null = order.stripe_transfer_id ?? null;
     const currency = String(order.currency || 'mxn').toLowerCase();
-    const { totalCents, platformFeeCents, transferCents } = computeReleaseAmounts(order);
+    const { totalCents, platformFeeCents, sellerFeeCents, transferCents } = computeReleaseAmounts(order);
+    // What the platform keeps on this order: the buyer's service fee plus the seller's.
+    const keptCents = platformFeeCents + sellerFeeCents;
     let transferAmount = 0;
     let platformFeeCollected = 0;
 
     if (isOnlinePayment && order.transferred_to_seller) {
         // Money already moved (e.g. a previous attempt finalised the transfer but not the status).
         transferAmount = transferCents;
-        platformFeeCollected = platformFeeCents;
+        platformFeeCollected = keptCents;
     } else if (isOnlinePayment) {
         const { data: seller, error: sellerError } = await supabase
             .from('sellers')
@@ -107,13 +110,16 @@ export const releaseEscrow = async (order: ReleasableOrder, ctx: ReleaseContext)
                         order_id: orderId,
                         seller_id: order.seller_id,
                         platform_fee: platformFeeCents,
+                        // Only on orders that carry one, so a retry of an older order sends the
+                        // exact parameters of its first attempt.
+                        ...(sellerFeeCents > 0 ? { seller_fee: sellerFeeCents } : {}),
                         original_amount: totalCents,
                     },
                     description: `DESCU Order ${orderId} - Escrow Release`,
                 }, { idempotencyKey: `escrow_release_${orderId}` });
                 transferId = transfer.id;
                 transferAmount = transferCents;
-                platformFeeCollected = platformFeeCents;
+                platformFeeCollected = keptCents;
             } catch (transferError: any) {
                 console.error('[Escrow Release] Transfer failed:', transferError);
                 newStatus = 'completed_pending_payout';

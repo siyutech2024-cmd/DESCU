@@ -19,7 +19,7 @@ export interface DetailedLocationInfo {
 export const reverseGeocode = async (latitude: number, longitude: number): Promise<string> => {
     try {
         // Use our backend proxy to avoid CORS issues
-        const data = await api.get<{ address: Record<string, string> }>('/api/location/reverse', { params: { lat: latitude, lon: longitude } });
+        const data = await api.get<{ address: Record<string, string> }>('/api/location/reverse', { params: { lat: latitude.toFixed(3), lon: longitude.toFixed(3) } });
 
         // Extract the most relevant city/town name
         // Nominatim returns address object with varying keys depending on location type
@@ -116,7 +116,6 @@ export const getDetailedLocation = async (
         if (cached) {
             const { data, ts } = JSON.parse(cached);
             if (Date.now() - ts < 3600000) { // 1 hour TTL
-                console.log('[LocationService] 使用缓存:', cacheKey);
                 return data as DetailedLocationInfo;
             }
         }
@@ -124,7 +123,8 @@ export const getDetailedLocation = async (
 
     try {
         // Use our backend proxy to avoid CORS issues
-        const data = await api.get<{ address: Record<string, string> }>('/api/location/reverse', { params: { lat: latitude, lon: longitude } });
+        // Same ~100 m rounding as the local cache key, so the CDN can answer for neighbours too.
+        const data = await api.get<{ address: Record<string, string> }>('/api/location/reverse', { params: { lat: latitude.toFixed(3), lon: longitude.toFixed(3) } });
         const address = data.address;
 
         // Extract location components with priority
@@ -156,8 +156,6 @@ export const getDetailedLocation = async (
             displayName
         };
 
-        console.log('[LocationService] 解析结果:', result);
-
         // Persist to cache
         try {
             localStorage.setItem(cacheKey, JSON.stringify({ data: result, ts: Date.now() }));
@@ -169,7 +167,7 @@ export const getDetailedLocation = async (
         // Return fallback with empty display name
         return {
             city: 'Unknown',
-            displayName: '定位中...'
+            displayName: ''
         };
     }
 };

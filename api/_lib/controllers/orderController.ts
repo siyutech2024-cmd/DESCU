@@ -76,12 +76,14 @@ export const createOrder = asyncHandler<AuthenticatedRequest>(async (req, res) =
     // An offer the seller accepted for this buyer replaces the listing price for this order.
     const deal = await acceptedOfferFor(productId, buyerId);
     const unitPrice = deal ? Number(deal.offered_price) : Number(product.price);
-    const { productAmount, shippingFee, platformFee, totalAmount } = computeOrderAmounts(unitPrice, orderType, paymentMethod);
+    const { productAmount, shippingFee, platformFee, totalAmount, sellerFee } = computeOrderAmounts(unitPrice, orderType, paymentMethod);
 
     const orderData: Record<string, unknown> = {
         product_id: productId, buyer_id: buyerId, seller_id: product.seller_id,
         order_type: orderType, payment_method: paymentMethod,
         product_amount: productAmount, shipping_fee: shippingFee, platform_fee: platformFee, total_amount: totalAmount,
+        // Fixed now, at the terms in force when the order was placed (null = no seller fee: cash).
+        seller_fee: paymentMethod === 'online' ? sellerFee : null,
         currency, status: initialOrderStatus(paymentMethod),
         expires_at: new Date(Date.now() + ORDER_PAYMENT_WINDOW_MS),
     };

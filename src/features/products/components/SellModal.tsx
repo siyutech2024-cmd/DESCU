@@ -12,6 +12,7 @@ import { showToast } from '@/lib/toast';
 import { uploadProductImage } from '@/services/supabase';
 import { Sheet } from '@/components/ui/Sheet';
 import { currencyForCountry } from '../../../../api/_lib/domain/markets';
+import { SellerFeeHint } from './SellerFeeHint';
 
 const MAX_IMAGES = 5;
 
@@ -529,6 +530,8 @@ export const SellModal: React.FC<SellModalProps> = ({ isOpen, onClose, onSubmit,
                 </select>
               </div>
             </div>
+
+            <SellerFeeHint price={formData.price} currency={listingCurrency} className="-mt-2" />
 
             <div>
               <label className="block text-sm font-bold text-gray-700 mb-1.5">{t('modal.label.desc')}</label>

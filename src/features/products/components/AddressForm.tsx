@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Loader2, MapPin } from 'lucide-react';
+import { useLanguage } from '@/i18n';
+import { Button, Field, inputClass } from '@/components/ui/primitives';
 
 interface AddressFormProps {
     initialData?: any;
@@ -7,7 +8,11 @@ interface AddressFormProps {
     onCancel: () => void;
 }
 
+const COUNTRIES = ['MX', 'US', 'CN'] as const;
+
+/** Shipping address (new or edit). */
 export const AddressForm: React.FC<AddressFormProps> = ({ initialData, onSubmit, onCancel }) => {
+    const { t, language } = useLanguage();
     const [formData, setFormData] = useState({
         recipient_name: initialData?.recipient_name || '',
         phone_number: initialData?.phone_number || '',
@@ -19,6 +24,10 @@ export const AddressForm: React.FC<AddressFormProps> = ({ initialData, onSubmit,
         is_default: initialData?.is_default || false,
     });
     const [loading, setLoading] = useState(false);
+
+    const countryNames = (() => {
+        try { return new Intl.DisplayNames([language], { type: 'region' }); } catch { return null; }
+    })();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -33,139 +42,44 @@ export const AddressForm: React.FC<AddressFormProps> = ({ initialData, onSubmit,
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         const { name, value, type } = e.target;
         const checked = (e.target as HTMLInputElement).checked;
-        setFormData(prev => ({
-            ...prev,
-            [name]: type === 'checkbox' ? checked : value
-        }));
+        setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
     };
+
+    const text = (name: keyof typeof formData, autoComplete: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+        <input id={`addr-${name}`} name={name} type="text" required value={String(formData[name])} onChange={handleChange} autoComplete={autoComplete} className={inputClass} {...extra} />
+    );
 
     return (
         <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="flex gap-4">
-                <div className="flex-1">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
-                    <input
-                        type="text"
-                        name="recipient_name"
-                        required
-                        value={formData.recipient_name}
-                        onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
-                        placeholder="Recipient Name"
-                    />
-                </div>
-                <div className="flex-1">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
-                    <input
-                        type="tel"
-                        name="phone_number"
-                        required
-                        value={formData.phone_number}
-                        onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
-                        placeholder="+52 55 1234 5678"
-                    />
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label={t('address.name')} htmlFor="addr-recipient_name">{text('recipient_name', 'name')}</Field>
+                <Field label={t('address.phone')} htmlFor="addr-phone_number">{text('phone_number', 'tel', { type: 'tel', inputMode: 'tel', placeholder: '+52 55 1234 5678' })}</Field>
             </div>
 
-            <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Street Address</label>
-                <div className="relative">
-                    <MapPin className="absolute left-3 top-3 text-gray-400" size={18} />
-                    <input
-                        type="text"
-                        name="street_address"
-                        required
-                        value={formData.street_address}
-                        onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-lg p-2.5 pl-10 focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
-                        placeholder="Street, number, apt, suite, etc."
-                    />
-                </div>
+            <Field label={t('address.street')} htmlFor="addr-street_address" hint={t('address.street_hint')}>{text('street_address', 'street-address')}</Field>
+
+            <div className="grid grid-cols-2 gap-4">
+                <Field label={t('address.city')} htmlFor="addr-city">{text('city', 'address-level2')}</Field>
+                <Field label={t('address.state')} htmlFor="addr-state">{text('state', 'address-level1')}</Field>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
-                    <input
-                        type="text"
-                        name="city"
-                        required
-                        value={formData.city}
-                        onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
-                        placeholder="City"
-                    />
-                </div>
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">State</label>
-                    <input
-                        type="text"
-                        name="state"
-                        required
-                        value={formData.state}
-                        onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
-                        placeholder="State / Province"
-                    />
-                </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Zip Code</label>
-                    <input
-                        type="text"
-                        name="zip_code"
-                        required
-                        value={formData.zip_code}
-                        onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
-                        placeholder="Zip Code"
-                    />
-                </div>
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Country</label>
-                    <select
-                        name="country"
-                        value={formData.country}
-                        onChange={handleChange}
-                        className="w-full border border-gray-300 rounded-lg p-2.5 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 bg-white"
-                    >
-                        <option value="MX">Mexico</option>
-                        <option value="US">United States</option>
-                        <option value="CN">China</option>
+                <Field label={t('address.zip')} htmlFor="addr-zip_code">{text('zip_code', 'postal-code', { inputMode: 'numeric' })}</Field>
+                <Field label={t('address.country')} htmlFor="addr-country">
+                    <select id="addr-country" name="country" value={formData.country} onChange={handleChange} autoComplete="country" className={inputClass}>
+                        {COUNTRIES.map(c => <option key={c} value={c}>{countryNames?.of(c) ?? c}</option>)}
                     </select>
-                </div>
+                </Field>
             </div>
 
-            <div className="flex items-center gap-2">
-                <input
-                    type="checkbox"
-                    id="is_default"
-                    name="is_default"
-                    checked={formData.is_default}
-                    onChange={handleChange}
-                    className="w-4 h-4 text-brand-600 border-gray-300 rounded focus:ring-brand-500"
-                />
-                <label htmlFor="is_default" className="text-sm text-gray-700">Set as default address</label>
-            </div>
+            <label htmlFor="addr-is_default" className="flex items-center gap-2.5 min-h-[44px] text-sm text-gray-700 cursor-pointer">
+                <input type="checkbox" id="addr-is_default" name="is_default" checked={formData.is_default} onChange={handleChange} className="w-5 h-5 text-brand-600 border-gray-300 rounded focus:ring-brand-500" />
+                {t('address.default')}
+            </label>
 
-            <div className="flex gap-3 pt-2">
-                <button
-                    type="button"
-                    onClick={onCancel}
-                    className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50 transition-colors"
-                >
-                    Cancel
-                </button>
-                <button
-                    type="submit"
-                    disabled={loading}
-                    className="flex-1 px-4 py-2 bg-brand-600 text-white rounded-lg font-medium hover:bg-brand-700 transition-colors flex items-center justify-center gap-2"
-                >
-                    {loading ? <Loader2 className="animate-spin" size={18} /> : 'Save Address'}
-                </button>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+                <Button type="button" variant="secondary" size="lg" onClick={onCancel}>{t('common.cancel')}</Button>
+                <Button type="submit" size="lg" loading={loading}>{t('address.save')}</Button>
             </div>
         </form>
     );

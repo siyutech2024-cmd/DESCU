@@ -14,6 +14,7 @@ import { orderStatusLabel, orderStatusTone } from '@/features/orders/orderStatus
 import { useRegion } from '@/contexts/RegionContext';
 import { ReportModal } from '@/features/users/components/ReportModal';
 import { MeetupArrangementModal } from '@/features/orders/components/MeetupArrangementModal';
+import { openInMapsUrl } from '@/features/location/places';
 import { Button, Chip, IconButton } from '@/components/ui/primitives';
 import { OrderStatusMessage } from './OrderStatusMessage';
 import { PriceNegotiationCard } from './PriceNegotiationCard';
@@ -303,11 +304,15 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
             )}
           </div>
           {activeOrder?.meetup_location && (
-            <div className="mt-1.5 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-xs text-brand-800">
+            <a
+              href={openInMapsUrl({ label: activeOrder.meetup_location, lat: activeOrder.meetup_location_lat, lng: activeOrder.meetup_location_lng })}
+              target="_blank" rel="noopener noreferrer" title={t('location.open_maps')}
+              className="mt-1.5 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-xs text-brand-800 hover:bg-brand-100 transition-colors"
+            >
               <MapPin size={12} className="flex-shrink-0" />
               <span className="truncate font-medium flex-1">{activeOrder.meetup_location}</span>
               {activeOrder.meetup_time && <><Clock size={12} className="flex-shrink-0" /><span className="tabular-nums">{new Date(activeOrder.meetup_time).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}</span></>}
-            </div>
+            </a>
           )}
         </div>
       </div>

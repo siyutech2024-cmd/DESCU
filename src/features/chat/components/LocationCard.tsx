@@ -4,6 +4,8 @@ import { useLanguage } from '@/i18n';
 import { notify } from '@/lib/toast';
 import { Button } from '@/components/ui/primitives';
 import { MessageCard, CardFooter } from './MessageCard';
+import { MapPreview } from '@/features/location/MapPreview';
+import { directionsUrl } from '@/features/location/places';
 
 interface LocationCardProps {
     content: {
@@ -22,9 +24,7 @@ export const LocationCard: React.FC<LocationCardProps> = ({ content, senderName,
     const { name, address, lat, lng } = content;
     const [copied, setCopied] = React.useState(false);
 
-    const embedUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.008},${lat - 0.005},${lng + 0.008},${lat + 0.005}&layer=mapnik&marker=${lat},${lng}`;
-    const navigationUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-    const viewMapUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+    const navigationUrl = directionsUrl(lat, lng);
 
     const copyAddress = async () => {
         try {
@@ -43,10 +43,7 @@ export const LocationCard: React.FC<LocationCardProps> = ({ content, senderName,
             label={isMe || !senderName ? t('location.share_title') : t('location.shared_by').replace('{0}', senderName)}
             title={name}
         >
-            <a href={viewMapUrl} target="_blank" rel="noopener noreferrer" className="block relative mx-4 rounded-xl overflow-hidden border border-gray-100 bg-gray-50" title={t('location.click_map')}>
-                <iframe src={embedUrl} className="w-full h-36 border-0 pointer-events-none" title={t('location.map_preview')} loading="lazy" tabIndex={-1} />
-                <span className="absolute inset-0" aria-hidden="true" />
-            </a>
+            <MapPreview lat={lat} lng={lng} className="mx-4" />
             <p className="px-4 pt-3 pb-1 text-sm text-gray-600 leading-relaxed line-clamp-3">{address}</p>
             <CardFooter className="grid grid-cols-2 gap-2">
                 <Button size="sm" icon={<Navigation size={16} />} onClick={() => window.open(navigationUrl, '_blank', 'noopener')}>{t('location.navigate')}</Button>

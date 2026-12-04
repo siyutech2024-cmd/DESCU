@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { MapPin, LocateFixed, Search, Loader2, Check } from 'lucide-react';
 import { sendRichMessage } from '@/services/chatService';
 import { useLanguage } from '@/i18n';
-import { api } from '@/lib/api/client';
+import { useRegion } from '@/contexts/RegionContext';
+import { currentPlace, searchCountry, searchPlaces, type Place } from '@/features/location/places';
 import { notify } from '@/lib/toast';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button, inputClass } from '@/components/ui/primitives';
@@ -14,23 +15,10 @@ interface LocationSenderProps {
     onClose: () => void;
 }
 
-interface Place { name: string; address: string; lat: number; lng: number }
-
-/** Compact "street, neighbourhood, city" from a Nominatim address object. */
-const shortAddress = (a: Record<string, string> | undefined, fallback: string) => {
-    if (!a) return fallback;
-    const parts = [
-        a.road && a.house_number ? `${a.road} ${a.house_number}` : a.road,
-        a.suburb || a.neighbourhood || a.quarter,
-        a.city || a.town || a.village || a.municipality,
-        a.state,
-    ].filter(Boolean);
-    return parts.length ? parts.join(', ') : fallback;
-};
-
 /** Bottom sheet to share a meeting point: current position or a searched place. */
 export const LocationSender: React.FC<LocationSenderProps> = ({ open, conversationId, onSent, onClose }) => {
     const { t, language } = useLanguage();
+    const { region } = useRegion();
     const [isLocating, setIsLocating] = useState(false);
     const [isSearching, setIsSearching] = useState(false);
     const [isSending, setIsSending] = useState(false);
@@ -41,26 +29,16 @@ export const LocationSender: React.FC<LocationSenderProps> = ({ open, conversati
     const reset = () => { setQuery(''); setResults([]); setSelected(null); };
     const close = () => { reset(); onClose(); };
 
-    const useCurrentLocation = () => {
-        if (!navigator.geolocation) { notify.error(t('location.geo_unsupported')); return; }
+    const useCurrentLocation = async () => {
         setIsLocating(true);
-        navigator.geolocation.getCurrentPosition(
-            async ({ coords }) => {
-                const { latitude: lat, longitude: lng } = coords;
-                let address = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-                let name = t('location.current_name');
-                try {
-                    const data = await api.get<{ address?: Record<string, string>; name?: string }>('/api/location/reverse', { params: { lat, lon: lng } });
-                    address = shortAddress(data.address, address);
-                    if (data.address?.road) name = data.address.road;
-                } catch { /* keep coordinates */ }
-                setSelected({ name, address, lat, lng });
-                setResults([]);
-                setIsLocating(false);
-            },
-            () => { notify.error(t('location.geo_denied')); setIsLocating(false); },
-            { enableHighAccuracy: true, timeout: 10000 },
-        );
+        try {
+            setSelected(await currentPlace(t('location.current_name')));
+            setResults([]);
+        } catch (e) {
+            notify.error(t((e as Error).message === 'unsupported' ? 'location.geo_unsupported' : 'location.geo_denied'));
+        } finally {
+            setIsLocating(false);
+        }
     };
 
     const search = async () => {
@@ -68,7 +46,7 @@ export const LocationSender: React.FC<LocationSenderProps> = ({ open, conversati
         if (q.length < 2) return;
         setIsSearching(true);
         try {
-            const rows = await api.get<Place[]>('/api/location/search', { params: { q, lang: language } });
+            const rows = await searchPlaces(q, { lang: language, country: searchCountry(region) });
             setResults(rows);
             if (rows.length === 0) notify.info(t('location.not_found'));
         } catch {

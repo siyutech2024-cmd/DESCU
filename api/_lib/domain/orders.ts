@@ -15,6 +15,14 @@ export type PaymentMethod = typeof PAYMENT_METHODS[number];
 export const PLATFORM_FEE_RATE = 0.05;
 /** Flat shipping fee in MXN. */
 export const SHIPPING_FEE_MXN = 50;
+/**
+ * Seller-side service fee on orders paid online: a share of the item price plus a fixed
+ * amount per order, deducted from the seller's payout. Cash sales in person carry no fee.
+ * Stored on each order at creation (`orders.seller_fee`), so changing these numbers never
+ * changes what an existing order pays out.
+ */
+export const SELLER_FEE_RATE = 0.05;
+export const SELLER_FEE_FIXED_MXN = 5;
 
 /** Statuses from which a buyer/seller "confirm" is meaningful (= goods/money in flight). */
 export const CONFIRMABLE_STATUSES = IN_FLIGHT_STATUSES;
@@ -63,21 +71,42 @@ export const confirmBlockReason = (order: OrderLike): string | null => {
 export interface OrderAmounts {
     productAmount: number;
     shippingFee: number;
+    /** Paid by the buyer on top of the price. */
     platformFee: number;
+    /** What the buyer is charged. */
     totalAmount: number;
+    /** Deducted from the seller's payout (online orders only). */
+    sellerFee: number;
+    /** What the seller receives: price + shipping − seller fee. */
+    sellerPayout: number;
 }
+
+/** Seller fee for an order of this item price; never more than the item price itself. */
+export const computeSellerFee = (productAmount: number, paymentMethod: PaymentMethod): number =>
+    paymentMethod === 'online'
+        ? Math.min(round2(productAmount), round2(productAmount * SELLER_FEE_RATE + SELLER_FEE_FIXED_MXN))
+        : 0;
 
 /** Amounts in major units (MXN) as stored on the order row. */
 export const computeOrderAmounts = (price: number, orderType: OrderType, paymentMethod: PaymentMethod): OrderAmounts => {
     const productAmount = round2(price);
     const shippingFee = orderType === 'shipping' ? SHIPPING_FEE_MXN : 0;
     const platformFee = paymentMethod === 'online' ? round2(productAmount * PLATFORM_FEE_RATE) : 0;
-    return { productAmount, shippingFee, platformFee, totalAmount: round2(productAmount + shippingFee + platformFee) };
+    const sellerFee = computeSellerFee(productAmount, paymentMethod);
+    return {
+        productAmount, shippingFee, platformFee,
+        totalAmount: round2(productAmount + shippingFee + platformFee),
+        sellerFee,
+        sellerPayout: round2(productAmount + shippingFee - sellerFee),
+    };
 };
 
 export interface ReleaseAmounts {
     totalCents: number;
+    /** Buyer-side fee kept by the platform. */
     platformFeeCents: number;
+    /** Seller-side fee kept by the platform (0 on orders created before it existed). */
+    sellerFeeCents: number;
     transferCents: number;
 }
 
@@ -85,12 +114,14 @@ export interface ReleaseAmounts {
  * What the seller receives when escrow is released, in cents.
  * Legacy rows may lack `platform_fee` (or use `amount` instead of `total_amount`);
  * then the standard commission is applied so an admin release and a buyer confirm
- * always pay out the same number.
+ * always pay out the same number. `seller_fee` is only ever what was stored on the order:
+ * orders created before the seller fee existed have none and pay out exactly as before.
  */
 export const computeReleaseAmounts = (order: {
     total_amount?: number | string | null;
     amount?: number | string | null;
     platform_fee?: number | string | null;
+    seller_fee?: number | string | null;
 }): ReleaseAmounts => {
     const total = Number(order.total_amount ?? order.amount ?? 0);
     const totalCents = toCents(Number.isFinite(total) ? total : 0);
@@ -98,7 +129,9 @@ export const computeReleaseAmounts = (order: {
     const platformFeeCents = Number.isFinite(storedFee) && storedFee > 0
         ? toCents(storedFee)
         : Math.round(totalCents * PLATFORM_FEE_RATE);
-    return { totalCents, platformFeeCents, transferCents: totalCents - platformFeeCents };
+    const storedSellerFee = order.seller_fee === null || order.seller_fee === undefined ? NaN : Number(order.seller_fee);
+    const sellerFeeCents = Number.isFinite(storedSellerFee) && storedSellerFee > 0 ? toCents(storedSellerFee) : 0;
+    return { totalCents, platformFeeCents, sellerFeeCents, transferCents: Math.max(0, totalCents - platformFeeCents - sellerFeeCents) };
 };
 
 export const toCents = (amount: number): number => Math.round(amount * 100);

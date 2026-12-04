@@ -130,9 +130,13 @@ export interface Order {
   product_amount: number;
   shipping_fee: number;
   platform_fee: number;
+  /** Deducted from the seller's payout on orders paid online; absent on older orders. */
+  seller_fee?: number | null;
   total_amount: number;
   currency: string;
   meetup_location?: string;
+  meetup_location_lat?: number | null;
+  meetup_location_lng?: number | null;
   meetup_time?: string;
   shipping_address?: any;
   tracking_number?: string;

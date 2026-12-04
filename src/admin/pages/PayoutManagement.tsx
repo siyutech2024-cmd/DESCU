@@ -17,6 +17,7 @@ interface PayoutOrder {
     id: string;
     total_amount: number;
     platform_fee: number;
+    seller_fee?: number | null;
     payoutAmount: number;
     status: string;
     payout_status: string;
@@ -324,6 +325,7 @@ const PayoutManagement: React.FC = () => {
                                             </div>
                                             <div className="text-xs text-gray-400">
                                                 原价 ${payout.total_amount?.toLocaleString('es-MX')}
+                                                {Number(payout.seller_fee) > 0 && <> · 卖家手续费 ${Number(payout.seller_fee).toLocaleString('es-MX')}</>}
                                             </div>
                                         </td>
                                         <td className="py-4 px-6">
