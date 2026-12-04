@@ -220,7 +220,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, p
 
     const renderStepContent = () => {
         switch (step) {
-            case 'type-selection':
+            case 'type-selection': {
                 // Filter options based on product.deliveryType
                 const showMeetup = product.deliveryType === 'meetup' || product.deliveryType === 'both';
                 const showShipping = product.deliveryType === 'shipping' || product.deliveryType === 'both';
@@ -264,8 +264,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, p
                         )}
                     </div>
                 );
+            }
 
-            case 'details':
+            case 'details': {
                 // Shipping orders are always paid online (same rule as handleCreateOrder)
                 const { shippingFee, platformFee, total } = previewOrderAmounts(unitPrice, orderType, orderType === 'shipping' ? 'online' : paymentMethod);
 
@@ -359,6 +360,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, p
                         </div>
                     </div>
                 );
+            }
 
             case 'payment':
                 return (
