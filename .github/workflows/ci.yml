@@ -1,0 +1,29 @@
+name: CI
+
+# Every push / PR: typecheck, lint, unit tests, production build.
+# (The hourly AI review runs as a Vercel Cron — see vercel.json — so the old
+#  GitHub-scheduled auto-review workflow was removed.)
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --ci
+      - run: npx vite build
