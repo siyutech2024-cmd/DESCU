@@ -16,7 +16,7 @@ export const DEFAULT_GEMINI_FALLBACKS = ['gemini-3.6-flash', 'gemini-3.5-flash-l
 let client: GoogleGenAI | null = null;
 
 export const geminiApiKey = (): string | undefined =>
-    (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY)?.trim().replace(/^['"]|['"]$/g, '') || undefined;
+    process.env.GEMINI_API_KEY?.trim().replace(/^['"]|['"]$/g, '') || undefined;
 
 export const isGeminiConfigured = (): boolean => !!geminiApiKey();
 
