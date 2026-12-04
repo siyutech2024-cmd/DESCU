@@ -16,7 +16,7 @@ export const DEFAULT_GEMINI_FALLBACKS = ['gemini-3.6-flash', 'gemini-3.5-flash-l
 let client: GoogleGenAI | null = null;
 
 export const geminiApiKey = (): string | undefined =>
-    process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || undefined;
+    (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY)?.trim().replace(/^['"]|['"]$/g, '') || undefined;
 
 export const isGeminiConfigured = (): boolean => !!geminiApiKey();
 
@@ -55,7 +55,8 @@ type GenerateParams = Parameters<GoogleGenAI['models']['generateContent']>[0];
 
 // ---------------------------------------------------------------- OpenAI fallback
 export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
-export const openAiKey = (): string | undefined => process.env.OPENAI_API_KEY || undefined;
+/** Trimmed: a key pasted with a trailing newline or quotes is a common cause of 401. */
+export const openAiKey = (): string | undefined => process.env.OPENAI_API_KEY?.trim().replace(/^['"]|['"]$/g, '') || undefined;
 export const isOpenAiConfigured = (): boolean => !!openAiKey();
 /** Any provider usable. */
 export const isAiConfigured = (): boolean => isGeminiConfigured() || isOpenAiConfigured();
