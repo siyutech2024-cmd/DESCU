@@ -13,8 +13,10 @@ import {
     Shield,
     CheckCircle,
     ShoppingBag,
-    Banknote
+    Banknote,
+    BadgeCheck
 } from 'lucide-react';
+import { AdminLanguageSwitch } from '../i18n';
 
 import { adminApi } from '../services/adminApi';
 
@@ -31,6 +33,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 }) => {
     const location = useLocation();
     const [pendingReviewsCount, setPendingReviewsCount] = useState<number>(0);
+    const [pendingVerifications, setPendingVerifications] = useState<number>(0);
 
     const isActive = (path: string) => {
         return location.pathname.startsWith(`/admin/${path}`);
@@ -54,8 +57,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             }
         };
 
+        const fetchPendingVerifications = async () => {
+            try {
+                const res = await adminApi.getVerifications('pending');
+                setPendingVerifications(res.data?.items?.length ?? 0);
+            } catch { /* table may not exist yet */ }
+        };
+
         fetchPendingCount();
-        const interval = setInterval(fetchPendingCount, 60000); // 每分钟刷新
+        fetchPendingVerifications();
+        const interval = setInterval(() => { fetchPendingCount(); fetchPendingVerifications(); }, 60000); // 每分钟刷新
         return () => clearInterval(interval);
     }, []);
 
@@ -93,6 +104,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     label: '商品审核',
                     color: 'text-yellow-600',
                     badge: pendingReviewsCount > 0 ? String(pendingReviewsCount) : undefined
+                },
+                {
+                    path: 'verifications',
+                    icon: BadgeCheck,
+                    label: '实名认证',
+                    color: 'text-blue-600',
+                    badge: pendingVerifications > 0 ? String(pendingVerifications) : undefined
                 },
             ]
         },
@@ -212,8 +230,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 ))}
             </nav>
 
-            {/* Logout Button */}
-            <div className="p-4 border-t border-gray-200">
+            {/* Language + logout */}
+            <div className="p-4 border-t border-gray-200 space-y-2">
+                {!isCollapsed && <AdminLanguageSwitch className="w-full justify-center" />}
                 <button
                     onClick={onLogout}
                     className="w-full flex items-center gap-3 px-3 py-2.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors"

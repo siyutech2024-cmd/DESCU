@@ -328,4 +328,24 @@ export const adminApi = {
             body: JSON.stringify({ settings }),
         });
     },
+
+    // ==================== 实名认证 / 推广 ====================
+
+    getVerifications: async (status: 'pending' | 'approved' | 'rejected' = 'pending') => {
+        return apiRequest<{ items: AdminTypes.IdentityVerification[] }>(`/api/admin/verifications?status=${status}`);
+    },
+
+    decideVerification: async (id: string, decision: 'approved' | 'rejected', reason?: string) => {
+        return apiRequest(`/api/admin/verifications/${id}/decide`, {
+            method: 'POST',
+            body: JSON.stringify({ decision, reason }),
+        });
+    },
+
+    grantPromotion: async (productId: string, hours: number) => {
+        return apiRequest('/api/admin/promotions/grant', {
+            method: 'POST',
+            body: JSON.stringify({ productId, hours }),
+        });
+    },
 };

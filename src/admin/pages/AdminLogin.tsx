@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../services/supabase';
+import { AdminLanguageSwitch } from '../i18n';
 import { LogIn, Shield, AlertCircle, Mail, Lock, Eye, EyeOff, CheckCircle2, Loader2 } from 'lucide-react';
 
 export const AdminLogin: React.FC = () => {
@@ -87,6 +88,7 @@ export const AdminLogin: React.FC = () => {
                 <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-orange-600/20 blur-[100px] animate-pulse delay-700" />
             </div>
 
+            <AdminLanguageSwitch compact className="absolute top-4 right-4 z-20" />
             <div className="relative z-10 w-full max-w-[420px]">
                 {/* Brand Logo - Floating Effect */}
                 <div className="absolute -top-12 left-1/2 -translate-x-1/2 z-20">

@@ -136,3 +136,18 @@ export interface SystemSetting {
     updated_at?: string;
 }
 
+
+export interface IdentityVerification {
+    id: string;
+    user_id: string;
+    doc_type: 'ine' | 'passport' | 'other';
+    status: 'pending' | 'approved' | 'rejected';
+    reject_reason: string | null;
+    submitted_at: string;
+    reviewed_at: string | null;
+    files_deleted_at: string | null;
+    user: { id: string; name?: string; email?: string; avatar_url?: string } | null;
+    frontUrl: string | null;
+    backUrl: string | null;
+    selfieUrl: string | null;
+}
