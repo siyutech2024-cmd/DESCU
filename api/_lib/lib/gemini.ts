@@ -55,6 +55,17 @@ type GenerateParams = Parameters<GoogleGenAI['models']['generateContent']>[0];
 
 // ---------------------------------------------------------------- OpenAI fallback
 export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
+/**
+ * OpenAI-compatible endpoint. Official OpenAI by default; set OPENAI_BASE_URL for a gateway
+ * (e.g. https://pulseaify.com/v1). OPENAI_MODEL may list several ids, comma-separated:
+ * a "model not found" answer moves on to the next one.
+ */
+export const openAiBaseUrl = (env: NodeJS.ProcessEnv = process.env): string =>
+    (env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+export const openAiModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
+    const list = (env.OPENAI_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean);
+    return list.length ? [...new Set(list)] : [DEFAULT_OPENAI_MODEL];
+};
 /** Trimmed: a key pasted with a trailing newline or quotes is a common cause of 401. */
 export const openAiKey = (): string | undefined => process.env.OPENAI_API_KEY?.trim().replace(/^['"]|['"]$/g, '') || undefined;
 export const isOpenAiConfigured = (): boolean => !!openAiKey();
@@ -85,26 +96,33 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>): Promis
     const system = wantsJson
         ? `Respond with a single JSON object only.${config.responseSchema ? ` It must match this schema: ${JSON.stringify(config.responseSchema)}` : ''}`
         : undefined;
-    const model = process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        body: JSON.stringify({
-            model,
-            messages: [
-                ...(system ? [{ role: 'system', content: system }] : []),
-                { role: 'user', content: toOpenAiContent(params.contents) },
-            ],
-            ...(wantsJson ? { response_format: { type: 'json_object' } } : {}),
-            ...(typeof config.temperature === 'number' ? { temperature: config.temperature } : {}),
-        }),
-    });
-    const body = await response.json().catch(() => ({})) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
-    if (!response.ok) throw Object.assign(new Error(`OpenAI ${response.status}: ${body.error?.message ?? 'request failed'}`), { status: response.status });
-    const text = body.choices?.[0]?.message?.content;
-    if (!text) throw new Error(`Empty response from ${model}`);
-    lastWorkingModel = `openai:${model}`;
-    return stripCodeFence(text);
+    let lastError: unknown = null;
+    for (const model of openAiModels()) {
+        const response = await fetch(`${openAiBaseUrl()}/chat/completions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+            body: JSON.stringify({
+                model,
+                messages: [
+                    ...(system ? [{ role: 'system', content: system }] : []),
+                    { role: 'user', content: toOpenAiContent(params.contents) },
+                ],
+                ...(wantsJson ? { response_format: { type: 'json_object' } } : {}),
+                ...(typeof config.temperature === 'number' ? { temperature: config.temperature } : {}),
+            }),
+        });
+        const body = await response.json().catch(() => ({})) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+        if (!response.ok) {
+            const error = Object.assign(new Error(`OpenAI-compatible ${response.status} (${model}): ${body.error?.message ?? 'request failed'}`), { status: response.status });
+            if (isModelUnavailable(error) || /model/i.test(body.error?.message ?? '') && response.status !== 401) { lastError = error; continue; }
+            throw error;
+        }
+        const text = body.choices?.[0]?.message?.content;
+        if (!text) { lastError = new Error(`Empty response from ${model}`); continue; }
+        lastWorkingModel = `openai:${model}`;
+        return stripCodeFence(text);
+    }
+    throw lastError ?? new Error('No OpenAI-compatible model answered');
 };
 
 /**

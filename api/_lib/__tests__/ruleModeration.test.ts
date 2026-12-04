@@ -27,3 +27,16 @@ describe('OpenAI content conversion', () => {
         ]);
     });
 });
+
+import { openAiBaseUrl, openAiModels } from '../lib/gemini';
+
+describe('OpenAI-compatible endpoint config', () => {
+    it('defaults to OpenAI and accepts a gateway base URL', () => {
+        expect(openAiBaseUrl({} as NodeJS.ProcessEnv)).toBe('https://api.openai.com/v1');
+        expect(openAiBaseUrl({ OPENAI_BASE_URL: ' https://pulseaify.com/v1/ ' } as NodeJS.ProcessEnv)).toBe('https://pulseaify.com/v1');
+    });
+    it('reads a comma-separated model list', () => {
+        expect(openAiModels({} as NodeJS.ProcessEnv)).toEqual(['gpt-4o-mini']);
+        expect(openAiModels({ OPENAI_MODEL: 'gpt-4o-mini, gpt-4.1-mini' } as NodeJS.ProcessEnv)).toEqual(['gpt-4o-mini', 'gpt-4.1-mini']);
+    });
+});
