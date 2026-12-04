@@ -50,6 +50,7 @@ const EXPECTED_ROUTES = [
     'GET /api/verification', 'POST /api/verification/upload-urls', 'POST /api/verification',
     'GET /api/admin/verifications', 'POST /api/admin/verifications/:id/decide',
     'GET /api/markets',
+    'GET /api/agent/search', 'GET /api/agent/listings/:id', 'POST /api/mcp', 'GET /api/mcp', 'GET /api/openapi.json',
     'POST /api/reports', 'GET /api/blocks', 'POST /api/blocks', 'DELETE /api/blocks/:userId',
     'GET /api/location/reverse', 'GET /api/location/ip', 'GET /api/location/search',
     'GET /api/cron/auto-review', 'POST /api/cron/auto-review', 'GET /api/cron/expire-orders', 'POST /api/cron/expire-orders',

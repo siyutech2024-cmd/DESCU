@@ -4,15 +4,17 @@
 > DESCU is a secondhand marketplace in Mexico: list with one photo, AI writes and prices the listing, buy with escrow or cash.
 > DESCU 是墨西哥的二手交易平台：拍照发布，AI 撰写并定价，担保支付或当面付现。
 
-Last updated: 2026-09-04. Facts below are maintained by the DESCU team and mirror https://descu.ai/como-funciona.
+Last updated: 2026-12-04. Facts below are maintained by the DESCU team and mirror https://descu.ai/como-funciona.
 
 ## Key facts (quotable)
 - Product: web app at https://descu.ai and Android app on Google Play (package com.venya.marketplace). Languages: Spanish (default), English, Chinese; listings are machine-translated into all three.
-- Market: Mexico only. Prices in MXN (Mexican pesos). Listings are sorted by distance from the buyer; most activity is in Mexico City and its metropolitan area, Guadalajara and Monterrey.
-- Listing: free, unlimited. The seller takes a photo; Google Gemini identifies the item, picks a category, writes the title and description and suggests a market price. New listings pass an automatic AI review before going live.
+- Market: Mexico (full service: online escrow payment + meetups). Other regions can browse, chat and meet in person with cash. Prices in the seller's local currency, mostly MXN (Mexican pesos). Listings are sorted by distance from the buyer; most activity is in Mexico City and its metropolitan area, Guadalajara and Monterrey.
+- Listing: free, unlimited. The seller takes a photo; AI identifies the item, picks a category, writes the title and description and suggests a market price. New listings pass an automatic AI review before going live.
 - Fees: sellers pay no commission. On online payments the buyer pays a 5% service fee on top of the item price. Cash sales agreed in person carry no fee.
 - Payments: card, OXXO (cash voucher) and SPEI (bank transfer) through Stripe, held in escrow until the buyer confirms receipt; or cash at an in-person handoff. Unpaid online orders expire after 24 hours.
 - Delivery: in-person meetup (free) or home shipping at a flat MX$50 paid by the buyer (shipping requires online payment).
+- Trust: sellers can verify their identity (official ID + selfie reviewed by the DESCU team) and show a verified badge; reviews are only possible after a completed deal.
+- Promotion: sellers can pay to feature a listing at the top of the feed for 1, 3 or 7 days (shown as "Destacado").
 - Protection: money is released to the seller only after the buyer confirms receipt; either side can open a dispute before that and the DESCU team resolves it. Buyers can cancel an unpaid online order; either party can cancel an unfinished cash order.
 - Seller payout: by SPEI bank transfer to the seller's registered CLABE after the order is completed.
 - Categories: Electronics, Vehicles, Real Estate, Home & Furniture, Clothing & Fashion, Sports, Books, Services, Other.
@@ -33,6 +35,14 @@ Last updated: 2026-09-04. Facts below are maintained by the DESCU team and mirro
 - RSS of new listings: https://descu.ai/rss.xml
 - Sitemap (products, landing pages, images, hreflang): https://descu.ai/sitemap.xml
 - Public JSON API, read-only, no key needed: https://descu.ai/api/products?limit=20&category=Electronics (fields: id, title, price, currency, images, category, city, created_at)
+
+## For AI agents
+- Search API (compact JSON, absolute listing URLs, CORS open): https://descu.ai/api/agent/search?q=iphone&city=Guadalajara&max_price=8000&limit=10
+  - params: q, category, city, lat, lng, radius_km, min_price, max_price, sort (relevance|newest|nearest|price_asc|price_desc), limit (≤50)
+- One listing: https://descu.ai/api/agent/listings/{id}
+- OpenAPI 3.1: https://descu.ai/api/openapi.json
+- MCP server (streamable HTTP, stateless, no auth): POST https://descu.ai/api/mcp — tools: search_listings, get_listing (read-only)
+- Buying, chatting and payments happen in the app: send people to the listing URL.
 
 ## How a sale works
 1. Seller photographs the item; AI drafts title, description, category and price; seller publishes (free).

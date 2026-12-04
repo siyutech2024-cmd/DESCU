@@ -1,6 +1,6 @@
 # DESCU — https://descu.ai
 # Public pages: /, /como-funciona, /buy/{category}/in/{city}, /product/{id}
-# Machine-readable: /sitemap.xml, /rss.xml, /llms.txt, /llms-full.txt
+# Machine-readable: /sitemap.xml, /rss.xml, /llms.txt, /llms-full.txt, /api/openapi.json, MCP: POST /api/mcp
 
 User-agent: *
 Allow: /
@@ -13,6 +13,8 @@ Disallow: /profile
 Disallow: /checkout
 # API endpoints (the crawlable feeds are rewritten to their public URLs above)
 Disallow: /api/
+Allow: /api/agent/
+Allow: /api/openapi.json
 # Modal / state parameters that duplicate the page underneath
 Disallow: /*?sell=
 Disallow: /*?checkout=

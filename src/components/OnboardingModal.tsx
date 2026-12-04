@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useRegion, REGIONS, REGION_LANGUAGE } from '../contexts/RegionContext';
 import { useLanguage } from '@/i18n';
 import type { Language, Region } from '../types';
-import { Check, Globe } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import { Sheet } from './ui/Sheet';
 
 /** Native language names for the per-region subtitle ("Español • MXN"). */
