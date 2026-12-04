@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { loadStripe } from '@stripe/stripe-js';
+import { getStripePromise, STRIPE_APPEARANCE } from '@/lib/stripe';
 import {
     PaymentElement,
     Elements,
@@ -19,8 +19,6 @@ import { AddressList } from './AddressList';
 import { previewOrderAmounts } from '@/lib/pricing';
 import { Sheet } from '@/components/ui/Sheet';
 
-const STRIPE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || 'pk_live_51Sq0FTQ21K2ZcCkTeSAIFszExSoxuA6L5qGSn20wjF1MIyYECOM2O8zZU0YSTFVCQs8RAMiuTeLyyWmr4wv4gtkL00eEWCifnz';
-const stripePromise = loadStripe(STRIPE_KEY);
 
 interface CheckoutModalProps {
     isOpen: boolean;
@@ -40,6 +38,7 @@ const CheckoutForm: React.FC<{
     onSuccess: () => void;
     onCancel: () => void;
 }> = ({ product, orderId, clientSecret, onSuccess, onCancel }) => {
+    const { t } = useLanguage();
     const stripe = useStripe();
     const elements = useElements();
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -61,7 +60,7 @@ const CheckoutForm: React.FC<{
         });
 
         if (error) {
-            setErrorMessage(error.message || 'Payment failed');
+            setErrorMessage(error.message || t('pay.failed'));
             setIsProcessing(false);
         } else if (paymentIntent && paymentIntent.status === 'succeeded') {
             // Confirm with backend
@@ -76,7 +75,7 @@ const CheckoutForm: React.FC<{
                 onSuccess();
             } catch (e) {
                 console.error("Backend confirmation failed", e);
-                setErrorMessage("Payment successful but verification failed. Please contact support.");
+                setErrorMessage(t('pay.verify_failed'));
                 setIsProcessing(false);
             }
         } else {
@@ -94,18 +93,18 @@ const CheckoutForm: React.FC<{
             )}
             <button
                 disabled={!stripe || isProcessing}
-                className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+                className="w-full min-h-[48px] bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
             >
                 {isProcessing ? (
-                    <span className="animate-pulse">Processing...</span>
+                    <span className="animate-pulse">{t('pay.processing')}</span>
                 ) : (
                     <>
                         <Lock size={18} />
-                        Pay Now
+                        {t('pay.now')}
                     </>
                 )}
             </button>
-            <button type="button" onClick={onCancel} className="w-full text-center text-gray-500 text-sm hover:text-gray-700">Cancel</button>
+            <button type="button" onClick={onCancel} className="w-full min-h-[44px] text-center text-gray-500 text-sm font-semibold hover:text-gray-700">{t('chat.cancel')}</button>
         </form>
     );
 };
@@ -348,7 +347,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, p
                             <button
                                 onClick={handleCreateOrder}
                                 disabled={isButtonDisabled}
-                                className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                className="w-full min-h-[48px] bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                             >
                                 {isLoading ? <span className="animate-spin">⌛</span> : (
                                     paymentMethod === 'online' ? t('checkout.pay_now') : t('checkout.confirm')
@@ -371,7 +370,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose, p
                             <h3 id="checkout-modal-title" className="text-lg font-bold">{t('checkout.secure_payment')}</h3>
                         </div>
                         {clientSecret && createdOrder && (
-                            <Elements stripe={stripePromise} options={{ clientSecret, appearance: { theme: 'stripe' } }}>
+                            <Elements stripe={getStripePromise()} options={{ clientSecret, appearance: STRIPE_APPEARANCE }}>
                                 <CheckoutForm
                                     product={product}
                                     orderId={createdOrder.id}

@@ -25,7 +25,8 @@ const BUTTON_VARIANT: Record<ButtonVariant, string> = {
 };
 
 const BUTTON_SIZE: Record<ButtonSize, string> = {
-    sm: 'h-9 px-3 text-sm gap-1.5 rounded-lg',
+    // 44px touch target on phones, compact on desktop pointers.
+    sm: 'h-11 md:h-9 px-3 text-sm gap-1.5 rounded-xl md:rounded-lg',
     md: 'h-11 px-4 text-sm gap-2 rounded-xl',
     lg: 'h-12 px-5 text-base gap-2 rounded-xl',
 };
@@ -66,7 +67,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAt
         <button
             ref={ref}
             type={type}
-            className={`inline-flex items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 disabled:opacity-40 disabled:cursor-not-allowed ${size === 'sm' ? 'w-9 h-9' : 'w-10 h-10'} ${active ? 'bg-brand-50 text-brand-600' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'} ${className}`}
+            className={`inline-flex items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 disabled:opacity-40 disabled:cursor-not-allowed ${size === 'sm' ? 'w-10 h-10 md:w-9 md:h-9' : 'w-11 h-11 md:w-10 md:h-10'} ${active ? 'bg-brand-50 text-brand-600' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'} ${className}`}
             {...rest}
         >
             {children}
@@ -157,7 +158,7 @@ export const ChoiceChip: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> 
     <button
         type={type}
         aria-pressed={selected}
-        className={`rounded-xl border px-3 py-2 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${selected ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-gray-200 bg-white text-gray-700 hover:border-brand-200 hover:bg-brand-50/40'} ${className}`}
+        className={`min-h-[44px] rounded-xl border px-3 py-2 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${selected ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-gray-200 bg-white text-gray-700 hover:border-brand-200 hover:bg-brand-50/40'} ${className}`}
         {...rest}
     >
         {children}

@@ -53,6 +53,14 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, onBack,
     enabled: !!sellerId,
   });
 
+  // Reviews only after a completed deal between the two (the server enforces the same rule).
+  const { data: canRate = false } = useQuery({
+    queryKey: ['ratings', 'can-rate', sellerId, user?.id ?? ''],
+    queryFn: () => api.get<{ canRate: boolean }>(`/api/ratings/${sellerId}/can-rate`, { auth: 'required' }).then(d => !!d.canRate),
+    enabled: !!sellerId && !!user && !isOwnListing,
+    staleTime: 5 * 60_000,
+  });
+
   const localizedTitle = (product as any)[`title_${language}`] || product.title;
   const localizedDescription = (product as any)[`description_${language}`] || product.description;
 
@@ -274,7 +282,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, onBack,
                   {sellerRatingStats.total_reviews > 0 ? `${Number(sellerRatingStats.average_rating).toFixed(1)} (${sellerRatingStats.total_reviews})` : t('rating.no_reviews')}
                 </p>
               </div>
-              {!isOwnListing ? (
+              {!isOwnListing && canRate ? (
                 <Button size="sm" variant="secondary" onClick={e => { e.stopPropagation(); handleOpenRating(); }} onKeyDown={e => e.stopPropagation()}>{t('product.rate_seller')}</Button>
               ) : sellerId ? <ChevronRight size={18} className="text-gray-300" /> : null}
             </Card>

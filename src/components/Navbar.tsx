@@ -1,12 +1,10 @@
 
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Search, Globe, MapPin, Home, MessageCircle, LogOut, X, ChevronDown } from 'lucide-react';
-import { User as UserType, Language, Region } from '../types';
+import { Search, Globe, MapPin, Home, MessageCircle, LogOut, X, ChevronDown, Bell } from 'lucide-react';
+import { User as UserType, Language } from '../types';
 import { useLanguage } from '@/i18n';
-import { useRegion } from '../contexts/RegionContext';
 import { supabase } from '../services/supabase';
-import { api, ApiError } from '@/lib/api/client';
 import { DetailedLocationInfo } from '../services/locationService';
 
 interface NavbarProps {
@@ -20,6 +18,7 @@ interface NavbarProps {
   onLogoClick: () => void;
   onChatClick: () => void;
   unreadCount: number;
+  notificationCount?: number;
   locationInfo?: DetailedLocationInfo | null;
 }
 
@@ -33,10 +32,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLogoClick,
   onChatClick,
   unreadCount,
+  notificationCount = 0,
   locationInfo
 }) => {
   const { t, language, setLanguage } = useLanguage();
-  const { region, setRegion } = useRegion();
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -58,7 +57,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   };
 
-  const REGION_FLAG: Record<string, string> = { MX: '🇲🇽', US: '🇺🇸', CN: '🇨🇳', EU: '🇪🇺', JP: '🇯🇵', Global: '🌍' };
   const pill = 'inline-flex items-center gap-1.5 h-9 rounded-full border border-gray-200 bg-white/80 px-3 text-xs font-bold text-gray-700 transition-colors hover:border-brand-200 hover:bg-white';
   const iconBtn = 'relative w-10 h-10 inline-flex items-center justify-center rounded-full text-gray-500 hover:text-brand-600 hover:bg-brand-50 transition-colors';
 
@@ -102,32 +100,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
 
-        {/* Mobile: relocate + language */}
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              const res = await fetch('https://ipapi.co/json/');
-              const data = await res.json();
-              const { data: { session } } = await supabase.auth.getSession();
-              if (session) {
-                try {
-                  await api.post('/api/users/update-location', { country: data.country_code, city: data.city, lat: data.latitude, lng: data.longitude }, { auth: 'required' });
-                } catch (err) {
-                  if (!(err instanceof ApiError)) throw err;
-                }
-                window.location.reload();
-              }
-            } catch (err) {
-              console.error('relocate failed:', err);
-            }
-          }}
-          className="md:hidden w-10 h-10 flex-shrink-0 inline-flex items-center justify-center rounded-full bg-brand-50 text-brand-600 hover:bg-brand-100 transition-colors"
-          title={t('nav.relocate')}
-          aria-label={t('nav.relocate')}
-        >
-          <MapPin size={18} />
-        </button>
+        {/* Mobile: alerts + language */}
+        {user && (
+          <button type="button" onClick={() => navigate('/notifications')} className={`md:hidden flex-shrink-0 ${iconBtn} w-11 h-11`} aria-label={t('notif.title')}>
+            <Bell size={21} />
+            {notificationCount > 0 && <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 bg-brand-600 text-white text-[10px] font-bold flex items-center justify-center rounded-full ring-2 ring-white">{notificationCount > 99 ? '99+' : notificationCount}</span>}
+          </button>
+        )}
         <label className={`md:hidden ${pill} pl-2.5 pr-2 relative`}>
           <Globe size={14} className="text-gray-500" />
           <select value={language} onChange={handleLanguageChange} aria-label="Idioma" className="bg-transparent text-xs font-bold text-gray-700 outline-none appearance-none pr-3 uppercase">
@@ -140,18 +119,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Desktop actions */}
         <div className="hidden md:flex items-center gap-1.5 flex-shrink-0">
-          <label className={`${pill} pl-2.5 pr-7 relative cursor-pointer`} title="Región">
-            <span className="text-base leading-none">{REGION_FLAG[region] ?? '🌍'}</span>
-            <select value={region} onChange={(e) => setRegion(e.target.value as Region)} aria-label="Región" className="bg-transparent text-xs font-bold text-gray-700 outline-none appearance-none cursor-pointer uppercase tracking-wide">
-              <option value="MX">MEX</option>
-              <option value="US">USA</option>
-              <option value="CN">CHN</option>
-              <option value="EU">EUR</option>
-              <option value="JP">JPN</option>
-              <option value="Global">ALL</option>
-            </select>
-            <ChevronDown size={12} className="absolute right-2.5 text-gray-400 pointer-events-none" />
-          </label>
           <label className={`${pill} pl-2.5 pr-7 relative cursor-pointer`} title="Idioma">
             <Globe size={14} className="text-gray-500" />
             <select value={language} onChange={handleLanguageChange} aria-label="Idioma" className="bg-transparent text-xs font-bold text-gray-700 outline-none appearance-none cursor-pointer">
@@ -167,6 +134,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button type="button" onClick={onLogoClick} className={iconBtn} title={t('nav.home')} aria-label={t('nav.home')}>
             <Home size={21} />
           </button>
+          {user && (
+            <button type="button" onClick={() => navigate('/notifications')} className={iconBtn} title={t('notif.title')} aria-label={t('notif.title')}>
+              <Bell size={20} />
+              {notificationCount > 0 && <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 bg-brand-600 text-white text-[10px] font-bold flex items-center justify-center rounded-full ring-2 ring-white">{notificationCount > 99 ? '99+' : notificationCount}</span>}
+            </button>
+          )}
           {user && (
             <button type="button" onClick={onChatClick} className={iconBtn} title={t('nav.chat')} aria-label={t('nav.chat')}>
               <MessageCircle size={21} />

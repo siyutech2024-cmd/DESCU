@@ -11,6 +11,9 @@ import { useRegion } from '@/contexts/RegionContext';
 import { Button, Card, Chip } from '@/components/ui/primitives';
 import { orderStatusLabel, orderStatusTone } from '../orderStatusLabel';
 import { MeetupArrangementModal } from './MeetupArrangementModal';
+import { RatingModal } from '@/features/users/components/RatingModal';
+import { submitRating } from '@/services/ratingService';
+import { Star } from 'lucide-react';
 
 interface OrderStatusCardProps {
     order: Order;
@@ -40,6 +43,21 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
     const [isLoading, setIsLoading] = useState(false);
     const [isArmed, setIsArmed] = useState(false);
     const [isMeetupModalOpen, setIsMeetupModalOpen] = useState(false);
+    const [isRatingOpen, setIsRatingOpen] = useState(false);
+    const [rated, setRated] = useState(false);
+    const counterpartyId = isBuyer ? order.seller_id : order.buyer_id;
+    const counterparty = ((isBuyer ? order.seller : order.buyer) ?? { id: counterpartyId, name: isBuyer ? t('detail.seller') : t('orders.buyer'), avatar: '', email: '' }) as User;
+    const submitReview = async (score: number, comment: string) => {
+        try {
+            await submitRating(currentUser.id, counterpartyId, score, comment);
+        } catch (err) {
+            notify.fromError(err, t('rating.submit_failed'));
+            throw err;
+        }
+        setRated(true);
+        notify.success(t('profile.rated_success'));
+        queryClient.invalidateQueries({ queryKey: queryKeys.ratings(counterpartyId) });
+    };
 
     // Older API responses named the embed `products`.
     const productData = (order as any).product || (order as any).products || null;
@@ -183,8 +201,17 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
                 <div className="px-4 pb-4 space-y-3">
                     {content}
                     {isDone && (
-                        <p className="flex items-center gap-2 rounded-xl bg-green-50 px-3.5 py-2.5 text-sm font-medium text-green-700"><CheckCircle size={16} />{t('orders.completed_message')}</p>
+                        <div className="flex items-center gap-2 rounded-xl bg-green-50 px-3.5 py-2 text-sm font-medium text-green-700">
+                            <CheckCircle size={16} className="flex-shrink-0" />
+                            <span className="flex-1">{t('orders.completed_message')}</span>
+                            {!rated && (
+                                <Button size="sm" variant="secondary" icon={<Star size={14} className="fill-yellow-400 text-yellow-400" />} onClick={e => { e.stopPropagation(); setIsRatingOpen(true); }}>
+                                    {isBuyer ? t('product.rate_seller') : t('orders.rate_buyer')}
+                                </Button>
+                            )}
+                        </div>
                     )}
+                    {isDone && <RatingModal isOpen={isRatingOpen} onClose={() => setIsRatingOpen(false)} targetUser={counterparty} onSubmit={submitReview} />}
                 </div>
             )}
 

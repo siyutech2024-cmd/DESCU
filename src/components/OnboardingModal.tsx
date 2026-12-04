@@ -68,14 +68,14 @@ export const OnboardingModal: React.FC = () => {
                                 key={r.code}
                                 type="button"
                                 onClick={() => handleSelectRegion(r.code)}
-                                className="group flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/50 active:bg-brand-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
+                                className="group min-h-[64px] flex items-center gap-2.5 rounded-2xl border border-gray-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/50 active:bg-brand-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
                             >
                                 <span className="text-2xl leading-none">{r.flag}</span>
                                 <span className="min-w-0">
-                                    <span className="block font-bold text-gray-900 leading-tight truncate">{r.name}</span>
-                                    <span className="block text-[11px] font-bold text-gray-500 uppercase tracking-wide mt-0.5">{sub}</span>
+                                    <span className="block font-bold text-gray-900 leading-tight text-[15px] break-words">{r.code === 'US' ? 'USA' : r.name}</span>
+                                    <span className="block text-[11px] font-semibold text-gray-500 mt-0.5">{sub}</span>
                                 </span>
-                                <Check size={16} className="ml-auto text-brand-600 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+                                
                             </button>
                         );
                     })}

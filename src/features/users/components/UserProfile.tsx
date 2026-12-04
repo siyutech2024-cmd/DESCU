@@ -1,6 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Camera, Check, ShoppingBag, ShieldCheck, Zap, Upload, Loader2, Star, Heart, Lock, ChevronRight, Package, Tag } from 'lucide-react';
+import { ArrowLeft, Camera, Check, ShoppingBag, ShieldCheck, Zap, Upload, Loader2, Star, Heart, Lock, ChevronRight, Package, Tag, Pencil, Trash2, LogOut, Bell, CalendarDays } from 'lucide-react';
+import { PromoteSheet, VerifySheet, useVerification } from '@/features/growth';
+import { EditListingSheet } from '@/features/products/components/EditListingSheet';
+import { useAuth } from '@/features/auth';
+import { useQueryClient } from '@tanstack/react-query';
 import { SellerPayoutCard } from '@/features/orders/components/SellerPayoutCard';
 import { CreditBadge } from './CreditBadge';
 import { User, Product } from '@/types';
@@ -28,7 +32,7 @@ interface UserProfileProps {
 
 const PAGE = 6;
 
-export const UserProfile: React.FC<UserProfileProps> = ({ user, userProducts, onUpdateUser, onBack, onProductClick, onBoostProduct, favorites = new Set(), allProducts = [] }) => {
+export const UserProfile: React.FC<UserProfileProps> = ({ user, userProducts, onUpdateUser, onBack, onProductClick, onBoostProduct, onVerifyUser, favorites = new Set(), allProducts = [] }) => {
   const { t } = useLanguage();
   const { formatCurrency } = useRegion();
   const navigate = useNavigate();
@@ -48,11 +52,45 @@ export const UserProfile: React.FC<UserProfileProps> = ({ user, userProducts, on
 
   const [ratingStats, setRatingStats] = useState(EMPTY_RATING_STATS);
   const [creditScore, setCreditScore] = useState(0);
+  const [trust, setTrust] = useState<{ completedSales: number; completedPurchases: number; memberSince: string | null }>({ completedSales: 0, completedPurchases: 0, memberSince: null });
+
+  const { logout } = useAuth();
+  const queryClient = useQueryClient();
+  const [promoteTarget, setPromoteTarget] = useState<Product | null>(null);
+  const [editTarget, setEditTarget] = useState<Product | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [edits, setEdits] = useState<Record<string, Partial<Product>>>({});
+  const [verifyOpen, setVerifyOpen] = useState(() => new URLSearchParams(window.location.search).get('verify') === '1');
+  const { data: verification } = useVerification(true);
+  const verificationStatus = user.isVerified ? 'approved' : verification?.status ?? 'none';
 
   useEffect(() => {
     getUserRatingStats(user.id).then(setRatingStats).catch(() => undefined);
-    api.get<{ score?: number }>(`/api/users/${user.id}/credit`).then(d => setCreditScore(d?.score || 0)).catch(console.error);
+    api.get<{ score?: number; completedSales?: number; completedPurchases?: number; memberSince?: string | null }>(`/api/users/${user.id}/credit`)
+      .then(d => {
+        setCreditScore(d?.score || 0);
+        setTrust({ completedSales: d?.completedSales ?? 0, completedPurchases: d?.completedPurchases ?? 0, memberSince: d?.memberSince ?? null });
+      })
+      .catch(console.error);
   }, [user.id]);
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
+    setDeleteTarget(null);
+    setBusyId(id);
+    try {
+      await api.delete(`/api/products/${id}`, { auth: 'required' });
+      setHidden(prev => new Set(prev).add(id));
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      notify.success(t('edit.deleted'));
+    } catch (err) {
+      notify.fromError(err, t('toast.action_failed'));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -63,6 +101,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({ user, userProducts, on
   }, [t]);
 
   const favoriteProducts = allProducts.filter(p => favorites.has(p.id));
+  const visibleProducts = userProducts.filter(p => !hidden.has(p.id));
 
   const handleMarkAsSold = async (productId: string) => {
     setBusyId(productId);
@@ -140,11 +179,12 @@ export const UserProfile: React.FC<UserProfileProps> = ({ user, userProducts, on
   };
 
   const tabs = [
-    { key: 'listings' as const, label: t('profile.listings'), icon: <Tag size={14} />, count: userProducts.length },
+    { key: 'listings' as const, label: t('profile.listings'), icon: <Tag size={14} />, count: visibleProducts.length },
     { key: 'favorites' as const, label: t('nav.favorites'), icon: <Heart size={14} />, count: favorites.size },
   ];
 
-  const renderTile = (product: Product, mine: boolean) => {
+  const renderTile = (base: Product, mine: boolean) => {
+    const product = { ...base, ...(edits[base.id] ?? {}) } as Product;
     const status = statusOf(product);
     const chip = statusChip(status);
     const busy = busyId === product.id;
@@ -163,11 +203,17 @@ export const UserProfile: React.FC<UserProfileProps> = ({ user, userProducts, on
               {status === 'active' && (
                 <Button size="sm" variant="subtle" loading={busy} icon={<Check size={14} />} onClick={() => handleMarkAsSold(product.id)}>{t('product.mark_sold')}</Button>
               )}
-              {status === 'active' && !product.isPromoted && onBoostProduct && (
-                <Button size="sm" variant="secondary" icon={<Zap size={14} />} onClick={() => onBoostProduct(product.id)}>{t('profile.boost')}</Button>
+              {status === 'active' && (
+                <Button size="sm" variant="secondary" icon={<Zap size={14} />} onClick={() => setPromoteTarget(product)}>{product.isPromoted ? t('promo.extend') : t('profile.boost')}</Button>
               )}
               {status === 'sold' && (
                 <Button size="sm" variant="secondary" loading={busy} icon={<Upload size={14} />} onClick={() => setRelistTarget(product)}>{t('product.relist')}</Button>
+              )}
+              {status !== 'sold' && (
+                <span className="flex gap-1.5 w-full">
+                  <Button size="sm" variant="ghost" className="flex-1" icon={<Pencil size={14} />} onClick={() => setEditTarget(product)}>{t('edit.short')}</Button>
+                  <Button size="sm" variant="ghost" className="flex-1 text-red-600 hover:bg-red-50" icon={<Trash2 size={14} />} onClick={() => setDeleteTarget(product)} aria-label={t('edit.delete')}>{t('edit.delete_short')}</Button>
+                </span>
               )}
             </div>
           )}
@@ -208,6 +254,20 @@ export const UserProfile: React.FC<UserProfileProps> = ({ user, userProducts, on
         </div>
       </Card>
 
+      {/* Trust: what buyers see about you */}
+      <div className="grid grid-cols-3 gap-2 mb-4">
+        {[
+          { label: t('trust.sales'), value: trust.completedSales, icon: <Package size={14} /> },
+          { label: t('trust.purchases'), value: trust.completedPurchases, icon: <ShoppingBag size={14} /> },
+          { label: t('trust.member_since'), value: trust.memberSince ? new Date(trust.memberSince).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '—', icon: <CalendarDays size={14} /> },
+        ].map(s => (
+          <div key={s.label} className="rounded-2xl bg-white border border-gray-100 shadow-sm p-3 text-center">
+            <p className="text-lg font-black text-gray-900 tabular-nums truncate">{s.value}</p>
+            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-bold text-gray-500">{s.icon}{s.label}</p>
+          </div>
+        ))}
+      </div>
+
       {/* Orders shortcuts */}
       <div className="grid grid-cols-2 gap-3 mb-5">
         {(['buyer', 'seller'] as const).map(role => (
@@ -233,13 +293,13 @@ export const UserProfile: React.FC<UserProfileProps> = ({ user, userProducts, on
       </div>
 
       {activeTab === 'listings' && (
-        userProducts.length > 0 ? (
+        visibleProducts.length > 0 ? (
           <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{userProducts.slice(0, listingsLimit).map(p => renderTile(p, true))}</div>
-            {userProducts.length > listingsLimit && (
-              <Button variant="secondary" block className="mt-4" onClick={() => setListingsLimit(n => n + PAGE)}>{t('list.load_more')} ({userProducts.length - listingsLimit})</Button>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{visibleProducts.slice(0, listingsLimit).map(p => renderTile(p, true))}</div>
+            {visibleProducts.length > listingsLimit && (
+              <Button variant="secondary" block className="mt-4" onClick={() => setListingsLimit(n => n + PAGE)}>{t('list.load_more')} ({visibleProducts.length - listingsLimit})</Button>
             )}
-            {listingsLimit > PAGE && userProducts.length <= listingsLimit && (
+            {listingsLimit > PAGE && visibleProducts.length <= listingsLimit && (
               <Button variant="ghost" block className="mt-2 text-gray-500" onClick={() => setListingsLimit(PAGE)}>{t('profile.collapse')}</Button>
             )}
           </>
@@ -274,12 +334,15 @@ export const UserProfile: React.FC<UserProfileProps> = ({ user, userProducts, on
 
         <SellerPayoutCard userId={user.id} />
 
-        <Card className="flex items-start gap-3">
-          <span className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${user.isVerified ? 'bg-blue-50 text-blue-600' : 'bg-gray-100 text-gray-400'}`}><ShieldCheck size={20} /></span>
-          <div className="min-w-0">
-            <p className="font-bold text-gray-900">{user.isVerified ? t('profile.is_verified') : t('profile.verify_title')}</p>
-            <p className="text-sm text-gray-500 mt-0.5">{t('profile.verify_desc')}</p>
-          </div>
+        <Card padding={false}>
+          <button type="button" onClick={() => setVerifyOpen(true)} className="w-full flex items-center gap-3 p-4 text-left rounded-2xl hover:bg-gray-50 transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+            <span className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${verificationStatus === 'approved' ? 'bg-blue-50 text-blue-600' : 'bg-gray-100 text-gray-500'}`}><ShieldCheck size={20} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold text-gray-900">{verificationStatus === 'approved' ? t('profile.is_verified') : t('profile.verify_title')}</span>
+              <span className="block text-sm text-gray-500 mt-0.5">{verificationStatus === 'pending' ? t('verify.pending') : verificationStatus === 'rejected' ? t('verify.rejected') : t('profile.verify_desc')}</span>
+            </span>
+            <ChevronRight size={16} className="text-gray-300" />
+          </button>
         </Card>
 
         <Card padding={false}>
@@ -288,9 +351,31 @@ export const UserProfile: React.FC<UserProfileProps> = ({ user, userProducts, on
             <span className="flex-1 text-sm font-bold text-gray-900">{t('profile.privacy_policy')}</span>
             <ChevronRight size={16} className="text-gray-300" />
           </button>
+          <button type="button" onClick={() => navigate('/notifications')} className="w-full flex items-center gap-3 p-4 text-left hover:bg-gray-50 rounded-2xl transition-colors border-t border-gray-100">
+            <span className="w-10 h-10 rounded-xl bg-gray-100 text-gray-500 flex items-center justify-center flex-shrink-0"><Bell size={18} /></span>
+            <span className="flex-1 text-sm font-bold text-gray-900">{t('notif.title')}</span>
+            <ChevronRight size={16} className="text-gray-300" />
+          </button>
         </Card>
+
+        <Button variant="secondary" block size="lg" icon={<LogOut size={18} />} className="text-red-600" onClick={() => { logout().then(() => navigate('/')); }}>
+          {t('nav.logout')}
+        </Button>
       </section>
 
+      <PromoteSheet product={promoteTarget} onClose={() => setPromoteTarget(null)} onPromoted={id => { setEdits(e => ({ ...e, [id]: { ...(e[id] ?? {}), isPromoted: true } })); onBoostProduct?.(id); }} />
+      <EditListingSheet product={editTarget} onClose={() => setEditTarget(null)} onSaved={p => setEdits(e => ({ ...e, [p.id]: { ...(e[p.id] ?? {}), ...p } }))} />
+      <VerifySheet open={verifyOpen} onClose={() => { setVerifyOpen(false); if (window.location.search.includes('verify=1')) window.history.replaceState({}, '', window.location.pathname); }} onVerified={onVerifyUser} />
+      <ConfirmSheet
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        title={t('edit.delete')}
+        description={t('edit.delete_confirm')}
+        confirmLabel={t('edit.delete_short')}
+        cancelLabel={t('chat.cancel')}
+        icon={<Trash2 size={20} />}
+      />
       <ConfirmSheet
         open={!!relistTarget}
         onClose={() => setRelistTarget(null)}

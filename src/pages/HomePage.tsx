@@ -1,10 +1,11 @@
 
-import React from 'react';
+import React, { useState } from 'react';
+import { LocationSheet } from '@/components/LocationSheet';
 import { ProductCard } from '@/features/products/components/ProductCard';
 import { RefreshCw, MapPinOff, MapPin, SearchX, Package, Car, Home, Smartphone, Briefcase, Armchair, Shirt, Book, Trophy } from 'lucide-react';
 import { useLanguage } from '@/i18n';
-import { useRegion, REGIONS, REGION_CONFIG } from '../contexts/RegionContext';
-import { Product, Category, Region } from '../types';
+import { useRegion, REGION_CONFIG } from '../contexts/RegionContext';
+import { Product, Category } from '../types';
 import { useNavigate, Link } from 'react-router-dom';
 import { useSEO } from '../hooks/useSEO';
 import { Button, EmptyState } from '@/components/ui/primitives';
@@ -47,7 +48,8 @@ export const HomePage: React.FC<HomePageProps> = ({
     locationInfo
 }) => {
     const { t, language } = useLanguage();
-    const { region, setRegion } = useRegion();
+    const { region } = useRegion();
+    const [locationOpen, setLocationOpen] = useState(false);
     const navigate = useNavigate();
 
     // Title/description follow the language and the active category (also used for /buy/{category}/in/{city}).
@@ -93,8 +95,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         <main className="max-w-5xl mx-auto px-2 md:px-4 w-full overflow-x-hidden">
             {/* DESCU Brand Header */}
             {/* DESCU Brand Header - More Compact on Mobile */}
-            <div className="flex flex-col items-center justify-center pt-4 pb-3 md:pt-10 md:pb-8">
-                <div className="flex items-center gap-2 md:gap-3 animate-fade-in-up">
+            <div className="flex flex-col items-center justify-center pt-3 pb-3 md:pt-10 md:pb-8">
+                <div className="hidden md:flex items-center gap-2 md:gap-3 animate-fade-in-up">
                     <div className="w-8 h-8 md:w-16 md:h-16 bg-brand-600 text-white flex items-center justify-center rounded-lg md:rounded-2xl shadow-lg shadow-brand-500/30">
                         <svg viewBox="0 0 100 100" className="w-5 h-5 md:w-10 md:h-10 fill-none stroke-white" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M30 20 H50 C70 20 85 35 85 50 C85 65 70 80 50 80 H30 Z" />
@@ -104,38 +106,21 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
                     <h1 className="text-2xl md:text-5xl font-black text-gray-900 tracking-tighter drop-shadow-sm">DESCU</h1>
                 </div>
-                <p className="text-gray-500 text-xs md:text-base font-bold mt-1.5 tracking-wide text-center max-w-[80vw] truncate">{t('hero.subtitle')}</p>
+                <p className="hidden md:block text-gray-500 text-xs md:text-base font-bold mt-1.5 tracking-wide text-center max-w-[80vw] truncate">{t('hero.subtitle')}</p>
 
-                {/* Mobile Region Selector */}
-                <div className="md:hidden mt-3 relative">
-                    <div className="flex items-center gap-2 bg-white px-3.5 h-9 rounded-full border border-gray-200 shadow-sm animate-fade-in">
-                        <MapPin size={13} className="text-brand-600" />
-                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">{t('home.deliver_to')}:</span>
-                        <div className="flex items-center gap-1">
-                            <span className="text-sm">{REGION_CONFIG[region].flag}</span>
-                            <div className="flex flex-col">
-                                <span className="text-xs font-bold text-gray-900">
-                                    {locationInfo?.city || REGION_CONFIG[region].label}
-                                </span>
-                                {(locationInfo?.town || locationInfo?.district) && (
-                                    <span className="text-[9px] text-gray-600">
-                                        {locationInfo.town || locationInfo.district}
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                    <select
-                        value={region}
-                        onChange={(e) => setRegion(e.target.value as Region)}
-                        className="absolute inset-0 w-full h-full opacity-0 z-10"
-                    >
-                        {REGIONS.map(r => (
-                            <option key={r.code} value={r.code}>{r.label}</option>
-                        ))}
-                    </select>
-                </div>
+                {/* Where: one entry point for location + market (all sizes) */}
+                <button
+                    type="button"
+                    onClick={() => setLocationOpen(true)}
+                    className="md:mt-3 inline-flex items-center gap-2 h-11 pl-3.5 pr-4 rounded-full bg-white border border-gray-200 shadow-sm hover:border-brand-200 transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 max-w-[90vw]"
+                >
+                    <MapPin size={15} className="text-brand-600 flex-shrink-0" />
+                    <span className="text-base leading-none">{REGION_CONFIG[region].flag}</span>
+                    <span className="text-sm font-bold text-gray-900 truncate">{locationInfo?.city || REGION_CONFIG[region].name}</span>
+                    <span className="text-xs font-bold text-brand-600 flex-shrink-0">{t('location.change')}</span>
+                </button>
             </div>
+            <LocationSheet open={locationOpen} onClose={() => setLocationOpen(false)} locationInfo={locationInfo} />
 
             {/* Category strip */}
             <div className="flex gap-2 md:gap-3 overflow-x-auto pb-3 mb-3 no-scrollbar px-1 -mx-1" role="tablist" aria-label={t('cat.all')}>

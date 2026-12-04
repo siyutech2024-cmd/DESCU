@@ -1,6 +1,8 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { Region, Currency, Language } from '../types';
+import { FALLBACK_RATES } from '../../api/_lib/domain/markets';
+import { api } from '@/lib/api/client';
 
 interface RegionContextType {
     region: Region;
@@ -12,15 +14,8 @@ interface RegionContextType {
 
 const RegionContext = createContext<RegionContextType | undefined>(undefined);
 
-// Static Exchange Rates (Base: USD)
-// TODO: Fetch from API in production
-const EXCHANGE_RATES: Record<string, number> = {
-    USD: 1,
-    MXN: 20.5,
-    CNY: 7.2,
-    EUR: 0.92,
-    JPY: 150,
-};
+// USD-based rates: start from the shared fallback, replaced by the API's daily rates (GET /api/markets).
+let EXCHANGE_RATES: Record<string, number> = { ...FALLBACK_RATES };
 
 export interface RegionInfo {
     currency: Currency;
@@ -68,6 +63,16 @@ export const RegionProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     useEffect(() => {
         localStorage.setItem('app_region', region);
     }, [region]);
+
+    // Daily exchange rates (cached by the CDN); a re-render picks them up.
+    const [, setRatesVersion] = useState(0);
+    useEffect(() => {
+        api.get<{ fx?: { rates?: Record<string, number> } }>('/api/markets')
+            .then(d => {
+                if (d?.fx?.rates) { EXCHANGE_RATES = { ...EXCHANGE_RATES, ...d.fx.rates }; setRatesVersion(v => v + 1); }
+            })
+            .catch(() => undefined);
+    }, []);
 
     // Only sync language when the user actively changes the region.
     // The initial mount/hydration must NOT override the persisted `app_language`.

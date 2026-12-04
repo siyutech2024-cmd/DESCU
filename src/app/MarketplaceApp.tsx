@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { Navbar } from '@/components/Navbar';
-import { BottomNav } from '@/components/BottomNav';
+import { BottomNav, type NavTab } from '@/components/BottomNav';
+import { useUnreadNotifications } from '@/features/notifications';
 import { useLanguage } from '@/i18n';
 import { useAuth } from '@/features/auth';
 import { useGeolocation, FALLBACK_LOCATION } from '@/features/location';
@@ -23,6 +24,7 @@ const OrdersPage = React.lazy(() => import('@/pages/OrdersPage').then(m => ({ de
 const ChatPage = React.lazy(() => import('@/pages/ChatPage').then(m => ({ default: m.ChatPage })));
 const UserProfilePage = React.lazy(() => import('@/pages/UserProfilePage').then(m => ({ default: m.UserProfilePage })));
 const PrivacyPolicyPage = React.lazy(() => import('@/pages/PrivacyPolicyPage'));
+const NotificationsPage = React.lazy(() => import('@/pages/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
 const HowItWorksPage = React.lazy(() => import('@/pages/HowItWorksPage').then(m => ({ default: m.HowItWorksPage })));
 
 // Modals — code-split
@@ -30,13 +32,13 @@ const SellModal = React.lazy(() => import('@/features/products/components/SellMo
 const LoginModal = React.lazy(() => import('@/features/auth/components/LoginModal').then(m => ({ default: m.LoginModal })));
 const OnboardingModal = React.lazy(() => import('@/components/OnboardingModal').then(m => ({ default: m.OnboardingModal })));
 
-type BottomNavView = 'home' | 'chat-list' | 'profile' | 'product';
-
-const viewFromPath = (path: string): BottomNavView => {
+const viewFromPath = (path: string): NavTab => {
     if (path.startsWith('/chat')) return 'chat-list';
-    if (path.startsWith('/profile') || path.startsWith('/orders')) return 'profile';
+    if (path.startsWith('/orders')) return 'orders';
+    if (path.startsWith('/profile') || path.startsWith('/verify')) return 'profile';
     if (path.startsWith('/product')) return 'product';
-    return 'home';
+    if (path === '/' || path.startsWith('/buy/')) return 'home';
+    return 'other';
 };
 
 /**
@@ -65,6 +67,7 @@ export const MarketplaceApp: React.FC = () => {
     const { favorites, toggleFavorite } = useFavorites();
     const chat = useConversations();
     const { actionRequiredCount } = useOrders();
+    const notificationCount = useUnreadNotifications(!!user);
 
     // The sell sheet lives in the URL (`?sell=1`) so the back button closes it and deep links open it.
     const { isOpen: isSellModalOpen, open: openSellModal, close: closeSellModal } = useUrlModal('sell');
@@ -133,6 +136,7 @@ export const MarketplaceApp: React.FC = () => {
                 onLogoClick={() => navigate('/')}
                 onChatClick={() => navigate('/chat')}
                 unreadCount={chat.unreadCount}
+                notificationCount={notificationCount}
                 locationInfo={geo.locationInfo}
             />
 
@@ -180,6 +184,7 @@ export const MarketplaceApp: React.FC = () => {
                         />
                         <Route path="/orders" element={<OrdersPage user={user} />} />
                         <Route path="/user/:id" element={<UserProfilePage currentUserId={user?.id} />} />
+                        <Route path="/notifications" element={<NotificationsPage />} />
                         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
                         <Route path="/como-funciona" element={<HowItWorksPage onSellClick={handleSellClick} />} />
                         <Route path="*" element={<Navigate to="/" replace />} />
@@ -191,13 +196,13 @@ export const MarketplaceApp: React.FC = () => {
                 currentView={currentView}
                 onChangeView={view => {
                     if (view === 'home') navigate('/');
+                    if (view === 'orders') navigate('/orders');
                     if (view === 'profile') navigate('/profile');
                     if (view === 'chat-list') navigate('/chat');
                 }}
                 onSellClick={handleSellClick}
                 unreadCount={chat.unreadCount}
                 orderCount={actionRequiredCount}
-                locationInfo={geo.locationInfo}
                 user={user}
             />
 

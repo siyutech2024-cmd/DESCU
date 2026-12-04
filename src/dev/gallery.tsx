@@ -75,7 +75,7 @@ const Frame: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <div className="min-h-dvh bg-gradient-to-br from-indigo-50/50 via-purple-50/50 to-pink-50/50 flex flex-col font-sans text-gray-900">
         <Navbar user={me} onLogin={() => undefined} onSellClick={() => undefined} searchQuery="" onSearchChange={() => undefined} onProfileClick={() => undefined} onLogoClick={() => undefined} onChatClick={() => undefined} unreadCount={2} locationInfo={{ city: 'Ciudad de México', town: 'Coyoacán', displayName: 'Coyoacán, Ciudad de México' } as any} />
         <div className="flex-1 flex flex-col relative w-full pb-bottom-nav md:pb-0">{children}</div>
-        <BottomNav currentView="chat-list" onChangeView={() => undefined} onSellClick={() => undefined} unreadCount={2} orderCount={1} locationInfo={null} user={me} />
+        <BottomNav currentView="chat-list" onChangeView={() => undefined} onSellClick={() => undefined} unreadCount={2} orderCount={1} user={me} />
     </div>
 );
 

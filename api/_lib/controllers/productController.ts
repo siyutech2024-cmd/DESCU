@@ -5,6 +5,7 @@ import { asyncHandler, conflict, forbidden, notFound, parseBody, parseParams, pa
 import { resolveViewer, type AuthenticatedRequest } from '../middleware/userAuth.js';
 import { CreateProductSchema, ListProductsQuerySchema, ProductIdParamSchema, REVIEWED_PRODUCT_FIELDS, UpdateOwnProductSchema, UpdateOwnProductStatusSchema, type ListProductsQuery, type ProductSort } from '../schemas/products.js';
 import { categoryVariants, normalizeCategory } from '../domain/categories.js';
+import { currencyForCountry } from '../domain/markets.js';
 
 /** users.verified_at is set by an approved identity review (column absent before the 2026-12-04 migration → false). */
 const isUserVerified = async (userId: string): Promise<boolean> => {
@@ -29,7 +30,8 @@ export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res)
         title: body.title,
         description: body.description || '',
         price: body.price,
-        currency: body.currency || 'MXN',
+        // Priced in the market's currency where the item is (a client cannot list Mexican items in yen).
+        currency: currencyForCountry(body.country || 'MX'),
         images: body.images || [],
         category: normalizeCategory(body.category),
         subcategory: body.subcategory || null,

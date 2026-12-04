@@ -11,6 +11,7 @@ import { useRegion } from '@/contexts/RegionContext';
 import { showToast } from '@/lib/toast';
 import { uploadProductImage } from '@/services/supabase';
 import { Sheet } from '@/components/ui/Sheet';
+import { currencyForCountry } from '../../../../api/_lib/domain/markets';
 
 const MAX_IMAGES = 5;
 
@@ -64,6 +65,8 @@ interface ImageItem {
 export const SellModal: React.FC<SellModalProps> = ({ isOpen, onClose, onSubmit, user, userLocation }) => {
   const { t, language } = useLanguage();
   const { currency: regionCurrency } = useRegion();
+  // The server prices new listings in the seller's market currency; show the same one here.
+  const listingCurrency = currencyForCountry(user.country || 'MX');
   const [images, setImages] = useState<ImageItem[]>([]);
   // AI Status State: 'idle' | 'analyzing' | 'success' | 'error'
   const [aiStatus, setAiStatus] = useState<'idle' | 'analyzing' | 'success' | 'error'>('idle');
@@ -284,7 +287,7 @@ export const SellModal: React.FC<SellModalProps> = ({ isOpen, onClose, onSubmit,
         title: formData.title || 'Untitled',
         description: formData.description || '',
         price: Number(formData.price) || 0,
-        currency: formData.currency || 'MXN',
+        currency: listingCurrency,
         images: validUrls,
         category: formData.category as Category,
         subcategory: formData.subcategory || undefined,
@@ -498,17 +501,10 @@ export const SellModal: React.FC<SellModalProps> = ({ isOpen, onClose, onSubmit,
               <div>
                 <label className="block text-sm font-bold text-gray-700 mb-1.5">{t('modal.label.price')}</label>
                 <div className="flex gap-2">
-                  <select
-                    value={formData.currency}
-                    onChange={e => setFormData({ ...formData, currency: e.target.value })}
-                    className="w-24 px-2 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none bg-gray-50 font-bold text-gray-700"
-                  >
-                    <option value="MXN">MX$</option>
-                    <option value="USD">US$</option>
-                    <option value="CNY">¥</option>
-                    <option value="EUR">€</option>
-                    <option value="JPY">¥JP</option>
-                  </select>
+                  {/* Currency follows where the item is (set by the server); shown, not chosen. */}
+                  <span className="w-20 h-12 flex items-center justify-center rounded-xl border border-gray-200 bg-gray-50 font-bold text-gray-700 text-sm" aria-label={t('modal.label.currency')}>
+                    {listingCurrency}
+                  </span>
                   <input
                     required
                     type="number"
