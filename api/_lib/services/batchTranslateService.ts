@@ -4,78 +4,8 @@
  */
 
 import { Request, Response } from 'express';
-import { GoogleGenAI } from '@google/genai';
 import { supabase } from '../db/supabase.js';
-
-// AI Instance
-let aiInstance: GoogleGenAI | null = null;
-const getAI = () => {
-    if (!aiInstance) {
-        // 支持两种环境变量名称（兼容前端和后端）
-        const apiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY;
-        if (!apiKey) {
-            console.error('[BatchTranslate] No GEMINI_API_KEY or VITE_GEMINI_API_KEY found');
-            return null;
-        }
-        console.log('[BatchTranslate] Initializing AI with key length:', apiKey.length);
-        aiInstance = new GoogleGenAI({ apiKey });
-    }
-    return aiInstance;
-};
-
-interface TranslationResult {
-    zh: { title: string; description: string };
-    en: { title: string; description: string };
-    es: { title: string; description: string };
-}
-
-/**
- * 翻译单个产品内容 - 与 auditService 完全相同的实现
- */
-const translateProduct = async (title: string, description: string): Promise<TranslationResult | null> => {
-    const ai = getAI();
-    if (!ai) {
-        console.error('[BatchTranslate] AI instance is null');
-        return null;
-    }
-
-    try {
-        const prompt = `
-Translate the following product title and description into Chinese, English, and Spanish.
-Return ONLY valid JSON in this exact format:
-{
-  "zh": { "title": "中文标题", "description": "中文描述" },
-  "en": { "title": "English title", "description": "English description" },
-  "es": { "title": "Título en español", "description": "Descripción en español" }
-}
-
-Original content:
-Title: ${title}
-Description: ${description}
-`;
-
-        const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: { parts: [{ text: prompt }] },
-            config: { responseMimeType: 'application/json' }
-        });
-
-        let text = response.text;
-        if (!text) {
-            console.error('[BatchTranslate] Empty response from AI');
-            return null;
-        }
-
-        text = text.replace(/^```json\s*/, '').replace(/\s*```$/, '');
-        const result = JSON.parse(text) as TranslationResult;
-
-        console.log(`[BatchTranslate] ✓ Translated: "${title.substring(0, 30)}..." => zh="${result.zh.title.substring(0, 30)}..."`);
-        return result;
-    } catch (error: any) {
-        console.error('[BatchTranslate] Translation error:', error.message || error);
-        return null;
-    }
-};
+import { translateProductContent as translateProduct } from './productTranslation.js';
 
 /**
  * 批量翻译所有未翻译的产品

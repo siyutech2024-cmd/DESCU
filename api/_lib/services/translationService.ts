@@ -1,18 +1,6 @@
 
-import { GoogleGenAI } from '@google/genai';
 import { supabase } from '../db/supabase.js';
-
-// Lazy load to prevent startup crash if key missing or lib failure
-let aiInstance: GoogleGenAI | null = null;
-const getAI = () => {
-    if (!aiInstance) {
-        const key = process.env.GEMINI_API_KEY;
-        if (key) {
-            aiInstance = new GoogleGenAI({ apiKey: key });
-        }
-    }
-    return aiInstance;
-};
+import { generateJson, isGeminiConfigured } from '../lib/gemini.js';
 
 interface TranslatableItem {
     id: string;
@@ -144,8 +132,7 @@ export const translateBatch = async (
     }
 
     // 5. 调用AI翻译未缓存的产品
-    const ai = getAI();
-    if (!ai) {
+    if (!isGeminiConfigured()) {
         console.warn('[Translation] Gemini AI not available (GEMINI_API_KEY missing), returning original items');
         // 返回原始未翻译项目
         needsTranslation.forEach(item => results.push(item));
@@ -177,24 +164,7 @@ export const translateBatch = async (
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-            const response = await ai.models.generateContent({
-                model: "gemini-2.5-flash",
-                contents: {
-                    parts: [{ text: prompt }]
-                },
-                config: {
-                    responseMimeType: "application/json"
-                }
-            });
-
-            let text = response.text;
-            if (!text) {
-                console.error(`[Translation] Attempt ${attempt}: Empty response from AI`);
-                continue;
-            }
-
-            text = text.replace(/^```json\s*/, '').replace(/\s*```$/, '');
-            const translatedMap = JSON.parse(text);
+            const translatedMap = await generateJson<Record<string, { t?: string; d?: string }>>({ contents: prompt });
 
             // 6. 处理翻译结果
             const newTranslations: TranslatableItem[] = [];

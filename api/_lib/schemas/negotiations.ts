@@ -8,12 +8,12 @@ export type NegotiationAction = (typeof NEGOTIATION_ACTIONS)[number];
 
 const PriceSchema = z.number().positive().max(NEGOTIATION_MAX_PRICE);
 
-export const NegotiationIdParamSchema = z.object({ id: z.string().uuid() });
-export const ProductIdParamSchema = z.object({ productId: z.string().uuid() });
+export const NegotiationIdParamSchema = z.object({ id: z.guid() });
+export const ProductIdParamSchema = z.object({ productId: z.guid() });
 
 export const ProposeNegotiationSchema = z.object({
-    conversationId: z.string().uuid(),
-    productId: z.string().uuid(),
+    conversationId: z.guid(),
+    productId: z.guid(),
     proposedPrice: PriceSchema,
     /** Accepted for forward compatibility; not persisted today. */
     message: z.string().max(500).optional(),

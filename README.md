@@ -53,8 +53,12 @@ settings; locally put them in `.env`.
 - **Web + API**: Vercel. `vercel.json` rewrites `/api/(.*)` to `api/index.ts` and routes
   crawlers to `api/prerender.ts`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and
   [docs/VERCEL_DEPLOYMENT.md](docs/VERCEL_DEPLOYMENT.md).
-- **Scheduled AI review**: `.github/workflows/auto-review.yml` calls `/api/cron/auto-review`
-  hourly with `CRON_SECRET`.
+- **Scheduled jobs**: Vercel Cron (`crons` in `vercel.json`) calls `/api/cron/auto-review` (hourly, :00)
+  and `/api/cron/expire-orders` (hourly, :30); Vercel sends `CRON_SECRET` as a Bearer token.
+  `/api/health` reports `review.oldestPendingMinutes`, so a stalled queue is visible.
+  The old GitHub Actions workflow was disabled by GitHub for inactivity and is no longer needed.
+- **Gemini**: model ids are configuration — `GEMINI_MODEL` (default `gemini-2.5-flash`) and
+  `GEMINI_FALLBACK_MODELS`; a retired model falls through to the next one (`api/_lib/lib/gemini.ts`).
 - **Android**: [docs/android/ANDROID_BUILD_GUIDE.md](docs/android/ANDROID_BUILD_GUIDE.md).
   Copy `android/keystore.properties.example` → `android/keystore.properties` and place the
   release keystore at `android/app/descu-release.jks`. **Signing material is git-ignored —

@@ -6,7 +6,7 @@ import { expireUnpaidOrders } from '../services/orderTransitionService.js';
 
 /**
  * Cron job handlers — triggered by an external scheduler holding CRON_SECRET
- * (GitHub Actions, see .github/workflows).
+ * (Vercel Cron in vercel.json sends `Authorization: Bearer $CRON_SECRET`).
  */
 
 const isAuthorizedCron = (req: Request): boolean => {
@@ -20,7 +20,7 @@ const isAuthorizedCron = (req: Request): boolean => {
 
 /**
  * Only a caller holding CRON_SECRET may run a job. The `x-vercel-cron` header is
- * NOT trusted: vercel.json defines no crons, and any client can set that header.
+ * NOT trusted: any client can set it. Vercel Cron itself sends the secret as a Bearer token.
  */
 export const requireCronSecret = (req: Request, _res: Response, next: NextFunction) => {
     if (!isAuthorizedCron(req)) {
@@ -30,10 +30,13 @@ export const requireCronSecret = (req: Request, _res: Response, next: NextFuncti
     next();
 };
 
-/** Auto-review newly listed products (hourly). */
+/** Keeps one cron run well inside the function time limit (each item is 1–2 Gemini calls). */
+const CRON_REVIEW_BATCH = 25;
+
+/** Auto-review newly listed products (hourly, vercel.json crons). */
 export const runAutoReview = asyncHandler(async (req, res) => {
     console.log(`[Cron] Starting auto-review job (${req.method})...`);
-    const stats = await autoReviewPendingProducts(50);
+    const stats = await autoReviewPendingProducts(CRON_REVIEW_BATCH);
     console.log('[Cron] Auto-review completed:', stats);
 
     res.json({ success: true, message: 'Auto-review completed', stats, timestamp: new Date().toISOString() });

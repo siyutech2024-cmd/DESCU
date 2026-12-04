@@ -3,6 +3,7 @@ import { HttpError, asyncHandler, notFound, parseBody, parseParams } from '../li
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { AdminMessageSchema, ConversationIdParamSchema } from '../schemas/admin.js';
 import { autoReviewPendingProducts } from '../services/auditService.js';
+import { isGeminiConfigured, lastGeminiModel, geminiModelChain } from '../lib/gemini.js';
 
 /**
  * Admin system endpoints: manual AI review trigger, AI/cron configuration status,
@@ -12,7 +13,7 @@ import { autoReviewPendingProducts } from '../services/auditService.js';
 
 const AI_REVIEW_BATCH_SIZE = 50;
 
-const isAiConfigured = () => !!(process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY);
+const isAiConfigured = isGeminiConfigured;
 
 /** POST /api/admin/trigger-review — run one batch of the AI product review now. */
 export const triggerAiReview = asyncHandler<AdminRequest>(async (req, res) => {
@@ -42,6 +43,8 @@ export const getAiStatus = asyncHandler<AdminRequest>(async (_req, res) => {
         aiConfigured,
         cronConfigured,
         pendingReviewCount: count || 0,
+        models: geminiModelChain(),
+        lastWorkingModel: lastGeminiModel(),
         message: aiConfigured
             ? 'AI service is configured and ready'
             : 'GEMINI_API_KEY is not configured - AI review will not work',

@@ -52,7 +52,7 @@ export const ListProductsQuerySchema = z.object({
     ),
     offset: z.preprocess(v => Math.max(parseInt(String(v), 10) || 0, 0), z.number().int()),
     status: z.string().max(50).optional(),
-    seller_id: z.string().uuid().optional(),
+    seller_id: z.guid().optional(),
     category: z.string().max(60).optional(),
 });
 export type ListProductsQuery = z.infer<typeof ListProductsQuerySchema>;
@@ -64,7 +64,7 @@ export const AnalyzeImageSchema = z.object({
 });
 export type AnalyzeImageInput = z.infer<typeof AnalyzeImageSchema>;
 
-export const ProductIdParamSchema = z.object({ id: z.string().uuid() });
+export const ProductIdParamSchema = z.object({ id: z.guid() });
 
 /** Seller-side status changes: mark sold, or relist (goes back through review). */
 export const UpdateOwnProductStatusSchema = z.object({

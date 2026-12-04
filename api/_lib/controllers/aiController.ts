@@ -1,18 +1,7 @@
-import { GoogleGenAI } from '@google/genai';
 import { HttpError, asyncHandler, parseBody } from '../lib/http.js';
+import { generateJson, isGeminiConfigured } from '../lib/gemini.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { AnalyzeImageSchema } from '../schemas/products.js';
-
-// --- LAZY AI INIT ---
-let aiInstance: GoogleGenAI | null = null;
-const getAI = () => {
-    if (!aiInstance) {
-        const apiKey = process.env.GEMINI_API_KEY;
-        if (!apiKey) return null;
-        aiInstance = new GoogleGenAI({ apiKey });
-    }
-    return aiInstance;
-};
 
 // Schema definition (simplified for backend)
 const PRODUCT_SCHEMA = {
@@ -39,8 +28,7 @@ const getLanguageName = (lang: string): string => {
 export const analyzeImage = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const { image, language } = parseBody(AnalyzeImageSchema, req.body);
 
-    const ai = getAI();
-    if (!ai) {
+    if (!isGeminiConfigured()) {
         console.error('Gemini API Key is missing in server environment variables.');
         throw new HttpError(500, 'Gemini API not configured (Server)');
     }
@@ -51,8 +39,7 @@ export const analyzeImage = asyncHandler<AuthenticatedRequest>(async (req, res) 
     // client only needs to know the analysis failed — the cause goes to the server log.
     let data: unknown;
     try {
-        const response = await ai.models.generateContent({
-            model: "gemini-2.5-flash", // Upgraded to 2.5 for higher quota
+        data = await generateJson({
             contents: {
                 parts: [
                     {
@@ -74,21 +61,11 @@ export const analyzeImage = asyncHandler<AuthenticatedRequest>(async (req, res) 
             },
             config: {
                 responseMimeType: "application/json",
-                responseSchema: PRODUCT_SCHEMA as any, // Type cast for now
+                responseSchema: PRODUCT_SCHEMA as never,
                 temperature: 0.4,
             },
         });
 
-        // TypeScript says response.text is a String (getter), so use it directly.
-        const text = response.text;
-        if (!text) {
-            console.error("Gemini Empty Response:", JSON.stringify(response, null, 2));
-            throw new Error("No text returned from Gemini");
-        }
-
-        // Clean markdown code blocks if present (e.g. ```json ... ```)
-        const cleanText = text.replace(/^```json\s*/, '').replace(/\s*```$/, '');
-        data = JSON.parse(cleanText);
     } catch (error) {
         console.error('AI Analysis failed:', error);
         throw new HttpError(500, 'Failed to analyze image');

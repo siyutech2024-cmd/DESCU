@@ -20,13 +20,13 @@ export const adminPaginationFields = (defaultLimit: number) => ({
 export const optionalFilter = (max = 200) =>
     z.preprocess(v => (v === '' || v === 'undefined' ? undefined : v), z.string().max(max).optional());
 
-export const AdminIdParamSchema = z.object({ id: z.string().uuid() });
+export const AdminIdParamSchema = z.object({ id: z.guid() });
 
 export const AdminLogsQuerySchema = z.object({
     ...adminPaginationFields(50),
     action_type: optionalFilter(100),
     target_type: optionalFilter(100),
-    admin_id: z.string().uuid().optional(),
+    admin_id: z.guid().optional(),
 });
 
 export const AdminOrdersQuerySchema = z.object({
@@ -43,7 +43,7 @@ export const AdminDisputesQuerySchema = z.object({
 export const DISPUTE_ACTIONS = ['refund', 'release'] as const;
 
 export const ResolveDisputeSchema = z.object({
-    disputeId: z.string().uuid(),
+    disputeId: z.guid(),
     action: z.enum(DISPUTE_ACTIONS),
     adminNote: z.string().max(2000).nullable().optional(),
 });

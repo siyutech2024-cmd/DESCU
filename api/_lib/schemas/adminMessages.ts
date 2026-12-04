@@ -9,8 +9,8 @@ export const ADMIN_CONVERSATION_SORTS = ['updated_at', 'created_at', 'last_messa
 export const AdminConversationsQuerySchema = z.object({
     ...adminPaginationFields(20),
     // Both ids are interpolated into PostgREST filters, so they must be well-formed UUIDs.
-    product_id: z.string().uuid().optional(),
-    user_id: z.string().uuid().optional(),
+    product_id: z.guid().optional(),
+    user_id: z.guid().optional(),
     include_deleted: z.string().max(10).default('false'),
     sort_by: z.enum(ADMIN_CONVERSATION_SORTS).catch('updated_at'),
     sort_order: z.enum(['asc', 'desc']).catch('desc'),

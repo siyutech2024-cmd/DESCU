@@ -1,5 +1,3 @@
-import * as XLSX from 'xlsx';
-import { saveAs } from 'file-saver';
 import { AdminProduct } from '../types/admin';
 
 export const exportToCSV = (products: AdminProduct[], filename: string = 'products') => {
@@ -23,41 +21,35 @@ export const exportToCSV = (products: AdminProduct[], filename: string = 'produc
         '更新时间': product.updated_at ? new Date(product.updated_at).toLocaleString('zh-CN') : '',
     }));
 
-    // 创建工作表
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-
-    // 设置列宽
-    const columnWidths = [
-        { wch: 30 }, // 商品ID
-        { wch: 40 }, // 标题
-        { wch: 50 }, // 描述
-        { wch: 10 }, // 价格
-        { wch: 8 },  // 币种
-        { wch: 12 }, // 分类
-        { wch: 12 }, // 配送方式
-        { wch: 20 }, // 位置
-        { wch: 15 }, // 卖家姓名
-        { wch: 25 }, // 卖家邮箱
-        { wch: 10 }, // 状态
-        { wch: 10 }, // 是否推荐
-        { wch: 10 }, // 浏览量
-        { wch: 10 }, // 举报次数
-        { wch: 20 }, // 创建时间
-        { wch: 20 }, // 更新时间
-    ];
-    worksheet['!cols'] = columnWidths;
-
-    // 创建工作簿
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, '商品列表');
-
-    // 生成Excel文件
-    const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
-    const data = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-
-    // 下载文件
     const timestamp = new Date().toISOString().split('T')[0];
-    saveAs(data, `${filename}_${timestamp}.xlsx`);
+    downloadCsv(exportData, `${filename}_${timestamp}.csv`);
+};
+
+/** Quote one CSV cell (RFC 4180) and neutralise spreadsheet formulas (=, +, -, @ at the start). */
+export const csvCell = (value: unknown): string => {
+    let text = value === null || value === undefined ? '' : String(value);
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+export const toCsv = (rows: Record<string, unknown>[]): string => {
+    if (rows.length === 0) return '';
+    const headers = Object.keys(rows[0]);
+    const lines = [headers.map(csvCell).join(','), ...rows.map(r => headers.map(h => csvCell(r[h])).join(','))];
+    return lines.join('\r\n');
+};
+
+/** Download as a UTF-8 CSV with BOM, so Excel shows accents and Chinese correctly. */
+const downloadCsv = (rows: Record<string, unknown>[], filename: string) => {
+    const blob = new Blob(['\uFEFF' + toCsv(rows)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 // 辅助函数

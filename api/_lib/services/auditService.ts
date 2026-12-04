@@ -3,77 +3,10 @@
  * 用于自动审核待发布的商品
  */
 
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { getSupabase } from '../db/supabase.js';
 import { normalizeCategory } from '../domain/categories.js';
-
-// --- LAZY AI INIT ---
-let genAI: GoogleGenerativeAI | null = null;
-const getAI = () => {
-    if (!genAI) {
-        // 支持两种环境变量名称（兼容前端和后端）
-        const apiKey = process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY;
-        if (!apiKey) return null;
-        genAI = new GoogleGenerativeAI(apiKey);
-    }
-    return genAI;
-};
-
-/**
- * 翻译产品内容为三语言 (中文、英文、西班牙语)
- */
-interface TranslationResult {
-    zh: { title: string; description: string };
-    en: { title: string; description: string };
-    es: { title: string; description: string };
-}
-
-const translateProductContent = async (
-    title: string,
-    description: string
-): Promise<TranslationResult | null> => {
-    const ai = getAI();
-    if (!ai) {
-        console.warn('[Translation] AI not available for translation');
-        return null;
-    }
-
-    try {
-        const model = ai.getGenerativeModel({ model: 'gemini-2.0-flash' });
-
-        const prompt = `
-Translate the following product title and description into Chinese, English, and Spanish.
-Return ONLY valid JSON in this exact format:
-{
-  "zh": { "title": "中文标题", "description": "中文描述" },
-  "en": { "title": "English title", "description": "English description" },
-  "es": { "title": "Título en español", "description": "Descripción en español" }
-}
-
-Original content:
-Title: ${title}
-Description: ${description}
-`;
-
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        let text = response.text();
-
-        if (!text) {
-            console.error('[Translation] Empty response from AI');
-            return null;
-        }
-
-        text = text.replace(/^```json\s*/, '').replace(/\s*```$/, '');
-        const parsed = JSON.parse(text) as TranslationResult;
-
-        console.log(`[Translation] Success: "${title}" translated to 3 languages`);
-        return parsed;
-    } catch (error: any) {
-        console.error('[Translation] Failed:', error.message || error);
-        return null;
-    }
-};
+import { generateJson, isGeminiConfigured } from '../lib/gemini.js';
+import { translateProductContent } from './productTranslation.js';
 
 // 系统支持的分类
 const SYSTEM_CATEGORIES = [
@@ -148,15 +81,12 @@ export const auditProduct = async (product: {
     description: string;
     category: string;
 }): Promise<AuditResult | null> => {
-    const ai = getAI();
-    if (!ai) {
+    if (!isGeminiConfigured()) {
         console.error('[AuditService] Gemini API not available - check GEMINI_API_KEY');
         return null;
     }
 
     try {
-        const model = ai.getGenerativeModel({ model: 'gemini-2.0-flash' });
-
         const prompt = `
 You are an AI Moderator for a second-hand marketplace (DESCU) in Mexico.
 Audit this product for:
@@ -191,24 +121,7 @@ Return ONLY valid JSON (no markdown):
 }
 `;
 
-        console.log(`[AuditService] Calling Gemini for: ${product.title.substring(0, 50)}...`);
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        let text = response.text();
-
-        if (!text) {
-            console.error('[AuditService] Empty response from AI');
-            return null;
-        }
-
-        console.log(`[AuditService] Raw AI response: ${text.substring(0, 200)}...`);
-
-        // Clean markdown code blocks if present
-        text = text.replace(/^```json\s*/, '').replace(/\s*```$/, '');
-        text = text.replace(/^```\s*/, '').replace(/\s*```$/, '');
-        text = text.trim();
-
-        const parsed = JSON.parse(text) as AuditResult;
+        const parsed = await generateJson<AuditResult>({ contents: prompt, config: { temperature: 0.2 } });
         console.log(`[AuditService] Parsed: isSafe=${parsed.isSafe}, confidence=${parsed.confidence}`);
         return parsed;
 

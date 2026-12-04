@@ -3,11 +3,11 @@ import { ORDER_TYPES, PAYMENT_METHODS } from '../domain/orders.js';
 
 /** Client-input schemas for the order lifecycle endpoints (validated at the edge via parseBody/parseParams). */
 
-export const UuidParamSchema = z.object({ id: z.string().uuid() });
+export const UuidParamSchema = z.object({ id: z.guid() });
 
 export const CreateOrderSchema = z
     .object({
-        productId: z.string().uuid(),
+        productId: z.guid(),
         orderType: z.enum(ORDER_TYPES),
         paymentMethod: z.enum(PAYMENT_METHODS),
         shippingAddress: z.object({}).passthrough().optional(),
@@ -46,17 +46,17 @@ export const CancelOrderSchema = z.object({
 });
 
 export const ShipOrderSchema = z.object({
-    orderId: z.string().uuid(),
+    orderId: z.guid(),
     carrier: z.string().max(100).optional(),
     trackingNumber: z.string().max(100).optional(),
 });
 
 export const ConfirmOrderSchema = z.object({
-    orderId: z.string().uuid(),
+    orderId: z.guid(),
 });
 
 export const CreateDisputeSchema = z.object({
-    orderId: z.string().uuid(),
+    orderId: z.guid(),
     reason: z.string().trim().min(1).max(500),
     description: z.string().max(2000).optional(),
 });

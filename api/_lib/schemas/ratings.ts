@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** Client-input schemas for /api/ratings (ratingController.ts). */
 
-export const RatingUserIdParamSchema = z.object({ userId: z.string().uuid() });
+export const RatingUserIdParamSchema = z.object({ userId: z.guid() });
 
 export const RATING_MAX_COMMENT_LENGTH = 1000;
 
@@ -11,7 +11,7 @@ export const RATING_MAX_COMMENT_LENGTH = 1000;
  * body is ignored (stripped). Self-rating is rejected in the handler where the caller id is known.
  */
 export const SubmitRatingSchema = z.object({
-    target_user_id: z.string().uuid(),
+    target_user_id: z.guid(),
     score: z.coerce.number().int('Score must be an integer between 1 and 5').min(1, 'Score must be an integer between 1 and 5').max(5, 'Score must be an integer between 1 and 5'),
     comment: z.string().trim().max(RATING_MAX_COMMENT_LENGTH).nullable().optional(),
 });

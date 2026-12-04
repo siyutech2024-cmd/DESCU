@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 /** Client-input schemas for /api/users/* (validated at the edge via parseBody/parseParams). */
 
-export const UserIdParamSchema = z.object({ userId: z.string().uuid() });
-export const AddressIdParamSchema = z.object({ id: z.string().uuid() });
+export const UserIdParamSchema = z.object({ userId: z.guid() });
+export const AddressIdParamSchema = z.object({ id: z.guid() });
 
 /** Body of POST /api/users/update-location (from the IP-geolocation lookup on the client). */
 export const UpdateLocationSchema = z.object({
@@ -53,4 +53,4 @@ export const SyncProfileSchema = z.object({
 });
 export type SyncProfileInput = z.infer<typeof SyncProfileSchema>;
 
-export const FavoriteProductParamSchema = z.object({ productId: z.string().uuid() });
+export const FavoriteProductParamSchema = z.object({ productId: z.guid() });

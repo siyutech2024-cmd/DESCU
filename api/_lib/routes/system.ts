@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { supabase, isSupabaseConfigured } from '../db/supabase.js';
+import { isGeminiConfigured, lastGeminiModel } from '../lib/gemini.js';
 
 /** Diagnostics / health endpoints. */
 export const systemRouter = Router();
@@ -17,17 +19,42 @@ const resolveVersion = (): string =>
  * Liveness + configuration check. Reports only whether each integration's
  * env var is present — never values, never filesystem contents.
  */
-router.get('/api/health', (_req, res) => {
+router.get('/api/health', async (_req, res) => {
     res.json({
         ok: true,
         version: resolveVersion(),
         services: {
-            supabase: !!(process.env.SUPABASE_URL && (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY)),
+            supabase: isSupabaseConfigured(),
             stripe: !!process.env.STRIPE_SECRET_KEY,
-            gemini: !!(process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY),
+            gemini: isGeminiConfigured(),
+            cron: !!process.env.CRON_SECRET,
         },
+        review: await reviewBacklog(),
+        geminiModel: lastGeminiModel(),
     });
 });
+
+/**
+ * How stale the AI review queue is. A stopped scheduler shows up here as a growing
+ * oldestPendingMinutes instead of going unnoticed for months.
+ */
+const reviewBacklog = async (): Promise<{ pending: number; oldestPendingMinutes: number | null } | null> => {
+    if (!isSupabaseConfigured()) return null;
+    try {
+        const { data, count, error } = await supabase
+            .from('products')
+            .select('created_at', { count: 'exact' })
+            .eq('status', 'pending_review')
+            .is('deleted_at', null)
+            .order('created_at', { ascending: true })
+            .limit(1);
+        if (error) return null;
+        const oldest = data?.[0]?.created_at ? Date.parse(data[0].created_at) : NaN;
+        return { pending: count ?? 0, oldestPendingMinutes: Number.isFinite(oldest) ? Math.round((Date.now() - oldest) / 60000) : null };
+    } catch {
+        return null;
+    }
+};
 
 router.get('/', (_req, res) => {
     res.send('DESCU API');

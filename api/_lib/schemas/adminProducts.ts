@@ -14,7 +14,7 @@ export const AdminProductsQuerySchema = z.object({
     category: optionalFilter(100),
     status: optionalFilter(50),
     is_promoted: optionalFilter(10),
-    seller_id: z.string().uuid().optional(),
+    seller_id: z.guid().optional(),
     // `sort`/`order` are current; `sort_by`/`sort_order` are the legacy names — the handler picks the first present.
     sort: z.enum(ADMIN_PRODUCT_SORTS).optional().catch(undefined),
     order: sortOrder.optional().catch(undefined),
@@ -34,7 +34,7 @@ export type AdminProductsQuery = z.infer<typeof AdminProductsQuerySchema>;
  * Identity columns are never writable through this endpoint.
  */
 export const UpdateAdminProductSchema = z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .transform(({ id: _id, seller_id: _sellerId, created_at: _createdAt, ...rest }) => rest);
 
 export const UpdateProductStatusSchema = z.object({
@@ -47,7 +47,7 @@ export const UpdateProductPromotionSchema = z.object({
 
 export const BATCH_ACTIONS = ['delete', 'activate', 'deactivate', 'promote', 'unpromote', 'custom'] as const;
 
-const idList = z.array(z.string().uuid()).min(1).max(500);
+const idList = z.array(z.guid()).min(1).max(500);
 
 /**
  * POST /api/admin/products/batch. Two accepted shapes:
@@ -57,8 +57,8 @@ const idList = z.array(z.string().uuid()).min(1).max(500);
 export const BatchUpdateProductsSchema = z.object({
     productIds: idList.optional(),
     product_ids: idList.optional(),
-    updates: z.record(z.unknown()).optional(),
+    updates: z.record(z.string(), z.unknown()).optional(),
     action: z.enum(BATCH_ACTIONS).optional().catch(undefined),
-    data: z.record(z.unknown()).optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
 });
 export type BatchUpdateProductsInput = z.infer<typeof BatchUpdateProductsSchema>;

@@ -38,3 +38,26 @@ export const requireAuth = async (req: AuthenticatedRequest, res: Response, next
         res.status(500).json({ error: 'Internal server error during authentication' });
     }
 };
+
+export interface RequestViewer {
+    id: string;
+    isAdmin: boolean;
+}
+
+/**
+ * Who is calling a PUBLIC route, if anyone: verifies the bearer token when present and
+ * returns null for anonymous callers or bad tokens (never throws, never answers 401).
+ * Admin = app_metadata.role admin/super_admin (user_metadata is user-writable).
+ */
+export const resolveViewer = async (req: Request): Promise<RequestViewer | null> => {
+    const header = req.headers.authorization;
+    if (!header || !header.startsWith('Bearer ')) return null;
+    try {
+        const { data: { user }, error } = await supabase.auth.getUser(header.slice('Bearer '.length));
+        if (error || !user) return null;
+        const role = user.app_metadata?.role;
+        return { id: user.id, isAdmin: role === 'admin' || role === 'super_admin' };
+    } catch {
+        return null;
+    }
+};

@@ -618,7 +618,8 @@ export default async function handler(req: any, res: any) {
         if (!productMatch) return res.status(404).send(notFoundPage(lang));
 
         const { data: product } = await supabase.from('products').select('*').eq('id', productMatch[1]).maybeSingle();
-        if (!product || product.deleted_at) return res.status(404).send(notFoundPage(lang));
+        // Only approved (or sold) listings are public; anything still in review is a 404 for crawlers too.
+        if (!product || product.deleted_at || !['active', 'sold'].includes(product.status)) return res.status(404).send(notFoundPage(lang));
 
         const related = await fetchActive(supabase, { category: normalizeCategory(product.category), limit: 6, exclude: product.id });
         res.setHeader('Cache-Control', CACHE_LONG);

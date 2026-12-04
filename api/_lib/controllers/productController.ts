@@ -3,7 +3,7 @@ import { supabase } from '../db/supabase.js';
 import { createClient } from '@supabase/supabase-js';
 import { t } from '../utils/i18n.js';
 import { asyncHandler, conflict, forbidden, notFound, parseBody, parseParams, parseQuery, unauthorized } from '../lib/http.js';
-import type { AuthenticatedRequest } from '../middleware/userAuth.js';
+import { resolveViewer, type AuthenticatedRequest } from '../middleware/userAuth.js';
 import { CreateProductSchema, ListProductsQuerySchema, ProductIdParamSchema, UpdateOwnProductStatusSchema } from '../schemas/products.js';
 import { categoryVariants, normalizeCategory } from '../domain/categories.js';
 
@@ -81,31 +81,43 @@ const publicProduct = <T extends { seller_email?: unknown }>(row: T): Omit<T, 's
     return rest;
 };
 
+/** Listing statuses anyone may see. Everything else (pending_review, inactive, rejected…) is owner/admin only. */
+export const PUBLIC_PRODUCT_STATUSES = ['active', 'sold'] as const;
+const isPublicStatus = (status: unknown) => (PUBLIC_PRODUCT_STATUSES as readonly unknown[]).includes(status);
+
+/**
+ * Which statuses the list may return.
+ *  - no `status`: the public feed → active only
+ *  - the seller's own listings (`seller_id` = caller) or an admin: whatever was asked ('all' = no filter)
+ *  - anyone else: the requested status(es) intersected with the public ones
+ *    (so `status=all` → active + sold, `status=pending_review` → nothing)
+ */
+export const allowedListStatuses = (
+    requested: string | undefined,
+    canSeePrivate: boolean,
+): string[] | null => {
+    if (!requested) return ['active'];
+    if (canSeePrivate) return requested === 'all' ? null : [requested];
+    if (requested === 'all') return [...PUBLIC_PRODUCT_STATUSES];
+    return isPublicStatus(requested) ? [requested] : [];
+};
+
 export const getProducts = asyncHandler<Request>(async (req, res) => {
     const { limit, offset, status, seller_id, category } = parseQuery(ListProductsQuerySchema, req.query);
-    const authHeader = req.headers.authorization;
+    const viewer = status && status !== 'active' ? await resolveViewer(req) : null;
+    const canSeePrivate = !!viewer && (viewer.isAdmin || (!!seller_id && seller_id === viewer.id));
+    const statuses = allowedListStatuses(status, canSeePrivate);
+    if (statuses && statuses.length === 0) return res.json([]);
 
-    // If user is authenticated, use their context (for RLS)
-    const client = authHeader ? scopedClient(authHeader) : supabase;
-
-    let query = client
+    let query = supabase
         .from('products')
         .select('*')
         .is('deleted_at', null);
 
-    // Filter by seller_id if provided
     if (seller_id) query = query.eq('seller_id', seller_id);
     // Category: stored spellings vary (Electronics / electronics / real_estate …), match all of them.
     if (category && category !== 'all') query = query.in('category', categoryVariants(category));
-
-    // Status Logic: default to 'active' unless 'status' is provided; 'all' fetches every
-    // status (RLS policies still apply).
-    if (status) {
-        if (status !== 'all') query = query.eq('status', status);
-    } else {
-        // Default behavior: Public feed only shows active products
-        query = query.eq('status', 'active');
-    }
+    if (statuses) query = query.in('status', statuses);
 
     // Supabase range is inclusive [start, end]
     const { data, error } = await query
@@ -117,16 +129,22 @@ export const getProducts = asyncHandler<Request>(async (req, res) => {
     res.json((data || []).map(publicProduct));
 });
 
-// Get single product
+// Get single product — non-public listings (in review, rejected, deleted) only for their seller or an admin.
 export const getProductById = asyncHandler<Request>(async (req, res) => {
-    const { id } = req.params;
-
+    const { id } = parseParams(ProductIdParamSchema, req.params);
     const { data: product, error } = await supabase
         .from('products')
         .select('*')
         .eq('id', id)
-        .single();
-    if (error || !product) throw notFound(t(req, 'PRODUCT_NOT_FOUND'));
+        .maybeSingle();
+    if (error) throw error;
+    if (!product) throw notFound(t(req, 'PRODUCT_NOT_FOUND'));
+
+    if (product.deleted_at || !isPublicStatus(product.status)) {
+        const viewer = await resolveViewer(req);
+        const allowed = !!viewer && (viewer.isAdmin || viewer.id === product.seller_id);
+        if (!allowed) throw notFound(t(req, 'PRODUCT_NOT_FOUND'));
+    }
 
     // 翻译已通过预翻译字段实现，前端根据语言读取对应字段
     res.json(publicProduct(product));

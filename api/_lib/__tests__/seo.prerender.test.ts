@@ -162,13 +162,13 @@ describe('prerender', () => {
         expect(body).toContain('<link rel="canonical" href="https://descu.ai/product/cdmx-1" />');
     });
 
-    it('sold products stay indexable as SoldOut; unreviewed ones are noindex; deleted are 404', async () => {
+    it('sold products stay indexable as SoldOut; unreviewed and deleted ones are 404', async () => {
         const sold = await run('/product/sold-1');
         expect(sold.status).toBe(200);
         expect(sold.body).toContain('https://schema.org/SoldOut');
         expect(sold.body).toContain('content="index, follow');
-        const pending = await run('/product/pending-1');
-        expect(pending.body).toContain('content="noindex, follow"');
+        // Not yet reviewed: never public, not even as noindex.
+        expect((await run('/product/pending-1')).status).toBe(404);
         expect((await run('/product/gone-1')).status).toBe(404);
         expect((await run('/product/nope')).status).toBe(404);
         expect((await run('/whatever')).status).toBe(404);

@@ -15,7 +15,7 @@ import { queryKeys } from '@/lib/queryClient';
  * the feed's 'active' filter and pagination limits.
  */
 const fetchMyProducts = async (user: User): Promise<Product[]> => {
-    const data = await api.get<any>('/api/products', { params: { seller_id: user.id, status: 'all', limit: 100 } });
+    const data = await api.get<any>('/api/products', { params: { seller_id: user.id, status: 'all', limit: 100 }, auth: 'required' });
     if (!Array.isArray(data)) return [];
     return data.map((p: any): Product => ({
         id: p.id,

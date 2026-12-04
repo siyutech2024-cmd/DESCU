@@ -5,12 +5,12 @@ import { z } from 'zod';
  * Every id here ends up in a PostgREST filter string, so UUID validation is a security check.
  */
 
-export const ConversationIdParamSchema = z.object({ conversationId: z.string().uuid() });
+export const ConversationIdParamSchema = z.object({ conversationId: z.guid() });
 
 export const CreateConversationSchema = z.object({
-    product_id: z.string().uuid(),
-    user1_id: z.string().uuid(),
-    user2_id: z.string().uuid(),
+    product_id: z.guid(),
+    user1_id: z.guid(),
+    user2_id: z.guid(),
 });
 export type CreateConversationInput = z.infer<typeof CreateConversationSchema>;
 
@@ -18,7 +18,7 @@ export type CreateConversationInput = z.infer<typeof CreateConversationSchema>;
  * Only the conversation id is validated here; the message body itself (text / rich cards)
  * goes through domain/chatMessages.validateMessagePayload, which owns those rules.
  */
-export const SendMessageSchema = z.object({ conversation_id: z.string().uuid() });
+export const SendMessageSchema = z.object({ conversation_id: z.guid() });
 
 export const MESSAGES_DEFAULT_LIMIT = 50;
 export const MESSAGES_MAX_LIMIT = 100;

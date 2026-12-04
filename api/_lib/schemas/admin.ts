@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 /** Client-input schemas for the inline admin endpoints (payout queue, AI review, system messages). */
 
-export const ConversationIdParamSchema = z.object({ id: z.string().uuid() });
-export const OrderIdParamSchema = z.object({ orderId: z.string().uuid() });
+export const ConversationIdParamSchema = z.object({ id: z.guid() });
+export const OrderIdParamSchema = z.object({ orderId: z.guid() });
 
 export const PAYOUT_QUEUE_STATUSES = ['pending', 'processing', 'completed', 'all'] as const;
 
