@@ -14,6 +14,17 @@ const LABELS: Record<string, { pass: string; fail: string }> = {
     payment_webhook: { pass: '付款成功会实时通知本站', fail: '没有付款成功回调，目前靠每半小时对账补记' },
 };
 
+/** Settings mistakes the server can name outright, with what to do about each. */
+const PROBLEMS: Record<string, string> = {
+    secret_key_missing: '没有配置服务端密钥，无法收款',
+    secret_key_is_webhook_secret: '服务端密钥一栏填成了回调签名密钥，现在无法收款，请换回服务端密钥',
+    secret_key_is_publishable_key: '服务端密钥一栏填成了前端公钥，现在无法收款，请换回服务端密钥',
+    secret_key_unrecognized: '服务端密钥的格式不对，现在很可能无法收款',
+    webhook_secret_missing: '没有配置回调签名密钥',
+    webhook_secret_is_api_key: '回调签名密钥一栏填成了接口密钥，请换成回调签名密钥',
+    webhook_secret_unrecognized: '回调签名密钥的格式不对',
+};
+
 /**
  * Payments health: which Stripe account the site charges, whether the app and the server
  * agree on it, and whether Stripe is set up to notify us. Read-only.
@@ -60,6 +71,11 @@ export const StripeStatusCard: React.FC = () => {
 
             {status && (
                 <div className="space-y-4">
+                    {(status.problems ?? []).filter(p => PROBLEMS[p]).map(p => (
+                        <p key={p} className="flex items-start gap-2 rounded-xl bg-red-50 text-red-800 px-3 py-2.5 text-sm font-medium">
+                            <XCircle className="w-4 h-4 mt-0.5 flex-shrink-0" /><span>{PROBLEMS[p]}</span>
+                        </p>
+                    ))}
                     <ul className="grid sm:grid-cols-2 gap-2">
                         {status.checks.map(c => (
                             <li key={c.id} className={`flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm ${c.ok ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900'}`}>

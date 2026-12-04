@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import { DEFAULT_STRIPE_PUBLISHABLE_KEY } from '../domain/stripePublic.js';
+import { DEFAULT_STRIPE_PUBLISHABLE_KEY, stripeConfigProblems, stripeValueKind, type StripeConfigProblem } from '../domain/stripePublic.js';
 
 /** Pinned API version shared by every Stripe call in the backend. */
 export const STRIPE_API_VERSION = '2024-12-18.acacia';
@@ -16,6 +16,11 @@ export const getStripe = (): Stripe => {
         const key = process.env.STRIPE_SECRET_KEY?.trim();
         if (!key) {
             throw new Error('Stripe not configured: set STRIPE_SECRET_KEY');
+        }
+        // Fail with the real reason instead of Stripe's generic "Invalid API Key".
+        const kind = stripeValueKind(key);
+        if (kind === 'webhook_secret' || kind === 'publishable_key') {
+            throw new Error(`Stripe not configured: STRIPE_SECRET_KEY holds a ${kind === 'webhook_secret' ? 'webhook signing secret (whsec_…)' : 'publishable key (pk_…)'}, not the secret API key (sk_… or rk_…)`);
         }
         instance = new Stripe(key, { apiVersion: STRIPE_API_VERSION as any });
     }
@@ -39,3 +44,7 @@ export const stripeWebhookSecrets = (): string[] =>
         .flatMap(v => String(v ?? '').split(/[\s,]+/))
         .map(v => v.trim())
         .filter(Boolean);
+
+/** Problems with the Stripe settings of this deployment, as codes (see stripeConfigProblems). */
+export const currentStripeProblems = (): StripeConfigProblem[] =>
+    stripeConfigProblems(process.env.STRIPE_SECRET_KEY, stripeWebhookSecrets());

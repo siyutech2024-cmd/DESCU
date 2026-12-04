@@ -1,5 +1,5 @@
 import { supabase } from '../db/supabase.js';
-import { getStripe, stripePublishableKey, stripeWebhookSecrets } from '../lib/stripe.js';
+import { currentStripeProblems, getStripe, stripePublishableKey, stripeWebhookSecrets } from '../lib/stripe.js';
 import { asyncHandler } from '../lib/http.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { stripeAccountFromKey, stripeKeyMode } from '../domain/stripePublic.js';
@@ -21,19 +21,21 @@ export interface StripeCheck { id: 'secret_key' | 'same_account' | 'live_mode' |
 export const summarizeChecks = (r: {
     secretKeySet: boolean; accountId: string | null; chargesEnabled: boolean | null; payoutsEnabled: boolean | null;
     publishableAccount: string | null; secretMode: string | null; publishableMode: string | null;
-    webhookSecrets: number; paymentWebhook: boolean | null;
+    webhookSecrets: number; paymentWebhook: boolean | null; problems?: readonly string[];
 }): StripeCheck[] => [
     { id: 'secret_key', ok: r.secretKeySet && !!r.accountId },
     { id: 'same_account', ok: !!r.accountId && r.accountId === r.publishableAccount },
     { id: 'live_mode', ok: r.secretMode === 'live' && r.publishableMode === 'live' },
     { id: 'charges', ok: r.chargesEnabled === true },
     { id: 'payouts', ok: r.payoutsEnabled === true },
-    { id: 'webhook_secret', ok: r.webhookSecrets > 0 },
+    // Configured AND a signing secret (an API key pasted here would count as "configured").
+    { id: 'webhook_secret', ok: r.webhookSecrets > 0 && !(r.problems ?? []).some(p => p.startsWith('webhook_secret')) },
     { id: 'payment_webhook', ok: r.paymentWebhook === true },
 ];
 
 export const getStripeStatus = asyncHandler<AdminRequest>(async (_req, res) => {
     const secretKey = process.env.STRIPE_SECRET_KEY?.trim() ?? '';
+    const problems = currentStripeProblems();
     const publishableKey = stripePublishableKey();
     const publishableAccount = stripeAccountFromKey(publishableKey);
 
@@ -88,12 +90,13 @@ export const getStripeStatus = asyncHandler<AdminRequest>(async (_req, res) => {
         secretKeySet: !!secretKey, accountId: (account?.id as string) ?? null,
         chargesEnabled: (account?.chargesEnabled as boolean | null) ?? null, payoutsEnabled: (account?.payoutsEnabled as boolean | null) ?? null,
         publishableAccount, secretMode: stripeKeyMode(secretKey), publishableMode: stripeKeyMode(publishableKey),
-        webhookSecrets: stripeWebhookSecrets().length, paymentWebhook,
+        webhookSecrets: stripeWebhookSecrets().length, paymentWebhook, problems,
     });
 
     res.json({
         ok: checks.every(c => c.ok),
         checks,
+        problems,
         mode: { secret: stripeKeyMode(secretKey), publishable: stripeKeyMode(publishableKey) },
         webhookSecrets: stripeWebhookSecrets().length,
         account, accountError,

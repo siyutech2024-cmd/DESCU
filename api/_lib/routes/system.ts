@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { supabase, isSupabaseConfigured } from '../db/supabase.js';
 import { isGeminiConfigured, isOpenAiConfigured, lastGeminiModel } from '../lib/gemini.js';
+import { currentStripeProblems } from '../lib/stripe.js';
 
 /** Diagnostics / health endpoints. */
 export const systemRouter = Router();
@@ -16,20 +17,24 @@ const resolveVersion = (): string =>
     || 'dev';
 
 /**
- * Liveness + configuration check. Reports only whether each integration's
- * env var is present — never values, never filesystem contents.
+ * Liveness + configuration check. Reports only whether each integration's env var is
+ * present and of the right kind (as problem codes) — never values, never filesystem contents.
  */
 router.get('/api/health', async (_req, res) => {
+    const stripeProblems = currentStripeProblems();
     res.json({
         ok: true,
         version: resolveVersion(),
         services: {
             supabase: isSupabaseConfigured(),
-            stripe: !!process.env.STRIPE_SECRET_KEY,
+            // True only when the secret key is an API key: a webhook secret pasted there is "set" but useless.
+            stripe: !stripeProblems.some(p => p.startsWith('secret_key')),
+            stripeWebhook: !stripeProblems.some(p => p.startsWith('webhook_secret')),
             gemini: isGeminiConfigured(),
             openai: isOpenAiConfigured(),
             cron: !!process.env.CRON_SECRET,
         },
+        stripeProblems,
         review: await reviewBacklog(),
         geminiModel: lastGeminiModel(),
     });

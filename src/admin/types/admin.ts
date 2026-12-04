@@ -155,6 +155,8 @@ export interface IdentityVerification {
 export interface StripeStatus {
     ok: boolean;
     checks: { id: string; ok: boolean }[];
+    /** Misconfiguration codes (e.g. the webhook secret pasted into the API key setting). */
+    problems?: string[];
     mode: { secret: string | null; publishable: string | null };
     webhookSecrets: number;
     account: { id: string; country: string | null; defaultCurrency: string | null; chargesEnabled: boolean | null; payoutsEnabled: boolean | null; name: string | null } | null;

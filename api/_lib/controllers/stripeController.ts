@@ -1,5 +1,5 @@
 import { supabase } from '../db/supabase.js';
-import { getStripe, stripePublishableKey } from '../lib/stripe.js';
+import { getStripe, stripePublishableKey, currentStripeProblems } from '../lib/stripe.js';
 import { HttpError, asyncHandler, badRequest, forbidden, notFound, parseBody } from '../lib/http.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { AWAITING_PAYMENT_STATUSES, isAwaitingPayment, toCents } from '../domain/orders.js';
@@ -168,7 +168,7 @@ export const handleStripeV2Webhook = asyncHandler(async (req, res) => {
 /** GET /api/stripe/config — the publishable key that matches this deployment's secret key (public by design). */
 export const getStripeConfig = asyncHandler(async (_req, res) => {
     res.set('Cache-Control', 'public, max-age=300');
-    res.json({ publishableKey: stripePublishableKey(), available: !!process.env.STRIPE_SECRET_KEY });
+    res.json({ publishableKey: stripePublishableKey(), available: !currentStripeProblems().some(p => p.startsWith('secret_key')) });
 });
 
 export const createPaymentIntent = asyncHandler<AuthenticatedRequest>(async (req, res) => {

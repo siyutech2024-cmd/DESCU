@@ -110,3 +110,50 @@ describe('Stripe configuration helpers', () => {
         expect(split.find(c => c.id === 'payment_webhook')!.ok).toBe(false);
     });
 });
+
+describe('Stripe settings pasted into the wrong place', () => {
+    const { stripeConfigProblems, stripeValueKind } = require('../domain/stripePublic');
+    const { summarizeChecks } = require('../controllers/adminStripeController');
+
+    it('tells the kinds of Stripe value apart by prefix', () => {
+        expect(stripeValueKind('sk_live_51Sq0abc')).toBe('api_key');
+        expect(stripeValueKind('rk_live_51Sq0abc')).toBe('api_key');
+        expect(stripeValueKind(' whsec_abc ')).toBe('webhook_secret');
+        expect(stripeValueKind('pk_live_abc')).toBe('publishable_key');
+        expect(stripeValueKind('')).toBe('missing');
+        expect(stripeValueKind(undefined)).toBe('missing');
+        expect(stripeValueKind('hello')).toBe('other');
+    });
+
+    it('reports nothing when both settings hold the right kind of value', () => {
+        expect(stripeConfigProblems('sk_live_x', ['whsec_a'])).toEqual([]);
+        expect(stripeConfigProblems('rk_live_x', ['whsec_a', 'whsec_b'])).toEqual([]);
+    });
+
+    it('catches the webhook secret pasted into the API key setting', () => {
+        expect(stripeConfigProblems('whsec_abc', ['whsec_old'])).toEqual(['secret_key_is_webhook_secret']);
+        expect(stripeConfigProblems('pk_live_abc', ['whsec_old'])).toEqual(['secret_key_is_publishable_key']);
+        expect(stripeConfigProblems('', [])).toEqual(['secret_key_missing', 'webhook_secret_missing']);
+        expect(stripeConfigProblems('sk_live_x', ['sk_live_x'])).toEqual(['webhook_secret_is_api_key']);
+        expect(stripeConfigProblems('sk_live_x', ['abc'])).toEqual(['webhook_secret_unrecognized']);
+    });
+
+    it('refuses to call Stripe with a webhook secret as the API key, and says why', () => {
+        const saved = process.env.STRIPE_SECRET_KEY;
+        process.env.STRIPE_SECRET_KEY = 'whsec_abc123';
+        jest.isolateModules(() => {
+            // This file mocks getStripe for the reconciliation tests; here we want the real one.
+            const { getStripe, currentStripeProblems } = jest.requireActual('../lib/stripe');
+            expect(() => getStripe()).toThrow(/webhook signing secret/);
+            expect(currentStripeProblems()).toContain('secret_key_is_webhook_secret');
+        });
+        process.env.STRIPE_SECRET_KEY = saved;
+    });
+
+    it('does not count an API key in the webhook setting as a configured signing secret', () => {
+        const base = { secretKeySet: true, accountId: 'acct_1', chargesEnabled: true, payoutsEnabled: true, publishableAccount: 'acct_1', secretMode: 'live', publishableMode: 'live', webhookSecrets: 1, paymentWebhook: true };
+        const check = (problems: string[]) => summarizeChecks({ ...base, problems }).find((c: { id: string }) => c.id === 'webhook_secret').ok;
+        expect(check([])).toBe(true);
+        expect(check(['webhook_secret_is_api_key'])).toBe(false);
+    });
+});
