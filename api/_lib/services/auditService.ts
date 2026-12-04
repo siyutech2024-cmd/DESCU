@@ -5,8 +5,9 @@
 
 import { getSupabase } from '../db/supabase.js';
 import { normalizeCategory } from '../domain/categories.js';
-import { generateJson, isGeminiConfigured } from '../lib/gemini.js';
+import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import { translateProductContent } from './productTranslation.js';
+import { RULE_APPROVED_NOTE, RULE_FLAGGED_PREFIX, ruleCheckListing } from '../domain/ruleModeration.js';
 
 // 系统支持的分类
 const SYSTEM_CATEGORIES = [
@@ -81,7 +82,7 @@ export const auditProduct = async (product: {
     description: string;
     category: string;
 }): Promise<AuditResult | null> => {
-    if (!isGeminiConfigured()) {
+    if (!isAiConfigured()) {
         console.error('[AuditService] Gemini API not available - check GEMINI_API_KEY');
         return null;
     }
@@ -136,11 +137,65 @@ Return ONLY valid JSON (no markdown):
  * @param limit 最大处理数量
  * @param hoursAgo 仅处理多少小时内创建的商品 (默认24小时)
  */
+export interface ReviewStats {
+    approved: number;
+    categoryCorrected: number;
+    flagged: number;
+    errors: number;
+    /** Of `approved`: published by the rule check because no AI answered. */
+    ruleApproved: number;
+}
+
+export interface RecheckStats { checked: number; confirmed: number; delisted: number; skipped: number }
+
+/**
+ * Listings published by the rule check while AI was down get a real AI audit once a provider
+ * answers again: unsafe ones are taken down (status inactive, reason in review_note), safe ones
+ * keep running and get their translations.
+ */
+export const recheckRuleApprovedProducts = async (limit = 20): Promise<RecheckStats> => {
+    const stats: RecheckStats = { checked: 0, confirmed: 0, delisted: 0, skipped: 0 };
+    if (!isAiConfigured()) return stats;
+    const { data, error } = await getSupabase()
+        .from('products')
+        .select('id, title, description, category')
+        .eq('status', 'active')
+        .eq('review_note', RULE_APPROVED_NOTE)
+        .order('created_at', { ascending: true })
+        .limit(limit);
+    if (error || !data) return stats;
+    for (const product of data) {
+        stats.checked++;
+        const audit = await auditProduct({ title: product.title, description: product.description || '', category: product.category || 'other' });
+        if (!audit) { stats.skipped++; break; } // AI still failing — try again next run
+        if (audit.isSafe && audit.confidence > 0.6) {
+            const update: Record<string, unknown> = { review_note: '[AI复查] 通过' };
+            const translations = await translateProductContent(product.title, product.description || '');
+            if (translations) {
+                Object.assign(update, {
+                    title_zh: translations.zh.title, description_zh: translations.zh.description,
+                    title_en: translations.en.title, description_en: translations.en.description,
+                    title_es: translations.es.title, description_es: translations.es.description,
+                });
+            }
+            await getSupabase().from('products').update(update).eq('id', product.id).eq('review_note', RULE_APPROVED_NOTE);
+            stats.confirmed++;
+        } else {
+            await getSupabase().from('products')
+                .update({ status: 'inactive', review_note: `[AI复查-下架] ${audit.flaggedReason || '安全性需人工确认'}` })
+                .eq('id', product.id).eq('review_note', RULE_APPROVED_NOTE);
+            stats.delisted++;
+        }
+        await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    return stats;
+};
+
 export const autoReviewPendingProducts = async (
     limit: number = 50,
     hoursAgo: number = 0 // 默认 0 表示不限制时间
-): Promise<{ approved: number; categoryCorrected: number; flagged: number; errors: number }> => {
-    const stats = { approved: 0, categoryCorrected: 0, flagged: 0, errors: 0 };
+): Promise<ReviewStats> => {
+    const stats: ReviewStats = { approved: 0, categoryCorrected: 0, flagged: 0, errors: 0, ruleApproved: 0 };
 
     try {
         // 构建查询
@@ -181,8 +236,16 @@ export const autoReviewPendingProducts = async (
                 });
 
                 if (!audit) {
-                    console.error(`[AutoReview] auditProduct returned null for ${product.id}: ${product.title}`);
-                    stats.errors++;
+                    // No AI answer (no key, bad key, quota…): conservative rule check so sellers are not stuck.
+                    console.error(`[AutoReview] AI unavailable for ${product.id}; using the rule check`);
+                    const rule = ruleCheckListing(product.title, product.description);
+                    const update = rule.ok
+                        ? { status: 'active', category: normalizeCategory(product.category), review_note: RULE_APPROVED_NOTE }
+                        : { review_note: `${RULE_FLAGGED_PREFIX} 命中敏感词「${rule.term}」，等待人工或 AI 审核` };
+                    const { error: ruleError } = await getSupabase()
+                        .from('products').update(update).eq('id', product.id).eq('status', 'pending_review');
+                    if (ruleError) { stats.errors++; continue; }
+                    if (rule.ok) { stats.approved++; stats.ruleApproved++; } else { stats.flagged++; }
                     continue;
                 }
 

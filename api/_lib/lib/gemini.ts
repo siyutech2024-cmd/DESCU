@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 
 /**
- * The one place the API talks to Gemini.
+ * The one place the API talks to an LLM (Gemini first, OpenAI as the fallback provider).
  *
  * Model ids are retired on a schedule (gemini-2.0-flash was shut down on 2026-06-01 and
  * silently stopped the hourly product review). So the id is configuration, not code:
@@ -53,15 +53,86 @@ export const lastGeminiModel = (): string | null => lastWorkingModel;
 
 type GenerateParams = Parameters<GoogleGenAI['models']['generateContent']>[0];
 
+// ---------------------------------------------------------------- OpenAI fallback
+export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
+export const openAiKey = (): string | undefined => process.env.OPENAI_API_KEY || undefined;
+export const isOpenAiConfigured = (): boolean => !!openAiKey();
+/** Any provider usable. */
+export const isAiConfigured = (): boolean => isGeminiConfigured() || isOpenAiConfigured();
+
+type OpenAiPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+
+/** Gemini-style `contents` → one OpenAI user message. */
+export const toOpenAiContent = (contents: unknown): OpenAiPart[] => {
+    if (typeof contents === 'string') return [{ type: 'text', text: contents }];
+    const parts = (contents as { parts?: unknown[] } | null)?.parts ?? [];
+    return parts.flatMap((part): OpenAiPart[] => {
+        const p = part as { text?: string; inlineData?: { mimeType?: string; data?: string } };
+        if (typeof p.text === 'string') return [{ type: 'text', text: p.text }];
+        if (p.inlineData?.data) {
+            return [{ type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType || 'image/jpeg'};base64,${p.inlineData.data}` } }];
+        }
+        return [];
+    });
+};
+
+const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>): Promise<string> => {
+    const key = openAiKey();
+    if (!key) throw new Error('OpenAI is not configured (OPENAI_API_KEY)');
+    const config = (params.config ?? {}) as { responseMimeType?: string; responseSchema?: unknown; temperature?: number };
+    const wantsJson = config.responseMimeType === 'application/json';
+    const system = wantsJson
+        ? `Respond with a single JSON object only.${config.responseSchema ? ` It must match this schema: ${JSON.stringify(config.responseSchema)}` : ''}`
+        : undefined;
+    const model = process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        body: JSON.stringify({
+            model,
+            messages: [
+                ...(system ? [{ role: 'system', content: system }] : []),
+                { role: 'user', content: toOpenAiContent(params.contents) },
+            ],
+            ...(wantsJson ? { response_format: { type: 'json_object' } } : {}),
+            ...(typeof config.temperature === 'number' ? { temperature: config.temperature } : {}),
+        }),
+    });
+    const body = await response.json().catch(() => ({})) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+    if (!response.ok) throw Object.assign(new Error(`OpenAI ${response.status}: ${body.error?.message ?? 'request failed'}`), { status: response.status });
+    const text = body.choices?.[0]?.message?.content;
+    if (!text) throw new Error(`Empty response from ${model}`);
+    lastWorkingModel = `openai:${model}`;
+    return stripCodeFence(text);
+};
+
 /**
  * generateContent with the model chain. Returns the response text (code fences stripped).
- * Throws when Gemini is not configured, every model is unavailable, or the call fails.
+ * Gemini first (model chain); if Gemini is not configured or fails for any reason (bad key,
+ * quota, every model retired) and OPENAI_API_KEY is set, the same request goes to OpenAI.
  */
 export const generateText = async (params: Omit<GenerateParams, 'model'>): Promise<string> => {
+    let geminiError: unknown = null;
+    if (isGeminiConfigured()) {
+        try {
+            return await generateWithGemini(params);
+        } catch (error) {
+            geminiError = error;
+            if (!isOpenAiConfigured()) throw error;
+            console.warn('[AI] Gemini failed, falling back to OpenAI:', (error as Error)?.message ?? error);
+        }
+    }
+    if (isOpenAiConfigured()) return generateWithOpenAi(params);
+    throw geminiError ?? new Error('No AI provider configured (GEMINI_API_KEY or OPENAI_API_KEY)');
+};
+
+const generateWithGemini = async (params: Omit<GenerateParams, 'model'>): Promise<string> => {
     const ai = getGemini();
     if (!ai) throw new Error('Gemini is not configured (GEMINI_API_KEY)');
 
-    const chain = lastWorkingModel ? [lastWorkingModel, ...geminiModelChain().filter(m => m !== lastWorkingModel)] : geminiModelChain();
+    const chain = lastWorkingModel && !lastWorkingModel.startsWith('openai:')
+        ? [lastWorkingModel, ...geminiModelChain().filter(m => m !== lastWorkingModel)]
+        : geminiModelChain();
     let lastError: unknown = null;
     for (const model of chain) {
         try {

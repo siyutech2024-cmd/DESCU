@@ -1,4 +1,4 @@
-import { generateJson, isGeminiConfigured } from '../lib/gemini.js';
+import { generateJson, isAiConfigured } from '../lib/gemini.js';
 
 /** A listing's title/description in the three app languages. */
 export interface ProductTranslations {
@@ -22,7 +22,7 @@ const isValid = (value: unknown): value is ProductTranslations =>
  * or the answer is malformed, so a translation failure never blocks a review.
  */
 export const translateProductContent = async (title: string, description: string): Promise<ProductTranslations | null> => {
-    if (!isGeminiConfigured()) return null;
+    if (!isAiConfigured()) return null;
     const prompt = `Translate the following second-hand marketplace listing into Chinese (simplified), English and Spanish (Mexico).
 Keep brand and model names as they are. Return ONLY JSON in exactly this shape:
 {"zh":{"title":"","description":""},"en":{"title":"","description":""},"es":{"title":"","description":""}}

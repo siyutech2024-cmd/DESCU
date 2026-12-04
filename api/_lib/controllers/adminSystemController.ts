@@ -1,9 +1,9 @@
 import { supabase } from '../db/supabase.js';
-import { HttpError, asyncHandler, notFound, parseBody, parseParams } from '../lib/http.js';
+import { asyncHandler, notFound, parseBody, parseParams } from '../lib/http.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { AdminMessageSchema, ConversationIdParamSchema } from '../schemas/admin.js';
 import { autoReviewPendingProducts } from '../services/auditService.js';
-import { isGeminiConfigured, lastGeminiModel, geminiModelChain } from '../lib/gemini.js';
+import { isAiConfigured as isAnyAiConfigured, lastGeminiModel, geminiModelChain } from '../lib/gemini.js';
 
 /**
  * Admin system endpoints: manual AI review trigger, AI/cron configuration status,
@@ -13,14 +13,10 @@ import { isGeminiConfigured, lastGeminiModel, geminiModelChain } from '../lib/ge
 
 const AI_REVIEW_BATCH_SIZE = 50;
 
-const isAiConfigured = isGeminiConfigured;
+const isAiConfigured = isAnyAiConfigured;
 
 /** POST /api/admin/trigger-review — run one batch of the AI product review now. */
 export const triggerAiReview = asyncHandler<AdminRequest>(async (req, res) => {
-    if (!isAiConfigured()) {
-        throw new HttpError(503, 'AI service not configured', { message: 'GEMINI_API_KEY environment variable is not set' });
-    }
-
     console.log('[Admin] Manual AI review triggered by admin:', req.admin?.id);
     const stats = await autoReviewPendingProducts(AI_REVIEW_BATCH_SIZE);
     console.log('[Admin] Manual AI review completed:', stats);

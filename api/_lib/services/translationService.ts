@@ -1,6 +1,6 @@
 
 import { supabase } from '../db/supabase.js';
-import { generateJson, isGeminiConfigured } from '../lib/gemini.js';
+import { generateJson, isAiConfigured } from '../lib/gemini.js';
 
 interface TranslatableItem {
     id: string;
@@ -132,7 +132,7 @@ export const translateBatch = async (
     }
 
     // 5. 调用AI翻译未缓存的产品
-    if (!isGeminiConfigured()) {
+    if (!isAiConfigured()) {
         console.warn('[Translation] Gemini AI not available (GEMINI_API_KEY missing), returning original items');
         // 返回原始未翻译项目
         needsTranslation.forEach(item => results.push(item));

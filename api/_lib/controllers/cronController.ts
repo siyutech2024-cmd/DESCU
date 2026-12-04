@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { asyncHandler, unauthorized } from '../lib/http.js';
-import { autoReviewPendingProducts } from '../services/auditService.js';
+import { autoReviewPendingProducts, recheckRuleApprovedProducts } from '../services/auditService.js';
 import { expireUnpaidOrders } from '../services/orderTransitionService.js';
 
 /**
@@ -37,9 +37,11 @@ const CRON_REVIEW_BATCH = 25;
 export const runAutoReview = asyncHandler(async (req, res) => {
     console.log(`[Cron] Starting auto-review job (${req.method})...`);
     const stats = await autoReviewPendingProducts(CRON_REVIEW_BATCH);
-    console.log('[Cron] Auto-review completed:', stats);
+    // Listings the rule check published while AI was down get their real AI audit now.
+    const recheck = await recheckRuleApprovedProducts(10);
+    console.log('[Cron] Auto-review completed:', stats, 'recheck:', recheck);
 
-    res.json({ success: true, message: 'Auto-review completed', stats, timestamp: new Date().toISOString() });
+    res.json({ success: true, message: 'Auto-review completed', stats, recheck, timestamp: new Date().toISOString() });
 });
 
 /**

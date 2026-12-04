@@ -39,7 +39,7 @@ AS $$
     SELECT array_remove(regexp_split_to_array(public.descu_fold(trim(coalesce(p_q, ''))), '\s+'), '') AS words
   ),
   base AS (
-    SELECT p.*,
+    SELECT p AS r,
       public.descu_fold(concat_ws(' ', p.title, p.title_es, p.title_en, p.title_zh)) AS f_title,
       public.descu_fold(concat_ws(' ', p.title, p.title_es, p.title_en, p.title_zh,
                                        p.description, p.description_es, p.description_en, p.description_zh,
@@ -61,24 +61,23 @@ AS $$
       AND (p_delivery IS NULL OR p.delivery_type IS NULL OR p.delivery_type IN (p_delivery, 'both'))
   ),
   matched AS (
-    SELECT b.*,
+    SELECT b.r, b.dist_km,
       (SELECT count(*) FROM unnest(t.words) w WHERE b.f_title LIKE '%' || w || '%') AS title_hits
     FROM base b, terms t
     WHERE coalesce(array_length(t.words, 1), 0) = 0
        OR NOT EXISTS (SELECT 1 FROM unnest(t.words) w WHERE b.f_all NOT LIKE '%' || w || '%')
   )
-  SELECT (m.*)::public.products FROM (
-    SELECT m0.* FROM matched m0
-    WHERE p_radius_km IS NULL OR m0.dist_km IS NULL OR m0.dist_km <= p_radius_km
-  ) m
+  SELECT (m.r).*
+  FROM matched m
+  WHERE p_radius_km IS NULL OR m.dist_km IS NULL OR m.dist_km <= p_radius_km
   ORDER BY
-    coalesce(m.is_promoted, false) DESC,
+    coalesce((m.r).is_promoted, false) DESC,
     CASE WHEN p_sort = 'relevance' THEN m.title_hits END DESC NULLS LAST,
-    CASE WHEN p_sort = 'price_asc'  THEN m.price END ASC  NULLS LAST,
-    CASE WHEN p_sort = 'price_desc' THEN m.price END DESC NULLS LAST,
+    CASE WHEN p_sort = 'price_asc'  THEN (m.r).price END ASC  NULLS LAST,
+    CASE WHEN p_sort = 'price_desc' THEN (m.r).price END DESC NULLS LAST,
     CASE WHEN p_sort IN ('nearest', 'relevance') THEN m.dist_km END ASC NULLS LAST,
-    m.created_at DESC,
-    m.id
+    (m.r).created_at DESC,
+    (m.r).id
   LIMIT least(greatest(coalesce(p_limit, 20), 1), 100)
   OFFSET greatest(coalesce(p_offset, 0), 0);
 $$;

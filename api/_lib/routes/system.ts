@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { supabase, isSupabaseConfigured } from '../db/supabase.js';
-import { isGeminiConfigured, lastGeminiModel } from '../lib/gemini.js';
+import { isGeminiConfigured, isOpenAiConfigured, lastGeminiModel } from '../lib/gemini.js';
 
 /** Diagnostics / health endpoints. */
 export const systemRouter = Router();
@@ -27,6 +27,7 @@ router.get('/api/health', async (_req, res) => {
             supabase: isSupabaseConfigured(),
             stripe: !!process.env.STRIPE_SECRET_KEY,
             gemini: isGeminiConfigured(),
+            openai: isOpenAiConfigured(),
             cron: !!process.env.CRON_SECRET,
         },
         review: await reviewBacklog(),

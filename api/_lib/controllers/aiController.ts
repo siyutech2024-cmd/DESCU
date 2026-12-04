@@ -1,5 +1,5 @@
 import { HttpError, asyncHandler, parseBody } from '../lib/http.js';
-import { generateJson, isGeminiConfigured } from '../lib/gemini.js';
+import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { AnalyzeImageSchema } from '../schemas/products.js';
 
@@ -28,9 +28,9 @@ const getLanguageName = (lang: string): string => {
 export const analyzeImage = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const { image, language } = parseBody(AnalyzeImageSchema, req.body);
 
-    if (!isGeminiConfigured()) {
-        console.error('Gemini API Key is missing in server environment variables.');
-        throw new HttpError(500, 'Gemini API not configured (Server)');
+    if (!isAiConfigured()) {
+        // The listing form still works without AI: the seller fills the fields by hand.
+        throw new HttpError(503, 'AI analysis is temporarily unavailable');
     }
 
     const langName = getLanguageName(language || 'es');
