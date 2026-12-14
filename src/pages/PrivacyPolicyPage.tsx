@@ -77,7 +77,7 @@ const PrivacyPolicyPage: React.FC = () => {
             {
                 title: '9. 联系我们',
                 content: `如果您对本隐私政策有任何疑问，请联系我们：
-• 电子邮件：privacy@descu.app
+• 电子邮件：siyutech2024@gmail.com
 • 通过应用内的"帮助与反馈"功能`
             }
         ]
@@ -152,7 +152,7 @@ You can control cookie usage through your browser settings.`
             {
                 title: '9. Contact Us',
                 content: `If you have any questions about this Privacy Policy, please contact us:
-• Email: privacy@descu.app
+• Email: siyutech2024@gmail.com
 • Through the "Help & Feedback" feature in the app`
             }
         ]
