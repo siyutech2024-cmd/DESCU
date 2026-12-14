@@ -68,6 +68,7 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
     const [key] = useState(() => draftKey(user?.id));
     const [draft, set] = useState(() => restore(key));
     const [note, setNote] = useState(draft.note || '');
+    const [details, setDetails] = useState(false);
     const [preview, setPreview] = useState(false);
     const [busy, setBusy] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -88,15 +89,14 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
     const c = useCopy();
     const currency = currencyForCountry(user?.country || 'MX');
     const { title, price, description, category, condition, delivery, place, photos } = draft;
-    const valid = !!(
-        photos.length &&
-        title.trim() &&
-        condition &&
-        /^\d+(?:\.\d{1,2})?$/.test(price) &&
-        Number(price) > 0 &&
-        Number(price) <= 1e8 &&
-        hasCoords(place)
-    );
+    const missing = !photos.length ? c('Añade una foto', 'Add a photo', '请先添加商品照片')
+        : !title.trim() ? c('Escribe un título', 'Add a title', '请填写商品标题')
+        : !/^\d+(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0 || Number(price) > 1e8
+          ? c('Indica un precio válido', 'Enter a valid price', '请填写有效价格')
+        : !condition ? c('Elige el estado', 'Choose a condition', '请选择成色')
+        : note.trim() ? c('Aplica o borra tu nota', 'Apply or clear your note', '请应用或清空补充说明')
+        : '';
+    const valid = !missing && hasCoords(place);
     useEffect(() => {
         try {
             const storage = user ? localStorage : sessionStorage;
@@ -149,7 +149,7 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
             setGenerated(true);
         } catch {
             if (id === job.current)
-                notify.info(c('Completa los datos a mano', 'Enter details manually', '识别暂不可用，请手动填写'));
+                notify.info(c('Reintenta o escribe los datos', 'Try again or fill in manually', '识别暂不可用，可重试或手动填写'));
         } finally {
             if (id === job.current) setAnalyzing(false);
         }
@@ -270,6 +270,7 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
         job.current++;
         edited.current.clear();
         uploaded.current.clear();
+        setDetails(false);
         set(empty);
         setUndo(null);
         setAnalyzing(false);
@@ -278,14 +279,19 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
     };
     return (
         <Sheet
+            key={preview ? 'preview' : details ? 'details' : 'photos'}
             open={isOpen}
+            closeLabel={t('modal.close')}
+            bodyClassName="pb-4"
             onClose={onClose}
             dismissible={!busy}
             hideClose={busy}
             variant="bottom"
             size="lg"
             title={
-                preview ? c('Vista previa', 'Preview', '发布预览') : c('Tu anuncio', 'Your listing', '我的发布')
+                preview ? c('3/3 · Vista previa', '3/3 · Preview', '3/3 · 发布预览')
+                    : details ? c('2/3 · Entrega y detalles', '2/3 · Delivery & details', '2/3 · 交易与描述')
+                    : c('1/3 · Tu producto', '1/3 · Your item', '1/3 · 发布商品')
             }
             footer={
                 <div className="space-y-2">
@@ -306,19 +312,25 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                             </Button>
                         </div>
                     ) : (
-                        <Button
-                            size="lg"
-                            block
-                            icon={<ArrowRight size={18} />}
-                            disabled={!valid || processing || !!note.trim()}
-                            onClick={() => {
-                                job.current++;
-                                setAnalyzing(false);
-                                setPreview(true);
-                            }}
-                        >
-                            {c('Revisar anuncio', 'Review listing', '预览商品')}
-                        </Button>
+                        <>
+                            <p role="status" className="text-center text-xs text-gray-600 empty:hidden">
+                                {details ? !hasCoords(place) && c('Elige una zona para continuar', 'Select an area to continue', '请选择商品大致区域')
+                                    : !analyzing && !processing && missing}
+                            </p>
+                            <div className="flex gap-2">
+                                {details && <Button variant="secondary" onClick={() => setDetails(false)}>
+                                    {c('Atrás', 'Back', '上一步')}
+                                </Button>}
+                                <Button
+                                    block
+                                    icon={<ArrowRight size={18} />}
+                                    disabled={processing || analyzing || (details ? !valid : !!missing)}
+                                    onClick={() => details ? setPreview(true) : setDetails(true)}
+                                >
+                                    {details ? c('Vista previa', 'Preview', '预览商品') : c('Continuar', 'Continue', '下一步')}
+                                </Button>
+                            </div>
+                        </>
                     )}
                 </div>
             }
@@ -350,6 +362,7 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                 </div>
             ) : (
                 <div className="space-y-4">
+                    {!details && <>
                     <input hidden type="file" accept="image/*" multiple ref={file} onChange={selectFiles} />
                     <input
                         hidden
@@ -361,18 +374,20 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                     />
                     {!photos.length ? (
                         <div className="p-5 bg-brand-50 rounded-2xl text-center space-y-4">
-                            <p className="text-sm font-semibold">{c('Añade hasta 5 fotos','Add up to 5 photos','添加最多 5 张照片')}</p>
+                            <p className="inline-flex items-center gap-1.5 text-lg font-extrabold tracking-tight text-brand-800">
+                                <Sparkles size={19} />{c('Completar con IA', 'AI autofill', 'AI 识别填表')}
+                            </p>
                             <p className="text-xs">
                                 {user
                                     ? c(
-                                          'La IA sugiere datos de tus fotos. Revisa antes de publicar.',
-                                          'AI suggests details from your photos. Review before posting.',
-                                          'AI 会根据照片填写建议，请核对后提交。',
+                                          'Añade hasta 5 fotos para sugerir título, precio y descripción.',
+                                          'Add up to 5 photos for a suggested title, price and description.',
+                                          '最多 5 张照片，自动生成标题、参考价和描述。',
                                       )
                                     : c(
-                                          'Borrador en esta pestaña. Inicia sesión para enviar.',
-                                          'Draft kept in this tab. Sign in to submit.',
-                                          '草稿保存在当前标签页，提交前再登录。',
+                                          'Hasta 5 fotos. Inicia sesión para usar la IA.',
+                                          'Up to 5 photos. Sign in to use AI.',
+                                          '最多 5 张照片，登录后识别标题、价格和描述。',
                                       )}
                             </p>
                             <div className="flex gap-2 flex-wrap justify-center">
@@ -438,9 +453,9 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                             )}
                         </div>
                     )}
-                    <div className="flex items-center gap-2 text-xs text-gray-600">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600 empty:hidden">
                         {analyzing ? (
-                            <span role="status">{t('modal.analyzing')}</span>
+                            <span role="status" className="inline-flex items-center gap-2 text-brand-700 font-bold min-h-11"><Sparkles size={17} className="animate-pulse" />{t('modal.analyzing')}</span>
                         ) : (
                             photos.length > 0 && (
                                 <button
@@ -468,7 +483,11 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                             </button>
                         )}
                     </div>
+                    {generated && <p role="status" className="text-sm text-brand-700 font-medium">
+                        {c('Revisa los datos sugeridos por la IA.', 'Check the AI suggestions before continuing.', 'AI 已填写建议，请核对价格、标题和描述。')}
+                    </p>}
                     <div className="bg-gray-50 rounded-2xl px-3 py-2">
+                        <p className="text-xs font-semibold text-gray-500">{c('Nota opcional', 'Optional note', '补充说明（选填）')}</p>
                         <div className="flex items-center">
                             <input
                                 className="min-w-0 flex-1 bg-transparent text-base"
@@ -513,6 +532,7 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                             {t('modal.label.price')} · {currency}
                             <input
                                 className={inputClass}
+                                inputMode="decimal"
                                 type="number"
                                 step="0.01"
                                 value={price}
@@ -532,6 +552,8 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                             </select>
                         </label>
                     </div>
+                    </>}
+                    {details && <>
                     <SellerFeeHint price={price} currency={currency} />
                     <label className={label}>
                         {t('modal.label.delivery')}
@@ -601,6 +623,7 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                             onChange={(e) => change({ description: e.target.value })}
                         />
                     </label>
+                    </>}
                     {!storageError && draft !== empty && (
                         <p className="text-xs text-gray-600">
                             <Check size={14} className="inline" />{' '}

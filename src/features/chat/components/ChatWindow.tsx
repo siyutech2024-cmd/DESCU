@@ -355,8 +355,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
     new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 
   return (
-    // Mobile: a fixed full-height column that ends where the bottom nav starts. Desktop (md+): fills its pane.
-    <div className="fixed inset-x-0 top-0 bottom-nav-offset z-overlay flex flex-col bg-[#f7f7fb] md:static md:h-full md:z-auto animate-fade-in">
+    // Mobile: a full-height thread above the tab bar. Desktop (md+): fills its pane.
+    <div className="fixed inset-x-0 top-0 bottom-0 z-overlay flex flex-col bg-[#f7f7fb] md:static md:h-full md:z-auto animate-fade-in">
       {/* Header */}
       <div className="flex-shrink-0 relative z-20 bg-white border-b border-gray-100 pt-safe md:pt-0">
         <div className="px-3 md:px-4 h-14 flex items-center gap-2">
@@ -665,7 +665,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
       </div>
 
       {/* Composer */}
-      <div className="flex-shrink-0 relative z-20 px-3 md:px-4 pt-2 pb-2 md:pb-3 bg-white border-t border-gray-100">
+      <div className="flex-shrink-0 relative z-20 px-3 md:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] md:pb-3 bg-white border-t border-gray-100">
         {showEmojiPicker && (
           <div className="absolute bottom-full left-3 mb-2 z-raised animate-scale-in origin-bottom-left">
             <div className="bg-white p-2 rounded-2xl shadow-xl border border-gray-100 w-64 grid grid-cols-6 gap-1">

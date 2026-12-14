@@ -48,7 +48,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFa
       to={`/product/${product.id}`}
       onClick={handleCardClick}
       aria-label={localizedTitle}
-      className={`group relative flex h-full flex-col overflow-hidden rounded-2xl bg-white border shadow-sm transition-[box-shadow,transform] duration-200 hover:shadow-md active:scale-[0.99] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${product.isPromoted ? 'ring-1 ring-amber-200' : 'border-gray-100'}`}
+      className="group relative flex min-w-0 h-full flex-col rounded-2xl bg-white transition active:scale-[0.985] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
     >
       <div className="relative aspect-square rounded-2xl w-full overflow-hidden flex-shrink-0 bg-gray-100">
         <img
@@ -62,7 +62,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFa
         />
 
         {product.isPromoted && (
-          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
+          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-gray-900/75 px-2 py-1 text-[10px] font-semibold text-white">
             <Zap size={10} className="fill-current" />{t('card.promoted')}
           </span>
         )}
@@ -73,9 +73,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFa
             aria-label={t('nav.favorites')}
             aria-pressed={!!isFavorite}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleFavorite(product); }}
-            className={`absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-colors active:scale-90 ${isFavorite ? 'text-brand-600' : 'text-gray-400 hover:text-brand-600'}`}
+            className={`absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-90 ${isFavorite ? 'text-brand-600' : 'text-gray-700 hover:text-brand-600'}`}
           >
-            <Heart size={16} className={isFavorite ? 'fill-current' : ''} />
+            <span className="grid place-items-center rounded-full bg-white/95 shadow-sm h-8 w-8"><Heart size={17} className={isFavorite ? 'fill-current' : ''} /></span>
           </button>
         )}
 
@@ -86,23 +86,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFa
         )}
 
         {isMeaningfulDistance(product.distance) && !isSold && (
-          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-gray-700 shadow-sm backdrop-blur">
-            <MapPin size={10} className="text-brand-600" />{formatDistance(product.distance!)}
+          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-1 text-[11px] font-semibold text-white">
+            <MapPin size={12} />{formatDistance(product.distance!)}
           </span>
         )}
       </div>
 
-      <div className="flex flex-1 flex-col px-1 pt-2 pb-3 md:px-2">
-        <div className="mt-auto">
+      <div className="flex flex-1 flex-col px-1 pt-1.5 pb-1 md:px-2">
+        <div>
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-lg md:text-xl font-black tracking-tight text-gray-900 tabular-nums">{formatCurrency(product.price, productCurrency)}</span>
+            <span className="text-[17px] md:text-xl font-extrabold tracking-tight text-gray-950 tabular-nums break-all">{formatCurrency(product.price, productCurrency)}</span>
             {ships && <Truck size={14} className="text-gray-400 flex-shrink-0" aria-label={t('delivery.shipping')} />}
           </div>
-        <h4 className="mt-0.5 line-clamp-2 text-sm font-medium leading-tight text-gray-800 transition-colors group-hover:text-brand-700">
+        <h4 className="mt-0.5 line-clamp-2 text-[13px] md:text-sm font-medium leading-[1.35] break-words text-gray-800 transition-colors group-hover:text-brand-700">
           {localizedTitle}
         </h4>
           {showDual && <p className="text-[10px] md:text-xs font-bold text-gray-400 tabular-nums">≈ {formatCurrency(convertedPrice, targetCurrency)}</p>}
-          {place && <p className="mt-1 truncate text-[11px] text-gray-500">{place}</p>}
+          {place && place !== "Unknown" && <p className="mt-1 truncate text-xs text-gray-500">{place}</p>}
         </div>
       </div>
     </Link>

@@ -48,13 +48,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         type="button"
         onClick={() => onChangeView(view)}
         aria-current={active ? 'page' : undefined}
-        className={`flex-1 min-h-[52px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors active:bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${active ? 'text-brand-700' : 'text-gray-500'}`}
+        className={`flex-1 min-w-0 min-h-[52px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors active:bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${active ? 'text-brand-700' : 'text-gray-500'}`}
       >
         <span className="relative">
           {icon(active)}
           <Badge n={badge} />
         </span>
-        <span className={`text-[11px] leading-tight ${active ? 'font-extrabold' : 'font-semibold'}`}>{label}</span>
+        <span className={`text-[11px] leading-tight max-[360px]:text-[10px] ${active ? 'font-extrabold' : 'font-semibold'}`}>{label}</span>
       </button>
     );
   };
@@ -64,7 +64,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       aria-label={t('nav.main')}
       className="md:hidden fixed bottom-0 inset-x-0 z-nav pb-safe bg-white/95 backdrop-blur-xl border-t border-gray-100 shadow-[0_-4px_16px_rgba(0,0,0,0.04)]"
     >
-      <div className="flex items-stretch px-1.5 pt-1 pb-1">
+      <div className="grid grid-cols-5 items-stretch px-1 py-1">
         {tab('home', t('nav.home'), (a) => (
           <Home size={23} strokeWidth={a ? 2.5 : 2} />
         ))}
@@ -72,17 +72,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <Heart size={23} strokeWidth={a ? 2.5 : 2} />
         ))}
 
-        <div className="flex-1 flex flex-col gap-0.5 items-center justify-center">
-          <button
-            type="button"
-            onClick={onSellClick}
-            aria-label={t('nav.sell')}
-            className={`h-11 px-3 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-95 text-white flex items-center gap-1  transition focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 `}
+        <button type="button" onClick={onSellClick} aria-label={t('nav.sell')} className="flex flex-col items-center justify-center gap-0.5 active:scale-95">
+          <span
+            className={`h-10 px-3.5 rounded-[15px] bg-brand-600 hover:bg-brand-700 active:scale-95 text-white flex items-center gap-1  transition focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 `}
           >
             <Plus size={22} strokeWidth={2.75} />
-          </button>
+          </span>
           <span className="text-[11px] font-bold">{c('Vender', 'Sell', '发布')}</span>
-        </div>
+        </button>
 
         {tab(
           'chat-list',

@@ -1,3 +1,4 @@
+import { useCopy } from '@/i18n/useCopy';
 import { DescuLogo } from '@/components/DescuLogo';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -11,6 +12,8 @@ interface NavbarProps {
   user: UserType | null;
   onLogin: () => void;
   area?: string;
+  hasArea?: boolean;
+  hideOnMobile?: boolean;
   onLocation?: () => void;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
@@ -33,11 +36,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   onChatClick,
   unreadCount,
   notificationCount = 0,
-  area,
+  area, hasArea, hideOnMobile,
   onLocation,
 }) => {
   const { t, language, setLanguage } = useLanguage();
   const navigate = useNavigate();
+  const c = useCopy();
   const handleLanguageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setLanguage(e.target.value as Language);
   };
@@ -56,8 +60,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     'relative w-10 h-10 inline-flex items-center justify-center rounded-full text-gray-500 hover:text-brand-600 hover:bg-brand-50 transition-colors';
 
   return (
-    <nav className="sticky top-0 z-nav pt-safe bg-white border-b border-gray-100">
-      <div className="max-w-6xl mx-auto px-3 md:px-4 h-14 md:h-16 flex items-center gap-2 md:gap-3">
+    <nav className={`sticky top-0 z-nav pt-safe bg-white md:border-b border-gray-100 ${hideOnMobile ? 'hidden md:block' : ''}`}>
+      <div className="max-w-6xl mx-auto px-3 md:px-4 h-[52px] md:h-16 flex items-center gap-2 md:gap-3">
         {/* Brand */}
         <button type="button" onClick={onLogoClick} className="flex items-center gap-2 flex-shrink-0 group" aria-label="DESCU">
           <DescuLogo wordmark="responsive" />
@@ -65,11 +69,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex-1 min-w-0">
           {onLocation && (
             <button
-              className="flex max-w-full h-11 items-center justify-end ml-auto text-sm font-semibold gap-1"
+              className="flex max-w-full h-11 items-center md:justify-end md:ml-auto text-sm font-semibold gap-1"
               onClick={onLocation}
             >
-              <MapPin size={16} className="shrink-0" />
-              <span className="truncate">{area}</span>
+              <MapPin size={16} className="shrink-0 text-brand-600" />
+              <span className="truncate text-left leading-tight">
+                <span className="block truncate">{area}</span>
+                {!hasArea && <span className="block truncate text-[11px] font-medium text-brand-700 md:hidden">{c('Ver distancias', 'Show distances', '选区看距离')}</span>}
+              </span>
               <ChevronDown size={14} className="shrink-0" />
             </button>
           )}

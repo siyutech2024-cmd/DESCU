@@ -23,6 +23,8 @@ export interface DiscoveryProps {
   near: Coordinates | null;
   locate: () => void;
 }
+const tab = 'relative min-h-11 shrink-0 inline-flex items-center gap-1 px-1 text-sm font-semibold text-gray-500 ';
+const selected = 'text-gray-950 after:absolute after:bottom-0.5 after:h-[3px] after:w-6 after:left-1/2 after:-translate-x-1/2 after:rounded-full after:bg-brand-600';
 const pill =
   'inline-flex items-center justify-center gap-1 rounded-full px-2.5 sm:px-3.5 py-2.5 text-[13px] sm:text-sm font-semibold whitespace-nowrap min-h-11 ';
 export function Discovery({ value, apply, near, locate, category, choose }: DiscoveryProps) {
@@ -111,9 +113,9 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
           e.preventDefault();
           void search();
         }}
-        className="flex items-center pl-2 pr-1 gap-0.5 border border-gray-300 rounded-2xl shadow-sm focus-within:ring-2 focus-within:ring-brand-200 bg-white"
+        className="flex items-center pl-1 pr-1 gap-0.5 bg-gray-100 rounded-full text-gray-600 focus-within:ring-2 focus-within:ring-brand-300 md:border md:border-gray-200 md:bg-white md:shadow-sm"
       >
-        <button aria-label={t('nav.search')} disabled={busy} className="w-10 h-12 grid place-items-center">
+        <button aria-label={t('nav.search')} disabled={busy} className="w-11 h-11 md:h-12 grid place-items-center">
           {busy ? <Loader2 size={20} className="animate-spin" /> : <Search size={20} />}
         </button>
         <input
@@ -126,9 +128,9 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
             setBusy(false);
             setDraft(e.target.value);
           }}
-          className="flex-1 h-12 min-w-0 outline-none text-base [&::-webkit-search-cancel-button]:hidden"
+          className="flex-1 h-11 md:h-12 min-w-0 outline-none text-base bg-transparent text-gray-950 placeholder:text-gray-500 [&::-webkit-search-cancel-button]:hidden"
           aria-label={t('nav.search')}
-          placeholder={c('¿Qué estás buscando?', 'What are you looking for?', '想找什么？')}
+          placeholder={c('Buscar con IA', 'Search with AI', 'AI 帮你找')}
         />
         {draft && (
           <button
@@ -146,12 +148,16 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
           </button>
         )}
         <button
-          className="grid place-items-center w-11 h-11"
+          className="inline-flex items-center justify-center shrink-0 h-11 min-w-11 gap-1 text-brand-700 text-xs font-bold"
           type="button"
+          disabled={busy}
           aria-label={c('Buscar por foto', 'Search by photo', '拍照找货')}
           onClick={() => requireUser(() => file.current?.click())}
         >
-          <Camera size={20} />
+          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-2 shadow-sm">
+            <Camera size={17} />
+            {!draft && <span>{c('Foto IA', 'AI photo', '拍照找货')}</span>}
+          </span>
         </button>
         <input
           ref={file}
@@ -172,32 +178,35 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
           }}
         />
       </form>
-      <div className="flex items-center gap-2 mt-3 overflow-x-auto no-scrollbar">
-        <button
-          className={pill + (sort === 'newest' ? 'bg-gray-900 text-white' : 'bg-gray-100')}
-          onClick={() => {
-            choose('all');
-            commit({ q: '', sort: 'newest' });
-          }}
-        >
-          {c('Novedades', 'Newest', '最新')}
-        </button>
-        <button
-          className={pill + (near && sort === 'nearest' ? 'bg-gray-900 text-white' : 'bg-gray-100')}
-          onClick={() => {
-            commit({ ...value, sort: 'nearest' });
-          }}
-        >
-          <MapPin size={15} />
-          {c('Cerca de ti', 'Nearby', '附近')}
-        </button>
-        <button className={pill + 'bg-gray-100'} onClick={open}>
-          {category === 'all' ? c('Categorías', 'Categories', '分类') : t(categoryLabelKey(category))}
-          <ChevronDown size={14} />
+      <div className="flex gap-1.5 md:gap-3 items-center mb-2 mt-1 md:mt-3">
+        <div className="flex flex-1 items-center min-w-0 gap-3 md:gap-5 overflow-x-auto no-scrollbar">
+          <button
+            aria-pressed={sort === 'newest' && !active}
+            className={tab + (sort === 'newest' && !active ? selected : '')}
+            onClick={() => { choose('all'); commit({ q: '', sort: 'newest' }); }}
+          >
+            {c('Novedades', 'Newest', '最新')}
+          </button>
+          <button
+            aria-pressed={near != null && sort === 'nearest'}
+            className={tab + (near && sort === 'nearest' ? selected : '')}
+            onClick={() => commit({ ...value, sort: 'nearest' })}
+          >
+            <MapPin size={15} />
+            {c('Cerca', 'Nearby', '附近')}
+          </button>
+          <button className={tab + (category !== 'all' ? selected : '')} onClick={open}>
+            {category === 'all' ? c('Categorías', 'Categories', '分类') : t(categoryLabelKey(category))}
+            <ChevronDown size={14} />
+          </button>
+        </div>
+        <button onClick={open} aria-label={c('Filtros', 'Filters', '筛选')} className={`flex items-center justify-center min-h-11 min-w-11 gap-1.5 text-sm font-bold ${active ? 'text-brand-700' : 'text-gray-700'}`}>
+          <SlidersHorizontal size={18} />
+          <span className="hidden min-[390px]:inline">{c('Filtros', 'Filters', '筛选')}</span>
         </button>
       </div>
       {active && (
-        <div className="flex flex-wrap gap-1 mt-3">
+        <div className="flex flex-wrap gap-1 mb-2">
           {value.max_price && chip('≤ ' + value.max_price + ' ' + currency, 'max_price')}
           {value.radius_km && chip(value.radius_km + ' km', 'radius_km')}
           {value.delivery && chip(t('delivery.' + value.delivery), 'delivery')}
@@ -213,26 +222,18 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
           </button>
         </div>
       )}
-      <div className="flex items-center justify-between mt-3 mb-2">
-        <h1 className="font-extrabold tracking-tight text-xl truncate">
-          {active
-            ? c('Resultados', 'Results', '搜索结果')
-            : near && sort === 'nearest'
-              ? c('Cerca de ti', 'Nearby', '附近好物')
-              : c('Recién publicados', 'Just listed', '刚刚上架')}
-        </h1>
-        <button onClick={open} className="inline-flex items-center gap-2 text-sm h-11 px-2 font-semibold">
-          <SlidersHorizontal size={17} />
-          {c('Filtros', 'Filters', '筛选')}
-        </button>
-      </div>
+      <h1 className="sr-only">
+        {active ? c('Resultados', 'Results', '搜索结果') : near && sort === 'nearest'
+          ? c('Cerca de ti', 'Nearby', '附近好物') : c('Recién publicados', 'Just listed', '刚刚上架')}
+      </h1>
       {!near && (
-        <button type="button" onClick={locate} className="mb-2 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand-50 px-3 text-sm font-semibold text-brand-700 hover:bg-brand-100">
+        <button type="button" onClick={locate} className="mb-3 hidden md:inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand-50 px-3 text-sm font-semibold text-brand-700 hover:bg-brand-100">
           <MapPin size={16} />
           {c('Elige tu zona para ver distancias', 'Choose your area to see distances', '选择区域，查看商品距离')}
         </button>
       )}
       <Sheet
+        variant="bottom"
         open={filters}
         onClose={() => setFilters(false)}
         title={c('Filtros', 'Filters', '筛选')}

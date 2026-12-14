@@ -191,3 +191,12 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .animate-scale-in, .animate-sheet-up, .animate-fade-in, .animate-fade-in-up, .animate-slide-up, .animate-slide-in-right { animation: none; }
 }
+
+@media (max-width: 767px) {
+  /* Keep mobile browsers from zooming the layout when the keyboard opens. */
+  input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select:not([aria-label="Idioma"]) {
+    font-size: 16px;
+  }
+  button, a { touch-action: manipulation; }
+  input, textarea, select { scroll-margin-block: 80px; }
+}

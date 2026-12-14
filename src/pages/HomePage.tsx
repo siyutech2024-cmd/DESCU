@@ -77,25 +77,27 @@ export const HomePage: React.FC<HomePageProps> = ({
     const blocked = discovery?.value.radius_km && !discovery.near;
     React.useLayoutEffect(() => {
         if (isLoadingProducts) return;
-        const y = Number(sessionStorage.getItem('descu-scroll') || 0);
-        if (y) window.scrollTo(0, y);
-        sessionStorage.removeItem('descu-scroll');
+        try {
+            const y = Number(sessionStorage.getItem('descu-scroll') || 0);
+            if (y) window.scrollTo(0, y);
+            sessionStorage.removeItem('descu-scroll');
+        } catch { /* storage blocked */ }
     }, [isLoadingProducts]);
     return (
-        <main className="max-w-5xl mx-auto px-3.5 pt-2 md:pt-5 w-full">
+        <main className="max-w-5xl mx-auto px-2.5 md:px-3.5 pt-1 md:pt-5 w-full min-w-0">
             {discovery && <Discovery {...discovery} />}
             {blocked ? null : failed ? (
                 <Button onClick={retry} variant="secondary" block>
                     {c('Reintentar', 'Retry', '重新加载')}
                 </Button>
             ) : isLoadingProducts ? (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-6">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-2.5 gap-y-4 md:gap-6">
                     {[...Array(6)].map((_, i) => (
                         <div
                             key={i}
-                            className="animate-pulse rounded-2xl overflow-hidden bg-white shadow-sm border border-gray-100"
+                            className="animate-pulse rounded-2xl overflow-hidden bg-white"
                         >
-                            <div className="aspect-square bg-gray-200" />
+                            <div className="aspect-square bg-gray-100 rounded-2xl" />
                             <div className="p-3 space-y-2">
                                 <div className="h-4 bg-gray-200 rounded w-3/4" />
                                 <div className="h-3 bg-gray-100 rounded w-1/2" />
@@ -131,14 +133,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 />
             ) : (
                 <div className="flex flex-col gap-8">
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-6">
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-2.5 gap-y-4 md:gap-6">
                         {sortedProducts.map((product, index) => (
                             <ProductCard
                                 key={product.id}
                                 product={product}
                                 isInCart={false}
                                 onClick={(p) => {
-                                    sessionStorage.setItem('descu-scroll', String(window.scrollY));
+                                    try { sessionStorage.setItem('descu-scroll', String(window.scrollY)); } catch { /* storage blocked */ }
                                     navigate('/product/' + p.id);
                                     window.scrollTo(0, 0);
                                 }}

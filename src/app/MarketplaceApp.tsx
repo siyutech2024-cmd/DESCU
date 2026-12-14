@@ -131,6 +131,7 @@ export const MarketplaceApp: React.FC = () => {
 
     // /buy/{category}/in/{city}: the SEO landing pages render the feed with that category selected
     // (crawlers get static HTML from api/prerender.ts; people get the live feed at the same URL).
+    const productView = currentView === 'product';
     const landingMatch = pathname.match(/^\/buy\/([^/]+)\/in\/[^/]+$/);
     const landingCategory = landingMatch ? decodeURIComponent(landingMatch[1]).toLowerCase() : null;
     useEffect(() => {
@@ -195,6 +196,8 @@ export const MarketplaceApp: React.FC = () => {
     return (
         <div className="min-h-dvh bg-white flex flex-col font-sans text-gray-900 selection:bg-brand-100 selection:text-brand-900">
             <Navbar
+                hideOnMobile={productView}
+                hasArea={!!origin}
                 user={user}
                 onLogin={login}
                 onSellClick={handleSellClick}
@@ -207,7 +210,7 @@ export const MarketplaceApp: React.FC = () => {
                 notificationCount={notificationCount}
             />
 
-            <div className="flex-1 flex flex-col relative w-full max-w-[100vw] overflow-x-hidden pb-bottom-nav md:pb-0">
+            <div className={`flex-1 flex flex-col relative min-w-0 w-full md:pb-0 ${productView ? '' : 'pb-bottom-nav'}`}>
                 <React.Suspense fallback={<PageLoader />}>
                     <Routes>
                         <Route path="/" element={homeElement} />
@@ -276,9 +279,13 @@ export const MarketplaceApp: React.FC = () => {
                 </React.Suspense>
             </div>
 
-            <BottomNav
+            {!productView && <BottomNav
                 currentView={currentView}
                 onChangeView={(view) => {
+                    if (view === 'home' && currentView === 'home') {
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                        return;
+                    }
                     if (view === 'home') navigate('/');
                     if (view === 'saved') navigate('/saved');
                     if (view === 'profile') navigate('/profile');
@@ -288,7 +295,7 @@ export const MarketplaceApp: React.FC = () => {
                 unreadCount={chat.unreadCount}
                 orderCount={actionRequiredCount}
                 user={user}
-            />
+            />}
 
             <React.Suspense fallback={null}>
                 {isSellModalOpen && !isInitialising && (!user || readyFor === user.id) && (

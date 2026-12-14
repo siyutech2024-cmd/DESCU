@@ -95,6 +95,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
 
     return (
         <ProductDetails
+            key={product.id}
             product={product}
             locate={origin ? undefined : locate}
             onBack={goBack}

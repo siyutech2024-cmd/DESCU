@@ -209,7 +209,7 @@ export const Sheet: React.FC<SheetProps> = ({
                                     type="button"
                                     onClick={onClose}
                                     aria-label={closeLabel}
-                                    className="p-2 -mr-2 rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
+                                    className="p-3 -mr-2 rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
                                 >
                                     <X size={20} />
                                 </button>
@@ -217,7 +217,7 @@ export const Sheet: React.FC<SheetProps> = ({
                         </div>
                     </div>
                 )}
-                <div className={`flex-1 min-h-0 overflow-y-auto ${title !== undefined ? 'px-5' : ''} ${footer || /\bp[by]?-/.test(bodyClassName) ? '' : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] md:pb-5'} ${bodyClassName}`}>
+                <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${title !== undefined ? 'px-5' : ''} ${footer || /\bp[by]?-/.test(bodyClassName) ? '' : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] md:pb-5'} ${bodyClassName}`}>
                     {children}
                 </div>
                 {footer && (

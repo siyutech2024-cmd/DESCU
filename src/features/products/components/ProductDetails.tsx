@@ -1,9 +1,10 @@
+import { useFavorites } from '../useFavorites';
 import { useCopy } from '@/i18n/useCopy';
 import { previewOrderAmounts } from '@/lib/pricing';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, MapPin, ShoppingBag, Check, ShieldCheck, Clock, Truck, Handshake, MessageCircle, Zap, Flag, Facebook, Link as LinkIcon, AlertCircle, Star, ChevronRight } from 'lucide-react';
+import { Heart, ArrowLeft, MapPin, ShoppingBag, Check, ShieldCheck, Clock, Truck, Handshake, MessageCircle, Zap, Flag, Facebook, Link as LinkIcon, AlertCircle, Star, ChevronRight } from 'lucide-react';
 import { formatDistance, isMeaningfulDistance } from '../distance';
 import { useUrlModal } from '@/lib/useUrlModal';
 import { Product, DeliveryType, User } from '@/types';
@@ -39,6 +40,8 @@ const FACEBOOK_BLUE = '#1877F2';
 
 export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate, onBack, onContactSeller, onRequireLogin, user }) => {
   const c = useCopy();
+  const { favorites, toggleFavorite } = useFavorites();
+  const swipe = React.useRef<{ x: number; y: number } | null>(null);
   const { t, language } = useLanguage();
   const { convertPrice, formatCurrency, currency: userCurrency } = useRegion();
   const { openLoginModal } = useAuth();
@@ -157,27 +160,58 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
   const deliveryIcon = product.deliveryType === DeliveryType.Shipping ? <Truck size={18} /> : product.deliveryType === 'both' ? <Truck size={18} /> : <Handshake size={18} />;
   const distance = product.distance ?? Infinity;
   const distanceTone = distance <= 5 ? 'success' : distance <= 50 ? 'brand' : 'warning';
-  const images = product.images.length > 0 ? product.images : [];
+  const images = product.images;
+  const showImage = (index: number) => {
+    if (index < 0 || index >= images.length || index === selectedImageIndex) return;
+    setImageLoaded(false);
+    setSelectedImageIndex(index);
+  };
 
   return (
-    <div className="pt-3 md:pt-5 pb-28 md:pb-12 animate-fade-in">
-      <div className="max-w-5xl mx-auto px-3 sm:px-4">
+    <div className="pt-safe md:pt-5 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-12">
+      <div className="max-w-5xl mx-auto px-4 min-w-0">
         {/* Top bar */}
-        <div className="flex items-center justify-between mb-3 md:mb-5">
-          <Button variant="ghost" size="sm" icon={<ArrowLeft size={18} />} onClick={onBack} className="-ml-2 text-gray-600">{t('detail.back')}</Button>
+        <div className="flex items-center justify-between min-h-12 md:mb-5">
+          <IconButton className="md:hidden -ml-2" aria-label={t('detail.back')} onClick={onBack}><ArrowLeft size={22} /></IconButton>
+          <Button variant="ghost" size="sm" icon={<ArrowLeft size={18} />} onClick={onBack} className="hidden md:inline-flex -ml-2 text-gray-600">{t('detail.back')}</Button>
+          <div className="flex items-center gap-1">
+          <IconButton aria-label={t('nav.favorites')} aria-pressed={favorites.has(product.id)} onClick={() => toggleFavorite(product)}>
+            <Heart size={21} className={favorites.has(product.id) ? 'fill-brand-600 text-brand-600' : ''} />
+          </IconButton>
           <Button variant="ghost" size="sm" icon={<Flag size={14} />} onClick={() => setIsReportModalOpen(true)} className="text-gray-400 hover:text-red-600">{t('detail.report')}</Button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-5 md:gap-8 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-3 md:gap-8 items-start">
           {/* Gallery — sticks while the info column scrolls */}
-          <div className="md:sticky md:top-24">
-            <div className={`relative aspect-square rounded-2xl overflow-hidden bg-white border border-gray-100 shadow-sm ${!imageLoaded ? 'animate-pulse' : ''}`}>
+          <div className="md:sticky md:top-24 min-w-0">
+            <div
+              onTouchStart={e => { const p = e.touches[0]; swipe.current = e.touches.length === 1 ? { x: p.clientX, y: p.clientY } : null; }}
+              onTouchCancel={() => { swipe.current = null; }}
+              onTouchEnd={e => {
+                const start = swipe.current;
+                swipe.current = null;
+                if (!start || !e.changedTouches.length) return;
+                const dx = e.changedTouches[0].clientX - start.x;
+                const dy = e.changedTouches[0].clientY - start.y;
+                if (Math.abs(dx) > Math.max(42, Math.abs(dy) * 1.4)) showImage(selectedImageIndex + (dx < 0 ? 1 : -1));
+              }}
+              className="relative -mx-4 md:mx-0 h-[min(100vw,46dvh)] md:h-auto md:aspect-square md:rounded-2xl overflow-hidden bg-gray-50"
+            >
               <img
                 src={getOptimizedImageUrl(images[selectedImageIndex] || images[0], 'medium')}
                 alt={localizedTitle}
                 onLoad={() => setImageLoaded(true)}
-                className={`w-full h-full object-cover transition-opacity duration-500 ${isSold ? 'grayscale' : ''} ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
+                onError={() => setImageLoaded(true)}
+                className={`w-full h-full object-contain transition-opacity duration-150 ${isSold ? 'grayscale' : ''} ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
               />
+              {images.length > 1 && <div className="md:hidden absolute bottom-2 inset-x-0 flex justify-center">
+                <div className="flex items-center bg-black/45 rounded-full px-1">
+                  {images.map((_, idx) => <button key={idx} type="button" onClick={() => showImage(idx)} aria-label={`${idx+1}/${images.length}`} aria-current={selectedImageIndex === idx} className="h-8 w-7 grid place-items-center">
+                    <span className={`rounded-full h-1.5 ${idx === selectedImageIndex ? 'bg-white w-4' : 'bg-white/60 w-1.5'}`} />
+                  </button>)}
+                </div>
+              </div>}
               {isSold && (
                 <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
                   <span className="rounded-xl bg-white px-6 py-3 text-2xl font-black text-gray-900 -rotate-6 shadow-xl">{t('product.sold')}</span>
@@ -191,12 +225,12 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
               </div>
             </div>
             {images.length > 1 && (
-              <div className="mt-3 flex gap-2 overflow-x-auto no-scrollbar pb-1">
+              <div className="mt-3 hidden md:flex gap-2 overflow-x-auto no-scrollbar pb-1">
                 {images.map((img, idx) => (
                   <button
                     key={idx}
                     type="button"
-                    onClick={() => { setSelectedImageIndex(idx); setImageLoaded(false); }}
+                    onClick={() => showImage(idx)}
                     aria-label={`${idx + 1}/${images.length}`}
                     aria-current={selectedImageIndex === idx}
                     className={`w-16 h-16 flex-shrink-0 rounded-xl overflow-hidden border-2 transition-colors ${selectedImageIndex === idx ? 'border-brand-500' : 'border-transparent hover:border-brand-200'}`}
@@ -209,16 +243,16 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
           </div>
 
           {/* Info */}
-          <div className="space-y-4 md:space-y-5">
+          <div className="space-y-3 md:space-y-5 min-w-0">
             <div>
-              <div className="flex flex-wrap items-center gap-2 mb-3">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
                 <Chip tone="brand">{hasSubcategory ? subcategoryLabel : t(categoryLabelKey(product.category))}</Chip>
                 {product.condition && <Chip tone="neutral">{product.condition === 'new' ? t('condition.new') : t('condition.used')}</Chip>}
                 <span className="inline-flex items-center gap-1 text-xs text-gray-400"><Clock size={12} />{relativeTime(product.createdAt)}</span>
               </div>
-              <h1 className="text-2xl md:text-3xl font-black text-gray-900 leading-tight tracking-tight" style={{ textWrap: 'balance' } as React.CSSProperties}>{localizedTitle}</h1>
-              <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
-                <span className="text-3xl md:text-4xl font-black text-brand-600 tabular-nums">{formatCurrency(product.price, productCurrency)}</span>
+              <h1 className="text-xl md:text-3xl break-words font-extrabold text-gray-900 leading-tight tracking-tight" style={{ textWrap: 'balance' } as React.CSSProperties}>{localizedTitle}</h1>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
+                <span className="text-2xl md:text-4xl font-black text-brand-600 tabular-nums">{formatCurrency(product.price, productCurrency)}</span>
                 {showDual && <span className="text-base font-bold text-gray-400 tabular-nums">≈ {formatCurrency(convertedPrice, targetCurrency)}</span>}
               </div>
             </div>
@@ -320,8 +354,8 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
       </div>
 
       {/* Mobile: the two actions stay reachable without scrolling past the description */}
-      {!isOwnListing && (
-        <div className="md:hidden fixed inset-x-0 bottom-nav-offset z-sticky px-3 pt-2 pb-3 bg-white/95 backdrop-blur-md border-t border-gray-100 grid grid-cols-2 gap-3">
+      {!isOwnListing && !isSold && (
+        <div className="md:hidden fixed inset-x-0 bottom-0 z-sticky px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] bg-white border-t border-gray-100 grid grid-cols-2 gap-2 [&>button]:min-w-0 [&>button]:px-2 [&>button]:whitespace-normal">
           {renderActions(true)}
         </div>
       )}
