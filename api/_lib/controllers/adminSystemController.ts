@@ -32,7 +32,7 @@ export const getAiStatus = asyncHandler<AdminRequest>(async (_req, res) => {
     const { count, error } = await supabase
         .from('products')
         .select('*', { count: 'exact', head: true })
-        .eq('status', 'pending_review');
+        .eq('status', 'pending_review').is('deleted_at', null);
     if (error) throw error;
 
     res.json({

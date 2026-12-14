@@ -49,11 +49,10 @@ const OrderList: React.FC = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
-    useEffect(() => {
-        fetchOrders();
-    }, [page, statusFilter]);
-
-    const fetchOrders = async () => {
+    const latest = React.useRef(0);
+    const cancelPending = React.useCallback(() => { latest.current++; }, []);
+    const fetchOrders = React.useCallback(async () => {
+        const request = ++latest.current;
         setLoading(true);
         setLoadError(null);
         try {
@@ -64,17 +63,24 @@ const OrderList: React.FC = () => {
             });
 
             const data = (res.data ?? {}) as any;
+            if (request !== latest.current) return;
             setOrders(data.orders || []);
             setTotalPages(data.totalPages || 1);
         } catch (err) {
+            if (request !== latest.current) return;
             console.error("Fetch orders failed:", err);
             const message = getAdminErrorMessage(err, '加载订单失败');
             setLoadError(message);
             showToast.error(`加载订单失败: ${message}`);
         } finally {
-            setLoading(false);
+            if (request === latest.current) setLoading(false);
         }
-    };
+    }, [page, statusFilter]);
+
+    useEffect(() => {
+        fetchOrders();
+        return cancelPending;
+    }, [cancelPending, fetchOrders]);
 
     const getStatusBadge = (order: Pick<Order, "status" | "payment_method" | "order_type">) => {
         const status = order.status;
@@ -142,7 +148,7 @@ const OrderList: React.FC = () => {
                     <Search className="w-5 h-5 text-gray-400" />
                     <input
                         type="text"
-                        placeholder="搜索订单ID、买家邮箱..."
+                        placeholder="搜索本页订单、商品或买家邮箱"
                         className="bg-transparent border-none outline-none text-sm w-full"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
@@ -153,7 +159,7 @@ const OrderList: React.FC = () => {
                     <Filter className="w-4 h-4 text-gray-400" />
                     <select
                         value={statusFilter}
-                        onChange={e => setStatusFilter(e.target.value)}
+                        onChange={e => { setPage(1); setStatusFilter(e.target.value); }}
                         className="bg-gray-50 border-none rounded-lg text-sm px-3 py-2 outline-none font-medium text-gray-700"
                     >
                         <option value="">所有状态</option>

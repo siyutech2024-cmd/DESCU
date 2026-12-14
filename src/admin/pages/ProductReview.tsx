@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { adminApi, getAdminErrorMessage } from '../services/adminApi';
+import { adminApi, AdminApiError, getAdminErrorMessage } from '../services/adminApi';
 import { AdminProduct } from '../types/admin';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { showToast } from '../utils/toast';
@@ -7,6 +7,7 @@ import { api, ApiError, getAccessToken } from '@/lib/api/client';
 import { CheckCircle, XCircle, Eye, Package, Sparkles, AlertTriangle } from 'lucide-react';
 
 export const ProductReview: React.FC = () => {
+    const [total, setTotal] = useState(0);
     const [products, setProducts] = useState<AdminProduct[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -16,7 +17,10 @@ export const ProductReview: React.FC = () => {
     const [reviewNote, setReviewNote] = useState('');
     const [processing, setProcessing] = useState(false);
 
-    const fetchPendingProducts = async () => {
+    const latest = React.useRef(0);
+    const cancelPending = React.useCallback(() => { latest.current++; }, []);
+    const fetchPendingProducts = React.useCallback(async () => {
+        const request = ++latest.current;
         setLoading(true);
         setLoadError(null);
         try {
@@ -25,21 +29,27 @@ export const ProductReview: React.FC = () => {
                 limit: 20,
                 status: 'pending_review'
             });
+            if (request !== latest.current) return;
             setProducts(res.data?.products ?? []);
-            setTotalPages(res.data?.pagination?.totalPages ?? 1);
+            setTotal(res.data?.pagination?.total ?? 0);
+            const pages = Math.max(1, res.data?.pagination?.totalPages ?? 1);
+            setTotalPages(pages);
+            if (page > pages) setPage(pages);
         } catch (error) {
+            if (request !== latest.current) return;
             console.error(error);
             const message = getAdminErrorMessage(error, '加载待审核商品失败');
             setLoadError(message);
             showToast.error(`加载待审核商品失败: ${message}`);
         } finally {
-            setLoading(false);
+            if (request === latest.current) setLoading(false);
         }
-    };
+    }, [page]);
 
     useEffect(() => {
         fetchPendingProducts();
-    }, [page]);
+        return cancelPending;
+    }, [cancelPending, fetchPendingProducts]);
 
     const handleReview = async (productId: string, approve: boolean) => {
         setProcessing(true);
@@ -58,6 +68,11 @@ export const ProductReview: React.FC = () => {
         } catch (error: any) {
             console.error('审核失败:', error);
             showToast.error(getAdminErrorMessage(error, '审核操作失败'));
+            if (error instanceof AdminApiError && error.status === 409) {
+                setSelectedProduct(null);
+                setReviewNote('');
+                fetchPendingProducts();
+            }
         } finally {
             setProcessing(false);
         }
@@ -94,7 +109,7 @@ export const ProductReview: React.FC = () => {
     };
 
     const handleAiAudit = async () => {
-        if (!confirm(`AI将自动扫描所有待审核商品。安全且分类正确的商品将自动通过，有风险的将被标记。\n确定开始吗？`)) return;
+        if (!confirm(`每次最多检查 50 个待审核商品。安全且分类正确的商品将自动通过，有风险的将被标记。\n确定开始吗？`)) return;
 
         setProcessing(true);
 
@@ -119,8 +134,9 @@ export const ProductReview: React.FC = () => {
             }
 
             const { stats } = data;
-            showToast.success(
-                `AI 审核完成: 自动通过 ${stats.approved} 个，分类纠正 ${stats.categoryCorrected} 个，标记需人工复核 ${stats.flagged} 个`
+            if (stats.errors) showToast.error(`审核出现 ${stats.errors} 次错误，请刷新后核对结果`);
+            else showToast.success(
+                `审核完成: 自动通过 ${stats.approved} 个，分类纠正 ${stats.categoryCorrected} 个，标记需人工复核 ${stats.flagged} 个`
             );
             fetchPendingProducts();
         } catch (error: any) {
@@ -167,28 +183,10 @@ export const ProductReview: React.FC = () => {
                         <div>
                             <p className="text-sm text-gray-600">待审核</p>
                             <p className="text-3xl font-bold text-yellow-600 mt-2">
-                                {products.length}
+                                {loading || loadError ? "—" : total}
                             </p>
                         </div>
                         <Package className="w-12 h-12 text-yellow-600 opacity-20" />
-                    </div>
-                </div>
-                <div className="bg-white rounded-xl p-6 shadow-sm border">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <p className="text-sm text-gray-600">今日已审核</p>
-                            <p className="text-3xl font-bold text-green-600 mt-2">0</p>
-                        </div>
-                        <CheckCircle className="w-12 h-12 text-green-600 opacity-20" />
-                    </div>
-                </div>
-                <div className="bg-white rounded-xl p-6 shadow-sm border">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <p className="text-sm text-gray-600">今日已拒绝</p>
-                            <p className="text-3xl font-bold text-red-600 mt-2">0</p>
-                        </div>
-                        <XCircle className="w-12 h-12 text-red-600 opacity-20" />
                     </div>
                 </div>
             </div>
@@ -235,11 +233,11 @@ export const ProductReview: React.FC = () => {
                                             <span>卖家: {product.seller_name}</span>
                                         </div>
                                         {/* AI审核结果显示 */}
-                                        {product.review_note?.startsWith('[AI标记]') && (
+                                        {product.review_note && /^\[(AI标记|规则审核)/.test(product.review_note) && (
                                             <div className="flex items-center gap-2 mt-2 text-red-600 bg-red-50 px-3 py-1 rounded-lg">
                                                 <AlertTriangle className="w-4 h-4" />
                                                 <span className="text-xs font-medium">
-                                                    {product.review_note?.replace('[AI标记] ', '') || '需人工复核'}
+                                                    {product.review_note.replace(/^\[[^\]]+\]\s*/, '') || '需人工复核'}
                                                 </span>
                                             </div>
                                         )}

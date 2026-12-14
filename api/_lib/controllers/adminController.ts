@@ -69,12 +69,10 @@ export const logAdminAction = async (
 
 /**
  * 获取仪表板统计数据
- * Aggregate: every sub-query is allowed to fail individually (views / RPCs may not exist yet),
- * the response falls back to zeros and reports the errors under `_debug`.
  */
 export const getDashboardStats = asyncHandler<AdminRequest>(async (_req, res) => {
-    const todayStr = new Date(new Date().setHours(0, 0, 0, 0)).toISOString();
-    const weekAgoStr = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const todayStr = new Date(new Date().setUTCHours(0, 0, 0, 0)).toISOString();
+    const weekAgoStr = new Date(Date.parse(todayStr) - 6 * 86400000).toISOString();
 
     // Create a dedicated Admin Client to ensure we bypass RLS
     const adminUrl = process.env.SUPABASE_URL;
@@ -88,117 +86,55 @@ export const getDashboardStats = asyncHandler<AdminRequest>(async (_req, res) =>
         auth: { autoRefreshToken: false, persistSession: false }
     });
 
-    console.log('[Dashboard] Using Admin Client with Service Role Key');
-
-    // Use Promise.all to run queries in parallel
+    const productCount = () => adminClient.from('products')
+        .select('id', { count: 'exact', head: true }).is('deleted_at', null);
     const [
-        productStats,
-        productsToday,
-        productsActive,
-        // products query for users (legacy logic, kept for stability but could be improved)
-        usersStats,
-        messageStats,
-        messagesToday,
-        conversationStats,
-        categoryStats,
-        weeklyTrend,
-        recentProducts,
-        // Fallback: raw counts without filters
-        rawProductCount,
-        rawUserCount
+        productStats, productsToday, productsActive, usersStats, messageStats, messagesToday,
+        conversationStats, categoryStats, weeklyTrend, recentProducts
     ] = await Promise.all([
-        // 1. Total Products (try with deleted_at filter, fallback handled below)
-        adminClient.from('products').select('*', { count: 'exact', head: true }),
-        // 2. Products Today
-        adminClient.from('products').select('*', { count: 'exact', head: true }).gte('created_at', todayStr),
-        // 3. Active Products (status might not exist, so we try without filter as well)
-        adminClient.from('products').select('*', { count: 'exact', head: true }).eq('status', 'active'),
-        // 4. Total Users (Detailed count via RPC)
+        productCount(),
+        productCount().gte('created_at', todayStr),
+        productCount().eq('status', 'active'),
         adminClient.rpc('get_total_users'),
-        // 5. Total Messages
         adminClient.from('messages').select('*', { count: 'exact', head: true }),
-        // 6. Messages Today
         adminClient.from('messages').select('*', { count: 'exact', head: true }).gte('timestamp', todayStr),
-        // 7. Total Conversations
         adminClient.from('conversations').select('*', { count: 'exact', head: true }),
-        // 8. Category Stats (view might not exist)
         adminClient.from('admin_product_stats').select('*'),
-        // 9. Weekly Trend (view might not exist)
-        adminClient.from('admin_daily_stats').select('*').gte('date', weekAgoStr).order('date', { ascending: true }),
-        // 10. Recent Products (simple query without deleted_at filter)
+        computeWeeklyTrend(adminClient, weekAgoStr),
         adminClient.from('products')
-            .select(`
-                    id,
-                    title,
-                    price,
-                    currency,
-                    category,
-                    status,
-                    seller_name,
-                    seller_email,
-                    created_at,
-                    images
-                `)
-            .order('created_at', { ascending: false })
-            .limit(10),
-        // 11. Fallback: raw product count
-        adminClient.from('products').select('id', { count: 'exact', head: true }),
-        // 12. Fallback: Try direct user count on products
-        adminClient.from('products').select('seller_id')
+            .select('id,title,price,currency,category,status,seller_name,seller_email,created_at,images')
+            .is('deleted_at', null).order('created_at', { ascending: false }).limit(10),
     ]);
-
-    // Debug logging for all queries
-    console.log('[Dashboard] Query Results:');
-    console.log('  - adminUrl:', adminUrl ? 'SET' : 'MISSING');
-    console.log('  - adminKey:', adminKey ? 'SET (first 10 chars: ' + adminKey.substring(0, 10) + '...)' : 'MISSING');
-    console.log('  - productStats:', { count: productStats.count, error: productStats.error?.message });
-    console.log('  - rawProductCount:', { count: rawProductCount.count, error: rawProductCount.error?.message });
-    console.log('  - productsToday:', { count: productsToday.count, error: productsToday.error?.message });
-    console.log('  - productsActive:', { count: productsActive.count, error: productsActive.error?.message });
-    console.log('  - usersStats RPC:', { data: usersStats.data, error: usersStats.error?.message });
-    console.log('  - rawUserCount (sellers):', { count: rawUserCount.data?.length, uniqueSellers: new Set(rawUserCount.data?.map((p: any) => p.seller_id)).size });
-    console.log('  - messageStats:', { count: messageStats.count, error: messageStats.error?.message });
-    console.log('  - messagesToday:', { count: messagesToday.count, error: messagesToday.error?.message });
-    console.log('  - conversationStats:', { count: conversationStats.count, error: conversationStats.error?.message });
-    console.log('  - categoryStats:', { data: categoryStats.data?.length, error: categoryStats.error?.message });
-    console.log('  - weeklyTrend:', { data: weeklyTrend.data?.length, error: weeklyTrend.error?.message });
-    console.log('  - recentProducts:', { data: recentProducts.data?.length, error: recentProducts.error?.message });
-
-    // Calculate fallback user count from seller_id
-    const uniqueSellers = rawUserCount.data ? new Set(rawUserCount.data.map((p: any) => p.seller_id)).size : 0;
-    const finalUserCount = usersStats.data || uniqueSellers || 0;
-    const finalProductCount = productStats.count ?? rawProductCount.count ?? 0;
-
-    // Check for critical errors
-    if (productStats.error) console.error('Error fetching product stats:', productStats.error);
-    if (usersStats.error) console.error('Error fetching user stats via RPC:', usersStats.error);
+    for (const result of [productStats, productsToday, productsActive, recentProducts]) {
+        if (result.error) throw result.error;
+    }
+    let finalUserCount = usersStats.data;
+    if (usersStats.error || finalUserCount == null) {
+        const fallback = await adminClient.from('users').select('id', { count: 'exact', head: true });
+        if (fallback.error) throw fallback.error;
+        finalUserCount = fallback.count ?? 0;
+    }
 
     res.json({
         stats: {
-            totalProducts: finalProductCount,
+            totalProducts: productStats.count ?? 0,
             productsToday: productsToday.count || 0,
-            activeProducts: productsActive.count || finalProductCount, // Fallback: if no status column, use total
+            activeProducts: productsActive.count ?? 0,
             totalUsers: finalUserCount,
             totalMessages: messageStats.count || 0,
             messagesToday: messagesToday.count || 0,
             totalConversations: conversationStats.count || 0
         },
         categoryStats: mergeCategoryStats(categoryStats.data || []),
-        weeklyTrend: weeklyTrend.data && weeklyTrend.data.length > 0 ? weeklyTrend.data : await computeWeeklyTrend(adminClient, weekAgoStr),
+        weeklyTrend,
         recentProducts: recentProducts.data || [],
-        // Debug info (remove in production)
-        _debug: {
-            hasServiceRoleKey: !!adminKey,
-            rpcError: usersStats.error?.message,
-            productQueryError: productStats.error?.message
-        }
     });
 });
 
-/** Products / users created per day over the last 7 days, zero-filled (fallback when the admin_daily_stats view is empty). */
+/** Products / users created per day over the last 7 days, zero-filled. */
 const computeWeeklyTrend = async (client: typeof supabase, sinceIso: string) => {
     const [products, users] = await Promise.all([
-        client.from('products').select('created_at').gte('created_at', sinceIso),
+        client.from('products').select('created_at').is('deleted_at', null).gte('created_at', sinceIso),
         client.from('users').select('created_at').gte('created_at', sinceIso),
     ]);
     const days = new Map<string, { date: string; products_count: number; users_count: number }>();

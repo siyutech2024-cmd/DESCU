@@ -2,33 +2,30 @@ import React, { useState, useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { AdminSidebar } from '../components/AdminSidebar';
 import { supabase } from '../../services/supabase';
-import { adminApi, getAdminErrorMessage } from '../services/adminApi';
-import { showToast } from '../utils/toast';
+import { adminApi, AdminApiError } from '../services/adminApi';
 import { User } from 'lucide-react';
 
 export const AdminLayout: React.FC = () => {
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [adminInfo, setAdminInfo] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const navigate = useNavigate();
 
     useEffect(() => {
-        checkAdminAccess();
-    }, []);
-
-    const checkAdminAccess = async () => {
-        try {
-            // adminApi throws on any failure (401/403 = not an admin, or network error).
-            const result = await adminApi.getAdminInfo();
-            setAdminInfo(result.data);
-            setLoading(false);
-        } catch (error) {
-            console.error('验证管理员权限失败:', error);
-            showToast.error(`您没有管理员权限，请使用管理员账号登录 (${getAdminErrorMessage(error)})`);
-            await supabase.auth.signOut();
-            navigate('/admin/login');
-        }
-    };
+        let current = true;
+        adminApi.getAdminInfo().then(result => {
+            if (current) setAdminInfo(result.data);
+        }).catch(error => {
+            if (!current) return;
+            if (error instanceof AdminApiError && [401, 403].includes(error.status)) {
+                navigate('/admin/login', { replace: true });
+            } else {
+                setFailed(true);
+            }
+        });
+        return () => { current = false; };
+    }, [navigate, attempt]);
 
     const handleLogout = async () => {
         if (confirm('确定要退出登录吗？')) {
@@ -37,7 +34,18 @@ export const AdminLayout: React.FC = () => {
         }
     };
 
-    if (loading) {
+    if (failed) {
+        return <div className="min-h-screen grid place-items-center text-center">
+            <div role="alert">
+                <p>暂时无法验证管理员权限</p>
+                <button className="mt-4 rounded-xl bg-brand-600 px-5 py-3 text-white" onClick={() => {
+                    setFailed(false);
+                    setAttempt(n => n + 1);
+                }}>重试</button>
+            </div>
+        </div>;
+    }
+    if (!adminInfo) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-gray-50">
                 <div className="text-center">

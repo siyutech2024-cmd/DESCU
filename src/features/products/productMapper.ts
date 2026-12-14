@@ -84,6 +84,8 @@ export const mapApiProduct = (p: ApiProduct, origin: Coordinates | null): Produc
         createdAt: new Date(p.created_at).getTime(),
         isPromoted: p.is_promoted || false,
         status: p.status as Product['status'],
-        distance: origin && p.latitude!=null && p.longitude!=null && (p.latitude!==0||p.longitude!==0) ? calculateDistance(origin, location) : undefined,
+        distance: origin && p.latitude != null && p.longitude != null &&
+            Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180 && (p.latitude !== 0 || p.longitude !== 0)
+                ? calculateDistance(origin, location) : undefined,
     };
 };

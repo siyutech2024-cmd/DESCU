@@ -1,3 +1,4 @@
+import { DescuLogo } from '@/components/DescuLogo';
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -9,7 +10,6 @@ import {
     Settings,
     LogOut,
     ChevronLeft,
-    ChevronRight,
     Shield,
     CheckCircle,
     ShoppingBag,
@@ -163,25 +163,15 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         >
             {/* Logo */}
             <div className="h-16 flex items-center justify-between px-4 border-b border-gray-200">
-                {!isCollapsed && (
-                    <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 bg-gradient-to-br from-orange-500 to-pink-600 rounded-lg flex items-center justify-center">
-                            <span className="text-white font-bold text-sm">D</span>
-                        </div>
-                        <span className="text-xl font-black bg-gradient-to-r from-orange-600 to-pink-600 bg-clip-text text-transparent">
-                            DESCU
-                        </span>
-                    </div>
-                )}
+                {!isCollapsed && <div className="flex items-center gap-2"><DescuLogo /></div>}
                 <button
+                    type="button"
+                    aria-label={isCollapsed ? '展开侧栏' : '收起侧栏'}
+                    aria-expanded={!isCollapsed}
                     onClick={onToggleCollapse}
-                    className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                    className={isCollapsed ? 'mx-auto group' : 'p-2 hover:bg-gray-100 rounded-lg transition-colors'}
                 >
-                    {isCollapsed ? (
-                        <ChevronRight className="w-5 h-5" />
-                    ) : (
-                        <ChevronLeft className="w-5 h-5" />
-                    )}
+                    {isCollapsed ? <DescuLogo wordmark="hidden" /> : <ChevronLeft className="w-5 h-5" />}
                 </button>
             </div>
 

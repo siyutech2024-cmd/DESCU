@@ -24,6 +24,7 @@ import { submitRating, getUserRatingStats, EMPTY_RATING_STATS } from '@/services
 import { Button, Card, Chip, Eyebrow, IconButton } from '@/components/ui/primitives';
 
 interface ProductDetailsProps {
+  locate?: () => void;
   product: Product;
   onBack: () => void;
   onContactSeller: (product: Product, intent?: 'offer'|'ask') => void;
@@ -36,7 +37,7 @@ interface ProductDetailsProps {
 const WHATSAPP_GREEN = '#25D366';
 const FACEBOOK_BLUE = '#1877F2';
 
-export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, onBack, onContactSeller, onRequireLogin, user }) => {
+export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate, onBack, onContactSeller, onRequireLogin, user }) => {
   const c = useCopy();
   const { t, language } = useLanguage();
   const { convertPrice, formatCurrency, currency: userCurrency } = useRegion();
@@ -246,6 +247,11 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, onBack,
                 <div className="min-w-0 flex-1">
                   <Eyebrow>{t('detail.location')}</Eyebrow>
                   <p className="font-bold text-gray-900 truncate">{placeName || t('list.loc_success')}{product.country && !product.location_display_name ? `, ${product.country}` : ''}</p>
+                  {locate && (product.location.latitude !== 0 || product.location.longitude !== 0) && (
+                    <button type="button" onClick={locate} className="py-2 text-sm font-bold text-brand-700">
+                      {c('Elige tu zona para ver la distancia', 'Choose your area to see the distance', '选择区域，查看商品距离')}
+                    </button>
+                  )}
                   {isMeaningfulDistance(product.distance) && <p className="text-sm text-gray-500 mt-0.5">{t('detail.distance_away', { km: formatDistance(distance) })}</p>}
                   {!purchaseEligibility.canPurchase && purchaseEligibility.reason && (
                     <p className="mt-2 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700"><AlertCircle size={14} className="mt-0.5 flex-shrink-0" />{purchaseEligibility.reason}</p>

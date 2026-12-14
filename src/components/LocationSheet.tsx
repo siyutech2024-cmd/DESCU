@@ -42,6 +42,14 @@ export const LocationSheet: React.FC<{
             if (hasCoords(p)) onClose();
           }}
         />
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <p className="text-xs text-gray-500">
+            {c('Esta pestaña recuerda tu zona aproximada.', 'This tab remembers your approximate area.', '此标签页会记住大致位置。')}
+          </p>
+          {place && <button type="button" className="text-sm font-semibold text-brand-700 py-2 shrink-0" onClick={() => { choose(null); onClose(); }}>
+            {c('Borrar zona', 'Clear area', '清除区域')}
+          </button>}
+        </div>
       </div>
 
       <div className="space-y-2" role="radiogroup" aria-label={t('region.select')}>

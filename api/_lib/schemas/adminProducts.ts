@@ -4,7 +4,7 @@ import { adminPaginationFields, optionalFilter } from './adminGeneral.js';
 /** Client-input schemas for /api/admin/products/* (adminProductController.ts). */
 
 export const ADMIN_PRODUCT_STATUSES = ['active', 'inactive', 'pending_review'] as const;
-export const ADMIN_PRODUCT_SORTS = ['created_at', 'price', 'views'] as const;
+export const ADMIN_PRODUCT_SORTS = ['created_at', 'price', 'views', 'views_count', 'title'] as const;
 
 const sortOrder = z.enum(['asc', 'desc']);
 

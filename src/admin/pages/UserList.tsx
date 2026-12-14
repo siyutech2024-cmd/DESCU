@@ -23,7 +23,10 @@ export const UserList: React.FC = () => {
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
 
-    const fetchUsers = async () => {
+    const latest = React.useRef(0);
+    const cancelPending = React.useCallback(() => { latest.current++; }, []);
+    const fetchUsers = React.useCallback(async () => {
+        const request = ++latest.current;
         setLoading(true);
         setLoadError(null);
         try {
@@ -35,22 +38,28 @@ export const UserList: React.FC = () => {
                 start_date: startDate || undefined,
                 end_date: endDate || undefined
             });
+            if (request !== latest.current) return;
             setUsers(res.data?.users ?? []);
-            setTotalPages(res.data?.pagination?.totalPages ?? 1);
+            const pages = Math.max(1, res.data?.pagination?.totalPages ?? 1);
+            setTotalPages(pages);
+            if (page > pages) setPage(pages);
         } catch (error) {
+            if (request !== latest.current) return;
             console.error(error);
             const message = getAdminErrorMessage(error, '加载用户失败');
             setLoadError(message);
             showToast.error(`加载用户失败: ${message}`);
         } finally {
-            setLoading(false);
+            if (request === latest.current) setLoading(false);
         }
-    };
+    }, [page, search, filterVerified, startDate, endDate]);
 
     useEffect(() => {
+        setSelectedIds([]);
+        setLoading(true);
         const timer = setTimeout(fetchUsers, 300);
-        return () => clearTimeout(timer);
-    }, [page, search, filterVerified, startDate, endDate]);
+        return () => { cancelPending(); clearTimeout(timer); };
+    }, [cancelPending, fetchUsers]);
 
     const toggleSelect = (id: string) => {
         setSelectedIds(prev =>
@@ -154,7 +163,7 @@ export const UserList: React.FC = () => {
                                 type="text"
                                 placeholder="搜索用户..."
                                 value={search}
-                                onChange={(e) => setSearch(e.target.value)}
+                                onChange={(e) => { setPage(1); setSearch(e.target.value); }}
                                 className="w-full pl-10 pr-4 py-2 glass-input rounded-lg focus:outline-none"
                             />
                         </div>
@@ -163,7 +172,7 @@ export const UserList: React.FC = () => {
                     {/* Verified Filter */}
                     <select
                         value={filterVerified}
-                        onChange={(e) => setFilterVerified(e.target.value)}
+                        onChange={(e) => { setPage(1); setFilterVerified(e.target.value); }}
                         className="px-4 py-2 glass-input rounded-lg focus:outline-none cursor-pointer"
                     >
                         <option value="all">全部用户</option>
@@ -201,7 +210,7 @@ export const UserList: React.FC = () => {
                             <input
                                 type="date"
                                 value={startDate}
-                                onChange={(e) => setStartDate(e.target.value)}
+                                onChange={(e) => { setPage(1); setStartDate(e.target.value); }}
                                 className="w-full px-3 py-2 glass-input rounded-lg focus:outline-none"
                             />
                         </div>
@@ -212,7 +221,7 @@ export const UserList: React.FC = () => {
                             <input
                                 type="date"
                                 value={endDate}
-                                onChange={(e) => setEndDate(e.target.value)}
+                                onChange={(e) => { setPage(1); setEndDate(e.target.value); }}
                                 className="w-full px-3 py-2 glass-input rounded-lg focus:outline-none"
                             />
                         </div>

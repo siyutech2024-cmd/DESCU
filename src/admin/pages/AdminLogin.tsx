@@ -1,13 +1,15 @@
+import { DescuLogo } from '@/components/DescuLogo';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../services/supabase';
 import { AdminLanguageSwitch } from '../i18n';
-import { LogIn, Shield, AlertCircle, Mail, Lock, Eye, EyeOff, CheckCircle2, Loader2 } from 'lucide-react';
+import { LogIn, AlertCircle, Mail, Lock, Eye, EyeOff, CheckCircle2, Loader2 } from 'lucide-react';
 
 export const AdminLogin: React.FC = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [showHelp, setShowHelp] = useState(false);
     const [rememberMe, setRememberMe] = useState(false);
 
     const [loading, setLoading] = useState(false);
@@ -61,7 +63,7 @@ export const AdminLogin: React.FC = () => {
             // 角色只信 app_metadata（服务端写入）；user_metadata 用户可自改，不能作为依据
             const role = data.user?.app_metadata?.role;
             if (role !== 'admin' && role !== 'super_admin') {
-                await supabase.auth.signOut();
+                await supabase.auth.signOut({ scope: 'local' });
                 throw new Error('您没有管理员权限');
             }
 
@@ -90,11 +92,8 @@ export const AdminLogin: React.FC = () => {
 
             <AdminLanguageSwitch compact className="absolute top-4 right-4 z-20" />
             <div className="relative z-10 w-full max-w-[420px]">
-                {/* Brand Logo - Floating Effect */}
-                <div className="absolute -top-12 left-1/2 -translate-x-1/2 z-20">
-                    <div className="w-24 h-24 bg-gradient-to-br from-orange-500 to-red-600 rounded-3xl shadow-2xl shadow-orange-500/30 flex items-center justify-center transform hover:scale-105 transition-transform duration-300">
-                        <Shield className="w-12 h-12 text-white" strokeWidth={1.5} />
-                    </div>
+                <div className="absolute -top-8 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-2xl bg-white px-4 py-3 shadow-lg">
+                    <DescuLogo />
                 </div>
 
                 {/* Glassmorphism Card */}
@@ -146,10 +145,11 @@ export const AdminLogin: React.FC = () => {
                         <div className="space-y-1">
                             <div className="flex justify-between items-center ml-1">
                                 <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">密码</label>
-                                <button type="button" className="text-xs text-orange-500 hover:text-orange-400 transition-colors">
+                                <button type="button" aria-expanded={showHelp} onClick={() => setShowHelp(!showHelp)} className="text-xs text-orange-500 hover:text-orange-400 transition-colors">
                                     忘记密码？
                                 </button>
                             </div>
+                            {showHelp && <p role="status" className="text-sm text-slate-200">请联系超级管理员重置密码。</p>}
                             <div className="relative group">
                                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within:text-orange-500 transition-colors" />
                                 <input
@@ -162,6 +162,7 @@ export const AdminLogin: React.FC = () => {
                                 />
                                 <button
                                     type="button"
+                                    aria-label={showPassword ? '隐藏密码' : '显示密码'}
                                     onClick={() => setShowPassword(!showPassword)}
                                     className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors"
                                 >
@@ -207,7 +208,7 @@ export const AdminLogin: React.FC = () => {
                 {/* Footer */}
                 <div className="mt-8 text-center">
                     <p className="text-slate-500 text-xs">
-                        © 2024 DESCU Admin. Secured by Supabase.
+                        © {new Date().getFullYear()} DESCU Admin. Secured by Supabase.
                     </p>
                 </div>
             </div>

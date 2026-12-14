@@ -171,6 +171,7 @@ export const recheckRuleApprovedProducts = async (limit = 20): Promise<RecheckSt
         .from('products')
         .select('id, title, description, category, seller_id')
         .eq('status', 'active')
+        .is('deleted_at', null)
         .eq('review_note', RULE_APPROVED_NOTE)
         .order('created_at', { ascending: true })
         .limit(limit);
@@ -189,12 +190,17 @@ export const recheckRuleApprovedProducts = async (limit = 20): Promise<RecheckSt
                     title_es: translations.es.title, description_es: translations.es.description,
                 });
             }
-            await getSupabase().from('products').update(update).eq('id', product.id).eq('review_note', RULE_APPROVED_NOTE);
+            const result = await getSupabase().from('products').update(update)
+                .eq('id', product.id).eq('review_note', RULE_APPROVED_NOTE)
+                .eq('status', 'active').is('deleted_at', null).select('id').maybeSingle();
+            if (result.error || !result.data) { stats.skipped++; continue; }
             stats.confirmed++;
         } else {
-            await getSupabase().from('products')
+            const result = await getSupabase().from('products')
                 .update({ status: 'inactive', review_note: `[AI复查-下架] ${audit.flaggedReason || '安全性需人工确认'}` })
-                .eq('id', product.id).eq('review_note', RULE_APPROVED_NOTE);
+                .eq('id', product.id).eq('review_note', RULE_APPROVED_NOTE)
+                .eq('status', 'active').is('deleted_at', null).select('id').maybeSingle();
+            if (result.error || !result.data) { stats.skipped++; continue; }
             stats.delisted++;
             if (product.seller_id) {
                 void notify({
@@ -221,6 +227,7 @@ export const autoReviewPendingProducts = async (
             .from('products')
             .select('id, title, description, category, seller_id')
             .eq('status', 'pending_review')
+            .is('deleted_at', null)
             .order('created_at', { ascending: true })
             .limit(limit);
 
@@ -234,6 +241,7 @@ export const autoReviewPendingProducts = async (
 
         if (error) {
             console.error('[AutoReview] Query failed:', error);
+            stats.errors++;
             return stats;
         }
 
@@ -247,6 +255,10 @@ export const autoReviewPendingProducts = async (
         // 逐个审核（避免并发过多导致API限流）
         for (const product of products) {
             try {
+                // A human reviewer or another job may already have finished during the AI request.
+                const updatePending = (values: Record<string, unknown>) => getSupabase()
+                    .from('products').update(values).eq('id', product.id)
+                    .eq('status', 'pending_review').is('deleted_at', null).select('id').maybeSingle();
                 const audit = await auditProduct({
                     title: product.title,
                     description: product.description || '',
@@ -260,9 +272,9 @@ export const autoReviewPendingProducts = async (
                     const update = rule.ok
                         ? { status: 'active', category: normalizeCategory(product.category), review_note: RULE_APPROVED_NOTE }
                         : { review_note: `${RULE_FLAGGED_PREFIX} 命中敏感词「${rule.term}」，等待人工或 AI 审核` };
-                    const { error: ruleError } = await getSupabase()
-                        .from('products').update(update).eq('id', product.id).eq('status', 'pending_review');
-                    if (ruleError) { stats.errors++; continue; }
+                    const result = await updatePending(update);
+                    if (result.error) { stats.errors++; continue; }
+                    if (!result.data) continue;
                     if (rule.ok) { stats.approved++; stats.ruleApproved++; notifyListingApproved(product); } else { stats.flagged++; }
                     continue;
                 }
@@ -284,7 +296,6 @@ export const autoReviewPendingProducts = async (
                             finalCategory = mappedCategory;
                             reviewNote = `[AI自动审核] 通过，分类从 "${product.category}" 纠正为 "${mappedCategory}"`;
                             wasCorrected = true;
-                            stats.categoryCorrected++;
                         }
                     }
 
@@ -316,10 +327,7 @@ export const autoReviewPendingProducts = async (
                         console.error(`[AutoReview] Translation failed for ${product.id}:`, transErr);
                     }
 
-                    const { error: updateError } = await getSupabase()
-                        .from('products')
-                        .update(updateData)
-                        .eq('id', product.id);
+                    const { data: approved, error: updateError } = await updatePending(updateData);
 
                     if (updateError) {
                         console.error(`[AutoReview] Update failed for ${product.id}:`, updateError);
@@ -327,6 +335,8 @@ export const autoReviewPendingProducts = async (
                         continue;
                     }
 
+                    if (!approved) continue;
+                    if (wasCorrected) stats.categoryCorrected++;
                     stats.approved++;
                     notifyListingApproved(product);
                     console.log(`[AutoReview] Approved: ${product.id}${wasCorrected ? ` (category: ${product.category} → ${finalCategory})` : ''}`);
@@ -334,18 +344,16 @@ export const autoReviewPendingProducts = async (
                 } else {
                     // 不安全商品：标记需人工复核
                     const reason = audit.flaggedReason || '安全性需人工确认';
-                    const { error: flagError } = await getSupabase()
-                        .from('products')
-                        .update({
-                            review_note: `[AI标记-不安全] ${reason}`
-                        })
-                        .eq('id', product.id);
+                    const { data: flagged, error: flagError } = await updatePending({
+                        review_note: `[AI标记-不安全] ${reason}`
+                    });
 
                     if (flagError) {
                         console.error(`[AutoReview] Flag update failed for ${product.id}:`, flagError);
                         stats.errors++;
                         continue;
                     }
+                    if (!flagged) continue;
                     stats.flagged++;
                     console.log(`[AutoReview] Flagged (unsafe): ${product.id} - ${reason}`);
                 }
@@ -364,6 +372,7 @@ export const autoReviewPendingProducts = async (
 
     } catch (error) {
         console.error('[AutoReview] Service error:', error);
+        stats.errors++;
         return stats;
     }
 };

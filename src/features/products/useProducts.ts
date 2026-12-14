@@ -12,10 +12,9 @@ type ProductPages = InfiniteData<ApiProduct[], number>;
 /**
  * Paginated product feed for the current language.
  *
- * The request starts immediately — it does not wait for geolocation. The API ranks
- * products without lat/lng, so `origin` only affects the client-side distance shown on
- * each card: pass the fallback location first and the real coordinates when they arrive;
- * distances are recomputed from the cached pages without refetching.
+ * The first request does not require geolocation. Once an area is chosen,
+ * the API uses its rounded coordinates for sorting and radius filters.
+ * Product cards calculate their distance from the same coordinates.
  */
 export interface UseProductsOptions {
     /** Category filter applied server-side (the feed is paginated, so filtering only the loaded page would hide results). */

@@ -2,7 +2,7 @@ import { mapApiProduct, type ApiProduct } from '@/features/products/productMappe
 
 import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Product, User } from '../types';
+import { Coordinates, Product, User } from '../types';
 import { ProductDetails } from '@/features/products/components/ProductDetails';
 import { useSEO } from '../hooks/useSEO';
 import { useLanguage } from '@/i18n';
@@ -11,6 +11,8 @@ import { api, ApiError } from '@/lib/api/client';
 import { useBackNavigation } from '@/lib/useBackNavigation';
 
 interface ProductPageProps {
+    origin: Coordinates | null;
+    locate: () => void;
     products: Product[];
     // onAddToCart and cart removed - direct purchase model
     onContactSeller: (product: Product, intent?: 'offer'|'ask') => void;
@@ -19,7 +21,7 @@ interface ProductPageProps {
 }
 
 export const ProductPage: React.FC<ProductPageProps> = ({
-    products,
+    origin, locate, products,
     onContactSeller,
     onRequireLogin,
     user
@@ -28,12 +30,13 @@ export const ProductPage: React.FC<ProductPageProps> = ({
     const navigate = useNavigate();
     const goBack = useBackNavigation('/');
     const { formatPrice, language, t } = useLanguage();
-    const [fetchedProduct, setFetchedProduct] = React.useState<Product | null>(null);
+    const [fetchedProduct, setFetchedProduct] = React.useState<ApiProduct | null>(null);
     const [loading, setLoading] = React.useState(true);  // Start with loading true
     const [error, setError] = React.useState<string | null>(null);
 
     const inFeed = products.find(p => p.id === id);
-    const product = inFeed || (fetchedProduct?.id === id ? fetchedProduct : null);
+    const product = React.useMemo(() => inFeed || (fetchedProduct && fetchedProduct.id === id
+        ? mapApiProduct(fetchedProduct, origin) : null), [inFeed, fetchedProduct, id, origin]);
 
     React.useEffect(() => {
         if (inFeed || !id) {
@@ -46,7 +49,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
         api.get<ApiProduct>(`/api/products/${id}`, { params: { lang: language } })
             .then(row => {
                 if (!row || row.id !== id) throw new Error('Invalid product');
-                if (active) setFetchedProduct(mapApiProduct(row, null));
+                if (active) setFetchedProduct(row);
             })
             .catch(err => { if (active) setError(err instanceof ApiError ? err.message : 'Product unavailable'); })
             .finally(() => { if (active) setLoading(false); });
@@ -70,7 +73,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
         );
     }
 
-    if (error || !product) {
+    if ((!inFeed && error) || !product) {
         return (
             <div className="flex flex-col items-center justify-center min-h-screen p-8">
                 <div className="bg-red-50 border border-red-200 rounded-2xl p-8 max-w-md text-center">
@@ -93,6 +96,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({
     return (
         <ProductDetails
             product={product}
+            locate={origin ? undefined : locate}
             onBack={goBack}
             onContactSeller={onContactSeller}
             onRequireLogin={onRequireLogin}

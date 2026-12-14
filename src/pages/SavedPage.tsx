@@ -11,16 +11,17 @@ import { useLanguage, useLocale } from '@/i18n';
 import { notify } from '@/lib/toast';
 import { api } from '@/lib/api/client';
 import { Button } from '@/components/ui/primitives';
-import type { Product } from '@/types';
+import type { Coordinates, Product } from '@/types';
 import { Link } from 'react-router-dom';
 import { SaveSearch, type Alert } from '@/features/discovery/SaveSearch';
 import type { Criteria } from '@/features/discovery/intent';
 import type { PlaceValue } from '@/features/location/places';
 
 export default function SavedPage({
-    onOpen,
+    origin, onOpen,
 }: {
-    onOpen: (v: Criteria, category: string, place: PlaceValue | null) => void;
+    origin: Coordinates | null;
+    onOpen: (v: Criteria, category: string, place: PlaceValue | null, market: string) => void;
 }) {
     const { user } = useAuth(),
         { favorites, toggleFavorite, isLoading } = useFavorites();
@@ -37,7 +38,8 @@ export default function SavedPage({
             queryKey: ['savedItem', user?.id, id, language],
             enabled: !watch,
             retry: false,
-            queryFn: async () => mapApiProduct(await productsApi.getProduct(id, language), null),
+            queryFn: () => productsApi.getProduct(id, language),
+            select: (row: Awaited<ReturnType<typeof productsApi.getProduct>>) => mapApiProduct(row, origin),
         })),
     });
     const alerts = useQuery({
@@ -166,6 +168,7 @@ export default function SavedPage({
                                                                   ),
                                                               }
                                                             : null,
+                                                        a.region,
                                                     );
                                                 }}
                                             >

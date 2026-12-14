@@ -38,7 +38,8 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
   const [newCat, setNewCat] = useState(category);
   const file = useRef<HTMLInputElement>(null);
   const request = useRef(0);
-  const active = !!(value.q || value.delivery || value.max_price || value.radius_km || category !== 'all');
+  const sort = value.sort ?? (value.q ? 'relevance' : near ? 'nearest' : 'newest');
+  const active = !!(sort === 'price_asc' || sort === 'price_desc' || value.q || value.delivery || value.max_price || value.radius_km || category !== 'all');
   const open = () => {
     setNewCat(category);
     setEdit(value);
@@ -58,7 +59,7 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
     setBusy(false);
     setDraft(v.q);
     apply(v);
-    if (v.radius_km && !near) locate();
+    if (!near && (v.radius_km || v.sort === 'nearest')) locate();
   };
   async function search(photo?: File) {
     const id = ++request.current;
@@ -173,7 +174,7 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
       </form>
       <div className="flex items-center gap-2 mt-3 overflow-x-auto no-scrollbar">
         <button
-          className={pill + (!near || value.sort === 'newest' ? 'bg-gray-900 text-white' : 'bg-gray-100')}
+          className={pill + (sort === 'newest' ? 'bg-gray-900 text-white' : 'bg-gray-100')}
           onClick={() => {
             choose('all');
             commit({ q: '', sort: 'newest' });
@@ -182,10 +183,9 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
           {c('Novedades', 'Newest', '最新')}
         </button>
         <button
-          className={pill + (near && value.sort !== 'newest' ? 'bg-gray-900 text-white' : 'bg-gray-100')}
+          className={pill + (near && sort === 'nearest' ? 'bg-gray-900 text-white' : 'bg-gray-100')}
           onClick={() => {
             commit({ ...value, sort: 'nearest' });
-            if (!near) locate();
           }}
         >
           <MapPin size={15} />
@@ -217,7 +217,7 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
         <h1 className="font-extrabold tracking-tight text-xl truncate">
           {active
             ? c('Resultados', 'Results', '搜索结果')
-            : near && value.sort !== 'newest'
+            : near && sort === 'nearest'
               ? c('Cerca de ti', 'Nearby', '附近好物')
               : c('Recién publicados', 'Just listed', '刚刚上架')}
         </h1>
@@ -226,10 +226,11 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
           {c('Filtros', 'Filters', '筛选')}
         </button>
       </div>
-      {value.radius_km && !near && (
-        <Button variant="secondary" block onClick={locate}>
-          {c('Elige una zona para filtrar', 'Choose a search area', '请选择搜索区域')}
-        </Button>
+      {!near && (
+        <button type="button" onClick={locate} className="mb-2 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand-50 px-3 text-sm font-semibold text-brand-700 hover:bg-brand-100">
+          <MapPin size={16} />
+          {c('Elige tu zona para ver distancias', 'Choose your area to see distances', '选择区域，查看商品距离')}
+        </button>
       )}
       <Sheet
         open={filters}
@@ -305,6 +306,7 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
               onChange={(e) => setEdit({ ...edit, sort: (e.target.value as Criteria['sort']) || undefined })}
             >
               <option value="">{c('Relevancia', 'Relevance', '相关度')}</option>
+              <option value="nearest">{c('Más cercanos', 'Nearest first', '距离最近')}</option>
               <option value="newest">{c('Recientes', 'Latest', '最新')}</option>
               <option value="price_asc">{c('Precio menor', 'Lowest price', '价格升序')}</option>
               <option value="price_desc">{c('Precio mayor', 'Highest price', '价格降序')}</option>

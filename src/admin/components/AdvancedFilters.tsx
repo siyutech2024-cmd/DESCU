@@ -72,7 +72,7 @@ export const AdvancedFilters: React.FC<AdvancedFiltersProps> = ({ onApply, onRes
                                     <input
                                         type="number"
                                         placeholder="最低价"
-                                        value={filters.minPrice || ''}
+                                        value={filters.minPrice ?? ''}
                                         onChange={(e) => setFilters({
                                             ...filters,
                                             minPrice: e.target.value ? Number(e.target.value) : undefined
@@ -82,7 +82,7 @@ export const AdvancedFilters: React.FC<AdvancedFiltersProps> = ({ onApply, onRes
                                     <input
                                         type="number"
                                         placeholder="最高价"
-                                        value={filters.maxPrice || ''}
+                                        value={filters.maxPrice ?? ''}
                                         onChange={(e) => setFilters({
                                             ...filters,
                                             maxPrice: e.target.value ? Number(e.target.value) : undefined

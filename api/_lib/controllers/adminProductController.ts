@@ -1,3 +1,4 @@
+import { categoryVariants } from '../domain/categories.js';
 import { AdminRequest } from '../middleware/adminAuth.js';
 import { supabase } from '../db/supabase.js';
 import { createClient } from '@supabase/supabase-js';
@@ -76,7 +77,7 @@ export const getAdminProducts = asyncHandler<AdminRequest>(async (req, res) => {
         .select('*', { count: 'exact' });
 
     // 是否包含已删除商品
-    if (include_deleted === 'false') {
+    if (include_deleted !== 'true') {
         query = query.is('deleted_at', null);
     }
 
@@ -87,23 +88,24 @@ export const getAdminProducts = asyncHandler<AdminRequest>(async (req, res) => {
 
     // 基础筛选 - 使用 ilike 进行不区分大小写的匹配
     if (category && category !== 'all') {
-        query = query.ilike('category', category);
+        query = query.in('category', categoryVariants(category));
     }
     if (status && status !== 'all') {
         query = query.eq('status', status);
     }
-    if (is_promoted || promotedOnly === 'true') {
-        query = query.eq('is_promoted', true);
+    const promotion = promotedOnly ?? is_promoted;
+    if (promotion === 'true' || promotion === 'false') {
+        query = query.eq('is_promoted', promotion === 'true');
     }
     if (seller_id) {
         query = query.eq('seller_id', seller_id);
     }
 
     // 高级筛选：价格范围
-    if (minPrice) {
+    if (minPrice != null) {
         query = query.gte('price', minPrice);
     }
-    if (maxPrice) {
+    if (maxPrice != null) {
         query = query.lte('price', maxPrice);
     }
 
@@ -122,14 +124,7 @@ export const getAdminProducts = asyncHandler<AdminRequest>(async (req, res) => {
     const finalOrder = order || sort_order || 'desc';
     const ascending = finalOrder === 'asc';
 
-    // 特殊排序处理
-    if (finalSort === 'views') {
-        query = query.order('views_count', { ascending });
-    } else if (finalSort === 'price') {
-        query = query.order('price', { ascending });
-    } else {
-        query = query.order('created_at', { ascending });
-    }
+    query = query.order(finalSort === 'views' ? 'views_count' : finalSort, { ascending });
 
     const { data, error, count } = await query
         .range(offset, offset + limit - 1);
@@ -181,13 +176,13 @@ export const updateAdminProduct = asyncHandler<AdminRequest>(async (req, res) =>
     // 不允许通过此接口修改 id / seller_id / created_at（schema 已剔除）
     const updates = parseBody(UpdateAdminProductSchema, req.body);
 
-    const { data, error } = await supabase
-        .from('products')
-        .update(updates)
-        .eq('id', id)
-        .select()
-        .single();
+    const reviewing = 'review_note' in updates && ('status' in updates);
+    let query = supabase.from('products').update(updates).eq('id', id).is('deleted_at', null);
+    if (reviewing) query = query.eq('status', 'pending_review');
+    const { data, error } = await query.select().maybeSingle();
     if (error) throw error;
+    if (!data && reviewing) throw new HttpError(409, '商品已处理，请刷新审核列表');
+    if (!data) throw notFound('商品不存在');
 
     // 记录操作日志
     await logAdminAction(

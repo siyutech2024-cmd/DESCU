@@ -10,6 +10,7 @@ import { exportToCSV } from '../utils/export';
 import { Search, Download, ChevronUp, ChevronDown, Star, Trash2, Eye } from 'lucide-react';
 
 export const ProductList: React.FC = () => {
+    const [total, setTotal] = useState(0);
     const [products, setProducts] = useState<AdminProduct[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -25,7 +26,10 @@ export const ProductList: React.FC = () => {
     const [sortBy, setSortBy] = useState<string>('created_at');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
-    const fetchProducts = async () => {
+    const latest = React.useRef(0);
+    const cancelPending = React.useCallback(() => { latest.current++; }, []);
+    const fetchProducts = React.useCallback(async () => {
+        const request = ++latest.current;
         setLoading(true);
         setLoadError(null);
         try {
@@ -39,24 +43,32 @@ export const ProductList: React.FC = () => {
                 sort: sortBy,
                 order: sortOrder
             });
+            if (request !== latest.current) return;
             setProducts(res.data?.products ?? []);
-            setTotalPages(res.data?.pagination?.totalPages ?? 1);
+            setTotal(res.data?.pagination?.total ?? 0);
+            const pages = Math.max(1, res.data?.pagination?.totalPages ?? 1);
+            setTotalPages(pages);
+            if (page > pages) setPage(pages);
         } catch (error) {
+            if (request !== latest.current) return;
             console.error(error);
             const message = getAdminErrorMessage(error, '加载商品失败');
             setLoadError(message);
             showToast.error(`加载商品失败: ${message}`);
         } finally {
-            setLoading(false);
+            if (request === latest.current) setLoading(false);
         }
-    };
-
-    useEffect(() => {
-        const timer = setTimeout(fetchProducts, 300);
-        return () => clearTimeout(timer);
     }, [page, search, statusFilter, categoryFilter, advancedFilters, sortBy, sortOrder]);
 
+    useEffect(() => {
+        setSelectedIds([]);
+        setLoading(true);
+        const timer = setTimeout(fetchProducts, 300);
+        return () => { cancelPending(); clearTimeout(timer); };
+    }, [cancelPending, fetchProducts]);
+
     const handleSort = (field: string) => {
+        setPage(1);
         if (sortBy === field) {
             setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
         } else {
@@ -178,7 +190,7 @@ export const ProductList: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-3">
                     <div className="bg-white/50 backdrop-blur-md px-4 py-2 rounded-2xl border border-white/60 shadow-sm text-sm font-semibold text-gray-700">
-                        共 {products.length} / {totalPages * 15} 商品
+                        共 {products.length} / {total} 商品
                     </div>
                 </div>
             </div>
@@ -194,7 +206,7 @@ export const ProductList: React.FC = () => {
                                 type="text"
                                 placeholder="搜索商品标题、卖家..."
                                 value={search}
-                                onChange={(e) => setSearch(e.target.value)}
+                                onChange={(e) => { setPage(1); setSearch(e.target.value); }}
                                 className="glass-input w-full pl-12 pr-6 py-3 rounded-full text-gray-700 placeholder-gray-400"
                             />
                         </div>
@@ -204,7 +216,7 @@ export const ProductList: React.FC = () => {
                     <div className="relative min-w-[160px]">
                         <select
                             value={categoryFilter}
-                            onChange={(e) => setCategoryFilter(e.target.value)}
+                            onChange={(e) => { setPage(1); setCategoryFilter(e.target.value); }}
                             className="glass-input appearance-none w-full px-5 py-3 pr-10 rounded-full text-gray-700 font-medium cursor-pointer"
                         >
                             {categories.map(cat => (
@@ -219,11 +231,12 @@ export const ProductList: React.FC = () => {
                     <div className="relative min-w-[140px]">
                         <select
                             value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
+                            onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
                             className="glass-input appearance-none w-full px-5 py-3 pr-10 rounded-full text-gray-700 font-medium cursor-pointer"
                         >
                             <option value="all">全部状态</option>
                             <option value="active">在售</option>
+                            <option value="sold">已售出</option>
                             <option value="inactive">已下架</option>
                             <option value="pending_review">待审核</option>
                         </select>
@@ -233,8 +246,8 @@ export const ProductList: React.FC = () => {
                     {/* Advanced Filters Button Wrapper (if component supports custom className) */}
                     <div className="[&_button]:glass-input [&_button]:rounded-full [&_button]:px-5 [&_button]:py-3 [&_button]:font-medium [&_button]:text-gray-700">
                         <AdvancedFilters
-                            onApply={(filters) => setAdvancedFilters(filters)}
-                            onReset={() => setAdvancedFilters({})}
+                            onApply={(filters) => { setPage(1); setAdvancedFilters(filters); }}
+                            onReset={() => { setPage(1); setAdvancedFilters({}); }}
                         />
                     </div>
 
@@ -408,7 +421,8 @@ export const ProductList: React.FC = () => {
                                                         'bg-yellow-50/80 text-yellow-700 border-yellow-200'
                                                     }`}>
                                                     {product.status === 'active' ? '在售' :
-                                                        product.status === 'inactive' ? '下架' : '待审'}
+                                                        product.status === 'inactive' ? '下架' : product.status === 'sold' ? '已售出' :
+                                                        product.status === 'pending_review' ? '待审' : product.status}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>

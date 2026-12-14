@@ -76,10 +76,10 @@ export const MarketplaceApp: React.FC = () => {
         closeLoginModal,
         isInitialising,
     } = useAuth();
-    const geo = useGeolocation();
+    const { region } = useRegion();
+    const geo = useGeolocation(region);
     const origin = geo.location;
     const [where, setWhere] = useState(false);
-    const { region } = useRegion();
     const client = useQueryClient();
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [criteria, setCriteria] = useState<Criteria>({ q: '' });
@@ -216,6 +216,8 @@ export const MarketplaceApp: React.FC = () => {
                             path="/product/:id"
                             element={
                                 <ProductPage
+                                    origin={origin}
+                                    locate={() => setWhere(true)}
                                     products={feed.products}
                                     onContactSeller={chat.contactSeller}
                                     onRequireLogin={openLoginModal}
@@ -253,10 +255,11 @@ export const MarketplaceApp: React.FC = () => {
                             path="/saved"
                             element={
                                 <SavedPage
-                                    onOpen={(v, category, place) => {
+                                    origin={origin}
+                                    onOpen={(v, category, place, market) => {
                                         setCriteria(v);
                                         setSelectedCategory(category);
-                                        geo.setPlace(place);
+                                        if (place || region !== market) geo.setPlace(place);
                                         navigate('/');
                                     }}
                                 />

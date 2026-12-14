@@ -54,7 +54,7 @@ export interface AdminProduct {
     longitude: number;
     location_name: string;
     is_promoted: boolean;
-    status: 'active' | 'inactive' | 'deleted' | 'pending_review';
+    status: 'active' | 'inactive' | 'deleted' | 'pending_review' | 'sold';
     deleted_at: string | null;
     views_count: number;
     reported_count: number;
