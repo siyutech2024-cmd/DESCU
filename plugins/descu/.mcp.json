@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "descu": {
+      "url": "https://descu.ai/api/chatgpt/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "none"
+          }
+        }
+      }
+    }
+  }
+}
