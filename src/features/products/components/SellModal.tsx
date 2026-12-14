@@ -3,7 +3,7 @@ import { Camera, Images, Plus, Sparkles, X, ArrowRight, Check } from 'lucide-rea
 import { Camera as NativeCamera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { isNativePlatform } from '@/features/auth/authService';
 import { draftKey, guestDraft } from '../listingDraft';
-import { Sheet } from '@/components/ui/Sheet';
+import { ConfirmSheet, Sheet } from '@/components/ui/Sheet';
 import { Button, inputClass } from '@/components/ui/primitives';
 import { Dictate } from '@/components/Dictate';
 import { useLanguage } from '@/i18n';
@@ -68,6 +68,7 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
     const [key] = useState(() => draftKey(user?.id));
     const [draft, set] = useState(() => restore(key));
     const [note, setNote] = useState(draft.note || '');
+    const [discard, setDiscard] = useState(false);
     const [details, setDetails] = useState(false);
     const [preview, setPreview] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -278,6 +279,7 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
         setNote('');
     };
     return (
+        <>
         <Sheet
             key={preview ? 'preview' : details ? 'details' : 'photos'}
             open={isOpen}
@@ -324,8 +326,13 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                                 <Button
                                     block
                                     icon={<ArrowRight size={18} />}
-                                    disabled={processing || analyzing || (details ? !valid : !!missing)}
-                                    onClick={() => details ? setPreview(true) : setDetails(true)}
+                                    disabled={processing || (details ? !valid : !!missing)}
+                                    onClick={() => {
+                                        job.current++;
+                                        setAnalyzing(false);
+                                        if (details) setPreview(true);
+                                        else setDetails(true);
+                                    }}
                                 >
                                     {details ? c('Vista previa', 'Preview', '预览商品') : c('Continuar', 'Continue', '下一步')}
                                 </Button>
@@ -455,7 +462,10 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                     )}
                     <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600 empty:hidden">
                         {analyzing ? (
-                            <span role="status" className="inline-flex items-center gap-2 text-brand-700 font-bold min-h-11"><Sparkles size={17} className="animate-pulse" />{t('modal.analyzing')}</span>
+                            <>
+                                <span role="status" className="inline-flex items-center gap-2 text-brand-700 font-bold min-h-11"><Sparkles size={17} className="animate-pulse" />{t('modal.analyzing')}</span>
+                                <button className="min-h-11 font-semibold" onClick={() => { job.current++; setAnalyzing(false); }}>{c('Cancelar', 'Cancel', '取消')}</button>
+                            </>
                         ) : (
                             photos.length > 0 && (
                                 <button
@@ -474,10 +484,8 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                         {(photos.length > 0 || title) && (
                             <button
                                 className="ml-auto min-h-11"
-                                onClick={() => {
-                                    if (window.confirm(c('¿Borrar borrador?', 'Delete draft?', '删除本机草稿？')))
-                                        clear();
-                                }}
+                                disabled={processing}
+                                onClick={() => setDiscard(true)}
                             >
                                 {c('Borrar borrador', 'Delete draft', '删除草稿')}
                             </button>
@@ -637,5 +645,16 @@ export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSig
                 </div>
             )}
         </Sheet>
+        <ConfirmSheet
+            open={discard}
+            onClose={() => setDiscard(false)}
+            onConfirm={() => { clear(); setDiscard(false); }}
+            destructive
+            title={c('¿Borrar borrador?', 'Delete draft?', '删除本机草稿？')}
+            description={c('Se quitarán las fotos y los datos de este borrador.', 'This removes the photos and details in this draft.', '将清除这份草稿里的照片和商品信息。')}
+            confirmLabel={c('Borrar', 'Delete', '删除')}
+            cancelLabel={c('Cancelar', 'Cancel', '取消')}
+        />
+        </>
     );
 }

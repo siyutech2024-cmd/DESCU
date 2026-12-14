@@ -1,7 +1,8 @@
 import { db, resetDb } from './helpers/fakeSupabase';
 import { respondToNegotiation } from '../controllers/negotiationController';
 import { arrangeMeetup, acceptedOfferFor, createOrder } from '../controllers/orderController';
-import { save, savedQuery, updateSaved } from '../controllers/discoveryController';
+import { generateJson } from '../lib/gemini';
+import { interpret, save, savedQuery, updateSaved } from '../controllers/discoveryController';
 
 jest.mock('../db/supabase', () => ({ supabase: require('./helpers/fakeSupabase').fakeSupabase }));
 jest.mock('../services/notificationService', () => ({
@@ -13,7 +14,7 @@ jest.mock('../services/orderNotificationService', () => ({
 }));
 jest.mock('../services/escrowReleaseService', () => ({}));
 jest.mock('../controllers/chatController', () => ({}));
-jest.mock('../lib/gemini', () => ({}));
+jest.mock('../lib/gemini', () => ({ generateJson: jest.fn(), isAiConfigured: () => true }));
 
 const id = '00000000-0000-4000-8000-000000000003';
 const buyer = 'buyer',
@@ -128,4 +129,14 @@ test('alerts require specific criteria and save approximate coordinates only whe
     expect(db.saved_searches).toHaveLength(2);
     await run(updateSaved, buyer, {}, 'DELETE');
     expect(db.saved_searches).toHaveLength(1);
+});
+
+
+test('a photo search ignores price and distance in screenshots and accepts unused null fields', async () => {
+    (generateJson as jest.Mock).mockResolvedValueOnce({ q: 'MacBook Air', max_price: 8800, radius_km: 1.2, delivery: null });
+    await expect(run(interpret, buyer, { image: 'YWJj', text: '', language: 'zh' })).resolves.toEqual({ q: 'MacBook Air' });
+});
+test('a photo with no identified product cannot silently return the entire feed', async () => {
+    (generateJson as jest.Mock).mockResolvedValueOnce({ q: '', max_price: 100 });
+    await expect(run(interpret, buyer, { image: 'YWJj', text: '', language: 'es' })).rejects.toMatchObject({ status: 422 });
 });

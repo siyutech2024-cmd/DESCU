@@ -3,7 +3,7 @@ import { Camera, Search, BellPlus, SlidersHorizontal, X, ChevronDown, MapPin, Lo
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useRegion } from '@/contexts/RegionContext';
-import { api } from '@/lib/api/client';
+import { api, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/features/auth';
 import { notify } from '@/lib/toast';
 import { Button, inputClass } from '@/components/ui/primitives';
@@ -35,13 +35,14 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
   const [draft, setDraft] = useState(value.q);
   const [filters, setFilters] = useState(false);
   const [save, setSave] = useState(false);
+  const [photoStatus, setPhotoStatus] = useState<'reading' | 'unclear' | 'failed' | null>(null);
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState(value);
   const [newCat, setNewCat] = useState(category);
   const file = useRef<HTMLInputElement>(null);
   const request = useRef(0);
   const sort = value.sort ?? (value.q ? 'relevance' : near ? 'nearest' : 'newest');
-  const active = !!(sort === 'price_asc' || sort === 'price_desc' || value.q || value.delivery || value.max_price || value.radius_km || category !== 'all');
+  const active = !!(value.q || value.delivery || value.max_price || value.radius_km || category !== 'all');
   const open = () => {
     setNewCat(category);
     setEdit(value);
@@ -59,12 +60,14 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
   const commit = (v: Criteria) => {
     request.current++;
     setBusy(false);
+    setPhotoStatus(null);
     setDraft(v.q);
     apply(v);
     if (!near && (v.radius_km || v.sort === 'nearest')) locate();
   };
   async function search(photo?: File) {
     const id = ++request.current;
+    setPhotoStatus(photo ? 'reading' : null);
     const parsed = parseIntent(draft);
     let result = parsed;
     if (user && (photo || draft.trim().split(/\s+/).length >= 4 || draft.length > 12)) {
@@ -82,16 +85,19 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
           radius_km: parsed.radius_km ?? ai.radius_km,
           delivery: parsed.delivery ?? ai.delivery,
         };
-      } catch {
-        if (id === request.current)
-          notify.info(
+      } catch (error) {
+        if (id !== request.current) return;
+        if (photo) {
+          setPhotoStatus(error instanceof ApiError && error.status === 422 ? 'unclear' : 'failed');
+          return;
+        }
+        notify.info(
             c(
               'Sin IA. Prueba con palabras clave.',
               'AI unavailable. Try keywords.',
               'AI 暂不可用，可用关键词搜索',
             ),
           );
-        if (photo) return;
       } finally {
         if (request.current === id) setBusy(false);
       }
@@ -126,6 +132,7 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
           onChange={(e) => {
             request.current++;
             setBusy(false);
+            setPhotoStatus(null);
             setDraft(e.target.value);
           }}
           className="flex-1 h-11 md:h-12 min-w-0 outline-none text-base bg-transparent text-gray-950 placeholder:text-gray-500 [&::-webkit-search-cancel-button]:hidden"
@@ -174,10 +181,22 @@ export function Discovery({ value, apply, near, locate, category, choose }: Disc
           onText={(text) => {
             request.current++;
             setBusy(false);
+            setPhotoStatus(null);
             setDraft(text);
           }}
         />
       </form>
+      {photoStatus && <div role="status" className="flex items-center gap-2 justify-between rounded-xl bg-brand-50 text-brand-800 text-sm mt-2 px-3 min-h-11">
+        <span>{photoStatus === 'reading' ? c('Identificando el producto…', 'Identifying your item…', 'AI 正在识别图片中的商品…')
+          : photoStatus === 'unclear' ? c('Prueba una foto más clara', 'Try a clearer photo', '没看清商品，请换张清晰照片')
+          : c('No se pudo leer la foto', 'Could not read the photo', '图片识别失败，请重试')}</span>
+        <button type="button" className="font-bold py-2 shrink-0" onClick={() => {
+          request.current++;
+          setBusy(false);
+          setPhotoStatus(null);
+          if (photoStatus !== 'reading') file.current?.click();
+        }}>{photoStatus === 'reading' ? c('Cancelar', 'Cancel', '取消') : c('Otra foto', 'New photo', '重新选图')}</button>
+      </div>}
       <div className="flex gap-1.5 md:gap-3 items-center mb-2 mt-1 md:mt-3">
         <div className="flex flex-1 items-center min-w-0 gap-3 md:gap-5 overflow-x-auto no-scrollbar">
           <button
