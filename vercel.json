@@ -111,6 +111,7 @@
         }
     ],
     "crons": [
+        { "path": "/api/cron/saved-searches", "schedule": "15 * * * *" },
         {
             "path": "/api/cron/auto-review",
             "schedule": "0 * * * *"

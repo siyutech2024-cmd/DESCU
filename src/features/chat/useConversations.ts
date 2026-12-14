@@ -97,7 +97,7 @@ export const useConversations = () => {
 
     /** Open (or create) the chat with a product's seller. */
     const contactSeller = useCallback(
-        async (product: Product) => {
+        async (product: Product, intent?: 'offer'|'ask') => {
             if (!user) {
                 openLoginModal();
                 return;
@@ -105,7 +105,7 @@ export const useConversations = () => {
 
             const existing = conversations.find(c => c.otherUser.id === product.seller.id && c.productId === product.id);
             if (existing) {
-                navigate(`/chat/${existing.id}`);
+                navigate(`/chat/${existing.id}`,{state:{intent}});
                 return;
             }
 
@@ -125,7 +125,7 @@ export const useConversations = () => {
                         lastMessageTime: Date.now(),
                     },
                 ]);
-                navigate(`/chat/${conversationId}`);
+                navigate(`/chat/${conversationId}`,{state:{intent}});
             } catch (error) {
                 console.error('[chat] failed to open conversation:', error);
                 notify.error(t('toast.chat_open_failed'));

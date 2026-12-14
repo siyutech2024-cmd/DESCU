@@ -1,3 +1,5 @@
+import { useCopy } from '@/i18n/useCopy';
+import { previewOrderAmounts } from '@/lib/pricing';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -24,7 +26,7 @@ import { Button, Card, Chip, Eyebrow, IconButton } from '@/components/ui/primiti
 interface ProductDetailsProps {
   product: Product;
   onBack: () => void;
-  onContactSeller: (product: Product) => void;
+  onContactSeller: (product: Product, intent?: 'offer'|'ask') => void;
   onRequireLogin: () => void;
   /** @deprecated cart was removed; kept so existing call sites type-check */
   isInCart?: boolean;
@@ -35,6 +37,7 @@ const WHATSAPP_GREEN = '#25D366';
 const FACEBOOK_BLUE = '#1877F2';
 
 export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, onBack, onContactSeller, onRequireLogin, user }) => {
+  const c = useCopy();
   const { t, language } = useLanguage();
   const { convertPrice, formatCurrency, currency: userCurrency } = useRegion();
   const { openLoginModal } = useAuth();
@@ -130,7 +133,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, onBack,
   const cannotBuy = isSold || (!!user && !purchaseEligibility.canPurchase);
   const buyLabel = isSold ? t('product.sold')
     : (!!user && !purchaseEligibility.canPurchase) ? t('product.not_available')
-    : product.deliveryType === 'meetup' ? t('product.arrange_meetup') : t('product.want_it');
+    : c('Comprar','Buy','购买');
   const buyTitle = (!user || purchaseEligibility.canPurchase) ? (purchaseEligibility.warning || '') : purchaseEligibility.reason;
 
   // Rendered twice: inline on desktop, in the fixed bottom bar on mobile (shorter labels there).
@@ -141,7 +144,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, onBack,
       </Button>
       <Button size="lg" icon={<ShoppingBag size={18} />} disabled={cannotBuy} title={buyTitle} onClick={() => (user ? openCheckout() : onRequireLogin())}>
         {compact && !isSold && (!user || purchaseEligibility.canPurchase)
-          ? (product.deliveryType === 'meetup' ? t('product.arrange_meetup_short') : t('product.want_it_short'))
+          ? c('Comprar','Buy','购买')
           : buyLabel}
       </Button>
     </>
@@ -209,7 +212,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, onBack,
             <div>
               <div className="flex flex-wrap items-center gap-2 mb-3">
                 <Chip tone="brand">{hasSubcategory ? subcategoryLabel : t(categoryLabelKey(product.category))}</Chip>
-                <Chip tone="neutral">{product.condition === 'new' ? t('condition.new') : t('condition.used')}</Chip>
+                {product.condition && <Chip tone="neutral">{product.condition === 'new' ? t('condition.new') : t('condition.used')}</Chip>}
                 <span className="inline-flex items-center gap-1 text-xs text-gray-400"><Clock size={12} />{relativeTime(product.createdAt)}</span>
               </div>
               <h1 className="text-2xl md:text-3xl font-black text-gray-900 leading-tight tracking-tight" style={{ textWrap: 'balance' } as React.CSSProperties}>{localizedTitle}</h1>
@@ -219,6 +222,16 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, onBack,
               </div>
             </div>
 
+            {!isOwnListing && !isSold && <div className="rounded-2xl bg-gray-50 p-4 space-y-3">
+              <div className="flex flex-wrap justify-between text-sm font-semibold gap-2">
+                {product.deliveryType!=='shipping' && <span>{t('checkout.payment_cash')} · {formatCurrency(product.price,productCurrency)}</span>}
+                {productCurrency==='MXN' && <span>{product.deliveryType==='shipping'?t('checkout.shipping_title'):c('En línea','Online','线上支付')} · {formatCurrency(previewOrderAmounts(Number(product.price),product.deliveryType==='shipping'?'shipping':'meetup','online').total,productCurrency)}</span>}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <button className="text-left text-sm text-brand-700 font-semibold min-h-11" onClick={()=>onContactSeller(product,'ask')}>{c('Preparar una pregunta','Draft a question','起草询问消息')} →</button>
+                <Button variant="secondary" onClick={()=>onContactSeller(product,'offer')}>{c('Ofertar','Make offer','出价')}</Button>
+              </div>
+            </div>}
             {/* Delivery + location, one card */}
             <Card padding={false} className="divide-y divide-gray-100">
               <div className="flex items-center gap-3 p-4">

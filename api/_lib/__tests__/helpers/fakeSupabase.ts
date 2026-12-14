@@ -29,7 +29,12 @@ export class FakeQuery {
     insert(rows: Row | Row[]) { this.op = 'insert'; this.payload = Array.isArray(rows) ? rows : [rows]; return this; }
     update(patch: Row) { this.op = 'update'; this.payload = patch; return this; }
     delete() { this.op = 'delete'; return this; }
-    eq(col: string, v: any) { this.filters.push(r => r[col] === v); return this; }
+    eq(col: string, v: any) { this.filters.push(r => col.split('->>').reduce((obj, key) => obj?.[key],r) === v); return this; }
+    ilike(col: string, pattern: string) {
+        if (!/^%[^%]*%$/.test(pattern)) throw new Error('FakeQuery supports contains only');
+        this.filters.push(r => String(r[col]).toLowerCase().includes(pattern.slice(1, -1).toLowerCase()));
+        return this;
+    }
     neq(col: string, v: any) { this.filters.push(r => r[col] !== v); return this; }
     is(col: string, v: any) { this.filters.push(r => (v === null ? r[col] == null : r[col] === v)); return this; }
     in(col: string, vs: readonly any[]) { this.filters.push(r => vs.includes(r[col])); return this; }

@@ -18,9 +18,10 @@ import type { Order } from '@/types';
 interface OrderListProps {
     role: 'buyer' | 'seller';
     currentUser: User;
+    focusId?:string;
 }
 
-const OrderList: React.FC<OrderListProps> = ({ role, currentUser }) => {
+const OrderList: React.FC<OrderListProps> = ({ role, currentUser, focusId }) => {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { t } = useLanguage();
@@ -28,8 +29,8 @@ const OrderList: React.FC<OrderListProps> = ({ role, currentUser }) => {
     const { orders: allOrders, isLoading } = useOrders();
 
     const orders = useMemo(
-        () => allOrders.filter(o => (role === 'seller' ? o.seller_id === currentUser.id : o.buyer_id === currentUser.id)),
-        [allOrders, role, currentUser.id]
+        () => allOrders.filter(o => (!focusId || o.id===focusId) && (role === 'seller' ? o.seller_id === currentUser.id : o.buyer_id === currentUser.id)),
+        [allOrders, role, currentUser.id, focusId]
     );
 
     const [showShipModal, setShowShipModal] = useState(false);

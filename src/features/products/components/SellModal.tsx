@@ -1,605 +1,618 @@
-
-import React, { useState, useRef, useEffect } from 'react';
-import { X, Upload, Sparkles, MapPin, Loader2, Camera, Truck, Handshake, Info, AlertCircle, Plus, Star, GripVertical } from 'lucide-react';
-import { Camera as CapacitorCamera, CameraResultType, CameraSource } from '@capacitor/camera';
-import { AISuggestion, Category, Coordinates, Product, User, DeliveryType } from '@/types';
-import { analyzeProductImage } from '@/features/products/analyzeApi';
-import { CATEGORIES, categoryLabelKey } from '@/features/products/categories';
-import { fileToBase64, getFullDataUrl, compressImage } from '@/services/utils';
-import { useLanguage } from '@/i18n';
-import { useRegion } from '@/contexts/RegionContext';
-import { showToast } from '@/lib/toast';
-import { uploadProductImage } from '@/services/supabase';
+import { useEffect, useRef, useState } from 'react';
+import { Camera, Images, Plus, Sparkles, X, ArrowRight, Check } from 'lucide-react';
+import { Camera as NativeCamera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { isNativePlatform } from '@/features/auth/authService';
+import { draftKey, guestDraft } from '../listingDraft';
 import { Sheet } from '@/components/ui/Sheet';
+import { Button, inputClass } from '@/components/ui/primitives';
+import { Dictate } from '@/components/Dictate';
+import { useLanguage } from '@/i18n';
+import { useCopy } from '@/i18n/useCopy';
+import { notify } from '@/lib/toast';
+import { Category, DeliveryType, type User, type Coordinates } from '@/types';
+import { PlacePicker } from '@/features/location/PlacePicker';
+import { hasCoords, type PlaceValue } from '@/features/location/places';
 import { currencyForCountry } from '../../../../api/_lib/domain/markets';
+import { getFullDataUrl, compressImage } from '@/services/utils';
+import { uploadProductImage } from '@/services/supabase';
+import { parseIntent } from '@/features/discovery/intent';
+import { analyzeProductImage } from '../analyzeApi';
+import { CATEGORIES, categoryLabelKey, normalizeCategory } from '../categories';
+import type { NewProductInput } from '../useCreateProduct';
 import { SellerFeeHint } from './SellerFeeHint';
 
-const MAX_IMAGES = 5;
-
-// Smart category mapping from AI response to Category enum
-const mapCategoryFromAI = (aiCategory: string): Category => {
-  const normalized = aiCategory.toLowerCase().trim();
-  const mapping: Record<string, Category> = {
-    'electronics': Category.Electronics,
-    'electronic': Category.Electronics,
-    'tech': Category.Electronics,
-    'furniture': Category.Furniture,
-    'home': Category.Furniture,
-    'clothing': Category.Clothing,
-    'clothes': Category.Clothing,
-    'fashion': Category.Clothing,
-    'apparel': Category.Clothing,
-    'books': Category.Books,
-    'book': Category.Books,
-    'sports': Category.Sports,
-    'sport': Category.Sports,
-    'fitness': Category.Sports,
-    'vehicles': Category.Vehicles,
-    'vehicle': Category.Vehicles,
-    'car': Category.Vehicles,
-    'auto': Category.Vehicles,
-    'realestate': Category.RealEstate,
-    'real_estate': Category.RealEstate,
-    'real estate': Category.RealEstate,
-    'property': Category.RealEstate,
-    'house': Category.RealEstate,
-    'services': Category.Services,
-    'service': Category.Services,
-  };
-  return mapping[normalized] || Category.Other;
-};
-
-interface SellModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSubmit: (product: Omit<Product, 'id' | 'createdAt' | 'distance'>) => void;
-  user: User;
-  userLocation: Coordinates | null;
+interface Props {
+    isOpen: boolean;
+    onClose: () => void;
+    onSubmit: (input: NewProductInput) => Promise<unknown> | void;
+    user: User | null;
+    onSignIn: () => void;
+    userLocation: Coordinates | null;
 }
-
-interface ImageItem {
-  file: File;
-  preview: string;
-  id: string; // unique key for React list
+interface Draft {
+    note?: string;
+    title: string;
+    price: string;
+    description: string;
+    category: Category;
+    delivery: DeliveryType;
+    condition: 'new' | 'used' | '';
+    photos: string[];
+    place: PlaceValue | null;
 }
-
-export const SellModal: React.FC<SellModalProps> = ({ isOpen, onClose, onSubmit, user, userLocation }) => {
-  const { t, language } = useLanguage();
-  const { currency: regionCurrency } = useRegion();
-  // The server prices new listings in the seller's market currency; show the same one here.
-  const listingCurrency = currencyForCountry(user.country || 'MX');
-  const [images, setImages] = useState<ImageItem[]>([]);
-  // AI Status State: 'idle' | 'analyzing' | 'success' | 'error'
-  const [aiStatus, setAiStatus] = useState<'idle' | 'analyzing' | 'success' | 'error'>('idle');
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-
-  // Drag state for reordering
-  const [dragIdx, setDragIdx] = useState<number | null>(null);
-  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
-
-  const [formData, setFormData] = useState<Partial<AISuggestion> & { price: string; currency: string; deliveryType: DeliveryType | null; subcategory?: string }>({
+const empty: Draft = {
     title: '',
+    price: '',
     description: '',
     category: Category.Other,
-    subcategory: undefined,
-    price: '',
-    currency: 'MXN',
-    deliveryType: DeliveryType.Meetup, // Default to in-person meetup
-  });
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) {
-      setImages([]);
-      setFormData({
-        title: '',
-        description: '',
-        category: Category.Other,
-        subcategory: undefined,
-        price: '',
-        currency: regionCurrency,
-        deliveryType: DeliveryType.Meetup
-      });
-      setAiStatus('idle');
-      setIsUploading(false);
-      setUploadProgress(0);
-    }
-  }, [isOpen]);
-
-  const addImageFile = async (file: File, triggerAI: boolean) => {
-    try {
-      const compressedFile = await compressImage(file, 800, 0.7, 150);
-      const previewUrl = await getFullDataUrl(compressedFile);
-      const newItem: ImageItem = {
-        file: compressedFile,
-        preview: previewUrl,
-        id: `img_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-      };
-
-      setImages(prev => [...prev, newItem]);
-
-      // Only trigger AI analysis for the first image
-      if (triggerAI) {
-        setAiStatus('analyzing');
-        try {
-          const base64 = await fileToBase64(compressedFile);
-          const result = await analyzeProductImage(base64, language);
-
-          if (result) {
-            setFormData(prev => ({
-              ...prev,
-              title: result.title,
-              description: result.description,
-              category: mapCategoryFromAI(result.category),
-              subcategory: result.subcategory || undefined,
-              price: result.suggestedPrice != null ? String(result.suggestedPrice) : prev.price,
-              deliveryType: (result.suggestedDeliveryType === 'meetup' ? DeliveryType.Meetup : result.suggestedDeliveryType === 'shipping' ? DeliveryType.Shipping : DeliveryType.Both),
-            }));
-            setAiStatus('success');
-          } else {
-            throw new Error("No result from AI");
-          }
-        } catch (error: any) {
-          console.error("AI Analysis failed", error);
-          setAiStatus('error');
-          showToast(t('modal.ai_error') || `Error: ${error.message}`, 'error');
-        }
-      }
-    } catch (error) {
-      console.error("Failed to process image", error);
-      showToast(t('toast.upload_failed') || 'Failed to process image', 'error');
-    }
-  };
-
-  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      const remaining = MAX_IMAGES - images.length;
-      const files = Array.from(e.target.files).slice(0, remaining);
-      for (let i = 0; i < files.length; i++) {
-        const isFirstEver = images.length === 0 && i === 0;
-        await addImageFile(files[i], isFirstEver);
-      }
-    }
-    // Reset input so same file can be selected again
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const triggerImageSelection = async () => {
-    if (images.length >= MAX_IMAGES) {
-      showToast(t('modal.max_images', { n: MAX_IMAGES }), 'warning');
-      return;
-    }
-
-    const isCapacitor = window.location.protocol === 'capacitor:' ||
-      window.location.protocol === 'ionic:';
-
-    if (isCapacitor) {
-      try {
-        const photo = await CapacitorCamera.getPhoto({
-          quality: 90,
-          allowEditing: false,
-          resultType: CameraResultType.Uri,
-          source: CameraSource.Prompt,
-          width: 1200
-        });
-
-        if (photo.webPath) {
-          const response = await fetch(photo.webPath);
-          const blob = await response.blob();
-          const file = new File([blob], `photo_${Date.now()}.jpg`, { type: 'image/jpeg' });
-          const isFirstEver = images.length === 0;
-          await addImageFile(file, isFirstEver);
-        }
-      } catch (e) {
-        console.log('Camera API failed, falling back to file input', e);
-        fileInputRef.current?.click();
-      }
-    } else {
-      // 移动浏览器：使用带 capture 的 input 直接调用相机
-      // Android Chrome 会自动弹出"相机/文件"选择面板
-      fileInputRef.current?.click();
-    }
-  };
-
-  // 直接拍照（移动端浏览器使用）
-  const triggerCamera = () => {
-    if (images.length >= MAX_IMAGES) {
-      showToast(t('modal.max_images', { n: MAX_IMAGES }), 'warning');
-      return;
-    }
-    cameraInputRef.current?.click();
-  };
-
-  const removeImage = (id: string) => {
-    setImages(prev => {
-      const filtered = prev.filter(img => img.id !== id);
-      // If we removed the first image and AI was done, keep form data
-      // If we removed all images, reset AI status
-      if (filtered.length === 0) {
-        setAiStatus('idle');
-      }
-      return filtered;
-    });
-  };
-
-  // Drag-and-drop reordering
-  const handleDragStart = (idx: number) => {
-    setDragIdx(idx);
-  };
-
-  const handleDragOver = (e: React.DragEvent, idx: number) => {
-    e.preventDefault();
-    setDragOverIdx(idx);
-  };
-
-  const handleDrop = (idx: number) => {
-    if (dragIdx === null || dragIdx === idx) {
-      setDragIdx(null);
-      setDragOverIdx(null);
-      return;
-    }
-    setImages(prev => {
-      const items = [...prev];
-      const [moved] = items.splice(dragIdx, 1);
-      items.splice(idx, 0, moved);
-      return items;
-    });
-    setDragIdx(null);
-    setDragOverIdx(null);
-  };
-
-  const isFormComplete =
-    images.length > 0 &&
-    !!userLocation &&
-    !!formData.deliveryType &&
-    !!formData.title?.trim() &&
-    Number(formData.price) > 0;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isFormComplete) {
-      showToast(t('modal.required'), 'warning');
-      return;
-    }
-
-    try {
-      setIsUploading(true);
-      setUploadProgress(0);
-
-      // Upload all images in parallel
-      const uploadPromises = images.map((img, idx) =>
-        uploadProductImage(img.file).then(url => {
-          setUploadProgress(prev => prev + 1);
-          return url;
-        })
-      );
-      const urls = await Promise.all(uploadPromises);
-      const validUrls = urls.filter(Boolean) as string[];
-
-      if (validUrls.length === 0) {
-        throw new Error('All image uploads failed');
-      }
-
-      onSubmit({
-        seller: user,
-        title: formData.title || 'Untitled',
-        description: formData.description || '',
-        price: Number(formData.price) || 0,
-        currency: listingCurrency,
-        images: validUrls,
-        category: formData.category as Category,
-        subcategory: formData.subcategory || undefined,
-        deliveryType: formData.deliveryType!,
-        location: userLocation,
-        locationName: '', // resolved from the coordinates in useCreateProduct
-      });
-      onClose();
-    } catch (error: any) {
-      console.error("Submission failed", error);
-      showToast(t('toast.upload_failed'), 'error');
-    } finally {
-      setIsUploading(false);
-      setUploadProgress(0);
-    }
-  };
-
-  return (
-    <Sheet
-      open={isOpen}
-      onClose={onClose}
-      variant="bottom"
-      size="lg"
-      title={t('modal.title')}
-      className="h-[92vh] md:h-auto"
-      footer={
-        <button
-          onClick={handleSubmit}
-          disabled={!isFormComplete || aiStatus === 'analyzing' || isUploading}
-          className="w-full bg-brand-600 hover:bg-brand-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold py-3.5 px-4 rounded-xl shadow-lg shadow-brand-200 hover:shadow-brand-300 transition-all active:scale-[0.98] text-lg flex items-center justify-center gap-2"
-        >
-          {aiStatus === 'analyzing' ? (
-            <>
-              <Loader2 size={20} className="animate-spin" />
-              {t('modal.submit.analyzing')}
-            </>
-          ) : isUploading ? (
-            <>
-              <Loader2 size={20} className="animate-spin" />
-              {`${t('modal.submit.analyzing') || 'Uploading'} ${uploadProgress}/${images.length}...`}
-            </>
-          ) : (
-            <>
-              {t('modal.submit')}
-              {images.length > 0 && (
-                <span className="bg-white/20 text-white text-xs font-bold px-2 py-0.5 rounded-full ml-1">
-                  {images.length} {images.length === 1 ? 'foto' : 'fotos'}
-                </span>
-              )}
-            </>
-          )}
-        </button>
-      }
-    >
-        <form onSubmit={handleSubmit} className="space-y-6">
-
-          {/* Image Upload Area */}
-          <div className="space-y-3">
-            {images.length === 0 ? (
-              /* Empty state — full upload zone */
-              <div
-                className="relative w-full aspect-[4/3] rounded-2xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center cursor-pointer hover:border-brand-500 hover:bg-brand-50/50 transition-all overflow-hidden"
-              >
-                <div className="text-center p-6 space-y-4">
-                  <div className="flex gap-4 justify-center">
-                    {/* 拍照按钮 */}
-                    <button
-                      type="button"
-                      onClick={triggerCamera}
-                      className="flex flex-col items-center gap-2 p-4 rounded-2xl bg-brand-50 hover:bg-brand-100 text-brand-600 transition-all active:scale-95"
-                    >
-                      <div className="w-14 h-14 bg-brand-600 text-white rounded-full flex items-center justify-center shadow-lg">
-                        <Camera size={26} />
-                      </div>
-                      <span className="text-xs font-bold">{t('modal.take_photo') || 'Tomar Foto'}</span>
-                    </button>
-
-                    {/* 从相册选择 */}
-                    <button
-                      type="button"
-                      onClick={triggerImageSelection}
-                      className="flex flex-col items-center gap-2 p-4 rounded-2xl bg-gray-50 hover:bg-gray-100 text-gray-600 transition-all active:scale-95"
-                    >
-                      <div className="w-14 h-14 bg-gray-200 text-gray-600 rounded-full flex items-center justify-center shadow-sm">
-                        <Upload size={26} />
-                      </div>
-                      <span className="text-xs font-bold">{t('modal.from_gallery') || 'Galería'}</span>
-                    </button>
-                  </div>
-                  <p className="text-sm text-gray-400">{t('modal.upload_hint')}</p>
-                </div>
-              </div>
-            ) : (
-              /* Image grid — thumbnails with add button */
-              <div className="grid grid-cols-3 gap-2">
-                {images.map((img, idx) => (
-                  <div
-                    key={img.id}
-                    draggable
-                    onDragStart={() => handleDragStart(idx)}
-                    onDragOver={(e) => handleDragOver(e, idx)}
-                    onDrop={() => handleDrop(idx)}
-                    onDragEnd={() => { setDragIdx(null); setDragOverIdx(null); }}
-                    className={`relative aspect-square rounded-xl overflow-hidden border-2 transition-all group cursor-grab active:cursor-grabbing ${dragOverIdx === idx ? 'border-brand-500 scale-105' :
-                      idx === 0 ? 'border-brand-400' : 'border-gray-100'
-                      }`}
-                  >
-                    <img src={img.preview} alt="" className="w-full h-full object-cover" />
-
-                    {/* Cover badge for first image */}
-                    {idx === 0 && (
-                      <div className="absolute top-1.5 left-1.5 bg-brand-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md">
-                        <Star size={8} fill="currentColor" />
-                        {t('modal.cover') || '封面'}
-                      </div>
-                    )}
-
-                    {/* Delete button — visible on hover */}
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); removeImage(img.id); }}
-                      className="absolute top-1.5 right-1.5 bg-black/60 hover:bg-red-600 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-all shadow-md"
-                    >
-                      <X size={12} />
-                    </button>
-
-                    {/* Drag handle */}
-                    <div className="absolute bottom-1 left-1/2 -translate-x-1/2 bg-black/40 text-white px-2 py-0.5 rounded-full opacity-0 group-hover:opacity-100 transition-all">
-                      <GripVertical size={10} />
-                    </div>
-                  </div>
-                ))}
-
-                {/* Add more button */}
-                {images.length < MAX_IMAGES && (
-                  <div
-                    onClick={triggerImageSelection}
-                    className="aspect-square rounded-xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center cursor-pointer hover:border-brand-500 hover:bg-brand-50/50 transition-all"
-                  >
-                    <Plus size={24} className="text-gray-400" />
-                    <span className="text-[10px] font-bold text-gray-400 mt-1">{images.length}/{MAX_IMAGES}</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onChange={handleImageSelect}
-            />
-            {/* 相机专用 input（带 capture 属性，直接打开相机） */}
-            <input
-              ref={cameraInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={handleImageSelect}
-            />
-
-            {/* AI Status Bar */}
-            <div className="h-6">
-              {aiStatus === 'analyzing' && (
-                <div className="flex items-center gap-2 text-brand-600 bg-brand-50/80 backdrop-blur px-3 py-1.5 rounded-lg text-xs font-medium w-fit animate-pulse">
-                  <Loader2 size={12} className="animate-spin" />
-                  <span>{t('modal.analyzing')}</span>
-                </div>
-              )}
-              {aiStatus === 'success' && (
-                <div className="flex items-center gap-2 text-brand-700 bg-brand-50 px-3 py-1.5 rounded-lg text-xs font-medium w-fit">
-                  <Sparkles size={12} />
-                  <span>{t('modal.analyzed') || 'AI Auto-filled'}</span>
-                </div>
-              )}
-              {aiStatus === 'error' && (
-                <div className="flex items-center gap-2 text-red-600 bg-red-50 px-3 py-1.5 rounded-lg text-xs font-medium w-fit">
-                  <AlertCircle size={12} />
-                  <span>AI Failed (Manual Entry Required)</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Policy Hint - Google Play Requirement */}
-          <div className="bg-brand-50/50 p-4 rounded-xl border border-brand-100 flex gap-3">
-            <Info size={18} className="text-brand-600 shrink-0" />
-            <p className="text-[11px] font-medium text-brand-800 leading-normal">
-              {t('modal.policy_hint')}
-            </p>
-          </div>
-
-          {/* Form Inputs */}
-          <div className="space-y-5">
-            <div>
-              <label className="block text-sm font-bold text-gray-700 mb-1.5">{t('modal.label.title')}</label>
-              <input
-                required
-                type="text"
-                value={formData.title}
-                onChange={e => setFormData({ ...formData, title: e.target.value })}
-                placeholder={t('modal.ph.title')}
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none transition-all text-gray-900 placeholder:text-gray-400 font-medium"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-bold text-gray-700 mb-1.5">{t('modal.label.price')}</label>
-                <div className="flex gap-2">
-                  {/* Currency follows where the item is (set by the server); shown, not chosen. */}
-                  <span className="w-20 h-12 flex items-center justify-center rounded-xl border border-gray-200 bg-gray-50 font-bold text-gray-700 text-sm" aria-label={t('modal.label.currency')}>
-                    {listingCurrency}
-                  </span>
-                  <input
-                    required
-                    type="number"
-                    value={formData.price}
-                    onChange={e => setFormData({ ...formData, price: e.target.value })}
-                    placeholder="0"
-                    className="flex-1 pl-4 pr-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none transition-all text-lg font-bold text-gray-900 placeholder:text-gray-300"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-bold text-gray-700 mb-1.5">{t('modal.label.category')}</label>
-                <select
-                  value={formData.category}
-                  onChange={e => setFormData({ ...formData, category: e.target.value as Category })}
-                  className="w-full px-3 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none bg-white font-medium text-gray-700"
-                >
-                  {CATEGORIES.map(c => (
-                    <option key={c} value={c}>{t(categoryLabelKey(c))}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <SellerFeeHint price={formData.price} currency={listingCurrency} className="-mt-2" />
-
-            <div>
-              <label className="block text-sm font-bold text-gray-700 mb-1.5">{t('modal.label.desc')}</label>
-              <textarea
-                required
-                rows={4}
-                value={formData.description}
-                onChange={e => setFormData({ ...formData, description: e.target.value })}
-                placeholder={t('modal.ph.desc')}
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 outline-none transition-all resize-none text-gray-600 leading-relaxed"
-              />
-            </div>
-
-            {/* Delivery Type Selection */}
-            <div>
-              <label className="block text-sm font-bold text-gray-700 mb-2">{t('modal.label.delivery')}</label>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, deliveryType: DeliveryType.Meetup })}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${formData.deliveryType === DeliveryType.Meetup
-                    ? 'border-brand-500 bg-brand-50 text-brand-700'
-                    : 'border-gray-100 bg-white text-gray-500 hover:bg-gray-50'
-                    }`}
-                >
-                  <Handshake size={24} className="mb-1" />
-                  <span className="text-[10px] md:text-xs font-bold">{t('delivery.meetup')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, deliveryType: DeliveryType.Shipping })}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${formData.deliveryType === DeliveryType.Shipping
-                    ? 'border-brand-500 bg-brand-50 text-brand-700'
-                    : 'border-gray-100 bg-white text-gray-500 hover:bg-gray-50'
-                    }`}
-                >
-                  <Truck size={24} className="mb-1" />
-                  <span className="text-[10px] md:text-xs font-bold">{t('delivery.shipping')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, deliveryType: DeliveryType.Both })}
-                  className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${formData.deliveryType === DeliveryType.Both
-                    ? 'border-brand-500 bg-brand-50 text-brand-700'
-                    : 'border-gray-100 bg-white text-gray-500 hover:bg-gray-50'
-                    }`}
-                >
-                  <div className="flex gap-1 mb-1">
-                    <Handshake size={14} />
-                    <Truck size={14} />
-                  </div>
-                  <span className="text-[10px] md:text-xs font-bold">{t('delivery.both')}</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="bg-gray-50 rounded-lg p-3 flex items-center gap-3">
-              <div className={`p-2 rounded-full ${userLocation ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-500'}`}>
-                <MapPin size={18} />
-              </div>
-              <div className="flex-1">
-                <p className="text-sm font-medium text-gray-900">
-                  {userLocation ? t('modal.loc.success') : t('modal.loc.loading')}
-                </p>
-              </div>
-            </div>
-          </div>
-        </form>
-    </Sheet>
-  );
+    delivery: DeliveryType.Meetup,
+    condition: '',
+    photos: [],
+    place: null,
 };
+function restore(key: string): Draft {
+    try {
+        const data = JSON.parse((key === guestDraft ? sessionStorage : localStorage).getItem(key) || 'null');
+        if (
+            data &&
+            Array.isArray(data.photos) &&
+            data.photos.every((p: unknown) => typeof p === 'string' && /^data:image\/(jpeg|webp);base64,/.test(p))
+        )
+            return { ...empty, ...data };
+    } catch {
+        /* storage disabled */
+    }
+    return empty;
+}
+export function SellModal({ isOpen, onClose, onSubmit, user, userLocation, onSignIn }: Props) {
+    const [key] = useState(() => draftKey(user?.id));
+    const [draft, set] = useState(() => restore(key));
+    const [note, setNote] = useState(draft.note || '');
+    const [preview, setPreview] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [processing, setProcessing] = useState(false);
+    const [storageError, setStorageError] = useState(false);
+    const [analyzing, setAnalyzing] = useState(false);
+    const [generated, setGenerated] = useState(false);
+    const [undo, setUndo] = useState<Draft | null>(null);
+    const job = useRef(0);
+    const edited = useRef(
+        new Set<keyof Draft>(
+            draft === empty ? [] : ['delivery', 'category', ...(draft.price ? ['price' as const] : [])],
+        ),
+    );
+    const file = useRef<HTMLInputElement>(null),
+        camera = useRef<HTMLInputElement>(null);
+    const uploaded = useRef(new Map<string, string>());
+    const { t, language } = useLanguage();
+    const c = useCopy();
+    const currency = currencyForCountry(user?.country || 'MX');
+    const { title, price, description, category, condition, delivery, place, photos } = draft;
+    const valid = !!(
+        photos.length &&
+        title.trim() &&
+        condition &&
+        /^\d+(?:\.\d{1,2})?$/.test(price) &&
+        Number(price) > 0 &&
+        Number(price) <= 1e8 &&
+        hasCoords(place)
+    );
+    useEffect(() => {
+        try {
+            const storage = user ? localStorage : sessionStorage;
+            if (draft !== empty || note) storage.setItem(key, JSON.stringify({ ...draft, note }));
+            else storage.removeItem(key);
+            setStorageError(false);
+        } catch {
+            setStorageError(true);
+        }
+    }, [draft, key, user, note]);
+    const change = (patch: Partial<Draft>) => {
+        for (const k of Object.keys(patch)) edited.current.add(k as keyof Draft);
+        set((prev) => ({ ...prev, ...patch }));
+        setUndo(null);
+    };
+    async function analyze(pictures: string[], speech: string) {
+        const id = ++job.current;
+        setAnalyzing(true);
+        try {
+            const result = await analyzeProductImage(pictures[0], language, pictures.slice(1), speech, currency);
+            if (id !== job.current) return;
+            if (!result || typeof result.title !== 'string' || typeof result.description !== 'string')
+                throw Error('Invalid response');
+            set((prev) => ({
+                ...prev,
+                title: edited.current.has('title') || prev.title ? prev.title : result.title.slice(0, 200),
+                description:
+                    edited.current.has('description') || prev.description
+                        ? prev.description
+                        : result.description.slice(0, 5000),
+                category:
+                    edited.current.has('category') || prev.category !== Category.Other
+                        ? prev.category
+                        : normalizeCategory(result.category),
+                price:
+                    edited.current.has('price') || prev.price
+                        ? prev.price
+                        : Number(result.suggestedPrice) > 0
+                          ? String(Math.round(Number(result.suggestedPrice) * 100) / 100)
+                          : '',
+                delivery:
+                    edited.current.has('delivery') || currency !== 'MXN'
+                        ? prev.delivery
+                        : result.suggestedDeliveryType === 'shipping'
+                          ? DeliveryType.Shipping
+                          : result.suggestedDeliveryType === 'both'
+                            ? DeliveryType.Both
+                            : prev.delivery,
+            }));
+            setGenerated(true);
+        } catch {
+            if (id === job.current)
+                notify.info(c('Completa los datos a mano', 'Enter details manually', '识别暂不可用，请手动填写'));
+        } finally {
+            if (id === job.current) setAnalyzing(false);
+        }
+    }
+    async function add(files: File[]) {
+        setProcessing(true);
+        try {
+            const next = [...photos];
+            for (const f of files.slice(0, 5 - next.length)) {
+                next.push(await getFullDataUrl(await compressImage(f, 1200, 0.8, 220)));
+                set((prev) => ({ ...prev, photos: [...next] }));
+            }
+            if (user && !photos.length && next.length) void analyze(next, note);
+        } catch {
+            notify.error(t('toast.upload_failed'));
+        } finally {
+            setProcessing(false);
+        }
+    }
+    async function take() {
+        if (!isNativePlatform()) {
+            camera.current?.click();
+            return;
+        }
+        try {
+            const shot = await NativeCamera.getPhoto({
+                quality: 90,
+                resultType: CameraResultType.Uri,
+                source: CameraSource.Camera,
+                width: 1200,
+            });
+            if (shot.webPath)
+                await add([
+                    new File([await (await fetch(shot.webPath)).blob()], 'photo.jpg', { type: 'image/jpeg' }),
+                ]);
+        } catch {
+            camera.current?.click();
+        }
+    }
+    function applyNote() {
+        const text = note.trim();
+        const info = parseIntent(text);
+        const amount =
+            info.max_price || Number(text.match(/(\d[\d,]*)\s*(?:pesos|mxn|比索|元)/i)?.[1]?.replace(/,/g, ''));
+        const state =
+            /(?:nuevo|nueva|sellado|sellada|sealed|全新|未拆封)/i.test(text) &&
+            !/como nuev|no es nuev|no est[aá] sellad|非全新/i.test(text)
+                ? 'new'
+                : /(?:usado|usada|used|二手)/i.test(text)
+                  ? 'used'
+                  : undefined;
+        change({
+            ...(!condition && state ? { condition: state } : {}),
+            description: [description, text].filter(Boolean).join(' ').slice(0, 5000),
+            ...(!edited.current.has('price') && amount > 0 ? { price: String(amount) } : {}),
+            ...(!edited.current.has('delivery') && info.delivery && currency === 'MXN'
+                ? { delivery: info.delivery as DeliveryType }
+                : {}),
+        });
+        setUndo(draft);
+        setNote('');
+    }
+    async function submit() {
+        if (!valid || !hasCoords(place) || busy) return;
+        if (!user) {
+            onSignIn();
+            return;
+        }
+        setBusy(true);
+        try {
+            const urls: string[] = [];
+            for (const photo of photos) {
+                let url = uploaded.current.get(photo);
+                if (!url) {
+                    const blob = await (await fetch(photo)).blob();
+                    const result = await uploadProductImage(
+                        new File([blob], blob.type === 'image/webp' ? 'photo.webp' : 'photo.jpg', {
+                            type: blob.type,
+                        }),
+                    );
+                    if (!result) throw Error(t('toast.upload_failed'));
+                    url = result;
+                    uploaded.current.set(photo, result);
+                }
+                urls.push(url);
+            }
+            const result = await onSubmit({
+                seller: user,
+                title: title.trim(),
+                price: Number(price),
+                currency,
+                images: urls,
+                description,
+                condition: condition || 'used',
+                category,
+                deliveryType: delivery,
+                location: { latitude: Number(place.lat.toFixed(2)), longitude: Number(place.lng.toFixed(2)) },
+                locationName: '',
+            });
+            if (result)
+                try {
+                    localStorage.removeItem(key);
+                } catch {
+                    /* unavailable */
+                }
+        } catch (err) {
+            notify.fromError(err, t('toast.upload_failed'));
+        } finally {
+            setBusy(false);
+        }
+    }
+    const label = 'block text-sm font-semibold space-y-1';
+    const selectFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+        void add(Array.from(e.target.files || []));
+        e.target.value = '';
+    };
+    const clear = () => {
+        job.current++;
+        edited.current.clear();
+        uploaded.current.clear();
+        set(empty);
+        setUndo(null);
+        setAnalyzing(false);
+        setGenerated(false);
+        setNote('');
+    };
+    return (
+        <Sheet
+            open={isOpen}
+            onClose={onClose}
+            dismissible={!busy}
+            hideClose={busy}
+            variant="bottom"
+            size="lg"
+            title={
+                preview ? c('Vista previa', 'Preview', '发布预览') : c('Tu anuncio', 'Your listing', '我的发布')
+            }
+            footer={
+                <div className="space-y-2">
+                    {storageError && (
+                        <p className="text-red-700 text-sm">
+                            {c('No se guardó el borrador local', 'Local draft not saved', '本机草稿保存失败')}
+                        </p>
+                    )}
+                    {preview ? (
+                        <div className="flex gap-2">
+                            <Button variant="secondary" disabled={busy} onClick={() => setPreview(false)}>
+                                {c('Editar', 'Edit', '修改')}
+                            </Button>
+                            <Button block loading={busy} disabled={!user && storageError} onClick={submit}>
+                                {!user
+                                    ? c('Entrar y continuar', 'Sign in to continue', '登录后继续')
+                                    : c('Enviar a revisión', 'Submit for review', '提交审核')}
+                            </Button>
+                        </div>
+                    ) : (
+                        <Button
+                            size="lg"
+                            block
+                            icon={<ArrowRight size={18} />}
+                            disabled={!valid || processing || !!note.trim()}
+                            onClick={() => {
+                                job.current++;
+                                setAnalyzing(false);
+                                setPreview(true);
+                            }}
+                        >
+                            {c('Revisar anuncio', 'Review listing', '预览商品')}
+                        </Button>
+                    )}
+                </div>
+            }
+        >
+            {preview ? (
+                <div className="space-y-4 break-words">
+                    <div className="flex gap-3 overflow-x-auto">
+                        {photos.map((src, i) => (
+                            <img
+                                key={i}
+                                src={src}
+                                className="w-52 h-52 rounded-2xl object-contain bg-gray-50"
+                                alt=""
+                            />
+                        ))}
+                    </div>
+                    <h2 className="text-xl font-bold">{title}</h2>
+                    <strong>
+                        {currency} {price}
+                    </strong>
+                    <p>
+                        {t(categoryLabelKey(category))} · {t('condition.' + condition)} ·{' '}
+                        {t('delivery.' + delivery)}
+                    </p>
+                    <p>{place?.label}</p>
+                    <p className="whitespace-pre-wrap">{description}</p>
+                    <SellerFeeHint price={price} currency={currency} />
+                    <p className="text-xs text-gray-500">{t('modal.policy_hint')}</p>
+                </div>
+            ) : (
+                <div className="space-y-4">
+                    <input hidden type="file" accept="image/*" multiple ref={file} onChange={selectFiles} />
+                    <input
+                        hidden
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        ref={camera}
+                        onChange={selectFiles}
+                    />
+                    {!photos.length ? (
+                        <div className="p-5 bg-brand-50 rounded-2xl text-center space-y-4">
+                            <p className="text-sm font-semibold">{c('Añade hasta 5 fotos','Add up to 5 photos','添加最多 5 张照片')}</p>
+                            <p className="text-xs">
+                                {user
+                                    ? c(
+                                          'La IA sugiere datos de tus fotos. Revisa antes de publicar.',
+                                          'AI suggests details from your photos. Review before posting.',
+                                          'AI 会根据照片填写建议，请核对后提交。',
+                                      )
+                                    : c(
+                                          'Borrador en esta pestaña. Inicia sesión para enviar.',
+                                          'Draft kept in this tab. Sign in to submit.',
+                                          '草稿保存在当前标签页，提交前再登录。',
+                                      )}
+                            </p>
+                            <div className="flex gap-2 flex-wrap justify-center">
+                                <Button loading={processing} icon={<Camera size={20} />} onClick={take}>
+                                    {t('modal.take_photo')}
+                                </Button>
+                                <Button
+                                    variant="secondary"
+                                    icon={<Images size={20} />}
+                                    disabled={processing}
+                                    onClick={() => file.current?.click()}
+                                >
+                                    {t('modal.from_gallery')}
+                                </Button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                            {photos.map((src, i) => (
+                                <div key={i} className="relative">
+                                    <button
+                                        className="w-full"
+                                        disabled={processing}
+                                        aria-label={t('modal.cover')}
+                                        onClick={() =>
+                                            change({ photos: [src, ...photos.filter((_, j) => i !== j)] })
+                                        }
+                                    >
+                                        <img
+                                            src={src}
+                                            alt=""
+                                            className="w-full aspect-square rounded-xl object-cover"
+                                        />
+                                    </button>
+                                    {i === 0 && (
+                                        <span className="absolute bottom-2 left-1 text-white text-xs rounded-full bg-brand-700 px-2 pointer-events-none">
+                                            {t('modal.cover')}
+                                        </span>
+                                    )}
+                                    <button
+                                        disabled={processing}
+                                        className="absolute top-0 right-0 w-11 h-11 grid place-items-center text-white"
+                                        aria-label={c('Quitar foto', 'Remove photo', '删除图片')}
+                                        onClick={() => {
+                                            job.current++;
+                                            setAnalyzing(false);
+                                            change({ photos: photos.filter((_, j) => i !== j) });
+                                        }}
+                                    >
+                                        <X className="bg-black/60 rounded-full p-1" size={26} />
+                                    </button>
+                                </div>
+                            ))}
+                            {photos.length < 5 && (
+                                <button
+                                    disabled={processing}
+                                    className="grid place-items-center bg-gray-100 rounded-xl aspect-square"
+                                    aria-label={t('modal.from_gallery')}
+                                    onClick={() => file.current?.click()}
+                                >
+                                    <Plus />
+                                </button>
+                            )}
+                        </div>
+                    )}
+                    <div className="flex items-center gap-2 text-xs text-gray-600">
+                        {analyzing ? (
+                            <span role="status">{t('modal.analyzing')}</span>
+                        ) : (
+                            photos.length > 0 && (
+                                <button
+                                    className="font-semibold text-brand-700 min-h-11"
+                                    onClick={() => (user ? analyze(photos, note) : onSignIn())}
+                                >
+                                    <Sparkles size={15} className="inline mr-1" />
+                                    {!user
+                                        ? c('Entrar para usar IA', 'Sign in to use AI', '登录后智能填写')
+                                        : generated
+                                          ? c('Completar campos vacíos', 'Fill empty fields', '补全空白项')
+                                          : c('Usar IA', 'Use AI', '智能填写')}
+                                </button>
+                            )
+                        )}
+                        {(photos.length > 0 || title) && (
+                            <button
+                                className="ml-auto min-h-11"
+                                onClick={() => {
+                                    if (window.confirm(c('¿Borrar borrador?', 'Delete draft?', '删除本机草稿？')))
+                                        clear();
+                                }}
+                            >
+                                {c('Borrar borrador', 'Delete draft', '删除草稿')}
+                            </button>
+                        )}
+                    </div>
+                    <div className="bg-gray-50 rounded-2xl px-3 py-2">
+                        <div className="flex items-center">
+                            <input
+                                className="min-w-0 flex-1 bg-transparent text-base"
+                                placeholder={c(
+                                    'Sellado, $135, en persona',
+                                    'Sealed, $135, pickup',
+                                    '未拆封，135 比索，面交',
+                                )}
+                                maxLength={500}
+                                value={note}
+                                onChange={(e) => setNote(e.target.value)}
+                            />
+                            <Dictate onText={setNote} />
+                        </div>
+                        {note.trim() ? (
+                            <Button size="sm" onClick={applyNote}>
+                                {c('Añadir detalles', 'Apply note', '应用补充说明')}
+                            </Button>
+                        ) : undo ? (
+                            <button
+                                className="text-brand-700"
+                                onClick={() => {
+                                    set(undo);
+                                    setUndo(null);
+                                }}
+                            >
+                                {c('Deshacer', 'Undo', '撤销')}
+                            </button>
+                        ) : null}
+                    </div>
+                    <label className={label}>
+                        {t('modal.label.title')}
+                        <input
+                            className={inputClass}
+                            maxLength={200}
+                            value={title}
+                            onChange={(e) => change({ title: e.target.value })}
+                        />
+                    </label>
+                    <div className="grid grid-cols-2 gap-3">
+                        <label className={label}>
+                            {t('modal.label.price')} · {currency}
+                            <input
+                                className={inputClass}
+                                type="number"
+                                step="0.01"
+                                value={price}
+                                onChange={(e) => change({ price: e.target.value })}
+                            />
+                        </label>
+                        <label className={label}>
+                            {c('Estado', 'Condition', '成色')}
+                            <select
+                                className={inputClass}
+                                value={condition}
+                                onChange={(e) => change({ condition: e.target.value as Draft['condition'] })}
+                            >
+                                <option value="">{c('Elige', 'Select', '请选择')}</option>
+                                <option value="used">{t('condition.used')}</option>
+                                <option value="new">{t('condition.new')}</option>
+                            </select>
+                        </label>
+                    </div>
+                    <SellerFeeHint price={price} currency={currency} />
+                    <label className={label}>
+                        {t('modal.label.delivery')}
+                        <select
+                            className={inputClass}
+                            value={delivery}
+                            onChange={(e) => change({ delivery: e.target.value as DeliveryType })}
+                        >
+                            {Object.values(DeliveryType)
+                                .filter((d) => currency === 'MXN' || d === 'meetup')
+                                .map((d) => (
+                                    <option key={d} value={d}>
+                                        {t('delivery.' + d)}
+                                    </option>
+                                ))}
+                        </select>
+                    </label>
+                    <div className="space-y-2">
+                        <p className="text-sm font-semibold">
+                            {c('Zona aproximada', 'Approximate area', '商品大致区域')}
+                        </p>
+                        {!place && userLocation && (
+                            <Button
+                                variant="subtle"
+                                onClick={() =>
+                                    change({
+                                        place: {
+                                            lat: userLocation.latitude,
+                                            lng: userLocation.longitude,
+                                            label: c('Zona de búsqueda', 'Search area', '当前搜索区域'),
+                                        },
+                                    })
+                                }
+                            >
+                                {c('Usar zona de búsqueda', 'Use search area', '使用当前搜索区域')}
+                            </Button>
+                        )}
+                        <PlacePicker
+                            requirePin
+                            value={place}
+                            onChange={(p) => change({ place: p })}
+                            country={user?.country?.toLowerCase()}
+                        />
+                    </div>
+                    <label className={label}>
+                        {t('modal.label.category')}
+                        <select
+                            className={inputClass}
+                            value={category}
+                            onChange={(e) => change({ category: e.target.value as Category })}
+                        >
+                            {CATEGORIES.map((k) => (
+                                <option key={k} value={k}>
+                                    {t(categoryLabelKey(k))}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className={label}>
+                        {t('modal.label.desc')}
+                        <textarea
+                            className={inputClass}
+                            rows={4}
+                            maxLength={5000}
+                            value={description}
+                            placeholder={t('modal.ph.desc')}
+                            onChange={(e) => change({ description: e.target.value })}
+                        />
+                    </label>
+                    {!storageError && draft !== empty && (
+                        <p className="text-xs text-gray-600">
+                            <Check size={14} className="inline" />{' '}
+                            {c(
+                                'Borrador guardado en este dispositivo',
+                                'Draft saved on this device',
+                                '草稿已保存在本机',
+                            )}
+                        </p>
+                    )}
+                </div>
+            )}
+        </Sheet>
+    );
+}

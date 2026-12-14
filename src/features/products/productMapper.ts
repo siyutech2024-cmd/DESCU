@@ -44,8 +44,8 @@ export interface ApiProduct {
 /** Convert an API row into the app's Product shape, computing distance from `origin`. */
 export const mapApiProduct = (p: ApiProduct, origin: Coordinates | null): Product => {
     const location: Coordinates = {
-        latitude: p.latitude ?? origin?.latitude ?? 0,
-        longitude: p.longitude ?? origin?.longitude ?? 0,
+        latitude: p.latitude ?? 0,
+        longitude: p.longitude ?? 0,
     };
 
     return {
@@ -71,7 +71,7 @@ export const mapApiProduct = (p: ApiProduct, origin: Coordinates | null): Produc
         images: p.images || [],
         category: normalizeCategory(p.category),
         subcategory: p.subcategory,
-        condition: p.condition === 'new' ? 'new' : 'used',
+        condition: p.condition === 'new' || p.condition === 'used' ? p.condition : undefined,
         deliveryType: p.delivery_type as Product['deliveryType'],
         location,
         locationName: p.location_name || 'Unknown',
@@ -84,6 +84,6 @@ export const mapApiProduct = (p: ApiProduct, origin: Coordinates | null): Produc
         createdAt: new Date(p.created_at).getTime(),
         isPromoted: p.is_promoted || false,
         status: p.status as Product['status'],
-        distance: origin ? calculateDistance(origin, location) : undefined,
+        distance: origin && p.latitude!=null && p.longitude!=null && (p.latitude!==0||p.longitude!==0) ? calculateDistance(origin, location) : undefined,
     };
 };

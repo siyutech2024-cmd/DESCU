@@ -8,6 +8,8 @@ export const UuidParamSchema = z.object({ id: z.guid() });
 export const CreateOrderSchema = z
     .object({
         productId: z.guid(),
+        expectedTotal: z.number().positive().optional(),
+        expectedCurrency: z.string().length(3).optional(),
         orderType: z.enum(ORDER_TYPES),
         paymentMethod: z.enum(PAYMENT_METHODS),
         shippingAddress: z.object({}).passthrough().optional(),
@@ -34,6 +36,7 @@ export const CreateOrderSchema = z
 export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
 
 export const ArrangeMeetupSchema = z.object({
+    acceptId: z.guid().optional(),
     location: z.string().trim().min(1).max(300),
     time: z.string().nullable().optional(),
     lat: z.number().min(-90).max(90).nullable().optional(),

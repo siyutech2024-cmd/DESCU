@@ -9,6 +9,7 @@ import { Button, ChoiceChip, Field, inputClass } from '@/components/ui/primitive
 
 interface PriceNegotiationSenderProps {
     open: boolean;
+    suggested?: string;
     currentPrice: number;
     productId: string;
     conversationId: string;
@@ -23,7 +24,7 @@ const MIN_OFFER_RATIO = 0.3;
 const QUICK_DISCOUNTS = [5, 10, 15, 20];
 
 /** Bottom sheet for the buyer to propose a price. */
-export const PriceNegotiationSender: React.FC<PriceNegotiationSenderProps> = ({ open, currentPrice, productId, conversationId, onSent, onClose }) => {
+export const PriceNegotiationSender: React.FC<PriceNegotiationSenderProps> = ({ open, suggested, currentPrice, productId, conversationId, onSent, onClose }) => {
     const { t } = useLanguage();
     const { formatCurrency } = useRegion();
     const [proposed, setProposed] = useState('');
@@ -37,6 +38,7 @@ export const PriceNegotiationSender: React.FC<PriceNegotiationSenderProps> = ({ 
             .catch(() => setProduct(null));
     }, [productId, open]);
 
+    useEffect(()=>{if(open && suggested) setProposed(suggested)}, [open,suggested]);
     const price = product?.price || currentPrice;
     const currency = product?.currency || 'MXN';
     const value = parseFloat(proposed);

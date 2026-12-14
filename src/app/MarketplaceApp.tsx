@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { rememberGuestListing, resumeListing } from '@/features/products/listingDraft';
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { Navbar } from '@/components/Navbar';
 import { BottomNav, type NavTab } from '@/components/BottomNav';
 import { useUnreadNotifications } from '@/features/notifications';
 import { useLanguage } from '@/i18n';
 import { useAuth } from '@/features/auth';
-import { useGeolocation, FALLBACK_LOCATION } from '@/features/location';
+import { useGeolocation } from '@/features/location';
 import { useProducts, useProductFilters, useFavorites, useCreateProduct } from '@/features/products';
 import { normalizeCategory, ALL_CATEGORIES } from '@/features/products/categories';
 import { useConversations } from '@/features/chat';
@@ -13,28 +14,43 @@ import { useOrders } from '@/features/orders';
 import { notify } from '@/lib/toast';
 import { getErrorMessage } from '@/lib/errors';
 import { useUrlModal } from '@/lib/useUrlModal';
-import { useDebounce } from '@/hooks/useDebounce';
+import { LocationSheet } from '@/components/LocationSheet';
+import { REGION_CONFIG, useRegion } from '@/contexts/RegionContext';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/lib/queryClient';
+import type { Criteria } from '@/features/discovery/intent';
 import { PageLoader } from './PageLoader';
 
 // Pages — code-split
-const HomePage = React.lazy(() => import('@/pages/HomePage').then(m => ({ default: m.HomePage })));
-const ProductPage = React.lazy(() => import('@/pages/ProductPage').then(m => ({ default: m.ProductPage })));
-const ProfilePage = React.lazy(() => import('@/pages/ProfilePage').then(m => ({ default: m.ProfilePage })));
-const OrdersPage = React.lazy(() => import('@/pages/OrdersPage').then(m => ({ default: m.OrdersPage })));
-const ChatPage = React.lazy(() => import('@/pages/ChatPage').then(m => ({ default: m.ChatPage })));
-const UserProfilePage = React.lazy(() => import('@/pages/UserProfilePage').then(m => ({ default: m.UserProfilePage })));
+const HomePage = React.lazy(() => import('@/pages/HomePage').then((m) => ({ default: m.HomePage })));
+const ProductPage = React.lazy(() => import('@/pages/ProductPage').then((m) => ({ default: m.ProductPage })));
+const ProfilePage = React.lazy(() => import('@/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const OrdersPage = React.lazy(() => import('@/pages/OrdersPage').then((m) => ({ default: m.OrdersPage })));
+const ChatPage = React.lazy(() => import('@/pages/ChatPage').then((m) => ({ default: m.ChatPage })));
+const UserProfilePage = React.lazy(() =>
+    import('@/pages/UserProfilePage').then((m) => ({ default: m.UserProfilePage })),
+);
 const PrivacyPolicyPage = React.lazy(() => import('@/pages/PrivacyPolicyPage'));
-const NotificationsPage = React.lazy(() => import('@/pages/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
-const HowItWorksPage = React.lazy(() => import('@/pages/HowItWorksPage').then(m => ({ default: m.HowItWorksPage })));
+const NotificationsPage = React.lazy(() =>
+    import('@/pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+);
+const HowItWorksPage = React.lazy(() =>
+    import('@/pages/HowItWorksPage').then((m) => ({ default: m.HowItWorksPage })),
+);
 
 // Modals — code-split
-const SellModal = React.lazy(() => import('@/features/products/components/SellModal').then(m => ({ default: m.SellModal })));
-const LoginModal = React.lazy(() => import('@/features/auth/components/LoginModal').then(m => ({ default: m.LoginModal })));
-const OnboardingModal = React.lazy(() => import('@/components/OnboardingModal').then(m => ({ default: m.OnboardingModal })));
+const SellModal = React.lazy(() =>
+    import('@/features/products/components/SellModal').then((m) => ({ default: m.SellModal })),
+);
+const LoginModal = React.lazy(() =>
+    import('@/features/auth/components/LoginModal').then((m) => ({ default: m.LoginModal })),
+);
+const SavedPage = React.lazy(() => import('@/pages/SavedPage'));
 
 const viewFromPath = (path: string): NavTab => {
     if (path.startsWith('/chat')) return 'chat-list';
-    if (path.startsWith('/orders')) return 'orders';
+    if (path.startsWith('/orders')) return 'chat-list';
+    if (path.startsWith('/saved')) return 'saved';
     if (path.startsWith('/profile') || path.startsWith('/verify')) return 'profile';
     if (path.startsWith('/product')) return 'product';
     if (path === '/' || path.startsWith('/buy/')) return 'home';
@@ -50,20 +66,39 @@ export const MarketplaceApp: React.FC = () => {
     const navigate = useNavigate();
     const { pathname } = useLocation();
 
-    const { user, login, updateUser, markVerified, isLoginModalOpen, openLoginModal, closeLoginModal, requireUser } = useAuth();
+    const {
+        user,
+        login,
+        updateUser,
+        markVerified,
+        isLoginModalOpen,
+        openLoginModal,
+        closeLoginModal,
+        isInitialising,
+    } = useAuth();
     const geo = useGeolocation();
     const origin = geo.location;
-    // The feed renders right away against the fallback location; once the real position
-    // resolves, distances are recomputed client-side and the list re-sorted (no refetch).
-    const feedOrigin = origin ?? FALLBACK_LOCATION;
-
-    // Category lives here so the feed refetches server-side (filtering only the loaded page hid results).
-    const [selectedCategory, setSelectedCategory] = useState<string>('all');
-    // Search text lives here; the server searches every listing (not just the loaded page).
-    const [searchQuery, setSearchQuery] = useState('');
-    const debouncedQuery = useDebounce(searchQuery, 350);
-    const feed = useProducts(feedOrigin, { category: selectedCategory, q: debouncedQuery, near: origin });
-    const filters = useProductFilters(feed.products, feedOrigin);
+    const [where, setWhere] = useState(false);
+    const { region } = useRegion();
+    const client = useQueryClient();
+    const [selectedCategory, setSelectedCategory] = useState('all');
+    const [criteria, setCriteria] = useState<Criteria>({ q: '' });
+    useEffect(() => {
+        if (!where && !origin && (criteria.radius_km || criteria.sort === 'nearest')) {
+            setCriteria((prev) => ({
+                ...prev,
+                radius_km: undefined,
+                sort: prev.sort === 'nearest' ? undefined : prev.sort,
+            }));
+        }
+    }, [where, origin, criteria.radius_km, criteria.sort]);
+    const feed = useProducts(origin, {
+        ...criteria,
+        category: selectedCategory,
+        near: origin,
+        country: region === 'Global' ? undefined : region,
+    });
+    const filters = useProductFilters(feed.products, origin);
     const { favorites, toggleFavorite } = useFavorites();
     const chat = useConversations();
     const { actionRequiredCount } = useOrders();
@@ -73,10 +108,10 @@ export const MarketplaceApp: React.FC = () => {
     const { isOpen: isSellModalOpen, open: openSellModal, close: closeSellModal } = useUrlModal('sell');
 
     const { createProduct } = useCreateProduct(user, {
-        onCreated: product => {
-            feed.prependProduct(product);
-            // Land on the feed with the sheet closed, without stacking history entries.
-            navigate('/', { replace: true });
+        onCreated: () => {
+            if (user) client.invalidateQueries({ queryKey: queryKeys.products.mine(user.id) });
+            // Land on the seller profile with the sheet closed, without stacking history entries.
+            navigate('/profile', { replace: true });
         },
     });
 
@@ -103,41 +138,73 @@ export const MarketplaceApp: React.FC = () => {
         setSelectedCategory(landingCategory === 'all' ? ALL_CATEGORIES : normalizeCategory(landingCategory));
     }, [landingCategory]);
 
-    const handleSellClick = () => requireUser(openSellModal);
+    const handleSellClick = openSellModal;
+    const [readyFor, setReadyFor] = useState<string | null>(null);
+    useEffect(() => {
+        if (!user) {
+            setReadyFor(null);
+            return;
+        }
+        try {
+            if (resumeListing(user.id) && !isSellModalOpen) openSellModal();
+        } catch {
+            notify.error(t('toast.load_failed'));
+        }
+        setReadyFor(user.id);
+    }, [user, isSellModalOpen, openSellModal, t]);
+    const loginToContinue = () => {
+        if (isSellModalOpen && !user) {
+            try {
+                rememberGuestListing();
+            } catch {
+                notify.error(t('toast.load_failed'));
+                return;
+            }
+        }
+        return login();
+    };
 
     const homeElement = (
         <HomePage
             sortedProducts={filters.filteredProducts}
             selectedCategory={selectedCategory}
             setSelectedCategory={setSelectedCategory}
-            isLoadingLoc={geo.isLoading}
+            isLoadingLoc={false}
+            failed={!!feed.error}
+            retry={() => feed.refetch()}
             isLoadingProducts={feed.isLoading}
-            permissionDenied={geo.permissionDenied}
-            searchQuery={searchQuery}
+            permissionDenied={false}
+            searchQuery={criteria.q}
+            discovery={{
+                value: criteria,
+                apply: setCriteria,
+                near: origin,
+                category: selectedCategory,
+                choose: setSelectedCategory,
+                locate: () => setWhere(true),
+            }}
             onSellClick={handleSellClick}
             hasMore={feed.hasMore}
             isLoadingMore={feed.isLoadingMore}
             onLoadMore={feed.loadMore}
             favorites={favorites}
             onToggleFavorite={toggleFavorite}
-            locationInfo={geo.locationInfo}
         />
     );
 
     return (
-        <div className="min-h-dvh bg-gradient-to-br from-indigo-50/50 via-purple-50/50 to-pink-50/50 animate-gradient-xy flex flex-col font-sans text-gray-900 selection:bg-brand-100 selection:text-brand-900">
+        <div className="min-h-dvh bg-white flex flex-col font-sans text-gray-900 selection:bg-brand-100 selection:text-brand-900">
             <Navbar
                 user={user}
                 onLogin={login}
                 onSellClick={handleSellClick}
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
+                area={geo.place?.label || REGION_CONFIG[region].name}
+                onLocation={() => setWhere(true)}
                 onProfileClick={() => navigate('/profile')}
                 onLogoClick={() => navigate('/')}
                 onChatClick={() => navigate('/chat')}
                 unreadCount={chat.unreadCount}
                 notificationCount={notificationCount}
-                locationInfo={geo.locationInfo}
             />
 
             <div className="flex-1 flex flex-col relative w-full max-w-[100vw] overflow-x-hidden pb-bottom-nav md:pb-0">
@@ -165,7 +232,7 @@ export const MarketplaceApp: React.FC = () => {
                                     onLogin={login}
                                     onUpdateUser={updateUser}
                                     onVerifyUser={markVerified}
-                                    onBoostProduct={id => feed.patchProduct(id, { is_promoted: true })}
+                                    onBoostProduct={(id) => feed.patchProduct(id, { is_promoted: true })}
                                     favorites={favorites}
                                     allProducts={filters.filteredProducts}
                                 />
@@ -182,6 +249,20 @@ export const MarketplaceApp: React.FC = () => {
                                 />
                             }
                         />
+                        <Route
+                            path="/saved"
+                            element={
+                                <SavedPage
+                                    onOpen={(v, category, place) => {
+                                        setCriteria(v);
+                                        setSelectedCategory(category);
+                                        geo.setPlace(place);
+                                        navigate('/');
+                                    }}
+                                />
+                            }
+                        />
+                        <Route path="/payment-success" element={<Navigate to="/orders?role=buyer" replace />} />
                         <Route path="/orders" element={<OrdersPage user={user} />} />
                         <Route path="/user/:id" element={<UserProfilePage currentUserId={user?.id} />} />
                         <Route path="/notifications" element={<NotificationsPage />} />
@@ -194,9 +275,9 @@ export const MarketplaceApp: React.FC = () => {
 
             <BottomNav
                 currentView={currentView}
-                onChangeView={view => {
+                onChangeView={(view) => {
                     if (view === 'home') navigate('/');
-                    if (view === 'orders') navigate('/orders');
+                    if (view === 'saved') navigate('/saved');
                     if (view === 'profile') navigate('/profile');
                     if (view === 'chat-list') navigate('/chat');
                 }}
@@ -207,8 +288,10 @@ export const MarketplaceApp: React.FC = () => {
             />
 
             <React.Suspense fallback={null}>
-                {isSellModalOpen && user && (
+                {isSellModalOpen && !isInitialising && (!user || readyFor === user.id) && (
                     <SellModal
+                        key={user?.id || 'guest'}
+                        onSignIn={openLoginModal}
                         isOpen={isSellModalOpen}
                         onClose={closeSellModal}
                         onSubmit={createProduct}
@@ -216,8 +299,15 @@ export const MarketplaceApp: React.FC = () => {
                         userLocation={origin}
                     />
                 )}
-                {isLoginModalOpen && <LoginModal isOpen={isLoginModalOpen} onClose={closeLoginModal} onLogin={login} />}
-                <OnboardingModal />
+                {isLoginModalOpen && (
+                    <LoginModal isOpen={isLoginModalOpen} onClose={closeLoginModal} onLogin={loginToContinue} />
+                )}
+                <LocationSheet
+                    open={where}
+                    onClose={() => setWhere(false)}
+                    place={geo.place}
+                    choose={geo.setPlace}
+                />
             </React.Suspense>
         </div>
     );

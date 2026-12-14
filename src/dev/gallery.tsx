@@ -121,7 +121,7 @@ const Gallery: React.FC = () => {
     if (view === 'orders') return <Frame><div className="max-w-3xl mx-auto w-full px-4 pt-4 space-y-3">{orders.map(o => <OrderStatusCard key={o.id} order={o} currentUser={me} actions={o.status === 'shipped' ? [<Button key="d" size="sm" variant="ghost" className="text-red-600">Disputa</Button>, <Button key="c" size="sm">Confirmar recepción</Button>] : o.status === 'paid' ? <Button size="sm" variant="ghost" className="text-gray-500">Cancelar</Button> : undefined} />)}</div></Frame>;
     if (view === 'meetup') return <Frame><MeetupArrangementModal isOpen onClose={() => undefined} order={new URLSearchParams(location.search).get('saved') ? orders[2] : orders[0]} onSuccess={() => undefined} /></Frame>;
     if (view === 'sold') return <Frame><div className="max-w-3xl mx-auto w-full px-4 pt-4 space-y-3"><OrderStatusCard order={soldOrder} currentUser={me} /></div></Frame>;
-    if (view === 'sell') return <Frame><SellModal isOpen onClose={() => undefined} onSubmit={() => undefined} user={me} userLocation={{ latitude: 19.4, longitude: -99.1 }} /></Frame>;
+    if (view === 'sell') return <Frame><SellModal onSignIn={() => undefined} isOpen onClose={() => undefined} onSubmit={() => undefined} user={me} userLocation={{ latitude: 19.4, longitude: -99.1 }} /></Frame>;
     if (view === 'checkout') return <Frame><CheckoutModal isOpen onClose={() => undefined} product={product} user={me} /></Frame>;
     if (view === 'login') return <Frame><LoginModal isOpen onClose={() => undefined} onLogin={() => undefined} /></Frame>;
     if (view === 'product') return <Frame><ProductDetails product={product} onBack={() => undefined} onContactSeller={() => undefined} onRequireLogin={() => undefined} user={me} /></Frame>;

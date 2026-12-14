@@ -14,6 +14,7 @@ jest.mock('../lib/stripe', () => ({
     getStripe: () => ({ paymentIntents: { retrieve: async (id: string) => { if (!intents[id]) throw new Error('No such payment_intent'); return intents[id]; } } }),
 }));
 
+import { confirmPayment } from '../controllers/stripeController';
 import { reconcilePendingPayments } from '../services/paymentReconcileService';
 import { stripeWebhookSecrets } from '../lib/stripe';
 import { stripeAccountFromKey, stripeKeyMode } from '../domain/stripePublic';
@@ -155,5 +156,25 @@ describe('Stripe settings pasted into the wrong place', () => {
         const check = (problems: string[]) => summarizeChecks({ ...base, problems }).find((c: { id: string }) => c.id === 'webhook_secret').ok;
         expect(check([])).toBe(true);
         expect(check(['webhook_secret_is_api_key'])).toBe(false);
+    });
+});
+
+describe('checkout confirmation and webhook share one payment transition',()=>{
+    const id='00000000-0000-4000-8000-000000000006';
+    const confirm=()=>new Promise((resolve,reject)=>confirmPayment({user:{id:'buyer'},body:{orderId:id,paymentIntentId:'pi_demo'}} as any,{json:resolve} as any,reject));
+    beforeEach(()=>{
+        resetDb({orders:[{id,buyer_id:'buyer',product_id:'item',payment_method:'online',status:'pending_payment',total_amount:125,currency:'MXN',stripe_payment_intent_id:'pi_demo'}],products:[{id:'item',status:'active'}]});
+        intents.pi_demo={id:'pi_demo',currency:'mxn',status:'succeeded',amount_received:12500,metadata:{order_id:id}};
+    });
+    it('marks the product sold and returns the same confirmation on repeat',async()=>{
+        await expect(confirm()).resolves.toMatchObject({success:true,order:{payment_captured:true}});
+        await expect(confirm()).resolves.toMatchObject({alreadyProcessed:true});
+        expect(db.products[0].status).toBe('sold');
+        expect(db.order_timeline).toHaveLength(1);
+    });
+    it('does not confirm an underpayment',async()=>{
+        intents.pi_demo.amount_received=12000;
+        await expect(confirm()).rejects.toMatchObject({status:400});
+        expect(db.products[0].status).toBe('active');
     });
 });

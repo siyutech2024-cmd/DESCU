@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { notify as notifyProposal } from '../services/notificationService.js';
 import { supabase } from '../db/supabase.js';
 import {
     ORDER_PAYMENT_WINDOW_MS,
@@ -54,18 +56,19 @@ export const acceptedOfferFor = async (productId: string, buyerId: string): Prom
 };
 
 export const createOrder = asyncHandler<AuthenticatedRequest>(async (req, res) => {
-    const { productId, orderType, paymentMethod, shippingAddress, meetupLocation, meetupTime } = parseBody(CreateOrderSchema, req.body);
+    const { productId, orderType, paymentMethod, shippingAddress, expectedTotal, expectedCurrency } = parseBody(CreateOrderSchema, req.body);
     const buyerId = req.user!.id;
 
     const { data: product, error: pInfoError } = await supabase
         .from('products')
-        .select('id, seller_id, price, currency, status, deleted_at')
+        .select('id, seller_id, price, currency, status, deleted_at, delivery_type')
         .eq('id', productId)
         .maybeSingle();
     if (pInfoError) throw pInfoError;
     if (!product) throw notFound('Product not found');
     if (product.status !== 'active' || product.deleted_at) throw badRequest('Product is not available for purchase');
     if (product.seller_id === buyerId) throw badRequest('Cannot buy your own product');
+    if(product.delivery_type && product.delivery_type!=='both' && product.delivery_type!==orderType) throw badRequest('Delivery option unavailable');
     // The order is in the listing's own currency; only peso listings can be paid online (or shipped).
     const currency = listingCurrency(product.currency);
     if (paymentMethod === 'online') {
@@ -78,6 +81,9 @@ export const createOrder = asyncHandler<AuthenticatedRequest>(async (req, res) =
     const unitPrice = deal ? Number(deal.offered_price) : Number(product.price);
     const { productAmount, shippingFee, platformFee, totalAmount, sellerFee } = computeOrderAmounts(unitPrice, orderType, paymentMethod);
 
+    if ((expectedTotal !== undefined && expectedTotal !== totalAmount) || (expectedCurrency && expectedCurrency !== currency)) {
+        throw conflict('Price changed');
+    }
     const orderData: Record<string, unknown> = {
         product_id: productId, buyer_id: buyerId, seller_id: product.seller_id,
         order_type: orderType, payment_method: paymentMethod,
@@ -88,10 +94,7 @@ export const createOrder = asyncHandler<AuthenticatedRequest>(async (req, res) =
         expires_at: new Date(Date.now() + ORDER_PAYMENT_WINDOW_MS),
     };
     if (orderType === 'shipping') orderData.shipping_address = shippingAddress;
-    if (orderType === 'meetup' && meetupLocation) {
-        orderData.meetup_location = meetupLocation;
-        orderData.meetup_time = meetupTime;
-    }
+
 
     const { data: order, error: orderError } = await supabase.from('orders').insert(orderData).select().single();
     if (orderError) throw orderError;
@@ -188,7 +191,7 @@ export const confirmOrderByParty = asyncHandler<AuthenticatedRequest>(async (req
 
 export const arrangeMeetup = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const { id } = parseParams(UuidParamSchema, req.params);
-    const { location, time, lat, lng } = parseBody(ArrangeMeetupSchema, req.body);
+    const input = parseBody(ArrangeMeetupSchema, req.body);
     const userId = req.user!.id;
 
     const { data: order } = await supabase.from('orders').select('*').eq('id', id).single();
@@ -197,9 +200,26 @@ export const arrangeMeetup = asyncHandler<AuthenticatedRequest>(async (req, res)
     if (order.order_type !== 'meetup') throw badRequest('Not a meetup order');
     if (!isOrderStatus(order.status)) throw badRequest(`Unknown order status "${order.status}"`);
 
+    if (!['paid','escrow_held','meetup_arranged','pending_payment'].includes(order.status) || order.seller_confirmed_at || order.buyer_confirmed_at) throw conflict('Order changed');
+    if (!input.acceptId) {
+        if (!input.time || !(Date.parse(input.time) > Date.now())) throw badRequest('Choose a future time');
+        const proposal = { ...input, id: randomUUID(), by: userId };
+        const { data, error } = await supabase.from('orders').update({ meetup_proposal: proposal })
+            .eq('id', id).eq('status', order.status).is('seller_confirmed_at', null).is('buyer_confirmed_at', null).select().maybeSingle();
+        if (error) throw error;
+        if (!data) throw conflict('Order changed');
+        await notifyProposal({ userId: order.buyer_id === userId ? order.seller_id : order.buyer_id,
+            type:'order_event', orderId:id, title:'Nueva propuesta de encuentro', body:input.location, data:{ event:'meetup_proposed' } });
+        res.json({order:data});
+        return;
+    }
+    const proposal = order.meetup_proposal;
+    if (!proposal || proposal.id !== input.acceptId || proposal.by === userId || !(Date.parse(proposal.time) > Date.now())) throw conflict('Proposal changed or expired');
+    const { location, time, lat, lng } = proposal;
     const meetupPatch = {
+        meetup_proposal: null,
         meetup_location: location, meetup_time: time ?? null, meetup_location_lat: lat ?? null, meetup_location_lng: lng ?? null,
-        meetup_confirmed_by_buyer: false, meetup_confirmed_by_seller: false,
+        meetup_confirmed_by_buyer: true, meetup_confirmed_by_seller: true,
     };
     const timeline = {
         event_type: 'meetup_arranged', description: `Meetup Arranged: ${location}`, created_by: userId, metadata: { location, time },
@@ -210,14 +230,14 @@ export const arrangeMeetup = asyncHandler<AuthenticatedRequest>(async (req, res)
         // Unpaid online order: keep the meetup details but stay in pending_payment until the money arrives.
         const { data, error } = await supabase.from('orders')
             .update({ ...meetupPatch, updated_at: new Date().toISOString() })
-            .eq('id', id).eq('status', 'pending_payment').select();
+            .eq('id', id).eq('status', 'pending_payment').eq('meetup_proposal->>id', proposal.id).select();
         if (error) throw error;
         if (!data?.length) throw conflict('Order changed state; please reload and try again');
         updatedOrder = data[0];
         await supabase.from('order_timeline').insert({ order_id: id, ...timeline });
     } else {
         // paid / escrow_held / meetup_arranged → meetup_arranged; anything else is rejected by the state machine.
-        const outcome = await transitionOrder({ orderId: id, from: order.status, to: 'meetup_arranged', patch: meetupPatch, timeline });
+        const outcome = await transitionOrder({ orderId: id, from: order.status, to: 'meetup_arranged', patch: meetupPatch, where: q => q.eq('meetup_proposal->>id', proposal.id).is('seller_confirmed_at', null).is('buyer_confirmed_at', null), timeline });
         if (!outcome.ok) {
             const message = outcome.code === 400 ? `Cannot arrange a meetup for an order in status "${order.status}"` : outcome.error;
             throw new HttpError(outcome.code, message);

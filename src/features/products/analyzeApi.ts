@@ -16,5 +16,5 @@ export interface ProductAnalysis {
  * Ask the backend to describe a product photo. The Gemini key lives server-side only;
  * the browser never talks to Gemini directly.
  */
-export const analyzeProductImage = (imageBase64: string, language: Language) =>
-    api.post<ProductAnalysis>('/api/analyze', { image: imageBase64, language }, { auth: 'required' });
+export const analyzeProductImage = (imageBase64: string, language: Language, otherImages:string[]=[],note='',currency='MXN') =>
+    api.post<ProductAnalysis>('/api/analyze', { image: imageBase64, language, otherImages,note,currency }, { auth: 'required' });

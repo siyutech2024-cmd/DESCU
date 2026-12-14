@@ -34,7 +34,8 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ user }) => {
         };
     }, [orders, user]);
 
-    const requested = params.get('role');
+    const focus = orders.find(o=>o.id===params.get('id'));
+    const requested = focus ? focus.seller_id===user?.id?'seller':'buyer' : params.get('role');
     // Default to whichever side has something waiting on the user.
     const role: Role = requested === 'seller' || requested === 'buyer'
         ? requested
@@ -73,7 +74,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ user }) => {
                 })}
             </div>
 
-            <OrderList role={role} currentUser={user} />
+            <OrderList focusId={focus?.id} role={role} currentUser={user} />
 
             <div className="mt-8 flex justify-center">
                 <Button variant="secondary" onClick={() => navigate('/')}>{t('orders.keep_shopping')}</Button>

@@ -677,6 +677,8 @@ export const zh: TranslationTable = {
   'notif.order.disputed.buyer': '已发起纠纷',
   'notif.order.disputed.seller': '你的订单有纠纷',
   'notif.order.auto_release_reminder.buyer': '请确认收货：2 天后自动放款',
+  'notif.price_drop': '降价至 {price} {currency}',
+  'notif.search_match': '有 {count} 件新商品符合你的条件',
   'notif.offer.proposed': '收到出价 {price}',
   'notif.offer.accepted': '你的出价 {price} 已被接受',
   'notif.offer.rejected': '你的出价被拒绝',

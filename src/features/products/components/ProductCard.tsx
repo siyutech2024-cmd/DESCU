@@ -48,9 +48,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFa
       to={`/product/${product.id}`}
       onClick={handleCardClick}
       aria-label={localizedTitle}
-      className={`group relative flex h-full flex-col overflow-hidden rounded-2xl bg-white border shadow-sm transition-[box-shadow,transform] duration-200 hover:shadow-md active:scale-[0.99] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${product.isPromoted ? 'border-amber-200' : 'border-gray-100'}`}
+      className={`group relative flex h-full flex-col overflow-hidden rounded-2xl bg-white border shadow-sm transition-[box-shadow,transform] duration-200 hover:shadow-md active:scale-[0.99] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${product.isPromoted ? 'ring-1 ring-amber-200' : 'border-gray-100'}`}
     >
-      <div className="relative aspect-square w-full overflow-hidden bg-gray-100">
+      <div className="relative aspect-square rounded-2xl w-full overflow-hidden flex-shrink-0 bg-gray-100">
         <img
           src={getOptimizedImageUrl(product.images[0], 'thumbnail')}
           alt=""
@@ -73,7 +73,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFa
             aria-label={t('nav.favorites')}
             aria-pressed={!!isFavorite}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleFavorite(product); }}
-            className={`absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-colors active:scale-90 ${isFavorite ? 'text-brand-600' : 'text-gray-400 hover:text-brand-600'}`}
+            className={`absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-colors active:scale-90 ${isFavorite ? 'text-brand-600' : 'text-gray-400 hover:text-brand-600'}`}
           >
             <Heart size={16} className={isFavorite ? 'fill-current' : ''} />
           </button>
@@ -92,15 +92,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFa
         )}
       </div>
 
-      <div className="flex flex-1 flex-col p-2.5 md:p-3.5">
-        <h4 className="mb-1.5 line-clamp-2 min-h-[2.5em] text-xs md:text-sm font-bold leading-tight text-gray-800 transition-colors group-hover:text-brand-700">
-          {localizedTitle}
-        </h4>
+      <div className="flex flex-1 flex-col px-1 pt-2 pb-3 md:px-2">
         <div className="mt-auto">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-base md:text-lg font-black tracking-tight text-gray-900 tabular-nums">{formatCurrency(product.price, productCurrency)}</span>
+            <span className="text-lg md:text-xl font-black tracking-tight text-gray-900 tabular-nums">{formatCurrency(product.price, productCurrency)}</span>
             {ships && <Truck size={14} className="text-gray-400 flex-shrink-0" aria-label={t('delivery.shipping')} />}
           </div>
+        <h4 className="mt-0.5 line-clamp-2 text-sm font-medium leading-tight text-gray-800 transition-colors group-hover:text-brand-700">
+          {localizedTitle}
+        </h4>
           {showDual && <p className="text-[10px] md:text-xs font-bold text-gray-400 tabular-nums">≈ {formatCurrency(convertedPrice, targetCurrency)}</p>}
           {place && <p className="mt-1 truncate text-[11px] text-gray-500">{place}</p>}
         </div>

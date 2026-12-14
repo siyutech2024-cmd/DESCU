@@ -41,7 +41,7 @@ export const REGIONS: ReadonlyArray<RegionInfo & { code: Region }> = (Object.key
     ...REGION_CONFIG[code],
 }));
 
-import { useLanguage } from '@/i18n';
+
 
 /** Language a region maps to when the user actively switches region. */
 export const REGION_LANGUAGE: Record<Region, Language> = {
@@ -54,7 +54,7 @@ export const REGION_LANGUAGE: Record<Region, Language> = {
 };
 
 export const RegionProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const { setLanguage } = useLanguage();
+
     const [region, setRegionState] = useState<Region>(() => {
         const saved = localStorage.getItem('app_region') as Region;
         return (saved && REGION_CONFIG[saved]) ? saved : 'MX';
@@ -78,8 +78,8 @@ export const RegionProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     // The initial mount/hydration must NOT override the persisted `app_language`.
     const setRegion = useCallback((next: Region) => {
         setRegionState(next);
-        setLanguage(REGION_LANGUAGE[next]);
-    }, [setLanguage]);
+
+    }, []);
 
     const currency = REGION_CONFIG[region].currency;
 
@@ -110,7 +110,7 @@ export const RegionProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             style: 'currency',
             currency: curr,
             minimumFractionDigits: 0,
-            maximumFractionDigits: 0,
+            maximumFractionDigits: 2,
         }).format(price);
     };
 

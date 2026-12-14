@@ -33,9 +33,11 @@ describe('mapApiProduct', () => {
         expect(product.distance).toBeCloseTo(0, 5);
     });
 
-    it('falls back to the origin coordinates when the row has none', () => {
+    it('never substitutes the viewer position or an invented distance for missing data', () => {
         const product = mapApiProduct({ ...row, latitude: undefined, longitude: undefined }, { latitude: 1, longitude: 2 });
-        expect(product.location).toEqual({ latitude: 1, longitude: 2 });
+        expect(product.location).toEqual({ latitude: 0, longitude: 0 });
+        expect(product.distance).toBeUndefined();
+        expect(product.condition).toBeUndefined();
     });
 
     it('leaves distance undefined without an origin', () => {

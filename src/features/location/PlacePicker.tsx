@@ -14,13 +14,14 @@ interface PlacePickerProps {
     /** Rank places around this point first (e.g. where the item is). */
     near?: { lat: number; lng: number } | null;
     inputId?: string;
+    requirePin?: boolean;
 }
 
 /**
  * Choose a meeting point: search for a place, use the device position, or keep the typed text
  * as it is. A chosen place shows on a real map; typed text is kept without a pin.
  */
-export const PlacePicker: React.FC<PlacePickerProps> = ({ value, onChange, country, near, inputId }) => {
+export const PlacePicker: React.FC<PlacePickerProps> = ({ value, onChange, country, near, inputId,requirePin }) => {
     const { t, language } = useLanguage();
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<Place[] | null>(null);
@@ -113,7 +114,7 @@ export const PlacePicker: React.FC<PlacePickerProps> = ({ value, onChange, count
                         </li>
                     ))}
                     {results.length === 0 && <li className="px-3 py-2.5 text-xs text-gray-500">{t('meetup.place_no_results')}</li>}
-                    {typed && (
+                    {typed && !requirePin && (
                         <li>
                             <button type="button" onClick={() => choose({ label: typed })} className="w-full flex items-start gap-3 px-3 py-2.5 text-left hover:bg-gray-50 focus:outline-none focus-visible:bg-brand-50 transition-colors">
                                 <Pencil size={16} className="mt-0.5 flex-shrink-0 text-gray-400" />

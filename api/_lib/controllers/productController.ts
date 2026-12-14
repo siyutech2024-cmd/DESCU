@@ -1,7 +1,7 @@
 import type { Request } from 'express';
 import { supabase } from '../db/supabase.js';
 import { t } from '../utils/i18n.js';
-import { asyncHandler, conflict, forbidden, notFound, parseBody, parseParams, parseQuery, unauthorized } from '../lib/http.js';
+import { HttpError, asyncHandler, conflict, forbidden, notFound, parseBody, parseParams, parseQuery, unauthorized } from '../lib/http.js';
 import { resolveViewer, type AuthenticatedRequest } from '../middleware/userAuth.js';
 import { CreateProductSchema, ListProductsQuerySchema, ProductIdParamSchema, REVIEWED_PRODUCT_FIELDS, UpdateOwnProductSchema, UpdateOwnProductStatusSchema, type ListProductsQuery, type ProductSort } from '../schemas/products.js';
 import { categoryVariants, normalizeCategory } from '../domain/categories.js';
@@ -27,6 +27,7 @@ export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res)
         seller_avatar: typeof body.seller_avatar === 'string' ? body.seller_avatar : null,
         // Verification is an admin-granted attribute (identity review); clients cannot self-award it
         seller_verified: await isUserVerified(user.id),
+        condition: body.condition ?? null,
         title: body.title,
         description: body.description || '',
         price: body.price,
@@ -110,7 +111,10 @@ export const getProducts = asyncHandler<Request>(async (req, res) => {
     if (!seller_id && (!status || status === 'active')) {
         const searched = await searchProducts(query);
         if (searched) return res.json(searched.map(publicProduct));
-        // search_products not installed yet → fall through to the plain listing below
+        // Only an unfiltered request can safely fall back to the legacy listing.
+        if (query.q || query.max_price != null || query.min_price != null || query.delivery || query.radius_km || query.sort || query.country || query.lat != null) {
+            throw new HttpError(503,'Search unavailable');
+        }
     }
 
     const viewer = status && status !== 'active' ? await resolveViewer(req) : null;

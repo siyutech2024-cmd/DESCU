@@ -1,3 +1,4 @@
+import {useCopy} from '@/i18n/useCopy';
 import { useMutation } from '@tanstack/react-query';
 import type { Product, User } from '@/types';
 import { useLanguage } from '@/i18n';
@@ -15,6 +16,7 @@ interface Options {
 
 /** Publish a new listing, enriching it with a reverse-geocoded location first. */
 export const useCreateProduct = (user: User | null, { onCreated }: Options = {}) => {
+    const c=useCopy();
     const { t, language } = useLanguage();
 
     const mutation = useMutation({
@@ -29,6 +31,7 @@ export const useCreateProduct = (user: User | null, { onCreated }: Options = {})
             }
 
             return createProduct({
+                condition:input.condition,
                 seller_id: user.id,
                 seller_name: user.name,
                 seller_email: user.email,
@@ -56,7 +59,7 @@ export const useCreateProduct = (user: User | null, { onCreated }: Options = {})
         },
         onSuccess: (product) => {
             onCreated?.(product);
-            notify.success(t('toast.product_published'));
+            notify.success(c('Enviado a revisión','Submitted for review','已提交审核'));
         },
         onError: (error) => {
             console.error('[products] create failed:', error);

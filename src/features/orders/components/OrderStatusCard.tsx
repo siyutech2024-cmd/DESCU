@@ -1,3 +1,5 @@
+import { MeetupProposal } from './MeetupProposal';
+import { useCopy } from '@/i18n/useCopy';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -39,6 +41,7 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { t } = useLanguage();
+    const c = useCopy();
     const locale = useLocale();
     const { formatCurrency } = useRegion();
     const isBuyer = currentUser.id === order.buyer_id;
@@ -106,12 +109,13 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
     /** Location / time of the meetup with an Arrange / Update button. */
     const renderMeetupDetails = () => {
         const hasDetails = !!order.meetup_location;
-        const canArrange = !CLOSED_STATUSES.includes(order.status);
+        const canArrange = !order.buyer_confirmed_at && !order.seller_confirmed_at && !CLOSED_STATUSES.includes(order.status);
         const point = { lat: order.meetup_location_lat, lng: order.meetup_location_lng };
         // Directions to the pin when there is one; otherwise a map search for the written place.
         const mapsUrl = !hasDetails ? null : hasCoords(point) ? directionsUrl(point.lat, point.lng) : mapSearchUrl(order.meetup_location!);
         return (
             <div className="rounded-xl border border-gray-100 bg-gray-50 p-3.5">
+                <MeetupProposal order={order} userId={currentUser.id} />
                 <div className="flex items-start gap-3">
                     <span className="w-9 h-9 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center flex-shrink-0"><MapPin size={18} /></span>
                     <div className="flex-1 min-w-0">
@@ -160,7 +164,7 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
                 <div className="divide-y divide-gray-100">
                     {row(`${t('orders.you')} (${isBuyer ? t('orders.role_buyer') : t('orders.role_seller')})`, !!myConfirmation,
                         <Button size="sm" onClick={handleConfirm} loading={isLoading} variant={isArmed ? 'danger' : 'primary'}>
-                            {isArmed ? t('orders.confirm_receipt_again') : isMeetup ? t('orders.confirm_meetup') : t('orders.confirm_receipt')}
+                            {isArmed ? t('orders.confirm_receipt_again') : isMeetup ? order.payment_method === 'cash' ? isBuyer ? c('Ya pagué y recibí','Paid and received','已付现并收货') : c('Ya cobré y entregué','Received cash and delivered','已收款并交货') : t('orders.confirm_meetup') : t('orders.confirm_receipt')}
                         </Button>)}
                     {row(isBuyer ? t('orders.role_seller') : t('orders.role_buyer'), !!otherConfirmation)}
                 </div>
@@ -171,6 +175,7 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
 
     const renderContent = () => {
         if (isMeetup) {
+            if (MEETUP_PENDING_STATUSES.includes(order.status) && order.meetup_location) return <>{renderMeetupDetails()}{renderConfirmation()}</>;
             if (MEETUP_PENDING_STATUSES.includes(order.status) || order.status === 'pending_payment') return renderMeetupDetails();
             if (order.status === 'meetup_arranged') return <>{renderMeetupDetails()}{renderConfirmation()}</>;
             if (CONFIRMABLE_STATUSES.includes(order.status)) return renderConfirmation();
@@ -193,8 +198,8 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
                     {productData?.images?.[0] ? <img src={productData.images[0]} alt="" className="w-full h-full object-cover" /> : <Package size={24} className="text-gray-300" />}
                 </span>
                 <span className="flex-1 min-w-0">
-                    <span className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 min-w-0">
+                    <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <span className="flex flex-wrap items-center gap-2">
                             <Chip tone={orderStatusTone(order.status)}>{orderStatusLabel(order.status, t, { paymentMethod: order.payment_method })}</Chip>
                             <span className="hidden sm:inline text-[11px] text-gray-400 font-mono">#{order.id.slice(0, 8)}</span>
                         </span>

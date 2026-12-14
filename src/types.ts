@@ -134,6 +134,7 @@ export interface Order {
   seller_fee?: number | null;
   total_amount: number;
   currency: string;
+  meetup_proposal?: {id:string; by:string; location:string; time:string; lat?:number; lng?:number} | null;
   meetup_location?: string;
   meetup_location_lat?: number | null;
   meetup_location_lng?: number | null;

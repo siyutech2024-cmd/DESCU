@@ -12,7 +12,7 @@ export default defineConfig({
   server: {
     proxy: {
       // Local API server (see server/dev.ts)
-      '/api': {
+      '^/api/(?!_lib/)': {
         target: 'http://localhost:3000',
         changeOrigin: true,
       },

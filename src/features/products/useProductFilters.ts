@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { Coordinates, Product } from '@/types';
 import { useRegion } from '@/contexts/RegionContext';
-import { calculateDistance } from '@/services/utils';
+
 
 /**
  * Display-side shaping of the feed. Search, category, sorting and paging happen on the
@@ -16,7 +16,7 @@ export const useProductFilters = (products: Product[], origin: Coordinates | nul
         // Local-market rule: outside "Global", only show items priced in the region's currency.
         if (region !== 'Global') list = list.filter(p => (p.currency || 'MXN') === regionCurrency);
         if (!origin) return list;
-        return list.map(p => ({ ...p, distance: calculateDistance(origin, p.location) }));
+        return list;
     }, [products, origin, region, regionCurrency]);
 
     return { filteredProducts };

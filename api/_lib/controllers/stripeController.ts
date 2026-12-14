@@ -2,9 +2,9 @@ import { supabase } from '../db/supabase.js';
 import { getStripe, stripePublishableKey, currentStripeProblems } from '../lib/stripe.js';
 import { HttpError, asyncHandler, badRequest, forbidden, notFound, parseBody } from '../lib/http.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
-import { AWAITING_PAYMENT_STATUSES, isAwaitingPayment, toCents } from '../domain/orders.js';
-import { transitionOrder } from '../services/orderTransitionService.js';
-import { processStripeEvent } from '../services/stripeWebhookService.js';
+import { isAwaitingPayment, toCents } from '../domain/orders.js';
+
+import { processStripeEvent, markOrderPaid } from '../services/stripeWebhookService.js';
 import { ConfirmPaymentSchema, CreatePaymentIntentSchema } from '../schemas/stripe.js';
 import { verifyStripeSignature } from './paymentController.js';
 
@@ -187,9 +187,12 @@ export const createPaymentIntent = asyncHandler<AuthenticatedRequest>(async (req
         payment_method_types: ['card'],
         metadata: { order_id: order.id, buyer_id: order.buyer_id, seller_id: order.seller_id },
         description: `Order ${order.id}`,
-    });
+    }, {idempotencyKey:`descu-order-intent-${order.id}`});
 
-    await supabase.from('orders').update({ stripe_payment_intent_id: paymentIntent.id }).eq('id', orderId);
+    const {data:saved,error}=await supabase.from('orders').update({ stripe_payment_intent_id: paymentIntent.id })
+        .eq('id', orderId).eq('status',order.status).select('id').maybeSingle();
+    if(error) throw error;
+    if(!saved) throw new HttpError(409,'Order changed');
     await supabase.from('order_timeline').insert({
         order_id: orderId, event_type: 'payment_intent_created', description: 'Payment Intent Created', created_by: userId,
     });
@@ -210,6 +213,7 @@ export const confirmPayment = asyncHandler<AuthenticatedRequest>(async (req, res
     if (!existing) throw notFound('Order not found');
     if (existing.buyer_id !== userId) throw forbidden('Unauthorized');
     if (existing.payment_method !== 'online') throw badRequest('This order is paid in cash');
+    if (existing.payment_captured && existing.stripe_payment_intent_id===paymentIntentId) return res.json({success:true,order:existing,alreadyProcessed:true});
     if (existing.payment_captured === true || !isAwaitingPayment(existing.status)) {
         throw badRequest(`Order is not awaiting payment (status: ${existing.status})`);
     }
@@ -227,20 +231,9 @@ export const confirmPayment = asyncHandler<AuthenticatedRequest>(async (req, res
         throw badRequest('Payment does not match this order');
     }
 
-    const outcome = await transitionOrder({
-        orderId,
-        from: AWAITING_PAYMENT_STATUSES,
-        to: 'paid',
-        patch: { payment_captured: true, stripe_payment_intent_id: paymentIntent.id },
-        where: q => q.eq('buyer_id', userId).or('payment_captured.is.null,payment_captured.eq.false'),
-        timeline: { event_type: 'payment_confirmed', description: 'Payment Confirmed', created_by: userId, metadata: { payment_intent_id: paymentIntentId } },
-    });
-    if (!outcome.ok) {
-        // The webhook usually wins this race; the order is paid either way.
-        const { data: current } = await supabase.from('orders').select('*').eq('id', orderId).maybeSingle();
-        if (current?.payment_captured) return res.json({ success: true, order: current, alreadyProcessed: true });
-        throw new HttpError(outcome.code, outcome.error);
-    }
-
-    res.json({ success: true, order: outcome.order });
+    await markOrderPaid({orderId, paymentIntentId, amountReceivedCents:paymentIntent.amount_received,
+        isEscrow:paymentIntent.metadata?.escrow==='true', platformFeeCents:null, source:'confirm-payment'});
+    const { data: current } = await supabase.from('orders').select('*').eq('id', orderId).maybeSingle();
+    if (!current?.payment_captured || current.stripe_payment_intent_id !== paymentIntent.id) throw new HttpError(409,'Payment verification pending');
+    res.json({success:true, order:current});
 });

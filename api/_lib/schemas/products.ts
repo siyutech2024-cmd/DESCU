@@ -15,6 +15,7 @@ const optionalText = (max: number) => z.string().max(max).nullable().optional();
  * they come from the verified auth user / are admin-granted. Unknown keys are stripped.
  */
 export const CreateProductSchema = z.object({
+    condition:z.enum(['new','used']).optional(),
     seller_name: optionalText(200),
     // Avatars can be long provider URLs; truncate like before instead of rejecting the listing.
     seller_avatar: z.string().transform(s => s.slice(0, 2000)).nullable().optional(),
@@ -72,6 +73,9 @@ export type ListProductsQuery = z.infer<typeof ListProductsQuerySchema>;
 
 /** Body of POST /api/analyze — a (data-URL or raw) base64 JPEG plus the UI language for the generated copy. */
 export const AnalyzeImageSchema = z.object({
+    otherImages:z.array(z.string().max(2000000)).max(4).default([]),
+    currency:z.string().regex(/^[A-Z]{3}$/).default('MXN'),
+    note:z.string().max(500).default(''),
     image: z.string().min(1, 'Image data is required').max(15_000_000),
     language: z.enum(PRODUCT_LANGUAGES).optional().catch(undefined),
 });

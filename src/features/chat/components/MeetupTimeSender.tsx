@@ -8,6 +8,7 @@ import { Button, ChoiceChip, Field, inputClass } from '@/components/ui/primitive
 
 interface MeetupTimeSenderProps {
     open: boolean;
+    suggestedTime?: string;
     conversationId: string;
     productTitle?: string;
     onSent?: () => void;
@@ -19,7 +20,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** Bottom sheet to propose a meetup date/time (+ optional place and note). */
-export const MeetupTimeSender: React.FC<MeetupTimeSenderProps> = ({ open, conversationId, productTitle, onSent, onClose }) => {
+export const MeetupTimeSender: React.FC<MeetupTimeSenderProps> = ({ open, suggestedTime, conversationId, productTitle, onSent, onClose }) => {
     const { t } = useLanguage();
     const locale = useLocale();
     const [date, setDate] = useState('');
@@ -27,6 +28,14 @@ export const MeetupTimeSender: React.FC<MeetupTimeSenderProps> = ({ open, conver
     const [location, setLocation] = useState('');
     const [note, setNote] = useState('');
     const [isSending, setIsSending] = useState(false);
+
+    React.useEffect(()=>{
+        if(open&&suggestedTime){
+            const d=new Date(suggestedTime);
+            setDate(localDate(d));
+            setTime(pad(d.getHours())+':'+pad(d.getMinutes()));
+        }
+    },[open,suggestedTime]);
 
     const days = useMemo(() => Array.from({ length: 7 }, (_, i) => {
         const d = new Date();
@@ -51,6 +60,7 @@ export const MeetupTimeSender: React.FC<MeetupTimeSenderProps> = ({ open, conver
         setIsSending(true);
         try {
             const when = new Date(`${date}T${time}`);
+            if (!(when.getTime()>Date.now())) {notify.error(t('meetup.time_past'));return;}
             await sendRichMessage(conversationId, 'meetup_time', {
                 datetime: when.toISOString(), date, time,
                 location: location.trim() || t('meetup.location_tbd'),
@@ -86,6 +96,7 @@ export const MeetupTimeSender: React.FC<MeetupTimeSenderProps> = ({ open, conver
                 <Field label={t('meetup.select_time')}>
                     <select value={time} onChange={e => setTime(e.target.value)} className={inputClass}>
                         <option value="">{t('meetup.select_time_placeholder')}</option>
+                        {time && !times.includes(time) && <option value={time}>{time}</option>}
                         {times.map(v => <option key={v} value={v}>{v}</option>)}
                     </select>
                 </Field>

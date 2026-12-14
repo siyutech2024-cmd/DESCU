@@ -15,10 +15,14 @@ export interface ListProductsParams {
     q?: string;
     /** Viewer position: the server sorts by distance when known. */
     near?: { latitude: number; longitude: number } | null;
+    max_price?:number;
+    radius_km?:number;
+    delivery?:'meetup'|'shipping';
+    country?:string;
     sort?: 'relevance' | 'newest' | 'nearest' | 'price_asc' | 'price_desc';
 }
 
-export const listProducts = ({ language, page, limit = PRODUCTS_PAGE_SIZE, sellerId, category, q, near, sort }: ListProductsParams, signal?: AbortSignal) =>
+export const listProducts = ({ language, page, limit = PRODUCTS_PAGE_SIZE, sellerId, category, q, near, sort, max_price,radius_km,delivery,country }: ListProductsParams, signal?: AbortSignal) =>
     api.get<ApiProduct[]>('/api/products', {
         params: {
             lang: language,
@@ -30,7 +34,7 @@ export const listProducts = ({ language, page, limit = PRODUCTS_PAGE_SIZE, selle
             // Rounded to ~1 km: enough for sorting, and keeps the cache key stable while the GPS settles.
             lat: near ? Math.round(near.latitude * 100) / 100 : undefined,
             lng: near ? Math.round(near.longitude * 100) / 100 : undefined,
-            sort,
+            sort, max_price,radius_km,delivery,country,
         },
         signal,
     });
@@ -41,6 +45,7 @@ export const getProduct = (id: string, language: Language, signal?: AbortSignal)
 /** Payload accepted by POST /api/products. */
 export interface CreateProductPayload {
     seller_id: string;
+    condition?:'new'|'used';
     seller_name: string;
     seller_email: string;
     seller_avatar: string;

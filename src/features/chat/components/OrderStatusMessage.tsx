@@ -102,7 +102,7 @@ export const OrderStatusMessage: React.FC<OrderStatusMessageProps> = ({ content,
 
             <CardFooter className="flex items-center justify-between gap-3">
                 <span className="text-xs text-gray-400 font-mono">{t('order_msg.order_number', { id: orderId?.slice(0, 8) || '…' })}</span>
-                <Button size="sm" variant="ghost" onClick={() => navigate('/orders')} className="-mr-2 text-brand-700">{t('orders.title')}</Button>
+                <Button size="sm" variant="ghost" onClick={() => navigate('/orders?id='+orderId)} className="-mr-2 text-brand-700">{t('orders.title')}</Button>
             </CardFooter>
         </MessageCard>
     );

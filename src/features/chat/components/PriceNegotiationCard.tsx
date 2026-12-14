@@ -1,3 +1,5 @@
+import { useCopy } from '@/i18n/useCopy';
+import { previewSellerPayout } from '@/lib/pricing';
 import React, { useState } from 'react';
 import { Tag, CheckCircle, XCircle, RefreshCw, Clock } from 'lucide-react';
 import { api, ApiError } from '@/lib/api/client';
@@ -19,6 +21,7 @@ interface PriceNegotiationCardProps {
         currency?: string;
     };
     isSeller: boolean;
+    actionable?:boolean;
     onUpdate?: () => void;
 }
 
@@ -26,7 +29,7 @@ const STATUS_TONE: Record<PriceNegotiationCardProps['content']['status'], ChipTo
     pending: 'warning', accepted: 'success', rejected: 'neutral', countered: 'info',
 };
 
-export const PriceNegotiationCard: React.FC<PriceNegotiationCardProps> = ({ content, isSeller, onUpdate }) => {
+export const PriceNegotiationCard: React.FC<PriceNegotiationCardProps> = ({ content, isSeller, actionable=true, onUpdate }) => {
     const { negotiationId, originalPrice = 0, proposedPrice = 0, counterPrice, productTitle, status, finalPrice, currency = 'MXN' } = content;
     const { t } = useLanguage();
     const { formatCurrency } = useRegion();
@@ -34,6 +37,8 @@ export const PriceNegotiationCard: React.FC<PriceNegotiationCardProps> = ({ cont
     const [counterInput, setCounterInput] = useState('');
     const [showCounterInput, setShowCounterInput] = useState(false);
 
+    const c=useCopy();
+    const preview=previewSellerPayout(Number(counterInput)||Number(proposedPrice));
     const money = (v: number) => formatCurrency(v, currency);
     const discount = originalPrice > 0 ? Math.round((1 - proposedPrice / originalPrice) * 100) : 0;
 
@@ -83,7 +88,7 @@ export const PriceNegotiationCard: React.FC<PriceNegotiationCardProps> = ({ cont
                 )}
             </div>
 
-            {status === 'pending' && isSeller && !showCounterInput && (
+            {actionable && status === 'pending' && isSeller && !showCounterInput && (
                 <CardFooter className="grid grid-cols-2 gap-2">
                     <Button size="sm" onClick={() => handleRespond('accept')} loading={isResponding} icon={<CheckCircle size={16} />} className="col-span-2">{t('nego.action.accept')}</Button>
                     <Button size="sm" variant="secondary" onClick={() => setShowCounterInput(true)} disabled={isResponding} icon={<RefreshCw size={16} />}>{t('nego.action.counter')}</Button>
@@ -91,6 +96,7 @@ export const PriceNegotiationCard: React.FC<PriceNegotiationCardProps> = ({ cont
                 </CardFooter>
             )}
 
+            {actionable && isSeller && status==='pending' && currency==='MXN' && <p className="text-xs px-3 py-2">{c('Recibes en línea','Online net','线上预计实收')} · {money(preview.payout)}</p>}
             {showCounterInput && (
                 <CardFooter className="space-y-2">
                     <div className="relative">
@@ -126,7 +132,11 @@ export const PriceNegotiationCard: React.FC<PriceNegotiationCardProps> = ({ cont
                 <CardFooter><p className="text-sm text-gray-500">{t('nego.success.rejected')}</p></CardFooter>
             )}
             {status === 'countered' && !isSeller && counterPrice !== undefined && (
-                <CardFooter className="bg-blue-50/60"><p className="text-sm text-blue-800">{t('nego.success.countered')} <span className="font-bold">{money(counterPrice)}</span></p></CardFooter>
+                <CardFooter className="space-y-2"><p>{t('nego.success.countered')} {money(counterPrice)}</p>
+                {actionable && <><p className="text-xs">{c('Aceptar no genera un cobro','Accepting does not charge you','接受仅确认价格，不会扣款')}</p>
+                <Button block loading={isResponding} onClick={()=>handleRespond('accept')}>{t('nego.action.accept')} {money(counterPrice)}</Button>
+                <Button block variant="ghost" disabled={isResponding} onClick={()=>handleRespond('reject')}>{t('nego.action.reject')}</Button></>}
+                </CardFooter>
             )}
         </MessageCard>
     );

@@ -11,6 +11,15 @@ export const requiresAction = (order: Order, userId: string): boolean => {
     const isSeller = order.seller_id === userId;
     if (!isBuyer && !isSeller) return false;
 
+    if (
+        order.meetup_proposal &&
+        !order.buyer_confirmed_at &&
+        !order.seller_confirmed_at &&
+        Date.parse(order.meetup_proposal.time) > Date.now() &&
+        ['pending_payment', 'paid', 'escrow_held', 'meetup_arranged'].includes(order.status)
+    ) {
+        return order.meetup_proposal.by !== userId;
+    }
     if (isBuyer && (order.status === 'shipped' || order.status === 'delivered')) return true;
 
     if (order.order_type === 'meetup' && order.status === 'meetup_arranged') {
@@ -18,7 +27,8 @@ export const requiresAction = (order: Order, userId: string): boolean => {
         return !myConfirmation;
     }
 
-    if (isSeller && order.order_type === 'shipping' && (order.status === 'paid' || order.status === 'escrow_held')) return true;
+    if (isSeller && order.order_type === 'shipping' && (order.status === 'paid' || order.status === 'escrow_held'))
+        return true;
 
     return false;
 };

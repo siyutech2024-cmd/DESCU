@@ -8,7 +8,7 @@ import globals from 'globals';
  * Formatting is left to the editor. `npm run lint` runs in CI.
  */
 export default tseslint.config(
-    { ignores: ['dist', 'dist-gallery', 'scripts', 'android', 'ios', 'node_modules', 'coverage', 'public', '**/*.cjs'] },
+    { ignores: ['_to_delete_*', 'dist', 'dist-gallery', 'scripts', 'android', 'ios', 'node_modules', 'coverage', 'public', '**/*.cjs'] },
     js.configs.recommended,
     ...tseslint.configs.recommended,
     {

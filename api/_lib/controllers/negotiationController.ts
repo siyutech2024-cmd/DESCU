@@ -120,10 +120,16 @@ export const respondToNegotiation = asyncHandler<AuthenticatedRequest>(async (re
     if (negError) throw negError;
     if (!negotiation) throw notFound('Negotiation not found');
 
-    // Only the recorded seller may respond, and only once.
-    if (negotiation.seller_id !== userId) throw forbidden('Only seller can respond');
-    if (negotiation.status !== 'pending') throw badRequest('Negotiation already processed');
-
+    // A counter is a seller offer: only its original buyer can settle it.
+    const counter = negotiation.status === 'countered';
+    if (counter) {
+        if (negotiation.buyer_id !== userId || action === 'counter') throw forbidden('Only the buyer may accept or decline this counter');
+        if (action === 'accept' && !(Number(negotiation.counter_price) > 0 && Number(negotiation.counter_price) <= Number(negotiation.original_price))) throw badRequest('Invalid price');
+    } else {
+        if (negotiation.seller_id !== userId) throw forbidden('Only seller can respond');
+        if (negotiation.status !== 'pending') throw badRequest('Negotiation already processed');
+    }
+    if (action === 'counter' && Number(counterPrice) > Number(negotiation.original_price)) throw badRequest('Invalid price');
     const { data: product } = await supabase
         .from('products')
         .select('title')
@@ -137,6 +143,7 @@ export const respondToNegotiation = asyncHandler<AuthenticatedRequest>(async (re
         negotiationId: id,
         originalPrice: negotiation.original_price,
         proposedPrice: negotiation.offered_price,
+        respondedAt: now,
         productTitle: product?.title || 'Unknown Product',
         status,
     };
@@ -144,8 +151,10 @@ export const respondToNegotiation = asyncHandler<AuthenticatedRequest>(async (re
     let responseText: string;
     switch (action) {
         case 'accept': {
-            messageContent.finalPrice = negotiation.offered_price;
-            responseText = `✅ ${negotiation.offered_price}`;
+            const finalPrice = counter ? negotiation.counter_price : negotiation.offered_price;
+            messageContent.finalPrice = finalPrice;
+            if (counter) updateData.offered_price = finalPrice;
+            responseText = `✅ ${finalPrice}`;
             // The agreed price applies to THIS buyer's order only (orderController.createOrder
             // picks it up); the public listing price is untouched.
             break;
@@ -161,11 +170,12 @@ export const respondToNegotiation = asyncHandler<AuthenticatedRequest>(async (re
             break;
     }
 
-    const { error: updateError } = await supabase
+    const { data: changed, error: updateError } = await supabase
         .from('price_negotiations')
         .update(updateData)
-        .eq('id', id);
+        .eq('id', id).eq('status', negotiation.status).select('id').maybeSingle();
     if (updateError) throw updateError;
+    if (!changed) throw badRequest('Negotiation already processed');
 
     const { error: msgError } = await supabase.from('messages').insert({
         conversation_id: negotiation.conversation_id,
@@ -179,9 +189,9 @@ export const respondToNegotiation = asyncHandler<AuthenticatedRequest>(async (re
     if (msgError) console.error(`[Negotiation] Failed to insert response message for ${id}:`, msgError);
     const offerTitles = { accept: 'Aceptaron tu oferta', reject: 'Rechazaron tu oferta', counter: 'Te hicieron una contraoferta' } as const;
     await createNotifications([{
-        userId: negotiation.buyer_id, type: 'offer_event', title: offerTitles[action], body: product?.title ?? '',
+        userId: counter ? negotiation.seller_id : negotiation.buyer_id, type: 'offer_event', title: offerTitles[action], body: product?.title ?? '',
         productId: negotiation.product_id, conversationId: negotiation.conversation_id,
-        data: { event: status, price: action === 'counter' ? counterPrice : negotiation.offered_price, productTitle: product?.title ?? null },
+        data: { event: status, price: action === 'counter' ? counterPrice : messageContent.finalPrice ?? negotiation.offered_price, productTitle: product?.title ?? null },
     }]);
 
     // Flip the status on the original proposal card so the buyer's chat reflects the outcome.
@@ -198,7 +208,7 @@ export const respondToNegotiation = asyncHandler<AuthenticatedRequest>(async (re
             const updatedContent = JSON.parse(originalMsg.content);
             updatedContent.status = status;
             if (action === 'counter') updatedContent.counterPrice = counterPrice;
-            if (action === 'accept') updatedContent.finalPrice = negotiation.offered_price;
+            if (action === 'accept') updatedContent.finalPrice = messageContent.finalPrice;
 
             await supabase
                 .from('messages')

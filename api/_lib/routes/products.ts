@@ -1,7 +1,16 @@
 import { Router } from 'express';
 import { analyzeImage } from '../controllers/aiController.js';
-import { createProduct, deleteOwnProduct, getProducts, getProductById, updateOwnProduct, updateOwnProductStatus } from '../controllers/productController.js';
+import {
+    createProduct,
+    deleteOwnProduct,
+    getProducts,
+    getProductById,
+    updateOwnProduct,
+    updateOwnProductStatus,
+} from '../controllers/productController.js';
 import { requireAuth } from '../middleware/userAuth.js';
+import { interpret, listSaved, save, updateSaved, matchSaved } from '../controllers/discoveryController.js';
+import { requireCronSecret } from '../controllers/cronController.js';
 
 /** Product catalogue + AI image analysis. */
 export const productsRouter = Router();
@@ -13,3 +22,10 @@ productsRouter.get('/api/products/:id', getProductById);
 productsRouter.patch('/api/products/:id/status', requireAuth, updateOwnProductStatus);
 productsRouter.patch('/api/products/:id', requireAuth, updateOwnProduct);
 productsRouter.delete('/api/products/:id', requireAuth, deleteOwnProduct);
+
+productsRouter.post('/api/search-intent', requireAuth, interpret);
+productsRouter.get('/api/saved-searches', requireAuth, listSaved);
+productsRouter.post('/api/saved-searches', requireAuth, save);
+productsRouter.patch('/api/saved-searches/:id', requireAuth, updateSaved);
+productsRouter.delete('/api/saved-searches/:id', requireAuth, updateSaved);
+productsRouter.get('/api/cron/saved-searches', requireCronSecret, matchSaved);

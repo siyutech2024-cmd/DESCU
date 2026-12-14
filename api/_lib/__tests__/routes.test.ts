@@ -28,6 +28,7 @@ const collectRoutes = (app: any): Route[] => {
 };
 
 const EXPECTED_ROUTES = [
+    'POST /api/search-intent','GET /api/saved-searches','POST /api/saved-searches','PATCH /api/saved-searches/:id','DELETE /api/saved-searches/:id','GET /api/cron/saved-searches',
     'GET /', 'GET /api/health',
     'POST /api/analyze', 'GET /api/products', 'POST /api/products', 'GET /api/products/:id', 'PATCH /api/products/:id/status', 'PATCH /api/products/:id', 'DELETE /api/products/:id',
     'POST /api/conversations', 'DELETE /api/conversations/:conversationId',

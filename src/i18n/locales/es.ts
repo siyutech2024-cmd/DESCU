@@ -677,6 +677,8 @@ export const es: TranslationTable = {
   'notif.order.disputed.buyer': 'Disputa abierta',
   'notif.order.disputed.seller': 'Disputa abierta en tu pedido',
   'notif.order.auto_release_reminder.buyer': 'Confirma la recepción: el pago se libera en 2 días',
+  'notif.price_drop': 'Bajó a {price} {currency}',
+  'notif.search_match': 'Nuevas coincidencias ({count})',
   'notif.offer.proposed': 'Recibiste una oferta de {price}',
   'notif.offer.accepted': 'Aceptaron tu oferta de {price}',
   'notif.offer.rejected': 'Rechazaron tu oferta',
