@@ -405,17 +405,22 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                             size="md"
                             words={{
                                 title: {
-                                    text: draft.title || c('…¿qué es?', '…what is it?', '……这是什么？'),
+                                    text: draft.title || c('…¿qué?', '…what?', '……什么？'),
                                     label: c('Qué es', 'What it is', '是什么'),
                                     panel: close => <Choices<string> options={[]} value={undefined} onPick={() => undefined} custom={{ placeholder: c('Marca, modelo, tamaño…', 'Brand, model, size…', '品牌、型号、尺寸…'), submitLabel: c('Listo', 'Done', '好了'), initial: draft.title, maxLength: 200, onSubmit: title => { change({ title }); close(); } }} />,
                                 },
                                 grade: {
-                                    text: gradeName || c('¿en qué estado?', 'in what condition?', '成色怎样？'),
+                                    text: gradeName || (draft.title ? c('¿en qué estado?', 'in what condition?', '成色怎样？') : c('¿En qué estado?', 'In what condition?', '成色怎样？')),
                                     label: c('Estado', 'Condition', '成色'),
                                     panel: close => <Choices options={grades} value={draft.grade || undefined} onPick={grade => { change({ grade }); close(); }} />,
                                 },
                             }}
-                            render={w => (language === 'zh' ? <>这是{w('title')}，{w('grade')}。</> : language === 'en' ? <>It’s {w('title')}, {w('grade')}.</> : <>Es {w('title')}, {w('grade')}.</>)}
+                            render={w => {
+                                // A word that is still a question brings its own punctuation.
+                                const and = draft.title ? c(', ', ', ', '，') : c(' ', ' ', '');
+                                const end = gradeName ? c('.', '.', '。') : '';
+                                return <>{c('Es ', 'It’s ', '这是')}{w('title')}{and}{w('grade')}{end}</>;
+                            }}
                         />
                         <p className="mt-1 text-sm text-gray-600">
                             {!user ? c('Entra y lo escribo yo. O toca lo rosa y hazlo a mano.', 'Sign in and I write it. Or tap the pink words and do it yourself.', '登录后我来写，或者点粉色的字自己填。')
