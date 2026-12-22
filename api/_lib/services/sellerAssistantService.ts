@@ -183,7 +183,7 @@ export const answerMessage = async ({ conversationId, productId, buyerId, messag
     const answer = await generateJson<AssistantAnswer>({
         contents: prompt(facts, talk),
         config: { responseMimeType: 'application/json', responseSchema: REPLY_SCHEMA as never, temperature: 0.3 },
-    });
+    }, 'light');
     const language: ReplyLanguage = answer.language === 'en' || answer.language === 'zh' ? answer.language : 'es';
     const reply = checkedReply(answer.reply, { asking: Number(product.price) });
     const needsSeller = answer.needsSeller === true || (typeof answer.reply === 'string' && answer.reply.trim().length > 1 && !reply);

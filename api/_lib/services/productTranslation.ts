@@ -31,7 +31,7 @@ Keep brand and model names as they are. Return ONLY JSON in exactly this shape:
 Title: ${title}
 Description: ${description}`;
     try {
-        const result = await generateJson<ProductTranslations>({ contents: prompt, config: { temperature: 0.2 } });
+        const result = await generateJson<ProductTranslations>({ contents: prompt, config: { temperature: 0.2 } }, 'quick');
         if (!isValid(result)) {
             console.error('[Translation] Malformed translation result');
             return null;

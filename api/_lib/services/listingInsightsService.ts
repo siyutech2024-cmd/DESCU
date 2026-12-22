@@ -93,7 +93,7 @@ q at most 8 words, a at most 20 words, both in ${LANGUAGE_NAME[lang]}. JSON only
             ],
         },
         config: { responseMimeType: 'application/json', responseSchema: SCHEMA as never, temperature: 0.2 },
-    }));
+    }, 'quick'));
 };
 
 const quickAnswers = async (p: InsightProduct, lang: InsightLanguage): Promise<QuickAnswer[]> => {
@@ -142,6 +142,6 @@ a at most 30 words, in ${LANGUAGE_NAME[lang]}. JSON only: {"a": string, "known":
             responseMimeType: 'application/json', temperature: 0.2,
             responseSchema: { type: 'OBJECT', properties: { a: { type: 'STRING' }, known: { type: 'BOOLEAN' } }, required: ['a', 'known'] } as never,
         },
-    });
+    }, 'quick');
     return cleanAnswers({ questions: [{ ...raw, q: question }] })[0] ?? { q: question, a: '', known: false };
 };

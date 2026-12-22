@@ -110,7 +110,7 @@ category: one of ${WHOLESALE_CATEGORIES.join(', ')}. shops: which of these shops
                 required: ['title_es', 'title_zh', 'description_es', 'category', 'shops'],
             } as never,
         },
-    });
+    }, 'light');
     const parsed = Suggestion.safeParse(raw);
     if (!parsed.success) throw new HttpError(502, 'No usable suggestion');
     res.json(parsed.data);

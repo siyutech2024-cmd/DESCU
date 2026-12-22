@@ -83,7 +83,7 @@ export const understand = async (text: string, language: SpokenLanguage, heard: 
     const key = JSON.stringify([language, text.toLowerCase(), heard]);
     const before = known.get(key);
     if (before) return before;
-    const raw = await withTimeout(generateJson<unknown>({ contents: instruction(text, language, heard), config: { temperature: 0 } }), 9000, 'Understanding');
+    const raw = await withTimeout(generateJson<unknown>({ contents: instruction(text, language, heard), config: { temperature: 0 } }, 'quick'), 9000, 'Understanding');
     const meaning = cleanUnderstanding(raw);
     if (meaning) {
         if (known.size >= KNOWN_MAX) known.delete(known.keys().next().value!);

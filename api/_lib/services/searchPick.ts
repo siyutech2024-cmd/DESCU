@@ -69,6 +69,6 @@ ${candidates.map((p, i) => describeCandidate(p, i + 1)).join('\n')}`;
     const raw = await withTimeout(generateJson<unknown>({
         contents: { parts: [...photos.map(p => ({ inlineData: p.photo })), { text }] },
         config: { temperature: 0.2 },
-    }), 14_000, 'Picking');
+    }, 'quick'), 14_000, 'Picking');
     return readPick(raw, candidates.map(p => p.id));
 };
