@@ -133,6 +133,11 @@ export const isPlainThing = (text: string): boolean => {
   return t.length > 0 && t.length <= 40 && t.split(/\s+/).length <= 3 && !TALK.test(t);
 };
 
+/** The wish is about how it looks, so the photos have to be looked at, not only read about. */
+export const aboutLooks = (wish = ''): boolean =>
+  /\b(?:bonit|lind|hermos|bell|chid|cute|pretty|beautiful|nice|good.?looking|elegant|modern|vintage|retro|minimal|color|colour|roj|azul|verde|amarill|negr|blanc|ros[ai]|morad|gris|caf[eé]|naranja|dorad|platead|red|blue|green|yellow|black|white|pink|purple|gr[ae]y|brown|orange|gold|silver|stripe|flor|flower)/i.test(wish) ||
+  /看|漂亮|美|可爱|时尚|高级|复古|简约|色|花|款式|样子/.test(wish);
+
 /** Everything asked for, in one line, for the assistant that reads the results. */
 export const wantedInWords = (v: Criteria): string =>
   [

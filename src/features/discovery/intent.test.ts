@@ -1,4 +1,4 @@
-import { isPlainThing, nextSearch, parseIntent, readAlone, searchFromParams, searchPath, sellOffer, sellSubject, wantedInWords, wishOf } from './intent';
+import { aboutLooks, isPlainThing, nextSearch, parseIntent, readAlone, searchFromParams, searchPath, sellOffer, sellSubject, wantedInWords, wishOf } from './intent';
 import { commonWords } from './commonThings';
 test.each([
   ['Busco una bici hasta $1,500, a 5 km en persona', 'bici', 'meetup'],
@@ -94,3 +94,4 @@ test.each([
   ['Bicicletas', 'bicicleta'], ['手机', 'celular'], ['headphones', 'audífonos'], ['lentes', 'lentes'], ['蓝牙耳机', 'audífonos bluetooth'], ['Xbox', 'xbox'], ['sillón', 'sofá'], ['zapatos', 'zapato'],
 ])('%s is a common thing: %s', (name, first) => expect(commonWords(name)[0]).toBe(first));
 test('what the device does not know has no words', () => expect([commonWords('telescopio'), commonWords(''), commonWords('自行车灯')]).toEqual([[], [], []]));
+test.each([['bonita', true], ['好看的', true], ['roja', true], ['para correr', false], ['给女儿', false], ['8 años', false], [undefined, false]])('"%s" is about looks: %s', (wish, looks) => expect(aboutLooks(wish)).toBe(looks));

@@ -82,8 +82,9 @@ export const toOpenAiContent = (contents: unknown, coarse = false): OpenAiPart[]
     if (typeof contents === 'string') return [{ type: 'text', text: contents }];
     const parts = (contents as { parts?: unknown[] } | null)?.parts ?? [];
     return parts.flatMap((part): OpenAiPart[] => {
-        const p = part as { text?: string; inlineData?: { mimeType?: string; data?: string } };
+        const p = part as { text?: string; inlineData?: { mimeType?: string; data?: string }; fileData?: { fileUri?: string } };
         if (typeof p.text === 'string') return [{ type: 'text', text: p.text }];
+        if (p.fileData?.fileUri) return [{ type: 'image_url', image_url: { url: p.fileData.fileUri, ...(coarse ? { detail: 'low' as const } : {}) } }];
         if (p.inlineData?.data) {
             return [{ type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType || 'image/jpeg'};base64,${p.inlineData.data}`, ...(coarse ? { detail: 'low' as const } : {}) } }];
         }

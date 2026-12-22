@@ -31,12 +31,13 @@ describe('what somebody means', () => {
 
 describe('which listing to open first', () => {
     const ids = ['a', 'b', 'c'];
-    it('turns numbers into listings and leads with the best one', () => {
-        expect(readPick({ fits: [3, 1, 3, 9], best: 1, why: ' Es  la única. ' }, ids)).toEqual({ fits: ['a', 'c'], best: 'a', why: 'Es la única.' });
+    it('leads with the best one and leaves out what does not belong', () => {
+        expect(readPick({ best: 2, not: [3, 9], why: ' Es  la única. ' }, ids)).toEqual({ fits: ['b', 'a'], best: 'b', why: 'Es la única.' });
+        expect(readPick({ best: '1', not: 'x', why: 'Ok' }, ids)).toEqual({ fits: ['a', 'b', 'c'], best: 'a', why: 'Ok' });
     });
     it('never recommends without a reason or outside the list', () => {
-        expect(readPick({ fits: [2], best: 2, why: '' }, ids)).toEqual({ fits: ['b'], best: null, why: '' });
-        expect(readPick({ fits: [], best: 7, why: 'x' }, ids)).toEqual({ fits: [], best: null, why: '' });
+        expect(readPick({ best: 2, not: [], why: '' }, ids)).toEqual({ fits: ['b', 'a', 'c'], best: null, why: '' });
+        expect(readPick({ best: 7, not: [], why: 'x' }, ids)).toEqual({ fits: [], best: null, why: '' });
         expect(readPick(null, ids)).toEqual({ fits: [], best: null, why: '' });
     });
     it('describes a listing with facts only', () => {

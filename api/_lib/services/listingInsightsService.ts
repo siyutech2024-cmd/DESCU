@@ -63,10 +63,15 @@ const facts = (p: InsightProduct) => ({
     condition: p.condition ?? 'not stated', delivery: p.delivery_type ?? 'not stated', city: p.city ?? 'not stated', photos: p.images?.length ?? 0,
 });
 
-/** First photo as inline data; null when it cannot be fetched quickly. Only our own storage is read. */
-export const loadPhoto = async (url: string | undefined): Promise<{ mimeType: string; data: string } | null> => {
+/** Only photos in our own storage are read or passed on. */
+export const isOwnPhoto = (url: string): boolean => {
     const base = process.env.SUPABASE_URL?.replace(/\/+$/, '');
-    if (!url || !base || !url.startsWith(`${base}/storage/v1/object/public/`)) return null;
+    return !!base && url.startsWith(`${base}/storage/v1/object/public/`);
+};
+
+/** First photo as inline data; null when it cannot be fetched quickly. */
+export const loadPhoto = async (url: string | undefined): Promise<{ mimeType: string; data: string } | null> => {
+    if (!url || !isOwnPhoto(url)) return null;
     try {
         const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
         const type = (res.headers.get('content-type') ?? '').split(';')[0];
