@@ -38,7 +38,8 @@ booted() { [ -n "$PHONE" ] && [ "$("$ADB" -s "$PHONE" shell getprop sys.boot_com
 make_phone() {
   local api="${1%%/*}" abi="${1##*/}" tag
   tag="${1#*/}"; tag="${tag%%/*}"
-  local cpu="$abi"
+  local cpu="$abi" RAM=3072
+  [ "$(($(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824))" -ge 16 ] && RAM=4096
   [ "$abi" = arm64-v8a ] && cpu=arm64
   rm -rf "$OWN"; mkdir -p "$OWN/descu.avd"
   printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=%s\n' "$OWN/descu.avd" "$api" >"$OWN/descu.ini"
@@ -64,7 +65,7 @@ hw.lcd.density=420
 hw.lcd.height=2400
 hw.lcd.width=1080
 hw.mainKeys=no
-hw.ramSize=2048
+hw.ramSize=$RAM
 image.sysdir.1=system-images/$1/
 tag.id=$tag
 vm.heapSize=256
@@ -73,6 +74,33 @@ INI
 
 PHONE="$(running)"
 STARTED=""
+# start_phone GPU: true once it has started up.
+start_phone() {
+  "$EMULATOR" -avd "$NAME" -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$1" >"$OUT/emulator.log" 2>&1 &
+  STARTED=$!
+  for _ in $(seq 1 80); do
+    kill -0 "$STARTED" 2>/dev/null || return 1
+    PHONE="$(running)"
+    booted && return 0
+    sleep 3
+  done
+  return 1
+}
+stop_phone() {
+  [ -n "$STARTED" ] || return
+  [ -n "$PHONE" ] && "$ADB" -s "$PHONE" emu kill >/dev/null 2>&1
+  for _ in $(seq 1 20); do kill -0 "$STARTED" 2>/dev/null || break; sleep 1; done
+  kill "$STARTED" 2>/dev/null
+  STARTED=""; PHONE=""
+}
+# Leave nothing running and nothing behind, however this ends.
+finish() {
+  [ -n "$STARTED" ] || return
+  stop_phone
+  [ -n "$ADB_WAS_ON" ] || "$ADB" kill-server >/dev/null 2>&1
+  rm -rf "$OWN"
+}
+trap finish EXIT
 if [ -z "$PHONE" ]; then
   NAME="$("$EMULATOR" -list-avds 2>/dev/null | grep -Ev '^(INFO|WARNING|ERROR)|^$' | head -1)"
   if [ -z "$NAME" ]; then
@@ -84,54 +112,44 @@ if [ -z "$PHONE" ]; then
     NAME=descu
   fi
   echo "  正在启动模拟器 ${NAME}（在后台，不会弹出窗口）"
-  "$EMULATOR" -avd "$NAME" -no-window -no-audio -no-boot-anim -no-snapshot >"$OUT/emulator.log" 2>&1 &
-  STARTED=$!
+  # The computer's own graphics are much faster; not every computer can lend them to a hidden window.
+  start_phone host || { stop_phone; start_phone auto; } || { echo "  模拟器没有启动成功："; tail -5 "$OUT/emulator.log"; exit 1; }
 fi
-# Leave nothing running and nothing behind, however this ends.
-finish() {
-  [ -n "$STARTED" ] || return
-  [ -n "$PHONE" ] && "$ADB" -s "$PHONE" emu kill >/dev/null 2>&1
-  for _ in $(seq 1 20); do kill -0 "$STARTED" 2>/dev/null || break; sleep 1; done
-  kill "$STARTED" 2>/dev/null
-  [ -n "$ADB_WAS_ON" ] || "$ADB" kill-server >/dev/null 2>&1
-  rm -rf "$OWN"
-}
-trap finish EXIT
-for _ in $(seq 1 100); do
-  PHONE="$(running)"
-  booted && break
-  [ -z "$STARTED" ] || kill -0 "$STARTED" 2>/dev/null || break
-  sleep 3
-done
-booted || { echo "  模拟器没有启动成功："; tail -5 "$OUT/emulator.log"; exit 1; }
 
 phone() { "$ADB" -s "$PHONE" "$@"; }
-screen() { phone exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '\n'; }
-# picture NAME [SECONDS]: wait, then keep what is on screen and the words the phone reads there.
-picture() {
-  sleep "${2:-2}"
-  phone exec-out screencap -p >"$OUT/$1.png"
-  screen >"$OUT/$1.xml"
-  echo "  已截图 $1"
+# What is on screen, as the phone would read it aloud: kept in $NOW.
+NOW="$OUT/.now"
+read_screen() { phone exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '\n' >"$NOW"; }
+named() { grep -iE "(text|content-desc|hint)=\"($1)\"" "$NOW" | head -1; }
+# see "One|Other" [SECONDS]: wait until something with one of those names is on screen.
+see() {
+  local end=$(($(date +%s) + ${2:-25}))
+  while :; do
+    read_screen
+    [ -n "$(named "$1")" ] && return 0
+    [ "$(date +%s)" -ge "$end" ] && { echo "  等了 ${2:-25} 秒没看到: $1"; return 1; }
+    sleep 1
+  done
 }
-# tap "One|Other" [X Y]: the middle of the first thing on screen with one of those names; when the
-# phone cannot read the screen, the point X Y (in hundredths of its width and height).
-tap() {
-  local at size x="${2:-}" y="${3:-}"
-  at="$(screen | grep -iE "(text|content-desc)=\"($1)\"" | head -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')"
-  if [ -z "$at" ] && [ -n "$y" ]; then
-    size="$(phone shell wm size | sed -E 's/.* ([0-9]+)x([0-9]+).*/\1 \2/' | tail -1)"
-    echo "  按位置点: $1"
-    phone shell input tap $((${size% *} * x / 100)) $((${size#* } * y / 100))
-    return 0
-  fi
-  [ -n "$at" ] || { echo "  屏幕上没找到: $1"; return 1; }
+press_named() {
+  local at
+  at="$(named "$1" | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')"
   # shellcheck disable=SC2086
   set -- $at
   phone shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
-back() { phone shell input keyevent KEYCODE_BACK; }
+# tap "One|Other" [SECONDS]: wait for it, then press its middle.
+tap() { see "$1" "${2:-15}" && press_named "$1"; }
+# picture NAME [SECONDS]: keep what is on screen and its words.
+picture() {
+  sleep "${2:-1}"
+  phone exec-out screencap -p >"$OUT/$1.png"
+  read_screen; cp "$NOW" "$OUT/$1.xml"
+  echo "  已截图 $1"
+}
+back() { phone shell input keyevent KEYCODE_BACK; sleep 1; }
 open_app() { phone shell am start -W -n "$APP/.MainActivity" >>"$OUT/start.txt" 2>&1; }
+in_front() { phone shell dumpsys activity activities | grep -m1 -E 'ResumedActivity' | sed -E 's/.* ([a-z0-9_.]+)\/.*/\1/'; }
 internet() {
   if [ "$1" = on ]; then
     phone shell cmd connectivity airplane-mode disable >/dev/null 2>&1
@@ -144,8 +162,21 @@ internet() {
 
 # ---------- The app ----------
 
+HOME_FIELD='¿Qué buscas o vendes\?|Looking for or selling\?|想找什么，或卖什么？'
+SEARCH_FIELD='Más barato, con envío…|Cheaper, shipped…|便宜点、要邮寄…'
+ALLOW='While using the app|Mientras la app está en uso|Mientras se usa la app|使用时允许|仅在使用该应用时允许|Allow|Permitir|允许'
+
 { phone shell getprop ro.build.version.release; phone shell getprop ro.product.cpu.abi
-  phone shell dumpsys webviewupdate | grep -m1 'Current WebView'; } >"$OUT/phone.txt" 2>&1
+  phone shell dumpsys webviewupdate | grep -m1 'Current WebView package'; } >"$OUT/phone.txt" 2>&1
+phone shell settings put global hide_error_dialogs 1
+for what in window_animation_scale transition_animation_scale animator_duration_scale; do phone shell settings put global $what 0; done
+# A new phone is busy with itself for a few minutes after its first start.
+echo "  等模拟器安静下来"
+for _ in $(seq 1 48); do
+  load="$(phone shell cat /proc/loadavg 2>/dev/null | cut -d. -f1)"
+  [ "${load:-99}" -lt 5 ] && break
+  sleep 5
+done
 phone uninstall "$APP" >/dev/null 2>&1
 phone install -r "$APK" 2>&1 | tail -1
 internet on
@@ -153,54 +184,79 @@ phone logcat -c
 
 open_app
 picture 01-start 0
-picture 02-home 12
+see "$HOME_FIELD" 90
+picture 02-home
 
-if tap 'Hablar|Talk|语音输入' 79 93; then
-  picture 03-may-I-listen 3
-  tap 'While using the app|Mientras la app está en uso|Mientras se usa la app|Allow|Permitir|使用时允许|仅在使用该应用时允许'
-  picture 04-listening 2
-  back
-  picture 05-back-stops-listening 3
+if tap 'Hablar|Talk|语音输入'; then
+  see "$ALLOW" 20; picture 03-may-I-listen
+  press_named "$ALLOW"
+  see 'Te escucho…|I.{1,6}m listening…|我在听…' 15
+  picture 04-listening
+  picture 05-nobody-spoke 9
 fi
 
-if tap '¿Qué buscas o vendes\?|Looking for or selling\?|想找什么，或卖什么？' 45 93; then
+if tap "$HOME_FIELD"; then
   picture 06-keyboard 3
   phone shell input text 'bici'
   phone shell input keyevent KEYCODE_ENTER
-  picture 07-search 9
+  see "$SEARCH_FIELD" 30
+  picture 07-search 7
+  back; see "$HOME_FIELD" 15
+  picture 08-back-to-home
+fi
+
+if tap 'MX.[0-9,]+'; then
+  see 'Comprar|Buy|购买|买下' 20
+  picture 09-listing 3
+  back; see "$HOME_FIELD" 15
+fi
+
+if tap 'Usar una foto|Use a photo|用照片'; then
+  see 'Elegir de mis fotos|Choose from my photos|从相册选' 10
+  picture 10-photo-search
   back
-  picture 08-back-to-home 3
 fi
 
 if tap 'Vender|Sell|卖闲置'; then
-  picture 09-sell 4
-  back
-  picture 10-back-closes-sell 2
+  if tap 'Tomar foto|Camera|拍照' 15; then
+    see "$ALLOW" 15; picture 11-may-I-use-the-camera
+    press_named "$ALLOW"
+    picture 12-camera 12
+    echo "camera in front: $(in_front)" >>"$OUT/start.txt"
+    back; [ "$(in_front)" = "$APP" ] || back
+  fi
+  picture 13-sell
+  back; see "$HOME_FIELD" 10
 fi
 
 if tap 'Entrar|Login|登录'; then
-  picture 11-sign-in 3
-  tap '.*Google.*' && picture 12-google 8
-  back
-  sleep 2
+  see '.*Google.*' 10
+  picture 14-sign-in
+  press_named '.*Google.*'
+  picture 15-google 15
+  echo "sign-in in front: $(in_front)" >>"$OUT/start.txt"
+  for _ in 1 2 3; do [ "$(in_front)" = "$APP" ] && break; back; done
 fi
 
 open_app
-back; back; back
-sleep 2
-{ echo "after leaving with the back button:"; phone shell dumpsys activity activities | grep -m2 -E 'ResumedActivity'; } >>"$OUT/start.txt"
+for n in 1 2 3 4; do
+  back
+  [ "$(in_front)" = "$APP" ] || { echo "left the app after $n x back" >>"$OUT/start.txt"; break; }
+done
 
 internet off
 phone shell am force-stop "$APP"
 open_app
-picture 13-no-internet 8
+see '.*sin internet.*|.*offline.*|没有网络了。' 40
+picture 16-no-internet
 back
-sleep 1
-{ echo "back on the offline page:"; phone shell dumpsys activity activities | grep -m2 -E 'ResumedActivity'; } >>"$OUT/start.txt"
+echo "back without internet, in front: $(in_front)" >>"$OUT/start.txt"
 open_app
 internet on
-picture 14-internet-again 20
+see "$HOME_FIELD" 120
+picture 17-internet-again
 
 phone logcat -d -v time >"$OUT/log.txt" 2>&1
-grep -E 'FATAL EXCEPTION|AndroidRuntime' "$OUT/log.txt" | head -5
+grep -E 'FATAL EXCEPTION|ANR in|Displayed com.venya' "$OUT/log.txt" | cut -c1-200 | head -12
+rm -f "$NOW"
 echo "  截图在 $OUT"
