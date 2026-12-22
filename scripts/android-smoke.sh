@@ -61,7 +61,7 @@ picture() {
 # tap "One|Other": the middle of the first thing on screen with one of those names.
 tap() {
   local at
-  at="$(screen | grep -E "(text|content-desc)=\"($1)\"" | head -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')"
+  at="$(screen | grep -iE "(text|content-desc)=\"($1)\"" | head -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')"
   [ -n "$at" ] || { echo "  屏幕上没找到: $1"; return 1; }
   # shellcheck disable=SC2086
   set -- $at
