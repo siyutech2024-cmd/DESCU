@@ -59,7 +59,7 @@ settings; locally put them in `.env`.
   The old GitHub Actions workflow was disabled by GitHub for inactivity and is no longer needed.
 - **Gemini**: model ids are configuration — `GEMINI_MODEL` (default `gemini-2.5-flash`) and
   `GEMINI_FALLBACK_MODELS`; a retired model falls through to the next one (`api/_lib/lib/gemini.ts`).
-- **Android**: [docs/android/ANDROID_BUILD_GUIDE.md](docs/android/ANDROID_BUILD_GUIDE.md).
+- **Android**: [docs/android/ANDROID_BUILD_GUIDE.md](docs/android/ANDROID_BUILD_GUIDE.md). Store listing and data safety answers: [docs/android/PLAY_STORE.md](docs/android/PLAY_STORE.md).
   Copy `android/keystore.properties.example` → `android/keystore.properties` and place the
   release keystore at `android/app/descu-release.jks`. **Signing material is git-ignored —
   keep it out of the repository.**
