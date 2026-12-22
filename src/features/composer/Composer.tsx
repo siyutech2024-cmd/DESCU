@@ -30,7 +30,7 @@ export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSel
     const c = useCopy();
     const { language } = useLanguage();
     const { requireUser } = useAuth();
-    const { status, understand, look, cancel } = useSearchIntent();
+    const { status, prepare, understand, look, cancel } = useSearchIntent();
     const explain = useDictationProblem();
     const [text, setText] = useState('');
     const [said, setSaid] = useState('');
@@ -65,6 +65,12 @@ export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSel
         onDone: (heardText, others) => { setText(heardText); void send(heardText, others); },
         onProblem: p => setProblem(explain(p)),
     });
+    // A pause while typing or talking is enough to start working out what it means.
+    const saying = voice.listening ? voice.heard : text;
+    useEffect(() => {
+        const timer = setTimeout(() => prepare(saying), 550);
+        return () => clearTimeout(timer);
+    }, [saying, prepare]);
     const talk = (lang: Language) => { cancel(); setProblem(''); setText(''); spokenLanguage = lang; voice.listen(lang); };
 
     const searchByPhoto = async () => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api/client';
 import { useLanguage } from '@/i18n';
+import type { Language } from '@/types';
 import { compressImage, fileToBase64 } from '@/services/utils';
 import { isPlainThing, parseIntent, readAlone, wishOf, type Criteria, type Wish } from './intent';
 import { fetchMeaning, meaningKey, type Meaning } from './understanding';
@@ -14,6 +15,16 @@ const criteriaOf = ({ q, wish, min_price, max_price, radius_km, delivery, sort }
     ...(radius_km ? { radius_km } : {}), ...(delivery ? { delivery } : {}), ...(sort ? { sort } : {}),
 });
 
+const PATIENCE_MS = 8000;
+const saidKey = (language: Language, text: string) => ['said', language, text.trim().toLowerCase()] as const;
+
+/** Read on the spot: a plain name, or an everyday request the device understands whole. null: ask the assistant. */
+const readHere = (text: string): Understood | null => {
+    if (isPlainThing(text)) return { kind: 'buy', q: text.trim() };
+    const alone = wishOf(text) === 'buy' ? readAlone(text) : null;
+    return alone && { kind: 'buy', ...alone };
+};
+
 /**
  * Turns what somebody typed, said or photographed into what they mean. A plain name is a search
  * already and everyday requests are read on the spot; anything else goes to the assistant, and if
@@ -25,28 +36,39 @@ export const useSearchIntent = () => {
     const client = useQueryClient();
     const [status, setStatus] = useState<IntentStatus>('idle');
     const request = useRef(0);
-    const abort = useRef<AbortController | null>(null);
-    const forget = useCallback(() => { request.current++; abort.current?.abort(); abort.current = null; }, []);
+    const forget = useCallback(() => { request.current++; }, []);
     useEffect(() => forget, [forget]);
 
     /** Forget whatever is in flight. */
     const cancel = useCallback(() => { forget(); setStatus('idle'); }, [forget]);
 
+    const ask = useCallback((text: string, heard: string[] = []) => client.fetchQuery({
+        queryKey: saidKey(language, text),
+        queryFn: ({ signal }) => fetchMeaning(text, language, heard, signal),
+        staleTime: Infinity,
+        retry: false,
+    }), [client, language]);
+
+    /** Starts thinking while somebody is still typing or talking, so the answer is closer when they finish. */
+    const prepare = useCallback((text: string) => {
+        if (text.trim().length < 6 || wishOf(text) !== 'buy' || readHere(text)) return;
+        void ask(text).catch(() => undefined);
+    }, [ask]);
+
     /** null when it was cancelled. `heard` are other readings of the same speech. */
     const understand = useCallback(async (text: string, heard: string[] = []): Promise<Understood | null> => {
-        const read = (): Understood => ({ kind: wishOf(text), ...parseIntent(text) });
-        if (isPlainThing(text)) { cancel(); return { kind: 'buy', q: text.trim() }; }
-        const alone = wishOf(text) === 'buy' ? readAlone(text) : null;
-        if (alone) { cancel(); return { kind: 'buy', ...alone }; }
+        const here = readHere(text);
+        if (here) { cancel(); return here; }
 
         forget();
         const id = request.current;
-        const control = new AbortController();
-        abort.current = control;
-        const timer = setTimeout(() => control.abort(), 8000);
         setStatus('thinking');
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-            const meaning: Meaning = await fetchMeaning(text, language, heard, control.signal);
+            const meaning: Meaning = await Promise.race([
+                ask(text, heard),
+                new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('The assistant is taking too long')), PATIENCE_MS); }),
+            ]);
             if (id !== request.current) return null;
             // The results page asks for the other words of this thing: it already has them.
             if (meaning.q) client.setQueryData(meaningKey(language, meaning.q), { ...meaning, kind: 'buy', wish: '' });
@@ -55,11 +77,11 @@ export const useSearchIntent = () => {
         } catch {
             if (id !== request.current) return null;
             setStatus('idle');
-            return read();
+            return { kind: wishOf(text), ...parseIntent(text) };
         } finally {
             clearTimeout(timer);
         }
-    }, [language, client, cancel, forget]);
+    }, [language, client, ask, cancel, forget]);
 
     /** null when it was cancelled or the photo could not be read (see `status`). */
     const look = useCallback(async (photo: File): Promise<Criteria | null> => {
@@ -79,5 +101,5 @@ export const useSearchIntent = () => {
         }
     }, [language, forget]);
 
-    return { status, understand, look, cancel };
+    return { status, prepare, understand, look, cancel };
 };
