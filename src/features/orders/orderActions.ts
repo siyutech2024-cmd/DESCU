@@ -27,3 +27,10 @@ export const nextStep = (order: Order, userId: string): OrderStep | null => {
 };
 
 export const requiresAction = (order: Order, userId: string): boolean => nextStep(order, userId) !== null;
+
+export const CLOSED_STATUSES: Order['status'][] = ['completed', 'completed_pending_payout', 'cancelled', 'refunded'];
+/** What waits for this person first, then what is still going on, then what is over; newest first in each. */
+export const waitingFirst = (orders: Order[], userId: string): Order[] => {
+    const rank = (o: Order) => (requiresAction(o, userId) ? 0 : CLOSED_STATUSES.includes(o.status) ? 2 : 1);
+    return [...orders].sort((a, b) => rank(a) - rank(b));
+};

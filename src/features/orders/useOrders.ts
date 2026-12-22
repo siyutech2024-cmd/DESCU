@@ -6,10 +6,9 @@ import { queryKeys } from '@/lib/queryClient';
 import { useAuth } from '@/features/auth';
 import { useLanguage } from '@/i18n';
 import { localTitle } from '@/lib/localTitle';
-import { requiresAction } from './orderActions';
+import { CLOSED_STATUSES, requiresAction } from './orderActions';
 
 const ORDERS_POLL_MS = 30_000;
-const CLOSED_STATUSES: Order['status'][] = ['completed', 'completed_pending_payout', 'cancelled', 'refunded'];
 
 /** The signed-in user's orders (as buyer or seller), polled every 30 s while the tab is visible. */
 export const useOrders = () => {

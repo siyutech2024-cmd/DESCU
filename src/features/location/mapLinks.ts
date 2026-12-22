@@ -11,6 +11,9 @@ export interface PlaceValue { label: string; lat?: number | null; lng?: number |
 export const hasCoords = (p?: { lat?: number | null; lng?: number | null } | null): p is { lat: number; lng: number } =>
     !!p && typeof p.lat === 'number' && typeof p.lng === 'number' && Number.isFinite(p.lat) && Number.isFinite(p.lng);
 
+/** "19.43261, -99.13321": a point somebody shared without a name. Nobody reads those. */
+export const isBarePoint = (label: string): boolean => /^\D{0,14}-?\d{1,3}\.\d{2,}\s*,\s*-?\d{1,3}\.\d{2,}$/.test(label.trim());
+
 /** Compact "street, neighbourhood, city" from a Nominatim address object. */
 export const shortAddress = (a: Record<string, string> | undefined, fallback: string) => {
     if (!a) return fallback;

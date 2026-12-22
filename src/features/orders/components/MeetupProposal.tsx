@@ -6,6 +6,7 @@ import { Order } from '@/types';
 import { api } from '@/lib/api/client';
 import { queryKeys } from '@/lib/queryClient';
 import { notify } from '@/lib/toast';
+import { PlaceName } from '@/features/location/PlaceName';
 import { Button } from '@/components/ui/primitives';
 
 /** A proposal that still waits for an answer. */
@@ -55,7 +56,7 @@ export function MeetupProposal({ order, userId, onChange }: { order: Order; user
                       : c('Nueva propuesta', 'New proposal', '新的约见提议')}
             </p>
             <p className="my-1 break-words">
-                {p.location} ·{' '}
+                <PlaceName label={p.location} /> ·{' '}
                 {new Date(p.time).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
             </p>
             {!expired && (

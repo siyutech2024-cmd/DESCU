@@ -20,6 +20,7 @@ import { RatingModal } from '@/features/users/components/RatingModal';
 import { submitRating } from '@/services/ratingService';
 import { sellerNetOfOrder } from '@/lib/pricing';
 import { MapPreview } from '@/features/location/MapPreview';
+import { PlaceName } from '@/features/location/PlaceName';
 import { directionsUrl, hasCoords, mapSearchUrl } from '@/features/location/places';
 
 interface OrderStatusCardProps {
@@ -125,7 +126,7 @@ export const OrderStatusCard: React.FC<OrderStatusCardProps> = ({ order, current
                     {arranged ? (
                         <>
                             {order.meetup_time && <p className="mt-0.5 text-base font-bold first-letter:uppercase">{when(order.meetup_time)}</p>}
-                            <p className="mt-0.5 break-words text-[15px] leading-[21px]">{order.meetup_location}</p>
+                            <p className="mt-0.5 break-words text-[15px] leading-[21px]"><PlaceName label={order.meetup_location!} /></p>
                         </>
                     ) : (
                         <p className="mt-0.5 text-[15px] leading-[21px]">{MEETUP_PENDING_STATUSES.includes(order.status) ? t('orders.meetup_arrange_hint') : t('orders.meetup_not_arranged')}</p>

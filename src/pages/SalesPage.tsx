@@ -57,9 +57,13 @@ export const SalesPage: React.FC<{ user: User | null; conversations: Conversatio
 
     const count = (k: Tab) => rows.filter(r => r.tab === k).length;
     const waiting = rows.filter(r => needsAnswer(r.note)).length;
+    // Turned down in review: they sit among the ones on sale, but nobody can see them until they are fixed.
+    const hidden = rows.filter(r => r.tab === 'live' && r.p.status !== 'active' && r.p.status !== 'pending_review').length;
+    const onSale = count('live') - hidden;
     const view: Tab = tab ?? (count('live') === 0 && count('paused') > 0 ? 'paused' : 'live');
-    // What waits for an answer goes first; the rest keeps its order (newest first).
-    const list = rows.filter(r => r.tab === view).sort((a, b) => Number(needsAnswer(b.note)) - Number(needsAnswer(a.note)));
+    // What waits for an answer goes first, then what needs fixing; the rest keeps its order (newest first).
+    const urgency = (n: SaleNote) => (needsAnswer(n) ? 0 : n?.kind === 'rejected' ? 1 : 2);
+    const list = rows.filter(r => r.tab === view).sort((a, b) => urgency(a.note) - urgency(b.note));
     const current = chosen ? listings.find(p => p.id === chosen.id) : undefined;
     const close = () => { setChosen(null); if (asked) setParams({}, { replace: true }); };
     const open = (p: MyListing, panel: Panel) => setChosen({ id: p.id, panel });
@@ -119,7 +123,9 @@ export const SalesPage: React.FC<{ user: User | null; conversations: Conversatio
         ? waiting === 1 ? c('Una venta espera tu respuesta.', 'One listing is waiting for you.', '有 1 件在等你回复。') : c(`${waiting} ventas esperan tu respuesta.`, `${waiting} listings are waiting for you.`, `有 ${waiting} 件在等你回复。`)
         : view === 'sold' ? c(count('sold') === 1 ? 'Has vendido un artículo.' : `Has vendido ${count('sold')} artículos.`, count('sold') === 1 ? 'You have sold one item.' : `You have sold ${count('sold')} items.`, `已卖出 ${count('sold')} 件。`)
         : view === 'paused' ? c('En pausa, nadie los ve.', 'Paused, nobody sees them.', '已暂停，别人看不到。')
-        : count('live') === 1 ? c('Tienes un artículo en venta.', 'You have one item on sale.', '你有 1 件在卖。') : c(`Tienes ${count('live')} artículos en venta.`, `You have ${count('live')} items on sale.`, `你有 ${count('live')} 件在卖。`);
+        : hidden > 0 && onSale === 0 ? c(hidden === 1 ? 'Un anuncio no está a la vista.' : `${hidden} anuncios no están a la vista.`, hidden === 1 ? "One listing can't be seen." : `${hidden} listings can't be seen.`, `有 ${hidden} 件买家看不到。`)
+        : hidden > 0 ? c(`${onSale} en venta y ${hidden} por corregir.`, `${onSale} on sale and ${hidden} to fix.`, `${onSale} 件在卖，${hidden} 件要修改。`)
+        : onSale === 1 ? c('Tienes un artículo en venta.', 'You have one item on sale.', '你有 1 件在卖。') : c(`Tienes ${onSale} artículos en venta.`, `You have ${onSale} items on sale.`, `你有 ${onSale} 件在卖。`);
 
     return (
         <main className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-16 pt-1 md:px-6 md:pt-8">
@@ -147,7 +153,7 @@ export const SalesPage: React.FC<{ user: User | null; conversations: Conversatio
                         value={view}
                         onChange={v => { setTab(v); setShown(PAGE); }}
                         options={[
-                            { value: 'live', label: `${c('En venta', 'On sale', '在卖')} ${count('live')}` },
+                            { value: 'live', label: `${c('En venta', 'On sale', '在卖')} ${onSale}` },
                             { value: 'paused', label: `${c('En pausa', 'Paused', '暂停')} ${count('paused')}` },
                             { value: 'sold', label: `${c('Vendido', 'Sold', '已售')} ${count('sold')}` },
                         ]}

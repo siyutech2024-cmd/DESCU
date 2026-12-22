@@ -21,6 +21,7 @@ import { orderStatusLabel, orderStatusTone } from '@/features/orders/orderStatus
 import { useRegion } from '@/contexts/RegionContext';
 import { ReportModal } from '@/features/users/components/ReportModal';
 import { MeetupArrangementModal } from '@/features/orders/components/MeetupArrangementModal';
+import { PlaceName } from '@/features/location/PlaceName';
 import { openInMapsUrl } from '@/features/location/places';
 import { AgentLine, Button, Chip, IconButton, LinkRow } from '@/components/ui/primitives';
 import { getOptimizedImageUrl } from '@/services/imageOptimizer';
@@ -464,7 +465,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
               <span className="min-w-0 flex-1 truncate">
                 {activeOrder.meetup_time &&
                   `${new Date(activeOrder.meetup_time).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · `}
-                {activeOrder.meetup_location}
+                <PlaceName label={activeOrder.meetup_location} />
               </span>
             </a>
           )}

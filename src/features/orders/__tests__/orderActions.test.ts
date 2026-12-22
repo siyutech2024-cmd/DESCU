@@ -1,5 +1,5 @@
 import type { Order } from '@/types';
-import { nextStep, requiresAction } from '../orderActions';
+import { nextStep, requiresAction, waitingFirst } from '../orderActions';
 
 const base: Order = {
     id: 'o1',
@@ -72,5 +72,10 @@ describe('requiresAction', () => {
             expect(requiresAction(order({ status }), 'buyer')).toBe(false);
             expect(requiresAction(order({ status }), 'seller')).toBe(false);
         }
+    });
+
+    it('lists what waits for you first and what is over last', () => {
+        const list = [order({ id: 'over', status: 'cancelled' }), order({ id: 'sent', status: 'shipped', order_type: 'shipping' }), order({ id: 'todo', status: 'meetup_arranged', order_type: 'meetup' }), order({ id: 'todo2', status: 'meetup_arranged', order_type: 'meetup' })];
+        expect(waitingFirst(list, 'seller').map(o => o.id)).toEqual(['todo', 'todo2', 'sent', 'over']);
     });
 });

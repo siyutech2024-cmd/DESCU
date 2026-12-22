@@ -5,6 +5,7 @@ import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
 import { queryKeys } from '@/lib/queryClient';
 import { useOrders } from '@/features/orders';
+import { waitingFirst } from '@/features/orders/orderActions';
 import { useLanguage } from '@/i18n';
 import { useCopy } from '@/i18n/useCopy';
 import { User } from '@/types';
@@ -31,7 +32,7 @@ const OrderList: React.FC<OrderListProps> = ({ role, currentUser, focusId }) => 
     const { orders: allOrders, isLoading } = useOrders();
 
     const orders = useMemo(
-        () => allOrders.filter(o => (!focusId || o.id===focusId) && (role === 'seller' ? o.seller_id === currentUser.id : o.buyer_id === currentUser.id)),
+        () => waitingFirst(allOrders.filter(o => (!focusId || o.id===focusId) && (role === 'seller' ? o.seller_id === currentUser.id : o.buyer_id === currentUser.id)), currentUser.id),
         [allOrders, role, currentUser.id, focusId]
     );
 

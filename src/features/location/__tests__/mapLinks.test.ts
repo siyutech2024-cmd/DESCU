@@ -1,7 +1,11 @@
-import { areaOf, directionsUrl, hasCoords, mapEmbedUrl, mapSearchUrl, openInMapsUrl, placeLabel, searchCountry, shortAddress, townOf } from '../mapLinks';
+import { areaOf, directionsUrl, hasCoords, isBarePoint, mapEmbedUrl, mapSearchUrl, openInMapsUrl, placeLabel, searchCountry, shortAddress, townOf } from '../mapLinks';
 import { toLocalInputValue } from '../../../lib/datetime';
 
 describe('place labels', () => {
+    it('knows a point without a name', () => {
+        expect(['Location: -21.99363, -46.79166', '19.43261,-99.13321', 'Ubicación: 19.43, -99.13'].map(isBarePoint)).toEqual([true, true, true]);
+        expect(['Calle 5, 10', 'Metro Balderas', 'Av. 20 de Noviembre 1.5, 3', ''].map(isBarePoint)).toEqual([false, false, false, false]);
+    });
     it('joins name and address, without repeating the name', () => {
         expect(placeLabel({ name: 'Plaza Carso', address: 'Lago Zurich 245, Ampliación Granada, Ciudad de México' })).toBe('Plaza Carso — Lago Zurich 245, Ampliación Granada, Ciudad de México');
         expect(placeLabel({ name: 'Polanco', address: 'Polanco, Ciudad de México' })).toBe('Polanco, Ciudad de México');
