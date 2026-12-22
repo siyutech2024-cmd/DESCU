@@ -35,18 +35,18 @@ export const ImagesMessage: React.FC<ImagesMessageProps> = ({ content }) => {
 
     return (
         <>
-            <div className={`grid ${cols} gap-1 rounded-2xl overflow-hidden bg-white border border-gray-100 p-1 shadow-sm`}>
+            <div className={`grid ${cols} gap-1 overflow-hidden rounded-[20px]`}>
                 {shown.map((url, idx) => (
                     <button
                         key={`${url}-${idx}`}
                         type="button"
                         onClick={() => setViewer(idx)}
-                        className={`relative overflow-hidden bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${count === 1 ? 'rounded-xl' : 'aspect-square rounded-lg'}`}
+                        className={`relative overflow-hidden bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${count === 1 ? '' : 'aspect-square'}`}
                         aria-label={`${t('chat.preview.image')} ${idx + 1}/${count}`}
                     >
                         <img src={url} alt="" loading="lazy" className={`w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03] ${count === 1 ? 'max-h-72' : ''}`} />
                         {idx === 3 && count > 4 && (
-                            <span className="absolute inset-0 bg-black/55 flex items-center justify-center text-white text-2xl font-black">+{count - 4}</span>
+                            <span className="absolute inset-0 flex items-center justify-center bg-gray-900/60 text-2xl font-bold text-white">+{count - 4}</span>
                         )}
                     </button>
                 ))}
@@ -65,7 +65,7 @@ export const ImagesMessage: React.FC<ImagesMessageProps> = ({ content }) => {
                     )}
                     <img src={images[viewer]} alt="" className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl" onClick={e => e.stopPropagation()} />
                     {count > 1 && (
-                        <span className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs font-bold text-white tabular-nums">{viewer + 1} / {count}</span>
+                        <span className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs font-bold text-white">{viewer + 1} / {count}</span>
                     )}
                 </div>,
                 document.body,

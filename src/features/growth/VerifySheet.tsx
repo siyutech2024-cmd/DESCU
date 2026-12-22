@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, Clock, CreditCard, Contact, ShieldCheck, UserRound, XCircle } from 'lucide-react';
+import { Camera, Contact, CreditCard, UserRound } from 'lucide-react';
 import { useLanguage } from '@/i18n';
 import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
@@ -30,15 +30,15 @@ const PhotoSlot: React.FC<{ label: string; hint: string; icon: React.ReactNode; 
         return () => URL.revokeObjectURL(url);
     }, [file]);
     return (
-        <label className="flex items-center gap-3 min-h-[72px] rounded-2xl border-2 border-dashed border-gray-200 bg-white p-3 cursor-pointer hover:border-brand-300 focus-within:ring-4 focus-within:ring-brand-200">
-            <span className="w-14 h-14 rounded-xl bg-gray-50 text-gray-400 flex items-center justify-center overflow-hidden flex-shrink-0">
+        <label className="flex min-h-[76px] cursor-pointer items-center gap-3 rounded-3xl border-[1.5px] border-gray-300 bg-white p-2.5 pr-4 hover:border-gray-900 focus-within:ring-4 focus-within:ring-brand-200">
+            <span className="flex h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gray-100 text-gray-500">
                 {preview ? <img src={preview} alt="" className="w-full h-full object-cover" /> : icon}
             </span>
             <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-gray-900">{label}</span>
-                <span className="block text-xs text-gray-500">{file ? file.name : hint}</span>
+                <span className="block text-[15px] font-semibold text-gray-900">{label}</span>
+                <span className="line-clamp-2 text-[13px] leading-[18px] text-gray-500">{file ? file.name : hint}</span>
             </span>
-            <Camera size={18} className="text-brand-600 flex-shrink-0" />
+            <Camera size={18} className="flex-shrink-0 text-gray-900" />
             <input type="file" accept="image/jpeg,image/png,image/webp" capture={capture} className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) onPick(f); }} />
         </label>
     );
@@ -90,28 +90,17 @@ export const VerifySheet: React.FC<{ open: boolean; onClose: () => void; onVerif
     const status = state?.status ?? 'none';
 
     return (
-        <Sheet open={open} onClose={onClose} variant="bottom" size="md" title={<span className="flex items-center gap-2"><ShieldCheck size={20} className="text-blue-600" />{t('verify.title')}</span>}>
+        <Sheet open={open} onClose={onClose} variant="bottom" size="md" title={status === 'approved' ? t('profile.is_verified') : status === 'pending' ? t('verify.pending') : t('verify.title')} closeLabel={t('modal.close')}>
             {status === 'approved' ? (
-                <div className="text-center py-6">
-                    <span className="mx-auto w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center"><ShieldCheck size={28} /></span>
-                    <p className="mt-3 font-bold text-gray-900">{t('profile.is_verified')}</p>
-                    <p className="text-sm text-gray-500 mt-1">{t('verify.approved_hint')}</p>
-                </div>
+                <p className="pb-2 text-[15px] leading-[22px]">{t('verify.approved_hint')}</p>
             ) : status === 'pending' ? (
-                <div className="text-center py-6">
-                    <span className="mx-auto w-14 h-14 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center"><Clock size={28} /></span>
-                    <p className="mt-3 font-bold text-gray-900">{t('verify.pending')}</p>
-                    <p className="text-sm text-gray-500 mt-1">{t('verify.pending_hint')}</p>
-                </div>
+                <p className="pb-2 text-[15px] leading-[22px]">{t('verify.pending_hint')}</p>
             ) : (
                 <div className="space-y-4">
                     {status === 'rejected' && (
-                        <p role="alert" className="flex items-start gap-2 text-sm text-red-700 bg-red-50 rounded-2xl p-3">
-                            <XCircle size={16} className="mt-0.5 flex-shrink-0" />
-                            <span>{t('verify.rejected')}{state?.latest?.reject_reason ? `: ${state.latest.reject_reason}` : ''}</span>
-                        </p>
+                        <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{t('verify.rejected')}{state?.latest?.reject_reason ? `: ${state.latest.reject_reason}` : ''}</p>
                     )}
-                    <p className="text-sm text-gray-600">{t('verify.why')}</p>
+                    <p className="text-[15px] leading-[22px] text-gray-600">{t('verify.why')}</p>
                     <div className="flex gap-2">
                         <ChoiceChip selected={docType === 'ine'} onClick={() => setDocType('ine')}>{t('verify.doc_ine')}</ChoiceChip>
                         <ChoiceChip selected={docType === 'passport'} onClick={() => setDocType('passport')}>{t('verify.doc_passport')}</ChoiceChip>
@@ -121,8 +110,8 @@ export const VerifySheet: React.FC<{ open: boolean; onClose: () => void; onVerif
                         {docType === 'ine' && <PhotoSlot label={t('verify.back')} hint={t('verify.photo_hint')} icon={<CreditCard size={22} />} capture="environment" file={files.back} onPick={f => setFiles(s => ({ ...s, back: f }))} />}
                         <PhotoSlot label={t('verify.selfie')} hint={t('verify.selfie_hint')} icon={<UserRound size={22} />} capture="user" file={files.selfie} onPick={f => setFiles(s => ({ ...s, selfie: f }))} />
                     </div>
-                    <p className="text-xs text-gray-500">{t('verify.privacy')}</p>
-                    <Button size="lg" block loading={busy} disabled={!ready} onClick={submit} icon={<ShieldCheck size={18} />}>{t('verify.submit')}</Button>
+                    <p className="text-[13px] leading-[19px] text-gray-500">{t('verify.privacy')}</p>
+                    <Button size="lg" block loading={busy} disabled={!ready} onClick={submit}>{t('verify.submit')}</Button>
                 </div>
             )}
         </Sheet>

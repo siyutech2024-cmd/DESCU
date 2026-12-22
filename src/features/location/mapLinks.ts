@@ -3,10 +3,10 @@
  * No network and no imports, so they are shared freely and unit-tested.
  */
 
-export interface Place { name: string; address: string; lat: number; lng: number }
+export interface Place { name: string; address: string; lat: number; lng: number; /** Town or neighbourhood around it, when known. */ area?: string }
 
 /** A meeting point as stored on an order: a label, plus coordinates when it was picked on the map. */
-export interface PlaceValue { label: string; lat?: number | null; lng?: number | null }
+export interface PlaceValue { label: string; lat?: number | null; lng?: number | null; /** Short name for sentences: "near Coyoacán". */ area?: string }
 
 export const hasCoords = (p?: { lat?: number | null; lng?: number | null } | null): p is { lat: number; lng: number } =>
     !!p && typeof p.lat === 'number' && typeof p.lng === 'number' && Number.isFinite(p.lat) && Number.isFinite(p.lng);
@@ -21,6 +21,24 @@ export const shortAddress = (a: Record<string, string> | undefined, fallback: st
         a.state,
     ].filter(Boolean);
     return parts.length ? parts.join(', ') : fallback;
+};
+
+/** The town around an address; in Mexico City, where the city is also the state, the neighbourhood. */
+export const townOf = (a: Record<string, string> | undefined): string | undefined => {
+    if (!a) return undefined;
+    const town = a.city || a.town || a.village || a.municipality;
+    const near = a.suburb || a.neighbourhood || a.quarter || a.borough;
+    return town && town !== a.state && town !== 'Ciudad de México' ? town : near || town || undefined;
+};
+
+/** Short name of a search result: what was searched for, or the town when that was a street. */
+export const areaOf = (p: Pick<Place, 'name' | 'address' | 'area'>): string => {
+    if (p.area) return p.area;
+    const parts = p.address.split(',').map(s => s.trim()).filter(Boolean);
+    const street = /\d/.test(p.name) || (parts.length >= 4 && parts[0].toLowerCase().startsWith(p.name.trim().toLowerCase()));
+    if (!street || parts.length < 3) return p.name;
+    const [near, town, state] = parts.slice(-3);
+    return town === state || town === 'Ciudad de México' ? near : town;
 };
 
 /** One line for a place: the address alone when it already starts with the name. */

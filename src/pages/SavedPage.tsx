@@ -1,242 +1,165 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { Heart, Bell } from 'lucide-react';
-import { useAuth } from '@/features/auth';
-import { useFavorites, ProductCard, mapApiProduct, productsApi } from '@/features/products';
-import { categoryLabelKey } from '@/features/products/categories';
-import { SignedOutPlaceholder } from '@/components/SignedOutPlaceholder';
-import { useRegion, REGION_CONFIG } from '@/contexts/RegionContext';
+import { ArrowLeft } from 'lucide-react';
+import type { Coordinates, Product } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage, useLocale } from '@/i18n';
-import { notify } from '@/lib/toast';
+import { useSEO } from '@/hooks/useSEO';
+import { useAuth } from '@/features/auth';
 import { api } from '@/lib/api/client';
-import { Button } from '@/components/ui/primitives';
-import type { Coordinates, Product } from '@/types';
-import { Link } from 'react-router-dom';
+import { notify } from '@/lib/toast';
+import { useBackNavigation } from '@/lib/useBackNavigation';
+import { REGION_CONFIG, useRegion } from '@/contexts/RegionContext';
+import { useFavorites } from '@/features/products/useFavorites';
+import { getProduct } from '@/features/products/productsApi';
+import { mapApiProduct, type ApiProduct } from '@/features/products/productMapper';
+import { categoryLabelKey } from '@/features/products/categories';
+import { ProductCard } from '@/features/products/components/ProductCard';
 import { SaveSearch, type Alert } from '@/features/discovery/SaveSearch';
 import type { Criteria } from '@/features/discovery/intent';
-import type { PlaceValue } from '@/features/location/places';
+import type { PlaceValue } from '@/features/location/mapLinks';
+import { SignedOutPlaceholder } from '@/components/SignedOutPlaceholder';
+import { Button, EmptyState, IconButton, Segmented } from '@/components/ui/primitives';
 
-export default function SavedPage({
-    origin, onOpen,
-}: {
+const PAGE = 12;
+
+/** /saved: what the person kept, and what the assistant is watching for them. */
+export default function SavedPage({ origin, onOpen }: {
     origin: Coordinates | null;
     onOpen: (v: Criteria, category: string, place: PlaceValue | null, market: string) => void;
 }) {
-    const { user } = useAuth(),
-        { favorites, toggleFavorite, isLoading } = useFavorites();
-    const { language, t } = useLanguage(),
-        locale = useLocale(),
-        c = useCopy();
-    const { setRegion } = useRegion();
-    const [selected, setSelected] = useState<Product | null>(null);
-    const [watch, setWatch] = useState(false);
-    const [limit, setLimit] = useState(12);
+    const c = useCopy();
+    const { language, t } = useLanguage();
+    const locale = useLocale();
+    const navigate = useNavigate();
+    const goBack = useBackNavigation('/');
+    const { user } = useAuth();
+    const { setRegion, formatCurrency } = useRegion();
+    const { favorites, toggleFavorite, isLoading } = useFavorites();
+    const [view, setView] = useState<'items' | 'alerts'>('items');
+    const [watching, setWatching] = useState<Product | null>(null);
+    const [limit, setLimit] = useState(PAGE);
+    useSEO({ title: `${c('Guardados', 'Saved', '收藏')} | DESCU`, noindex: true });
+
     const ids = [...favorites].slice(0, limit);
-    const products = useQueries({
-        queries: ids.map((id) => ({
+    const items = useQueries({
+        queries: ids.map(id => ({
             queryKey: ['savedItem', user?.id, id, language],
-            enabled: !watch,
+            enabled: view === 'items',
             retry: false,
-            queryFn: () => productsApi.getProduct(id, language),
-            select: (row: Awaited<ReturnType<typeof productsApi.getProduct>>) => mapApiProduct(row, origin),
+            queryFn: () => getProduct(id, language),
+            select: (row: ApiProduct) => mapApiProduct(row, origin),
         })),
     });
     const alerts = useQuery({
         queryKey: ['alerts', user?.id],
-        enabled: !!user && watch,
+        enabled: !!user && view === 'alerts',
         queryFn: () => api.get<Alert[]>('/api/saved-searches', { auth: 'required' }),
     });
-    async function update(a: Alert, remove = false) {
+
+    if (!user) return <SignedOutPlaceholder hintKey="auth.signed_out_hint_profile" />;
+
+    const update = async (a: Alert, remove = false) => {
         try {
             const path = '/api/saved-searches/' + a.id;
             if (remove) await api.delete(path, { auth: 'required' });
             else await api.patch(path, { paused: !a.paused }, { auth: 'required' });
             await alerts.refetch();
         } catch (err) {
-            notify.fromError(err);
+            notify.fromError(err, t('toast.action_failed'));
         }
-    }
-    if (!user) return <SignedOutPlaceholder hintKey="auth.signed_out_hint_profile" icon={Heart} />;
+    };
+    const openSearch = (a: Alert) => {
+        setRegion(a.region);
+        onOpen(
+            { q: a.q, max_price: a.max_price ?? undefined, delivery: a.delivery ?? undefined, radius_km: a.radius_km ?? undefined },
+            a.category,
+            a.lat != null && a.lng != null ? { lat: a.lat, lng: a.lng, label: c('Zona guardada', 'Saved area', '已存区域') } : null,
+            a.region,
+        );
+    };
+    const describe = (a: Alert) => (a.product_id
+        ? c(`Si baja de ${formatCurrency(Number(a.watch_price), a.currency || 'MXN')}`, `If it drops below ${formatCurrency(Number(a.watch_price), a.currency || 'MXN')}`, `低于 ${formatCurrency(Number(a.watch_price), a.currency || 'MXN')} 时`)
+        : [
+            a.category !== 'all' && a.q ? t(categoryLabelKey(a.category)) : '',
+            a.max_price ? c(`hasta ${formatCurrency(a.max_price, REGION_CONFIG[a.region].currency)}`, `up to ${formatCurrency(a.max_price, REGION_CONFIG[a.region].currency)}`, `${formatCurrency(a.max_price, REGION_CONFIG[a.region].currency)} 以内`) : '',
+            a.delivery ? t('delivery.' + a.delivery) : '',
+            a.radius_km ? c(`a menos de ${a.radius_km} km`, `within ${a.radius_km} km`, `${a.radius_km} 公里内`) : '',
+        ].filter(Boolean).join(', ') || REGION_CONFIG[a.region].name);
+
     return (
-        <main className="mx-auto px-4 max-w-4xl py-6 space-y-5">
-            {selected && (
-                <SaveSearch
-                    close={() => setSelected(null)}
-                    category="all"
-                    product={selected}
-                    value={{ q: '', max_price: Number(selected.price) }}
-                    near={null}
-                />
-            )}
-            <h1 className="font-black tracking-tight text-2xl">{c('Guardados', 'Saved', '收藏')}</h1>
-            <div className="flex gap-2">
-                <Button
-                    variant={watch ? 'subtle' : 'primary'}
-                    onClick={() => setWatch(false)}
-                    icon={<Heart size={16} />}
-                >
-                    {c('Artículos', 'Items', '商品')}
-                </Button>
-                <Button
-                    variant={watch ? 'primary' : 'subtle'}
-                    onClick={() => setWatch(true)}
-                    icon={<Bell size={16} />}
-                >
-                    {c('Búsquedas', 'Searches', '找货提醒')}
-                </Button>
-            </div>
-            {watch ? (
-                <div className="space-y-4">
-                    {alerts.isLoading ? (
-                        t('common.loading')
-                    ) : alerts.isError ? (
-                        <Button onClick={() => alerts.refetch()}>{c('Reintentar', 'Retry', '重新加载')}</Button>
-                    ) : !alerts.data?.length ? (
-                        <p>
-                            {c(
-                                'Busca algo y pulsa Crear alerta.',
-                                'Search and choose Save alert.',
-                                '在首页搜索后选择保存提醒。',
-                            )}
-                        </p>
-                    ) : (
-                        alerts.data.map((a) => {
+        <main className="mx-auto w-full min-w-0 max-w-4xl px-4 pb-16 pt-1 md:px-6 md:pt-8">
+            <IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton>
+            <h1 className="mt-1 text-[27px] font-semibold leading-9 tracking-[-0.015em] md:text-[34px] md:leading-[44px]">
+                {view === 'alerts' ? c('Lo que busco por ti.', 'What I am looking for.', '我在帮你找的。') : c('Lo que guardaste.', 'What you saved.', '你收藏的。')}
+            </h1>
+            <Segmented
+                className="mt-5 max-w-md"
+                label={c('Ver', 'View', '查看')}
+                value={view}
+                onChange={setView}
+                options={[{ value: 'items', label: c('Artículos', 'Items', '商品') }, { value: 'alerts', label: c('Alertas', 'Alerts', '提醒') }]}
+            />
+
+            {view === 'alerts' ? (
+                alerts.isLoading ? (
+                    <div className="mt-6 animate-pulse space-y-4" role="status" aria-label={t('common.loading')}>{[0, 1].map(i => <div key={i} className="h-24 rounded-3xl bg-gray-100" />)}</div>
+                ) : alerts.isError ? (
+                    <EmptyState title={c('No pude cargar tus alertas.', "I couldn't load your alerts.", '提醒没加载出来。')} action={<Button onClick={() => alerts.refetch()}>{c('Reintentar', 'Retry', '重试')}</Button>} />
+                ) : !alerts.data?.length ? (
+                    <EmptyState title={c('No estoy buscando nada.', "I'm not looking for anything.", '现在没有在帮你找东西。')} hint={c('Busca algo y toca “Avísame”. Te digo en cuanto llegue.', 'Search for something and tap “Tell me”. I let you know when it arrives.', '搜索后点"提醒我"，有货就告诉你。')} action={<Button onClick={() => navigate('/')}>{c('Buscar algo', 'Look for something', '去找东西')}</Button>} />
+                ) : (
+                    <ul className="mt-5 border-b border-gray-200">
+                        {alerts.data.map(a => {
                             const expired = Date.parse(a.expires_at) <= Date.now();
+                            const until = new Date(a.expires_at).toLocaleDateString(locale, { day: 'numeric', month: 'long' });
                             return (
-                                <section className="p-5 bg-gray-50 rounded-2xl space-y-3" key={a.id}>
-                                    <h2 className="font-bold text-lg break-words">
-                                        {a.q || t(categoryLabelKey(a.category))}
-                                    </h2>
-                                    <p className="text-sm">
+                                <li key={a.id} className="border-t border-gray-200 py-4">
+                                    <h2 className="break-words text-base font-bold">{a.q || (a.product_id ? c('Un artículo guardado', 'A saved item', '收藏的商品') : t(categoryLabelKey(a.category)))}</h2>
+                                    <p className="mt-0.5 text-[15px] first-letter:uppercase">{describe(a)}</p>
+                                    <p className="mt-0.5 text-[13px] text-gray-500">
+                                        {expired ? c(`Terminó el ${until}`, `Ended on ${until}`, `已于 ${until} 结束`)
+                                            : a.paused ? c('En pausa', 'Paused', '已暂停')
+                                            : `${a.frequency === 'hourly' ? c('Reviso cada hora', 'I check every hour', '每小时检查') : c('Reviso cada día', 'I check every day', '每天检查')}, ${c(`hasta el ${until}`, `until ${until}`, `到 ${until}`)}`}
+                                    </p>
+                                    <div className="mt-3 flex flex-wrap gap-2">
                                         {a.product_id
-                                            ? c('Si baja de ', 'Below ', '价格低于 ') +
-                                              a.watch_price +
-                                              ' ' +
-                                              a.currency
-                                            : [
-                                                  a.region,
-                                                  a.category !== 'all' && t(categoryLabelKey(a.category)),
-                                                  a.max_price &&
-                                                      '≤ ' + a.max_price + ' ' + REGION_CONFIG[a.region].currency,
-                                                  a.delivery && t('delivery.' + a.delivery),
-                                                  a.radius_km && a.radius_km + ' km',
-                                              ]
-                                                  .filter(Boolean)
-                                                  .join(' · ')}
-                                    </p>
-                                    <p className="text-sm text-gray-600">
-                                        {expired
-                                            ? c('Vencida', 'Expired', '已到期')
-                                            : a.paused
-                                              ? c('Pausada', 'Paused', '已暂停')
-                                              : a.frequency === 'hourly'
-                                                ? c('Cada hora', 'Hourly', '每小时')
-                                                : c('A diario', 'Daily', '每天')}{' '}
-                                        · {c('Hasta', 'Until', '截止')}{' '}
-                                        {new Date(a.expires_at).toLocaleDateString(locale)}
-                                    </p>
-                                    <div className="flex gap-2 flex-wrap">
-                                        {a.product_id ? (
-                                            <Link
-                                                className="text-brand-700 font-semibold min-h-11 inline-flex items-center"
-                                                to={'/product/' + a.product_id}
-                                            >
-                                                {c('Ver artículo', 'View item', '查看商品')}
-                                            </Link>
-                                        ) : (
-                                            <Button
-                                                size="sm"
-                                                onClick={() => {
-                                                    setRegion(a.region);
-                                                    onOpen(
-                                                        {
-                                                            q: a.q,
-                                                            max_price: a.max_price ?? undefined,
-                                                            delivery: a.delivery ?? undefined,
-                                                            radius_km: a.radius_km ?? undefined,
-                                                        },
-                                                        a.category,
-                                                        a.lat != null && a.lng != null
-                                                            ? {
-                                                                  lat: a.lat,
-                                                                  lng: a.lng,
-                                                                  label: c(
-                                                                      'Zona guardada',
-                                                                      'Saved area',
-                                                                      '已存区域',
-                                                                  ),
-                                                              }
-                                                            : null,
-                                                        a.region,
-                                                    );
-                                                }}
-                                            >
-                                                {c('Ver resultados', 'View results', '查看结果')}
-                                            </Button>
-                                        )}
-                                        {!expired && (
-                                            <Button variant="secondary" size="sm" onClick={() => update(a)}>
-                                                {a.paused
-                                                    ? c('Reanudar', 'Resume', '继续')
-                                                    : c('Pausar', 'Pause', '暂停')}
-                                            </Button>
-                                        )}
-                                        <Button size="sm" variant="ghost" onClick={() => update(a, true)}>
-                                            {c('Eliminar', 'Delete', '删除')}
-                                        </Button>
+                                            ? <Button size="sm" variant="secondary" onClick={() => navigate('/product/' + a.product_id)}>{c('Ver artículo', 'View item', '查看商品')}</Button>
+                                            : <Button size="sm" variant="secondary" onClick={() => openSearch(a)}>{c('Ver qué hay', 'See what there is', '看看现有的')}</Button>}
+                                        {!expired && <Button size="sm" variant="secondary" onClick={() => update(a)}>{a.paused ? c('Reanudar', 'Resume', '继续') : c('Pausar', 'Pause', '暂停')}</Button>}
+                                        <Button size="sm" variant="ghost" onClick={() => update(a, true)}>{c('Eliminar', 'Delete', '删除')}</Button>
                                     </div>
-                                </section>
+                                </li>
                             );
-                        })
-                    )}
-                </div>
+                        })}
+                    </ul>
+                )
+            ) : isLoading ? (
+                <div className="mt-6 grid animate-pulse grid-cols-2 gap-3 md:grid-cols-4" role="status" aria-label={t('common.loading')}>{[0, 1, 2, 3].map(i => <div key={i} className="aspect-square rounded-[20px] bg-gray-100" />)}</div>
+            ) : favorites.size === 0 ? (
+                <EmptyState title={c('Todavía no guardas nada.', "You haven't saved anything yet.", '还没有收藏。')} hint={c('Toca el corazón de un artículo para tenerlo aquí.', 'Tap the heart on an item to keep it here.', '点商品上的爱心就会收藏到这里。')} action={<Button onClick={() => navigate('/')}>{c('Ver artículos', 'See items', '去逛逛')}</Button>} />
             ) : (
                 <>
-                    {isLoading ? (
-                        t('common.loading')
-                    ) : !favorites.size ? (
-                        <p>
-                            {c(
-                                'Toca el corazón para guardar un artículo.',
-                                'Tap the heart to save a listing.',
-                                '点击爱心收藏商品。',
-                            )}
-                        </p>
-                    ) : null}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                        {products.map((p, i) =>
-                            p.data ? (
-                                <div key={ids[i]} className="flex flex-col min-w-0">
-                                    <div className="flex-1">
-                                        <ProductCard
-                                            product={p.data}
-                                            isFavorite
-                                            onToggleFavorite={toggleFavorite}
-                                        />
-                                    </div>
-                                    {p.data.status === 'active' && p.data.seller.id !== user.id && (
-                                        <Button
-                                            variant="ghost"
-                                            onClick={() => setSelected(p.data!)}
-                                            icon={<Bell size={15} />}
-                                        >
-                                            {c('Avisar si baja', 'Price alert', '降价提醒')}
-                                        </Button>
-                                    )}
-                                </div>
-                            ) : (
-                                <div key={ids[i]}>
-                                    {p.isLoading ? t('common.loading') : t('orders.product_unavailable')}
-                                </div>
-                            ),
-                        )}
+                    <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4 md:gap-x-5">
+                        {items.map((q, i) => q.data ? (
+                            <div key={ids[i]} className="min-w-0">
+                                <ProductCard product={q.data} square isFavorite onToggleFavorite={toggleFavorite} />
+                                {q.data.status === 'active' && q.data.seller.id !== user.id && <Button size="sm" variant="ghost" className="!px-0.5" onClick={() => setWatching(q.data!)}>{c('Avísame si baja', 'Tell me if it drops', '降价提醒')}</Button>}
+                            </div>
+                        ) : q.isLoading ? (
+                            <div key={ids[i]} className="aspect-square animate-pulse rounded-[20px] bg-gray-100" />
+                        ) : (
+                            <div key={ids[i]} className="flex aspect-square flex-col items-start justify-between rounded-[20px] bg-gray-100 p-3.5">
+                                <p className="text-sm font-medium">{c('Este artículo ya no está.', 'This item is gone.', '这件商品已下架。')}</p>
+                                <Button size="sm" variant="secondary" onClick={() => toggleFavorite({ id: ids[i] } as Product)}>{c('Quitar', 'Remove', '移除')}</Button>
+                            </div>
+                        ))}
                     </div>
-                    {limit < favorites.size && (
-                        <Button onClick={() => setLimit(limit + 12)}>{t('list.load_more')}</Button>
-                    )}
+                    {limit < favorites.size && <Button variant="secondary" block className="mt-6" onClick={() => setLimit(limit + PAGE)}>{c('Ver más', 'Show more', '查看更多')}</Button>}
                 </>
             )}
+            {watching && <SaveSearch close={() => setWatching(null)} category="all" product={watching} value={{ q: '', max_price: Number(watching.price) }} near={null} />}
         </main>
     );
 }

@@ -4,14 +4,17 @@
 > DESCU is a secondhand marketplace in Mexico: list with one photo, AI writes and prices the listing, buy with escrow or cash.
 > DESCU 是墨西哥的二手交易平台：拍照发布，AI 撰写并定价，担保支付或当面付现。
 
-Last updated: 2026-12-04. Facts below are maintained by the DESCU team and mirror https://descu.ai/como-funciona.
+Last updated: 2026-12-22. Facts below are maintained by the DESCU team and mirror https://descu.ai/como-funciona.
 
 ## Key facts (quotable)
 - Product: web app at https://descu.ai and Android app on Google Play (package com.venya.marketplace). Languages: Spanish (default), English, Chinese; listings are machine-translated into all three.
 - Market: Mexico (full service: online escrow payment + meetups). Other regions can browse, chat and meet in person with cash. Prices in the seller's local currency, mostly MXN (Mexican pesos). Listings are sorted by distance from the buyer; most activity is in Mexico City and its metropolitan area, Guadalajara and Monterrey.
-- Listing: free, unlimited. The seller takes a photo; AI identifies the item, picks a category, writes the title and description and suggests a market price. New listings pass an automatic AI review before going live.
+- Listing: free, unlimited. The seller takes a photo; AI identifies the item, picks a category, writes the title and description and suggests a second-hand price: from similar items sold on DESCU when there are at least three, otherwise from similar listings, otherwise an estimate that is labelled as such. New listings pass an automatic AI review before going live.
 - Fees: listing is free and cash sales agreed in person carry no fee. On online (card) payments the buyer pays a 5% service fee on top of the item price, and the seller pays a service fee of 5% of the item price + MX$5 per order, deducted from the payout.
 - Payments: card through Stripe, held in escrow until the buyer confirms receipt; or cash at an in-person handoff. Unpaid online orders expire after 24 hours.
+- Search: people say what they want in a sentence, by voice or with a photo (item, price limit, distance, shipping) and can be notified when something matching is listed. On a listing they can ask a question; answers come only from what the listing says, otherwise it goes to the seller.
+- Seller's assistant (optional, per listing): answers questions and makes counter-offers above a private minimum the seller sets. It introduces itself as an assistant and never closes a deal; the seller does.
+- Wholesale (Mayoreo): a separate service for shops in Mexico at https://descu.ai/mayoreo. The shop says its type, city and budget, gets a proposed order with volume prices and sends it on WhatsApp (+52 55 4585 4886); stock, shipping and payment are confirmed there. No account needed.
 - Delivery: in-person meetup (free) or home shipping at a flat MX$50 paid by the buyer (shipping requires online payment).
 - Trust: sellers can verify their identity (official ID + selfie reviewed by the DESCU team) and show a verified badge; reviews are only possible after a completed deal.
 - Promotion: sellers can pay to feature a listing at the top of the feed for 1, 3 or 7 days (shown as "Destacado").
@@ -23,6 +26,7 @@ Last updated: 2026-12-04. Facts below are maintained by the DESCU team and mirro
 ## Pages
 - Home (latest listings, categories, cities): https://descu.ai/
 - How it works (steps, fees, FAQ; en: ?lang=en, zh: ?lang=zh): https://descu.ai/como-funciona
+- Wholesale for shops (Mayoreo): https://descu.ai/mayoreo
 - Category × city landing pages: https://descu.ai/buy/{category}/in/{city}
   - category ∈ electronics | vehicles | realestate | furniture | clothing | sports | books | services | other | all
   - city ∈ mexico (whole country) | ciudad-de-mexico | guadalajara | monterrey | puebla | tijuana | leon | cancun | merida | queretaro | toluca | aguascalientes | chihuahua | morelia | saltillo | hermosillo
@@ -45,7 +49,7 @@ Last updated: 2026-12-04. Facts below are maintained by the DESCU team and mirro
 - Buying, chatting and payments happen in the app: send people to the listing URL.
 
 ## How a sale works
-1. Seller photographs the item; AI drafts title, description, category and price; seller publishes (free).
+1. Seller photographs the item; AI drafts title, description, category and a second-hand price; seller publishes (free).
 2. Buyer finds it nearby, chats, optionally sends an offer (seller can accept, reject or counter).
 3. Buyer chooses meetup or shipping and pays online (card, escrow) or in cash at handoff.
 4. Buyer confirms receipt in the app → payment is released → seller is paid out by SPEI. Disputes go to the DESCU team.

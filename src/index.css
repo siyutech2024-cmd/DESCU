@@ -1,3 +1,5 @@
+@import '@fontsource-variable/schibsted-grotesk';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -106,14 +108,11 @@
 
 /*
  * Layout constants.
- * --bottom-nav-h: height of the mobile <BottomNav/> bar (border 1px + pt-3 + 22px icon +
- * 4px gap + ~15px label + pb-3 ≈ 66px) plus the ~20px the raised centre FAB sticks out above
- * it. Content that can end up behind the nav pads with `pb-bottom-nav` (applied ONCE on the
- * app shell in MarketplaceApp) — pages must not add their own compensation.
+ * --composer-h: the bar with the text field at the bottom of the home and search pages, including
+ * its padding. Pages that show it reserve the room once, with `pb-composer`.
  */
 :root {
-  --bottom-nav-h: 86px;      /* bar + FAB overhang: use for page padding */
-  --bottom-nav-bar-h: 66px;  /* the bar alone: use for fixed panels that must butt against it */
+  --composer-h: 84px;
 }
 
 /* Safe area insets for iOS (notch / home indicator). Elements that sit at the edges of the
@@ -127,15 +126,22 @@
   .mt-safe { margin-top: env(safe-area-inset-top, 0px); }
   .mb-safe { margin-bottom: env(safe-area-inset-bottom, 0px); }
 
-  /* Reserve room for the mobile bottom nav (+ home indicator). Pair with `md:pb-0`. */
-  .pb-bottom-nav { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px)); }
-  /* Offset for fixed elements that must float above the bottom nav (e.g. chat composer). */
-  .bottom-nav-offset { bottom: calc(var(--bottom-nav-bar-h) + env(safe-area-inset-bottom, 0px)); }
+  .pb-composer { padding-bottom: calc(var(--composer-h) + 24px + env(safe-area-inset-bottom, 0px)); }
+
+  /* A word of a sentence that the reader can change. */
+  .word {
+    @apply cursor-pointer select-none border-b-2 border-brand-300 text-brand-700 transition-colors;
+    @apply hover:border-brand-600 focus:outline-none focus-visible:rounded focus-visible:ring-4 focus-visible:ring-brand-200;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  .word[aria-expanded='true'] { @apply border-brand-600; }
 }
 
 body {
   min-height: 100vh;
   min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Additional animations */

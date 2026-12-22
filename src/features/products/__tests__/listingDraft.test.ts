@@ -16,12 +16,12 @@ test('only an explicit guest sign-in resumes a listing, without overwriting exis
     sessionStorage.setItem(guestDraft, 'guest');
     const account = draftKey('seller');
     localStorage.setItem(account, 'original');
-    expect(resumeListing('seller')).toBe(false);
-    rememberGuestListing();
-    expect(resumeListing('seller')).toBe(true);
+    expect(resumeListing('seller')).toBeNull();
+    rememberGuestListing('preview');
+    expect(resumeListing('seller')).toBe('preview');
     expect(localStorage.getItem(draftKey('seller'))).toBe('guest');
     expect(sessionStorage.getItem(guestDraft)).toBeNull();
-    expect(resumeListing('other')).toBe(false);
+    expect(resumeListing('other')).toBeNull();
     localStorage.removeItem(draftKey('seller'));
     expect(localStorage.getItem(draftKey('seller'))).toBe('original');
 });

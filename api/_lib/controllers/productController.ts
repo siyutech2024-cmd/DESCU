@@ -6,6 +6,8 @@ import { resolveViewer, type AuthenticatedRequest } from '../middleware/userAuth
 import { CreateProductSchema, ListProductsQuerySchema, ProductIdParamSchema, REVIEWED_PRODUCT_FIELDS, UpdateOwnProductSchema, UpdateOwnProductStatusSchema, type ListProductsQuery, type ProductSort } from '../schemas/products.js';
 import { categoryVariants, normalizeCategory } from '../domain/categories.js';
 import { currencyForCountry } from '../domain/markets.js';
+import { isPausedBySeller, noteBeforePause, pausedNote } from '../domain/sellerPause.js';
+import { reviewSoon } from '../services/auditService.js';
 
 /** users.verified_at is set by an approved identity review (column absent before the 2026-12-04 migration → false). */
 const isUserVerified = async (userId: string): Promise<boolean> => {
@@ -65,6 +67,7 @@ export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res)
 
     // 异步通知搜索引擎新产品（不阻塞响应）
     if (data?.id) {
+        reviewSoon(data.id);
         import('./seoController.js').then(({ notifyIndexNow, pingGoogleSitemap }) => {
             const productUrl = `https://descu.ai/product/${data.id}`;
             notifyIndexNow([productUrl, 'https://descu.ai/']).catch(() => { });
@@ -75,10 +78,13 @@ export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res)
     res.status(201).json(data);
 });
 
-/** The seller's email is a contact detail, not listing data: never part of a public product payload. */
-const publicProduct = <T extends { seller_email?: unknown }>(row: T): Omit<T, 'seller_email'> => {
-    const { seller_email: _omit, ...rest } = row;
-    return rest;
+/**
+ * The seller's email and the internal review note never leave the API. What a seller needs from
+ * the note, that they paused the listing themselves, is sent as `paused`.
+ */
+const publicProduct = <T extends { seller_email?: unknown; review_note?: unknown; status?: unknown }>(row: T) => {
+    const { seller_email: _email, review_note: _note, ...rest } = row;
+    return isPausedBySeller(row as { status?: string; review_note?: string }) ? { ...rest, paused: true } : rest;
 };
 
 /** Listing statuses anyone may see. Everything else (pending_review, inactive, rejected…) is owner/admin only. */
@@ -196,8 +202,9 @@ export const getProductById = asyncHandler<Request>(async (req, res) => {
 });
 
 /**
- * PATCH /api/products/:id/status — the seller marks their own listing sold, or relists it.
- * A relisted item goes back to `pending_review` (same path as a new listing) — never straight to active.
+ * PATCH /api/products/:id/status — the seller marks their own listing sold, pauses it, or brings it back.
+ * A sold or taken-down item goes back to `pending_review` (same path as a new listing), never straight
+ * to active. A listing the seller paused was already approved and did not change, so it simply returns.
  */
 export const updateOwnProductStatus = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const userId = req.user!.id;
@@ -206,15 +213,16 @@ export const updateOwnProductStatus = asyncHandler<AuthenticatedRequest>(async (
 
     const { data: product, error } = await supabase
         .from('products')
-        .select('id, seller_id, status, deleted_at')
+        .select('id, seller_id, status, deleted_at, review_note')
         .eq('id', id)
         .maybeSingle();
     if (error) throw error;
     if (!product || product.deleted_at) throw notFound(t(req, 'PRODUCT_NOT_FOUND'));
     if (product.seller_id !== userId) throw forbidden('Only the seller can change this listing');
 
-    const nextStatus = status === 'sold' ? 'sold' : 'pending_review';
-    if (nextStatus === 'pending_review') {
+    const resuming = status === 'active' && isPausedBySeller(product);
+    const nextStatus = status === 'sold' ? 'sold' : status === 'paused' ? 'inactive' : resuming ? 'active' : 'pending_review';
+    if (status === 'active') {
         // A 'sold' listing may be sold *because* a paid order is in flight — it cannot be relisted under a buyer.
         const { data: open, error: openError } = await supabase
             .from('orders')
@@ -226,19 +234,27 @@ export const updateOwnProductStatus = asyncHandler<AuthenticatedRequest>(async (
         if (open && open.length > 0) throw conflict('This item has an order in progress and cannot be relisted yet');
     }
     // Conditional on the current status so a stale button cannot flip an admin decision.
-    const allowedFrom = status === 'sold' ? ['active', 'pending_review'] : ['sold', 'inactive'];
+    const allowedFrom = status === 'sold' ? ['active', 'pending_review', ...(isPausedBySeller(product) ? ['inactive'] : [])]
+        : status === 'paused' ? ['active']
+        : ['sold', 'inactive'];
     if (!allowedFrom.includes(product.status)) {
         throw conflict(`Listing is ${product.status}; cannot set it to ${nextStatus}`);
     }
-    const { data: updated, error: updateError } = await supabase
+    const note = status === 'paused' ? { review_note: pausedNote(product.review_note) }
+        : isPausedBySeller(product) ? { review_note: noteBeforePause(product.review_note) }
+        : {};
+    let update = supabase
         .from('products')
-        .update({ status: nextStatus, updated_at: new Date().toISOString() })
+        .update({ status: nextStatus, ...note, updated_at: new Date().toISOString() })
         .eq('id', id)
         .eq('seller_id', userId)
-        .in('status', allowedFrom)
-        .select('id, status')
-        .single();
+        .eq('status', product.status);
+    // Coming back without review depends on the marker still being there when the row is written.
+    if (resuming) update = update.eq('review_note', product.review_note);
+    const { data: updated, error: updateError } = await update.select('id, status').maybeSingle();
     if (updateError) throw updateError;
+    if (!updated) throw conflict('The listing changed meanwhile, reload it');
+    if (nextStatus === 'pending_review') reviewSoon(id);
     res.json({ success: true, product: updated });
 });
 
@@ -287,6 +303,7 @@ export const updateOwnProduct = asyncHandler<AuthenticatedRequest>(async (req, r
     const { data, error } = await supabase.from('products').update(patch)
         .eq('id', product.id).eq('seller_id', req.user!.id).select().single();
     if (error) throw error;
+    if (review) reviewSoon(product.id);
     res.json({ success: true, product: publicProduct(data), needsReview: review });
 });
 

@@ -1,98 +1,76 @@
 import React from 'react';
-import { ArrowLeft, Camera, MessageCircle, ShieldCheck, Truck, Search, CreditCard, PackageCheck, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useLanguage } from '@/i18n';
-import { useBackNavigation } from '@/lib/useBackNavigation';
-import { useSEO } from '@/hooks/useSEO';
-// Single source of truth for the "how it works" copy, shared with the bot prerender (api/prerender.ts).
-import { howItWorksContent } from '../../api/_lib/seo/site';
+import { ArrowLeft, Plus } from 'lucide-react';
 import type { Language } from '@/types';
+import { useLanguage } from '@/i18n';
+import { useSEO } from '@/hooks/useSEO';
+import { useBackNavigation } from '@/lib/useBackNavigation';
+import { Button, IconButton } from '@/components/ui/primitives';
+// Single source of truth for this copy, shared with the bot prerender (api/prerender.ts).
+import { howItWorksContent } from '../../api/_lib/seo/site';
 
-const SELL_ICONS = [Camera, Sparkles, MessageCircle, ShieldCheck];
-const BUY_ICONS = [Search, MessageCircle, CreditCard, PackageCheck];
-
-const BACK_LABEL: Record<Language, string> = { es: 'Volver', en: 'Back', zh: '返回' };
 const CTA: Record<Language, { sell: string; browse: string }> = {
     es: { sell: 'Vender algo', browse: 'Ver artículos' },
     en: { sell: 'Sell something', browse: 'Browse items' },
     zh: { sell: '出售物品', browse: '浏览商品' },
 };
 
+const Steps: React.FC<{ id: string; heading: string; steps: { name: string; text: string }[] }> = ({ id, heading, steps }) => (
+    <section aria-labelledby={id}>
+        <h2 id={id} className="text-xl font-bold tracking-[-0.01em]">{heading}</h2>
+        <ol className="mt-3 border-b border-gray-200">
+            {steps.map((s, i) => (
+                <li key={s.name} className="flex gap-4 border-t border-gray-200 py-4">
+                    <span className="w-5 flex-shrink-0 text-base font-bold text-brand-700">{i + 1}</span>
+                    <div className="min-w-0">
+                        <h3 className="text-base font-semibold">{s.name}</h3>
+                        <p className="mt-0.5 text-[15px] leading-[23px] text-gray-600">{s.text}</p>
+                    </div>
+                </li>
+            ))}
+        </ol>
+    </section>
+);
+
 /**
  * /como-funciona — how selling, buying, fees and protection work, with the FAQ.
  * The same content is served to crawlers as static HTML with HowTo + FAQPage JSON-LD.
  */
 export const HowItWorksPage: React.FC<{ onSellClick: () => void }> = ({ onSellClick }) => {
-    const { language } = useLanguage();
+    const { language, t } = useLanguage();
     const goBack = useBackNavigation('/');
     const navigate = useNavigate();
     const c = howItWorksContent(language);
-
     useSEO({ title: c.metaTitle, description: c.metaDesc });
 
-    const Steps: React.FC<{ steps: { name: string; text: string }[]; icons: React.ElementType[] }> = ({ steps, icons }) => (
-        <ol className="grid gap-4 sm:grid-cols-2">
-            {steps.map((s, i) => {
-                const Icon = icons[i] ?? Sparkles;
-                return (
-                    <li key={s.name} className="flex gap-4 bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-white/60 p-5">
-                        <div className="w-11 h-11 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center flex-shrink-0">
-                            <Icon size={22} />
-                        </div>
-                        <div className="min-w-0">
-                            <p className="text-xs font-bold text-brand-600 uppercase tracking-wide mb-0.5">{i + 1}</p>
-                            <h3 className="font-bold text-gray-900 mb-1">{s.name}</h3>
-                            <p className="text-sm text-gray-600 leading-relaxed">{s.text}</p>
-                        </div>
-                    </li>
-                );
-            })}
-        </ol>
-    );
-
     return (
-        <main className="max-w-4xl mx-auto px-4 py-6 sm:py-10 w-full">
-            <button onClick={goBack} className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-6 font-medium">
-                <ArrowLeft size={18} /> {BACK_LABEL[language]}
-            </button>
-
-            <header className="mb-8">
-                <h1 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight mb-3">{c.title}</h1>
-                <p className="text-gray-600 leading-relaxed max-w-2xl">{c.intro}</p>
+        <main className="mx-auto w-full min-w-0 max-w-5xl px-4 pb-16 pt-1 md:px-6 md:pt-8">
+            <IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton>
+            <header className="mt-1 max-w-3xl">
+                <h1 className="text-[31px] font-semibold leading-[40px] tracking-[-0.02em] md:text-[48px] md:leading-[58px]">{c.title}</h1>
+                <p className="mt-3 text-[17px] leading-[27px] text-gray-600">{c.intro}</p>
             </header>
-
-            <section className="mb-10" aria-labelledby="how-sell">
-                <h2 id="how-sell" className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2"><Camera size={20} className="text-brand-600" /> {c.sellHeading}</h2>
-                <Steps steps={c.sellSteps} icons={SELL_ICONS} />
-            </section>
-
-            <section className="mb-10" aria-labelledby="how-buy">
-                <h2 id="how-buy" className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2"><Truck size={20} className="text-brand-600" /> {c.buyHeading}</h2>
-                <Steps steps={c.buySteps} icons={BUY_ICONS} />
-            </section>
-
-            <section className="mb-10" aria-labelledby="how-faq">
-                <h2 id="how-faq" className="text-xl font-bold text-gray-900 mb-4">{c.faqHeading}</h2>
-                <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-sm border border-white/60 divide-y divide-gray-100">
+            <div className="mt-10 grid gap-10 md:grid-cols-2 md:gap-14">
+                <Steps id="how-sell" heading={c.sellHeading} steps={c.sellSteps} />
+                <Steps id="how-buy" heading={c.buyHeading} steps={c.buySteps} />
+            </div>
+            <section className="mt-12 max-w-3xl" aria-labelledby="how-faq">
+                <h2 id="how-faq" className="text-xl font-bold tracking-[-0.01em]">{c.faqHeading}</h2>
+                <div className="mt-3 border-b border-gray-200">
                     {c.faq.map(f => (
-                        <details key={f.q} className="group p-5">
-                            <summary className="cursor-pointer list-none font-bold text-gray-900 flex justify-between items-center gap-3">
+                        <details key={f.q} className="group border-t border-gray-200">
+                            <summary className="flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-3 py-3 text-base font-semibold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 [&::-webkit-details-marker]:hidden">
                                 {f.q}
-                                <span className="text-brand-600 transition-transform group-open:rotate-45 text-xl leading-none" aria-hidden="true">+</span>
+                                <Plus size={20} aria-hidden="true" className="flex-shrink-0 transition-transform group-open:rotate-45" />
                             </summary>
-                            <p className="text-sm text-gray-600 leading-relaxed mt-3">{f.a}</p>
+                            <p className="pb-4 text-[15px] leading-[23px] text-gray-600">{f.a}</p>
                         </details>
                     ))}
                 </div>
             </section>
-
-            <div className="flex flex-col sm:flex-row gap-3 pb-8">
-                <button onClick={onSellClick} className="flex-1 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-lg shadow-brand-500/30 transition-colors">
-                    {CTA[language].sell}
-                </button>
-                <button onClick={() => navigate('/')} className="flex-1 py-3 rounded-xl bg-white border border-gray-200 text-gray-800 font-bold hover:bg-gray-50 transition-colors">
-                    {CTA[language].browse}
-                </button>
+            <div className="mt-10 flex flex-col gap-2.5 sm:flex-row">
+                <Button size="lg" onClick={onSellClick}>{CTA[language].sell}</Button>
+                <Button size="lg" variant="secondary" onClick={() => navigate('/')}>{CTA[language].browse}</Button>
             </div>
         </main>
     );

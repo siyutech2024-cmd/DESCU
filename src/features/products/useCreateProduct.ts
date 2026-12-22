@@ -1,9 +1,7 @@
-import {useCopy} from '@/i18n/useCopy';
 import { useMutation } from '@tanstack/react-query';
 import type { Product, User } from '@/types';
 import { useLanguage } from '@/i18n';
 import { notify } from '@/lib/toast';
-import { getErrorMessage } from '@/lib/errors';
 import { getDetailedLocation } from '@/services/locationService';
 import { createProduct } from './productsApi';
 import type { ApiProduct } from './productMapper';
@@ -16,7 +14,6 @@ interface Options {
 
 /** Publish a new listing, enriching it with a reverse-geocoded location first. */
 export const useCreateProduct = (user: User | null, { onCreated }: Options = {}) => {
-    const c=useCopy();
     const { t, language } = useLanguage();
 
     const mutation = useMutation({
@@ -58,12 +55,11 @@ export const useCreateProduct = (user: User | null, { onCreated }: Options = {})
             });
         },
         onSuccess: (product) => {
-            onCreated?.(product);
-            notify.success(c('Enviado a revisión','Submitted for review','已提交审核'));
+            onCreated?.(product); // the sell flow shows its own confirmation
         },
         onError: (error) => {
             console.error('[products] create failed:', error);
-            notify.error(`${t('toast.product_publish_failed')}: ${getErrorMessage(error)}`);
+            notify.fromError(error, t('toast.product_publish_failed'));
         },
     });
 

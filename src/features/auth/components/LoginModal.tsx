@@ -1,5 +1,4 @@
 import React from 'react';
-import { LogIn } from 'lucide-react';
 import { useLanguage } from '@/i18n';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/primitives';
@@ -24,17 +23,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin
     const { t } = useLanguage();
     if (!isOpen) return null;
     return (
-        <Sheet open={isOpen} onClose={onClose} size="sm" title={t('login.required')} closeLabel={t('modal.close')}>
-            <div className="pt-1 pb-2 text-center">
-                <div className="w-14 h-14 bg-brand-50 text-brand-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                    <LogIn size={26} />
-                </div>
-                <p className="text-gray-600 mb-6">{t('login.prompt')}</p>
-                <Button block size="lg" variant="secondary" onClick={onLogin} icon={<GoogleMark />} className="!bg-white !text-gray-900 !border-gray-200 hover:!bg-gray-50">
-                    {t('login.google')}
-                </Button>
-                <p className="mt-5 text-xs text-gray-400">{t('login.terms')}</p>
-            </div>
+        <Sheet open={isOpen} onClose={onClose} variant="bottom" size="sm" title={t('login.required')} closeLabel={t('modal.close')}>
+            <p className="text-[15px] leading-[22px] text-gray-600">{t('login.prompt')}</p>
+            <Button block size="lg" variant="secondary" className="mt-5" onClick={onLogin} icon={<GoogleMark />}>{t('login.google')}</Button>
+            <p className="mt-4 text-[13px] leading-[19px] text-gray-500">{t('login.terms')}</p>
         </Sheet>
     );
 };

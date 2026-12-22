@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShoppingBag, Banknote, MapPin, Truck, CheckCircle, Calendar, Package, PartyPopper, XCircle, AlertTriangle, ChevronRight } from 'lucide-react';
 import { useLanguage, useLocale } from '@/i18n';
+import { useCopy } from '@/i18n/useCopy';
 import { useRegion } from '@/contexts/RegionContext';
 import { Button, type ChipTone } from '@/components/ui/primitives';
 import { MessageCard, CardFooter } from './MessageCard';
@@ -55,6 +56,7 @@ const EVENT_STYLE: Record<string, { icon: React.ReactNode; tone: ChipTone }> = {
 export const OrderStatusMessage: React.FC<OrderStatusMessageProps> = ({ content, currentUserId }) => {
     const navigate = useNavigate();
     const { t } = useLanguage();
+    const c = useCopy();
     const locale = useLocale();
     const { formatCurrency } = useRegion();
     const { orderId, productTitle, productImage, message, description, location, time, trackingNumber, productId, buyerId, currency } = content;
@@ -78,16 +80,16 @@ export const OrderStatusMessage: React.FC<OrderStatusMessageProps> = ({ content,
                 type="button"
                 onClick={() => productId && navigate(`/product/${productId}`)}
                 disabled={!productId}
-                className="mx-4 mb-3 w-[calc(100%-2rem)] flex items-center gap-3 rounded-xl bg-gray-50 p-2.5 text-left transition-colors enabled:hover:bg-gray-100 disabled:cursor-default"
+                className="mx-4 mb-3 flex w-[calc(100%-2rem)] items-center gap-3 rounded-2xl bg-gray-100 p-2.5 text-left transition-colors enabled:hover:bg-gray-200 disabled:cursor-default"
             >
                 {productImage ? (
-                    <img src={productImage} alt="" className="w-11 h-11 rounded-lg object-cover flex-shrink-0 bg-gray-200" />
+                    <img src={productImage} alt="" className="h-11 w-11 flex-shrink-0 rounded-xl bg-gray-200 object-cover" />
                 ) : (
-                    <span className="w-11 h-11 rounded-lg bg-gray-200 flex items-center justify-center text-gray-400 flex-shrink-0"><Package size={18} /></span>
+                    <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-gray-200 text-gray-500"><Package size={18} /></span>
                 )}
                 <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-bold text-gray-900 truncate">{productTitle}</span>
-                    {amount > 0 && <span className="block text-xs text-gray-500 tabular-nums">{formatCurrency(amount, currency || 'MXN')}</span>}
+                    <span className="block truncate text-sm font-semibold text-gray-900">{productTitle}</span>
+                    {amount > 0 && <span className="block text-xs text-gray-500">{formatCurrency(amount, currency || 'MXN')}</span>}
                 </span>
                 {productId && <ChevronRight size={16} className="text-gray-400 flex-shrink-0" />}
             </button>
@@ -101,8 +103,8 @@ export const OrderStatusMessage: React.FC<OrderStatusMessageProps> = ({ content,
             )}
 
             <CardFooter className="flex items-center justify-between gap-3">
-                <span className="text-xs text-gray-400 font-mono">{t('order_msg.order_number', { id: orderId?.slice(0, 8) || '…' })}</span>
-                <Button size="sm" variant="ghost" onClick={() => navigate('/orders?id='+orderId)} className="-mr-2 text-brand-700">{t('orders.title')}</Button>
+                <span className="text-[13px] text-gray-500">{t('order_msg.order_number', { id: orderId?.slice(0, 8) || '…' })}</span>
+                <Button size="sm" variant="secondary" onClick={() => navigate('/orders?id='+orderId)}>{c('Ver pedido', 'View order', '查看订单')}</Button>
             </CardFooter>
         </MessageCard>
     );

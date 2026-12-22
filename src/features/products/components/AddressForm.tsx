@@ -73,7 +73,7 @@ export const AddressForm: React.FC<AddressFormProps> = ({ initialData, onSubmit,
             </div>
 
             <label htmlFor="addr-is_default" className="flex items-center gap-2.5 min-h-[44px] text-sm text-gray-700 cursor-pointer">
-                <input type="checkbox" id="addr-is_default" name="is_default" checked={formData.is_default} onChange={handleChange} className="w-5 h-5 text-brand-600 border-gray-300 rounded focus:ring-brand-500" />
+                <input type="checkbox" id="addr-is_default" name="is_default" checked={formData.is_default} onChange={handleChange} className="h-5 w-5 accent-brand-600" />
                 {t('address.default')}
             </label>
 

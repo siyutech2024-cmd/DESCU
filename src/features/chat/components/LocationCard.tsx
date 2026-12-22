@@ -1,6 +1,7 @@
 import React from 'react';
-import { MapPin, Navigation, Copy, Check } from 'lucide-react';
+import { Navigation, Copy, Check } from 'lucide-react';
 import { useLanguage } from '@/i18n';
+import { copyText } from '@/lib/clipboard';
 import { notify } from '@/lib/toast';
 import { Button } from '@/components/ui/primitives';
 import { MessageCard, CardFooter } from './MessageCard';
@@ -27,19 +28,14 @@ export const LocationCard: React.FC<LocationCardProps> = ({ content, senderName,
     const navigationUrl = directionsUrl(lat, lng);
 
     const copyAddress = async () => {
-        try {
-            await navigator.clipboard.writeText(`${name} — ${address}`);
-            setCopied(true);
-            notify.success(t('location.address_copied'));
-            setTimeout(() => setCopied(false), 1500);
-        } catch {
-            notify.error(t('location.send_failed'));
-        }
+        if (!(await copyText(`${name} — ${address}`))) { notify.error(t('toast.action_failed')); return; }
+        setCopied(true);
+        notify.success(t('location.address_copied'));
+        setTimeout(() => setCopied(false), 1500);
     };
 
     return (
         <MessageCard
-            icon={<MapPin size={16} />}
             label={isMe || !senderName ? t('location.share_title') : t('location.shared_by').replace('{0}', senderName)}
             title={name}
         >

@@ -1,6 +1,7 @@
 import { supabase } from '../db/supabase.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { isBlockedBetween } from '../services/moderationService.js';
+import { answerMessageLater } from '../services/sellerAssistantService.js';
 import { imagePrefixesFromEnv, validateMessagePayload } from '../domain/chatMessages.js';
 import { asyncHandler, badRequest, forbidden, notFound, parseBody, parseParams, parseQuery } from '../lib/http.js';
 import {
@@ -285,6 +286,11 @@ export const sendMessage = asyncHandler<AuthenticatedRequest>(async (req, res) =
     if (convError) console.error('Error updating conversation:', convError);
 
     res.status(201).json(message);
+
+    // If the seller switched on their assistant for this listing it may answer after the response is out.
+    if (validated.value.message_type === 'text' && message?.id) {
+        answerMessageLater({ conversationId: conversation.id, productId: conversation.product_id, buyerId: userId, messageId: message.id });
+    }
 });
 
 // 获取对话消息（仅参与者）

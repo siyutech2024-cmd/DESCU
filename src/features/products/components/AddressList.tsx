@@ -3,7 +3,7 @@ import { Plus, Loader2, Trash2, Pencil, CheckCircle2, MapPin } from 'lucide-reac
 import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
 import { useLanguage } from '@/i18n';
-import { Chip, IconButton } from '@/components/ui/primitives';
+import { Chip, IconButton, buttonClass } from '@/components/ui/primitives';
 import { ConfirmSheet } from '@/components/ui/Sheet';
 import { AddressForm } from './AddressForm';
 
@@ -89,12 +89,12 @@ export const AddressList: React.FC<AddressListProps> = ({ onSelect, selectedId, 
         }
     };
 
-    if (loading) return <div className="p-4 flex justify-center"><Loader2 className="animate-spin text-brand-600" /></div>;
+    if (loading) return <div className="p-4 flex justify-center"><Loader2 className="animate-spin text-gray-500" /></div>;
 
     if (isAdding || editingAddress) {
         return (
-            <div className="bg-gray-50 p-4 rounded-xl border border-gray-200">
-                <h3 className="font-bold text-gray-900 mb-4">{editingAddress ? t('address.edit') : t('address.add')}</h3>
+            <div>
+                <h3 className="mb-3 text-base font-bold">{editingAddress ? t('address.edit') : t('address.add')}</h3>
                 <AddressForm initialData={editingAddress} onSubmit={handleSave} onCancel={() => { setIsAdding(false); setEditingAddress(null); }} />
             </div>
         );
@@ -106,13 +106,13 @@ export const AddressList: React.FC<AddressListProps> = ({ onSelect, selectedId, 
                 const selected = selectable && selectedId === addr.id;
                 const body = (
                     <>
-                        <span className={`mt-0.5 flex-shrink-0 ${selected ? 'text-brand-600' : 'text-gray-400'}`}>
+                        <span className={`mt-0.5 flex-shrink-0 ${selected ? 'text-gray-900' : 'text-gray-400'}`}>
                             {selected ? <CheckCircle2 size={20} /> : <MapPin size={20} />}
                         </span>
                         <span className="min-w-0 flex-1 text-left">
                             <span className="flex items-center gap-2 flex-wrap font-bold text-gray-900">
                                 {addr.recipient_name}
-                                <span className="text-gray-500 font-normal text-sm tabular-nums">{addr.phone_number}</span>
+                                <span className="text-gray-500 font-normal text-sm">{addr.phone_number}</span>
                                 {addr.is_default && <Chip tone="neutral">{t('address.default_badge')}</Chip>}
                             </span>
                             <span className="block text-sm text-gray-600 mt-0.5 break-words">{addr.street_address}</span>
@@ -121,9 +121,9 @@ export const AddressList: React.FC<AddressListProps> = ({ onSelect, selectedId, 
                     </>
                 );
                 return (
-                    <div key={addr.id} className={`flex items-start gap-1 rounded-xl border p-2 transition-colors ${selected ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500' : 'border-gray-200 bg-white'}`}>
+                    <div key={addr.id} className={`flex items-start gap-1 rounded-3xl border-[1.5px] p-1.5 transition-colors ${selected ? 'border-gray-900' : 'border-gray-200'}`}>
                         {selectable ? (
-                            <button type="button" aria-pressed={selected} onClick={() => onSelect?.(addr)} className="flex flex-1 min-w-0 items-start gap-3 rounded-lg p-2 hover:bg-gray-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+                            <button type="button" aria-pressed={selected} onClick={() => onSelect?.(addr)} className="flex flex-1 min-w-0 items-start gap-3 rounded-2xl p-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                                 {body}
                             </button>
                         ) : (
@@ -140,7 +140,7 @@ export const AddressList: React.FC<AddressListProps> = ({ onSelect, selectedId, 
             <button
                 type="button"
                 onClick={() => setIsAdding(true)}
-                className="w-full min-h-[48px] border-2 border-dashed border-gray-300 rounded-xl text-gray-600 font-bold hover:border-brand-400 hover:text-brand-700 hover:bg-brand-50 transition-colors flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
+                className={buttonClass('secondary', 'md', 'w-full')}
             >
                 <Plus size={20} />
                 {t('address.add')}
@@ -156,7 +156,6 @@ export const AddressList: React.FC<AddressListProps> = ({ onSelect, selectedId, 
                 cancelLabel={t('common.cancel')}
                 destructive
                 busy={isDeleting}
-                icon={<Trash2 size={18} />}
             />
         </div>
     );

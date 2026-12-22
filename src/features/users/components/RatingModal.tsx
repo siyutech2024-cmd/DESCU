@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Star, X, Loader2 } from 'lucide-react';
+import { Star } from 'lucide-react';
 import { User } from '@/types';
 import { useLanguage } from '@/i18n';
+import { useCopy } from '@/i18n/useCopy';
 import { Sheet } from '@/components/ui/Sheet';
+import { Button, Field, inputClass } from '@/components/ui/primitives';
 
 interface RatingModalProps {
     isOpen: boolean;
@@ -17,6 +19,7 @@ interface RatingModalProps {
 
 export const RatingModal: React.FC<RatingModalProps> = ({ isOpen, onClose, targetUser, onSubmit }) => {
     const { t } = useLanguage();
+    const c = useCopy();
     const [score, setScore] = useState(0);
     const [hoverScore, setHoverScore] = useState(0);
     const [comment, setComment] = useState('');
@@ -52,65 +55,37 @@ export const RatingModal: React.FC<RatingModalProps> = ({ isOpen, onClose, targe
     };
 
     return (
-        <Sheet open={isOpen} onClose={handleClose} size="md" labelledBy="rating-modal-title" className="p-6">
-            <button
-                type="button"
-                onClick={handleClose}
-                disabled={isSubmitting}
-                className="absolute top-4 right-4 p-2 bg-gray-100 rounded-full text-gray-400 hover:text-gray-600 transition-colors disabled:opacity-50"
-            >
-                <X size={20} />
-            </button>
-
-            <div className="text-center mb-8">
-                <h2 id="rating-modal-title" className="text-2xl font-black text-gray-900 mb-2">{t('rating.title')}</h2>
-                <p className="text-gray-500 text-sm">
-                    {t('rating.subtitle')} <span className="font-bold text-gray-800">{targetUser.name}</span>
-                </p>
-            </div>
-
+        <Sheet
+            open={isOpen}
+            onClose={handleClose}
+            variant="bottom"
+            size="sm"
+            title={c(`¿Cómo te fue con ${targetUser.name}?`, `How did it go with ${targetUser.name}?`, `和 ${targetUser.name} 的交易怎么样？`)}
+            closeLabel={t('modal.close')}
+            dismissible={!isSubmitting}
+        >
             <form onSubmit={handleSubmit}>
-                <div className="flex justify-center gap-2 mb-8">
-                    {[1, 2, 3, 4, 5].map((star) => (
+                <div role="group" aria-label={t('rating.title')} className="-mx-1 flex justify-between">
+                    {[1, 2, 3, 4, 5].map(star => (
                         <button
                             key={star}
                             type="button"
                             disabled={isSubmitting}
-                            aria-label={`${star}`}
-                            className="transition-transform hover:scale-110 focus:outline-none"
+                            aria-label={c(`${star} de 5`, `${star} of 5`, `${star} 星`)}
+                            aria-pressed={score === star}
+                            className="grid h-14 w-14 place-items-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
                             onMouseEnter={() => setHoverScore(star)}
                             onMouseLeave={() => setHoverScore(0)}
                             onClick={() => setScore(star)}
                         >
-                            <Star
-                                size={40}
-                                className={`${star <= (hoverScore || score) ? 'fill-yellow-400 text-yellow-400' : 'text-gray-300'} transition-colors`}
-                                fill={star <= (hoverScore || score) ? "currentColor" : "none"}
-                            />
+                            <Star size={36} strokeWidth={1.75} className={star <= (hoverScore || score) ? 'fill-amber-500 text-amber-500' : 'text-gray-400'} />
                         </button>
                     ))}
                 </div>
-
-                <div className="mb-6">
-                    <label className="block text-sm font-bold text-gray-700 mb-2">{t('profile.rate_comment')}</label>
-                    <textarea
-                        value={comment}
-                        onChange={(e) => setComment(e.target.value)}
-                        disabled={isSubmitting}
-                        maxLength={500}
-                        placeholder={t('rating.comment_placeholder')}
-                        className="w-full h-32 p-4 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-brand-500 focus:bg-white transition-all outline-none resize-none text-sm disabled:opacity-60"
-                    />
-                </div>
-
-                <button
-                    type="submit"
-                    disabled={score === 0 || isSubmitting}
-                    className="w-full py-4 bg-gradient-to-r from-brand-600 to-brand-500 text-white font-bold rounded-2xl shadow-lg shadow-brand-500/30 disabled:opacity-50 disabled:shadow-none hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2"
-                >
-                    {isSubmitting && <Loader2 size={18} className="animate-spin" />}
-                    {isSubmitting ? t('profile.submitting') : t('profile.submit_rating')}
-                </button>
+                <Field className="mt-4" label={t('profile.rate_comment')} htmlFor="rating-comment">
+                    <textarea id="rating-comment" value={comment} onChange={e => setComment(e.target.value)} disabled={isSubmitting} maxLength={500} rows={3} placeholder={t('rating.comment_placeholder')} className={`${inputClass} resize-none`} />
+                </Field>
+                <Button type="submit" block size="lg" className="mt-5" disabled={score === 0} loading={isSubmitting}>{t('profile.submit_rating')}</Button>
             </form>
         </Sheet>
     );

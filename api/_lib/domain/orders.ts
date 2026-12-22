@@ -24,6 +24,13 @@ export const SHIPPING_FEE_MXN = 50;
 export const SELLER_FEE_RATE = 0.05;
 export const SELLER_FEE_FIXED_MXN = 5;
 
+export interface ViewableOrder { buyer_id: string; seller_id: string; status: string; shipping_address?: unknown }
+/** What `userId` may see of an order: the seller gets the buyer's address only while there is a paid parcel to send. */
+export const orderFor = <T extends ViewableOrder>(order: T, userId: string): T =>
+    order.seller_id === userId && order.shipping_address && ['pending_payment', 'cancelled', 'refunded'].includes(order.status)
+        ? { ...order, shipping_address: null }
+        : order;
+
 /** Statuses from which a buyer/seller "confirm" is meaningful (= goods/money in flight). */
 export const CONFIRMABLE_STATUSES = IN_FLIGHT_STATUSES;
 

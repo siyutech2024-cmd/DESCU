@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { CalendarClock, Clock, MapPin, CheckCircle, Edit2 } from 'lucide-react';
 import { sendRichMessage } from '@/services/chatService';
 import { useLanguage, useLocale } from '@/i18n';
 import { notify } from '@/lib/toast';
@@ -51,7 +50,7 @@ export const MeetupTimeMessage: React.FC<MeetupTimeMessageProps> = ({ content, c
     const handleConfirm = async () => {
         setIsResponding(true);
         try {
-            await sendRichMessage(conversationId, 'meetup_time', { ...content, status: 'confirmed', confirmed_by: currentUserId }, `✅ ${t('meetup.confirmed')}: ${date} ${time}`);
+            await sendRichMessage(conversationId, 'meetup_time', { ...content, status: 'confirmed', confirmed_by: currentUserId }, `${t('meetup.confirmed')}: ${date} ${time}`);
             onUpdate?.();
         } catch {
             notify.error(t('meetup.alert_confirm_failed'));
@@ -63,22 +62,21 @@ export const MeetupTimeMessage: React.FC<MeetupTimeMessageProps> = ({ content, c
     const st = STATUS[status] ?? STATUS.proposed;
 
     return (
-        <MessageCard icon={<CalendarClock size={16} />} label={t('meetup.title')} title={product_title} status={{ text: plain(t(st.key)), tone: st.tone }}>
+        <MessageCard label={t('meetup.title')} title={product_title} status={{ text: plain(t(st.key)), tone: st.tone }}>
             <div className="px-4 pb-3">
-                <p className="text-xl font-black text-gray-900 first-letter:uppercase leading-tight">{dateFormatted}</p>
-                <p className="mt-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 tabular-nums"><Clock size={14} className="text-brand-600" />{time}</p>
-                {hasLocation && <p className="mt-1.5 flex items-start gap-1.5 text-sm text-gray-600"><MapPin size={14} className="text-brand-600 mt-0.5 flex-shrink-0" /><span>{location}</span></p>}
-                {note && <p className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">{note}</p>}
+                <p className="text-xl font-bold leading-tight tracking-[-0.01em] first-letter:uppercase">{dateFormatted}, {time}</p>
+                {hasLocation && <p className="mt-1 text-[15px] leading-[21px]">{location}</p>}
+                {note && <p className="mt-1.5 text-sm text-gray-600">{note}</p>}
             </div>
 
             {canRespond && (
                 <CardFooter className="space-y-2">
-                    <Button size="sm" block onClick={handleConfirm} loading={isResponding} icon={<CheckCircle size={16} />}>{t('meetup.confirm_btn')}</Button>
-                    <Button size="sm" block variant="ghost" onClick={onSuggestNew} disabled={!onSuggestNew} icon={<Edit2 size={16} />}>{t('meetup.suggest_new')}</Button>
+                    <Button size="sm" block onClick={handleConfirm} loading={isResponding}>{t('meetup.confirm_btn')}</Button>
+                    <Button size="sm" block variant="secondary" onClick={onSuggestNew} disabled={!onSuggestNew}>{t('meetup.suggest_new')}</Button>
                 </CardFooter>
             )}
-            {isProposer && status === 'proposed' && <CardFooter><p className="text-xs text-gray-500">{t('meetup.waiting')}</p></CardFooter>}
-            {status === 'confirmed' && <CardFooter className="bg-green-50/60"><p className="text-sm font-bold text-green-700">{t('meetup.confirmed')}</p></CardFooter>}
+            {isProposer && status === 'proposed' && <CardFooter><p className="text-[13px] text-gray-600">{t('meetup.waiting')}</p></CardFooter>}
+            {status === 'confirmed' && <CardFooter><p className="text-sm font-semibold text-green-800">{t('meetup.confirmed')}</p></CardFooter>}
         </MessageCard>
     );
 };

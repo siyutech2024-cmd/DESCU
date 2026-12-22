@@ -119,6 +119,17 @@ export type ViewState =
   | { type: 'chat-list' }
   | { type: 'chat-window', conversationId: string };
 
+/** The buyer's address as it was when the order was placed. */
+export interface ShippingAddress {
+  recipient_name?: string;
+  phone_number?: string;
+  street_address?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
+  country?: string;
+}
+
 export interface Order {
   id: string;
   product_id: string;
@@ -139,8 +150,9 @@ export interface Order {
   meetup_location_lat?: number | null;
   meetup_location_lng?: number | null;
   meetup_time?: string;
-  shipping_address?: any;
-  tracking_number?: string;
+  shipping_address?: ShippingAddress | null;
+  shipping_carrier?: string | null;
+  tracking_number?: string | null;
   created_at: string;
   product?: Product;
   buyer?: User;

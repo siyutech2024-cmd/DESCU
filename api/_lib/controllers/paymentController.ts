@@ -4,7 +4,7 @@ import { getStripe, stripeWebhookSecrets } from '../lib/stripe.js';
 import { HttpError, asyncHandler, badRequest, conflict, forbidden, notFound, parseBody, parseQuery, unauthorized } from '../lib/http.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { getAuthClient } from '../utils/supabaseHelper.js';
-import { confirmBlockReason, isInFlight, isPaymentSettled, type OrderStatus } from '../domain/orders.js';
+import { confirmBlockReason, isInFlight, isPaymentSettled, orderFor, type OrderStatus, type ViewableOrder } from '../domain/orders.js';
 import { releaseEscrow } from '../services/escrowReleaseService.js';
 import { transitionOrder } from '../services/orderTransitionService.js';
 import { processStripeEvent } from '../services/stripeWebhookService.js';
@@ -161,7 +161,12 @@ export const getUserOrders = asyncHandler<AuthenticatedRequest>(async (req, res)
         .range(offset, offset + limit - 1);
     if (error) throw error;
 
-    res.json({ orders: orders || [] });
+    // buyer_id/seller_id reference auth.users, so the names come from a second query.
+    const rows = ((orders ?? []) as unknown as ViewableOrder[]).map(o => orderFor(o, userId));
+    const ids = [...new Set(rows.flatMap(o => [o.buyer_id, o.seller_id]))];
+    const { data: people } = ids.length > 0 ? await supabase.from('users').select('id, name, avatar_url').in('id', ids) : { data: [] };
+    const byId = new Map((people ?? []).map(u => [u.id, { ...u, avatar: u.avatar_url ?? '' }]));
+    res.json({ orders: rows.map(o => ({ ...o, buyer: byId.get(o.buyer_id) ?? null, seller: byId.get(o.seller_id) ?? null })) });
 });
 
 /**

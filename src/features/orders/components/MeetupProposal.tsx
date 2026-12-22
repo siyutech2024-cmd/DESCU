@@ -8,7 +8,12 @@ import { queryKeys } from '@/lib/queryClient';
 import { notify } from '@/lib/toast';
 import { Button } from '@/components/ui/primitives';
 
-export function MeetupProposal({ order, userId }: { order: Order; userId: string }) {
+/** A proposal that still waits for an answer. */
+export const pendingProposal = (order: Order) =>
+    !!order.meetup_proposal && Date.parse(order.meetup_proposal.time) > Date.now() && !order.buyer_confirmed_at && !order.seller_confirmed_at;
+
+/** Place and time one side proposed: the other accepts it or answers with another. */
+export function MeetupProposal({ order, userId, onChange }: { order: Order; userId: string; onChange?: () => void }) {
     const [busy, setBusy] = useState(false);
     const c = useCopy();
     const locale = useLocale();
@@ -41,8 +46,8 @@ export function MeetupProposal({ order, userId }: { order: Order; userId: string
         }
     };
     return (
-        <div className="rounded-xl bg-brand-50 p-3 my-2 text-sm">
-            <p className="font-bold text-brand-800">
+        <div className="rounded-3xl bg-blush p-4 text-[15px] leading-[21px]">
+            <p className="text-[13px] font-bold text-brand-700">
                 {expired
                     ? c('Propuesta vencida', 'Expired', '提议已过期')
                     : mine
@@ -53,10 +58,19 @@ export function MeetupProposal({ order, userId }: { order: Order; userId: string
                 {p.location} ·{' '}
                 {new Date(p.time).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
             </p>
-            {!expired && !mine && (
-                <Button size="sm" onClick={accept} loading={busy}>
-                    {c('Aceptar lugar y hora', 'Accept place and time', '同意时间与地点')}
-                </Button>
+            {!expired && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                    {!mine && (
+                        <Button size="sm" onClick={accept} loading={busy}>
+                            {c('Aceptar lugar y hora', 'Accept place and time', '同意时间与地点')}
+                        </Button>
+                    )}
+                    {onChange && (
+                        <Button size="sm" variant="secondary" onClick={onChange}>
+                            {mine ? c('Cambiar', 'Change', '修改') : c('Proponer otro', 'Suggest another', '换个时间地点')}
+                        </Button>
+                    )}
+                </div>
             )}
         </div>
     );

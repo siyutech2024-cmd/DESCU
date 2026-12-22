@@ -17,6 +17,10 @@ export const CreateReportSchema = z.object({
 });
 export type CreateReportInput = z.infer<typeof CreateReportSchema>;
 
+export const UserReportsQuerySchema = z.object({ status: z.enum(['open', 'closed']).default('open') });
+export const UserReportIdSchema = z.object({ id: z.guid() });
+export const DecideUserReportSchema = z.object({ status: z.enum(['open', 'resolved', 'dismissed']), note: z.string().trim().max(1000).optional() });
+
 export const BlockUserSchema = z.object({ blocked_id: z.guid() });
 
 export const BlockedUserIdParamSchema = z.object({ userId: z.guid() });

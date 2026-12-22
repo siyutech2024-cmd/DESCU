@@ -57,52 +57,6 @@ export const getLocationFromIP = async (): Promise<LocationInfo | null> => {
     }
 };
 
-// Check if user can purchase a product based on location rules
-export const canPurchaseProduct = (
-    userCountry: string,
-    userCity: string,
-    productCountry: string,
-    productCity: string,
-    deliveryType: 'shipping' | 'meetup' | 'both',
-    language: string = 'zh'
-): { canPurchase: boolean; reason?: string; warning?: string } => {
-    const restrictionMessages: Record<string, { country: (c: string) => string; city: (c: string) => string }> = {
-        zh: {
-            country: (c) => `此产品仅限${c}地区购买`,
-            city: (c) => `需前往${c}当面取货`,
-        },
-        en: {
-            country: (c) => `Only available in ${c}`,
-            city: (c) => `Pickup required in ${c}`,
-        },
-        es: {
-            country: (c) => `Solo disponible en ${c}`,
-            city: (c) => `Recogida en ${c}`,
-        },
-    };
-
-    const msgs = restrictionMessages[language] || restrictionMessages['en'];
-
-    // Rule 1: Must be same country
-    if (userCountry !== productCountry) {
-        return {
-            canPurchase: false,
-            reason: msgs.country(productCountry)
-        };
-    }
-
-    // Rule 2: If product is local-only (meetup) and different city,
-    // allow purchase but show a warning hint
-    if (deliveryType === 'meetup' && userCity && productCity && userCity !== productCity) {
-        return {
-            canPurchase: true,
-            warning: msgs.city(productCity)
-        };
-    }
-
-    return { canPurchase: true };
-};
-
 // Get detailed location information with town/district level granularity
 // Uses localStorage cache to avoid redundant Nominatim calls (1h TTL)
 export const getDetailedLocation = async (

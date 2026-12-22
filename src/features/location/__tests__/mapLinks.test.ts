@@ -1,4 +1,4 @@
-import { directionsUrl, hasCoords, mapEmbedUrl, mapSearchUrl, openInMapsUrl, placeLabel, searchCountry, shortAddress } from '../mapLinks';
+import { areaOf, directionsUrl, hasCoords, mapEmbedUrl, mapSearchUrl, openInMapsUrl, placeLabel, searchCountry, shortAddress, townOf } from '../mapLinks';
 import { toLocalInputValue } from '../../../lib/datetime';
 
 describe('place labels', () => {
@@ -18,6 +18,24 @@ describe('place labels', () => {
         expect(searchCountry('EU')).toBe('any');
         expect(searchCountry('Global')).toBe('any');
         expect(searchCountry(undefined)).toBe('any');
+    });
+});
+
+describe('short area names', () => {
+    it('names the town, or the neighbourhood inside Mexico City', () => {
+        expect(townOf({ road: 'Av. Hidalgo', suburb: 'Centro', city: 'Tlalnepantla de Baz', state: 'Estado de México' })).toBe('Tlalnepantla de Baz');
+        expect(townOf({ road: 'Orizaba', suburb: 'Roma Norte', city: 'Ciudad de México', state: 'Ciudad de México' })).toBe('Roma Norte');
+        expect(townOf({ city: 'Ciudad de México' })).toBe('Ciudad de México');
+        expect(townOf({})).toBeUndefined();
+        expect(townOf(undefined)).toBeUndefined();
+    });
+    it('keeps what was searched for unless it was a street', () => {
+        expect(areaOf({ name: 'Coyoacán', address: 'Ciudad de México' })).toBe('Coyoacán');
+        expect(areaOf({ name: 'Ciudad Satélite', address: 'Ciudad Satélite, Naucalpan de Juárez, Estado de México' })).toBe('Ciudad Satélite');
+        expect(areaOf({ name: 'Avenida Hidalgo', address: 'Avenida Hidalgo, Centro, Tlalnepantla de Baz, Estado de México' })).toBe('Tlalnepantla de Baz');
+        expect(areaOf({ name: 'Av. Reforma 222', address: 'Av. Reforma 222, Juárez, Ciudad de México, CDMX' })).toBe('Juárez');
+        expect(areaOf({ name: 'Mi ubicación', address: '19.54, -99.19', area: 'Tlalnepantla de Baz' })).toBe('Tlalnepantla de Baz');
+        expect(areaOf({ name: 'Mi ubicación', address: '19.54321, -99.19876' })).toBe('Mi ubicación');
     });
 });
 

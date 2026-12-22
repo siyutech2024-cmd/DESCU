@@ -46,7 +46,9 @@ const translateNode = (node: Node) => {
         if (CJK.test(v)) {
             const lead = v.match(/^\s*/)?.[0] ?? '';
             const trail = v.match(/\s*$/)?.[0] ?? '';
-            node.nodeValue = lead + translateToSpanish(v) + trail;
+            const next = lead + translateToSpanish(v) + trail;
+            // Writing the same text again would notify the observer again, forever.
+            if (next !== v) node.nodeValue = next;
         }
         return;
     }
@@ -55,10 +57,11 @@ const translateNode = (node: Node) => {
     if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE' || el.closest('[data-no-translate]')) return;
     for (const a of ATTRS) {
         const v = el.getAttribute(a);
-        if (v && CJK.test(v)) el.setAttribute(a, translateToSpanish(v));
+        const next = v && CJK.test(v) ? translateToSpanish(v) : v;
+        if (next && next !== v) el.setAttribute(a, next);
     }
     if (el instanceof HTMLInputElement && (el.type === 'button' || el.type === 'submit') && CJK.test(el.value)) el.value = translateToSpanish(el.value);
-    el.childNodes.forEach(translateNode);
+    if (el.tagName !== 'TEXTAREA') el.childNodes.forEach(translateNode); // what somebody typed stays as typed
 };
 
 /** Start translating the page; returns a stop function (restores native dialogs). */

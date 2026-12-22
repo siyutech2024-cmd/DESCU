@@ -3,6 +3,7 @@
  * 用于自动审核待发布的商品
  */
 
+import { waitUntil } from '@vercel/functions';
 import { getSupabase } from '../db/supabase.js';
 import { normalizeCategory } from '../domain/categories.js';
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
@@ -217,7 +218,9 @@ export const recheckRuleApprovedProducts = async (limit = 20): Promise<RecheckSt
 
 export const autoReviewPendingProducts = async (
     limit: number = 50,
-    hoursAgo: number = 0 // 默认 0 表示不限制时间
+    hoursAgo: number = 0, // 默认 0 表示不限制时间
+    /** Review just this listing (right after it was published or edited). */
+    productId?: string,
 ): Promise<ReviewStats> => {
     const stats: ReviewStats = { approved: 0, categoryCorrected: 0, flagged: 0, errors: 0, ruleApproved: 0 };
 
@@ -236,6 +239,8 @@ export const autoReviewPendingProducts = async (
             const since = new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString();
             query = query.gte('created_at', since);
         }
+
+        if (productId) query = query.eq('id', productId);
 
         const { data: products, error } = await query;
 
@@ -377,3 +382,13 @@ export const autoReviewPendingProducts = async (
     }
 };
 
+/**
+ * Review a listing as soon as its seller has the answer to their request, instead of waiting for
+ * the hourly job (which still picks up anything this misses).
+ */
+export const reviewSoon = (productId: string): void => {
+    const work = autoReviewPendingProducts(1, 0, productId)
+        .then(() => undefined)
+        .catch(err => console.error('[AutoReview] immediate review failed:', err));
+    try { waitUntil(work); } catch { /* outside Vercel the promise simply runs */ }
+};

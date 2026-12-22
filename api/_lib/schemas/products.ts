@@ -83,9 +83,9 @@ export type AnalyzeImageInput = z.infer<typeof AnalyzeImageSchema>;
 
 export const ProductIdParamSchema = z.object({ id: z.guid() });
 
-/** Seller-side status changes: mark sold, or relist (goes back through review). */
+/** Seller-side status changes: mark sold, pause, or bring back (through review unless it was only paused). */
 export const UpdateOwnProductStatusSchema = z.object({
-    status: z.enum(['sold', 'active']),
+    status: z.enum(['sold', 'active', 'paused']),
 });
 export type UpdateOwnProductStatusInput = z.infer<typeof UpdateOwnProductStatusSchema>;
 

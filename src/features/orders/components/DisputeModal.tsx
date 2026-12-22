@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Info } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
 import { useLanguage } from '@/i18n';
@@ -50,7 +49,7 @@ export const DisputeModal: React.FC<DisputeModalProps> = ({ isOpen, onClose, ord
             size="md"
             layer="modal-top"
             closeLabel={t('modal.close')}
-            title={<span className="flex items-center gap-2"><AlertTriangle size={20} className="text-red-600" />{t('dispute.title')}</span>}
+            title={t('dispute.title')}
         >
             <form onSubmit={submit} className="space-y-4 pb-2">
                 <Field label={t('dispute.reason')} htmlFor="dispute-reason">
@@ -72,10 +71,7 @@ export const DisputeModal: React.FC<DisputeModalProps> = ({ isOpen, onClose, ord
                     />
                 </Field>
 
-                <div className="flex gap-3 rounded-xl bg-blue-50 border border-blue-100 p-3.5 text-xs text-blue-900 leading-relaxed">
-                    <Info size={16} className="flex-shrink-0 mt-0.5 text-blue-600" />
-                    <p>{t('dispute.note')}</p>
-                </div>
+                <p className="rounded-3xl bg-gray-100 p-4 text-sm leading-5">{t('dispute.note')}</p>
 
                 <Button type="submit" block size="lg" variant="danger" loading={loading} disabled={!description.trim()}>{t('dispute.submit')}</Button>
             </form>

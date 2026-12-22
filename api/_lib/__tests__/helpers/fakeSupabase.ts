@@ -27,6 +27,13 @@ export class FakeQuery {
     private countOnly = false;
     select(_cols?: string, opts?: { count?: string; head?: boolean }) { this.wantSelect = true; if (opts?.head) this.countOnly = true; return this; }
     insert(rows: Row | Row[]) { this.op = 'insert'; this.payload = Array.isArray(rows) ? rows : [rows]; return this; }
+    /** Replaces the row with the same conflict columns, or inserts it. */
+    upsert(row: Row, opts?: { onConflict?: string }) {
+        const keys = (opts?.onConflict ?? 'id').split(',');
+        const old = db[this.table].findIndex(r => keys.every(k => r[k] === row[k]));
+        if (old >= 0) { this.op = 'update'; this.payload = row; this.filters = [r => keys.every(k => r[k] === row[k])]; return this; }
+        return this.insert(row);
+    }
     update(patch: Row) { this.op = 'update'; this.payload = patch; return this; }
     delete() { this.op = 'delete'; return this; }
     eq(col: string, v: any) { this.filters.push(r => col.split('->>').reduce((obj, key) => obj?.[key],r) === v); return this; }

@@ -7,7 +7,7 @@ import { api } from '@/lib/api/client';
  * None of it needs an API key.
  */
 
-import { hasCoords, shortAddress, type Place } from './mapLinks';
+import { hasCoords, shortAddress, townOf, type Place } from './mapLinks';
 
 export * from './mapLinks';
 
@@ -33,13 +33,15 @@ export const searchPlaces = (query: string, { lang, country, near }: SearchOptio
 export const describePosition = async (lat: number, lng: number, fallbackName: string): Promise<Place> => {
     let address = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
     let name = fallbackName;
+    let area: string | undefined;
     try {
         // The lookup is rounded (~11 m) so it can be cached; the pin keeps the exact position.
         const data = await api.get<{ address?: Record<string, string> }>('/api/location/reverse', { params: { lat: round(lat, 4), lon: round(lng, 4) } });
         address = shortAddress(data.address, address);
         if (data.address?.road) name = data.address.road;
+        area = townOf(data.address);
     } catch { /* keep coordinates */ }
-    return { name, address, lat, lng };
+    return { name, address, lat, lng, ...(area ? { area } : {}) };
 };
 
 /** Current device position as a place. Rejects with `unsupported` or `denied`. */

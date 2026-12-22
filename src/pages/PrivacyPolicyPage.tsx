@@ -1,14 +1,92 @@
 import React from 'react';
 import { useLanguage } from '@/i18n';
+import { ArrowLeft } from 'lucide-react';
 import { useBackNavigation } from '@/lib/useBackNavigation';
+import { useSEO } from '@/hooks/useSEO';
+import { IconButton } from '@/components/ui/primitives';
 
 const PrivacyPolicyPage: React.FC = () => {
     const goBack = useBackNavigation('/');
     const { language } = useLanguage();
 
-    const content = language === 'zh' ? {
+    const content = language === 'es' ? {
+        title: 'Aviso de privacidad',
+        lastUpdated: 'Última actualización: 22 de diciembre de 2026',
+        back: 'Volver',
+        sections: [
+            {
+                title: '1. Información que recopilamos',
+                content: `DESCU ("nosotros") respeta tu privacidad. Este aviso explica cómo recopilamos, usamos y protegemos tu información personal.
+
+Recopilamos los siguientes tipos de información:
+• **Información de la cuenta**: cuando te registras, recopilamos tu nombre, correo electrónico y datos de perfil.
+• **Ubicación**: para mostrarte artículos cercanos, pedimos acceso a tu ubicación.
+• **Cámara y fotos**: cuando publicas un artículo, pedimos acceso a tu cámara y a tus fotos para tomar o subir imágenes.
+• **Datos de uso**: recopilamos información sobre cómo usas nuestros servicios.`
+            },
+            {
+                title: '2. Para qué usamos la información',
+                content: `Usamos la información que recopilamos para:
+• Ofrecer, mantener y mejorar nuestros servicios
+• Procesar transacciones y enviar los avisos relacionados
+• Enviarte avisos técnicos y mensajes de soporte
+• Responder a tus comentarios y preguntas
+• Proteger a los usuarios y prevenir fraudes
+• Personalizar y mejorar tu experiencia`
+            },
+            {
+                title: '3. Con quién la compartimos',
+                content: `No vendemos tu información personal. Solo la compartimos en estos casos:
+• **Con otros usuarios**: cuando publicas artículos, otras personas pueden ver tu perfil público.
+• **Proveedores de servicios**: trabajamos con terceros que nos ayudan a operar (como procesamiento de pagos, almacenamiento en la nube e inteligencia artificial para escribir anuncios, calcular precios de segunda mano y, si activas el asistente, contestar mensajes).
+• **Requisitos legales**: podemos revelar información si la ley lo exige o para proteger nuestros derechos.`
+            },
+            {
+                title: '4. Seguridad de los datos',
+                content: `Aplicamos medidas técnicas y organizativas razonables para proteger tu información personal:
+• Cifrado SSL/TLS en la transmisión de datos
+• Almacenamiento seguro de la información sensible
+• Acceso restringido a la información personal
+• Revisión y actualización periódica de las prácticas de seguridad`
+            },
+            {
+                title: '5. Tus derechos',
+                content: `Tienes derecho a:
+• Consultar y actualizar tu información personal
+• Eliminar tu cuenta y los datos asociados
+• Dejar de recibir comunicaciones de marketing
+• Solicitar una copia de tus datos
+
+Para ejercer estos derechos, usa los ajustes de la aplicación o contacta a nuestro equipo de soporte.`
+            },
+            {
+                title: '6. Cookies y seguimiento',
+                content: `Usamos cookies y tecnologías similares para:
+• Mantener tu sesión iniciada
+• Recordar tus preferencias
+• Analizar el uso para mejorar nuestros servicios
+• Ofrecer una experiencia personalizada
+
+Puedes controlar las cookies desde los ajustes de tu navegador.`
+            },
+            {
+                title: '7. Privacidad de los menores',
+                content: `Nuestros servicios no están dirigidos a menores de 13 años. No recopilamos a sabiendas información personal de menores de 13 años. Si descubrimos que lo hemos hecho, la eliminaremos de inmediato.`
+            },
+            {
+                title: '8. Cambios a este aviso',
+                content: `Podemos actualizar este aviso de privacidad. Publicaremos los cambios en esta página y te avisaremos si son importantes. Seguir usando nuestros servicios significa que aceptas el aviso actualizado.`
+            },
+            {
+                title: '9. Contacto',
+                content: `Si tienes preguntas sobre este aviso de privacidad, escríbenos:
+• Correo: siyutech2024@gmail.com
+• Desde "Ayuda y comentarios" en la aplicación`
+            }
+        ]
+    } : language === 'zh' ? {
         title: '隐私政策',
-        lastUpdated: '最后更新：2026年1月20日',
+        lastUpdated: '最后更新：2026年12月22日',
         back: '返回',
         sections: [
             {
@@ -35,7 +113,7 @@ const PrivacyPolicyPage: React.FC = () => {
                 title: '3. 信息共享',
                 content: `我们不会出售您的个人信息。我们仅在以下情况下共享您的信息：
 • **与其他用户**：当您发布商品时，其他用户可以看到您的公开个人资料信息。
-• **服务提供商**：我们与帮助我们运营服务的第三方合作（如支付处理、云存储）。
+• **服务提供商**：我们与帮助我们运营服务的第三方合作（如支付处理、云存储，以及用来撰写商品介绍、估算二手价格、并在您开启助理后回复消息的人工智能服务）。
 • **法律要求**：如果法律要求或为保护我们的权利，我们可能会披露信息。`
             },
             {
@@ -83,7 +161,7 @@ const PrivacyPolicyPage: React.FC = () => {
         ]
     } : {
         title: 'Privacy Policy',
-        lastUpdated: 'Last Updated: January 20, 2026',
+        lastUpdated: 'Last Updated: December 22, 2026',
         back: 'Back',
         sections: [
             {
@@ -110,7 +188,7 @@ We collect the following types of information:
                 title: '3. Information Sharing',
                 content: `We do not sell your personal information. We only share your information in the following circumstances:
 • **With Other Users**: When you post products, other users can see your public profile information.
-• **Service Providers**: We work with third parties who help us operate our services (such as payment processing, cloud storage).
+• **Service Providers**: We work with third parties who help us operate our services (such as payment processing, cloud storage, and artificial intelligence to write listings, estimate second-hand prices and, if you switch on the assistant, answer messages).
 • **Legal Requirements**: We may disclose information if required by law or to protect our rights.`
             },
             {
@@ -158,46 +236,26 @@ You can control cookie usage through your browser settings.`
         ]
     };
 
+    useSEO({ title: `${content.title} | DESCU` });
+
+    /** "**Bold**" inside the texts above. */
+    const rich = (text: string) => text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold text-gray-900">{part}</strong> : part));
+
     return (
-        <div className="min-h-screen bg-gradient-to-br from-indigo-50/50 via-purple-50/50 to-pink-50/50">
-            <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12">
-                {/* Header */}
-                <div className="mb-8">
-                    <button
-                        onClick={goBack}
-                        className="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors mb-4"
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                            <path fillRule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clipRule="evenodd" />
-                        </svg>
-                        {content.back}
-                    </button>
-                    <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">
-                        {content.title}
-                    </h1>
-                    <p className="text-gray-500 text-sm">{content.lastUpdated}</p>
-                </div>
-
-                {/* Content */}
-                <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg p-6 sm:p-8 space-y-8">
-                    {content.sections.map((section, index) => (
-                        <section key={index}>
-                            <h2 className="text-xl font-semibold text-gray-900 mb-3">
-                                {section.title}
-                            </h2>
-                            <div className="text-gray-700 leading-relaxed whitespace-pre-line">
-                                {section.content}
-                            </div>
-                        </section>
-                    ))}
-                </div>
-
-                {/* Footer */}
-                <div className="mt-8 text-center text-gray-500 text-sm">
-                    <p>© 2026 DESCU. All rights reserved.</p>
-                </div>
+        <main className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-16 pt-1 md:px-6 md:pt-8">
+            <IconButton onClick={goBack} aria-label={content.back} className="-ml-2.5"><ArrowLeft size={22} /></IconButton>
+            <h1 className="mt-1 text-[31px] font-semibold leading-[40px] tracking-[-0.02em]">{content.title}</h1>
+            <p className="mt-1 text-sm text-gray-500">{content.lastUpdated}</p>
+            <div className="mt-6 space-y-7">
+                {content.sections.map(section => (
+                    <section key={section.title}>
+                        <h2 className="text-base font-bold">{section.title}</h2>
+                        <p className="mt-1.5 whitespace-pre-line text-[15px] leading-[24px] text-gray-600">{rich(section.content)}</p>
+                    </section>
+                ))}
             </div>
-        </div>
+            <p className="mt-10 border-t border-gray-200 pt-4 text-sm text-gray-500">© {new Date().getFullYear()} DESCU</p>
+        </main>
     );
 };
 

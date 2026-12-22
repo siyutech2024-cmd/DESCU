@@ -60,7 +60,7 @@ export const LocationSender: React.FC<LocationSenderProps> = ({ open, conversati
         if (!selected) return;
         setIsSending(true);
         try {
-            await sendRichMessage(conversationId, 'location', { ...selected }, `📍 ${t('location.shared')}: ${selected.name}`);
+            await sendRichMessage(conversationId, 'location', { ...selected }, `${t('location.shared')}: ${selected.name}`);
             reset();
             onSent?.();
         } catch {
@@ -84,7 +84,7 @@ export const LocationSender: React.FC<LocationSenderProps> = ({ open, conversati
                     {t('location.current')}
                 </Button>
 
-                <div className="flex items-center gap-3 text-xs text-gray-400">
+                <div className="flex items-center gap-3 text-[13px] text-gray-500">
                     <span className="flex-1 h-px bg-gray-200" />{t('location.or_search')}<span className="flex-1 h-px bg-gray-200" />
                 </div>
 
@@ -101,18 +101,18 @@ export const LocationSender: React.FC<LocationSenderProps> = ({ open, conversati
                 </form>
 
                 {results.length > 0 && (
-                    <ul className="divide-y divide-gray-100 rounded-xl border border-gray-100 overflow-hidden">
+                    <ul className="divide-y divide-gray-200 overflow-hidden rounded-3xl border border-gray-200">
                         {results.map((r, i) => {
                             const active = selected?.lat === r.lat && selected?.lng === r.lng;
                             return (
                                 <li key={`${r.lat}-${r.lng}-${i}`}>
-                                    <button type="button" onClick={() => setSelected(r)} className={`w-full flex items-start gap-3 px-3 py-2.5 text-left transition-colors ${active ? 'bg-brand-50' : 'hover:bg-gray-50'}`}>
-                                        <MapPin size={16} className={`mt-0.5 flex-shrink-0 ${active ? 'text-brand-600' : 'text-gray-400'}`} />
+                                    <button type="button" onClick={() => setSelected(r)} className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors ${active ? 'bg-gray-100' : 'hover:bg-gray-50'}`}>
+                                        <MapPin size={16} className={`mt-0.5 flex-shrink-0 ${active ? 'text-gray-900' : 'text-gray-400'}`} />
                                         <span className="min-w-0 flex-1">
                                             <span className="block text-sm font-bold text-gray-900 truncate">{r.name}</span>
                                             <span className="block text-xs text-gray-500 truncate">{r.address}</span>
                                         </span>
-                                        {active && <Check size={16} className="text-brand-600 mt-0.5" />}
+                                        {active && <Check size={16} className="mt-0.5 text-gray-900" />}
                                     </button>
                                 </li>
                             );
@@ -121,8 +121,8 @@ export const LocationSender: React.FC<LocationSenderProps> = ({ open, conversati
                 )}
 
                 {selected && (
-                    <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-3 flex items-start gap-3">
-                        <MapPin size={18} className="text-brand-600 mt-0.5 flex-shrink-0" />
+                    <div className="flex items-start gap-3 rounded-3xl bg-gray-100 p-4">
+                        <MapPin size={18} className="mt-0.5 flex-shrink-0 text-gray-900" />
                         <div className="min-w-0">
                             <p className="text-sm font-bold text-gray-900 truncate">{selected.name}</p>
                             <p className="text-xs text-gray-600 leading-relaxed">{selected.address}</p>
@@ -130,10 +130,10 @@ export const LocationSender: React.FC<LocationSenderProps> = ({ open, conversati
                     </div>
                 )}
                 {!selected && results.length === 0 && (
-                    <p className="text-xs text-gray-400 text-center">{t('location.tip')}</p>
+                    <p className="text-center text-[13px] text-gray-500">{t('location.tip')}</p>
                 )}
                 {isLocating && !selected && (
-                    <p className="text-xs text-gray-400 text-center flex items-center justify-center gap-1.5"><Loader2 size={12} className="animate-spin" />{t('list.loading_loc')}</p>
+                    <p className="flex text-[13px] text-gray-500 items-center justify-center gap-1.5"><Loader2 size={12} className="animate-spin" />{t('list.loading_loc')}</p>
                 )}
             </div>
         </Sheet>

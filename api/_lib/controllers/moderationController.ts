@@ -1,13 +1,18 @@
 import { supabase } from '../db/supabase.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
+import type { AdminRequest } from '../middleware/adminAuth.js';
 import { listBlockedIds } from '../services/moderationService.js';
-import { HttpError, asyncHandler, badRequest, notFound, parseBody, parseParams } from '../lib/http.js';
+import { HttpError, asyncHandler, badRequest, notFound, parseBody, parseParams, parseQuery } from '../lib/http.js';
+import { logAdminAction } from './adminController.js';
 import {
     BlockUserSchema,
     BlockedUserIdParamSchema,
     CreateReportSchema,
+    DecideUserReportSchema,
     REPORT_REASONS,
     REPORT_TARGET_TYPES,
+    UserReportIdSchema,
+    UserReportsQuerySchema,
 } from '../schemas/moderation.js';
 
 /**
@@ -105,4 +110,70 @@ export const unblockUser = asyncHandler<AuthenticatedRequest>(async (req, res) =
 export const getMyBlocks = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const blockedIds = await listBlockedIds(req.user!.id);
     res.json({ blocked_ids: blockedIds });
+});
+
+// ---------------- admin ----------------
+
+const OPEN_REPORTS = ['open', 'pending', 'reviewing'];
+
+// GET /api/admin/user-reports?status=open|closed → { reports } with the names a person needs to decide
+export const listUserReports = asyncHandler<AdminRequest>(async (req, res) => {
+    const { status } = parseQuery(UserReportsQuerySchema, req.query);
+    const { data, error } = await supabase
+        .from('reports')
+        .select('*')
+        .in('status', status === 'open' ? OPEN_REPORTS : ['resolved', 'dismissed'])
+        .order('created_at', { ascending: false })
+        .limit(100);
+    if (error) {
+        if (isMissingTable(error)) return res.json({ reports: [] });
+        throw error;
+    }
+    const rows = data ?? [];
+    const idsOf = (type: string) => [...new Set(rows.filter(r => r.target_type === type).map(r => r.target_id as string))];
+    const productIds = idsOf('product');
+    const [{ data: products }, { data: chats }] = await Promise.all([
+        productIds.length ? supabase.from('products').select('id, title, title_es, images, status, seller_id, reported_count').in('id', productIds) : { data: [] },
+        idsOf('conversation').length ? supabase.from('conversations').select('id, user1_id, user2_id, product_id').in('id', idsOf('conversation')) : { data: [] },
+    ]);
+    const productById = new Map((products ?? []).map(p => [p.id, p]));
+    const chatById = new Map((chats ?? []).map(c => [c.id, c]));
+    const people = [...new Set([
+        ...rows.map(r => r.reporter_id as string), ...idsOf('user'), ...(products ?? []).map(p => p.seller_id as string),
+        ...(chats ?? []).flatMap(c => [c.user1_id as string, c.user2_id as string]),
+    ].filter(Boolean))];
+    const { data: users } = people.length ? await supabase.from('users').select('id, name, email, avatar_url').in('id', people) : { data: [] };
+    const userById = new Map((users ?? []).map(u => [u.id, u]));
+
+    res.json({
+        reports: rows.map(r => {
+            const product = r.target_type === 'product' ? productById.get(r.target_id) ?? null : null;
+            const chat = r.target_type === 'conversation' ? chatById.get(r.target_id) ?? null : null;
+            const reportedId = r.target_type === 'user' ? r.target_id : product?.seller_id ?? (chat ? (chat.user1_id === r.reporter_id ? chat.user2_id : chat.user1_id) : null);
+            return {
+                id: r.id, target_type: r.target_type, target_id: r.target_id, reason: r.reason, description: r.description ?? null,
+                status: r.status, admin_notes: r.admin_notes ?? null, created_at: r.created_at, resolved_at: r.resolved_at ?? null,
+                reporter: userById.get(r.reporter_id) ?? null,
+                reported: reportedId ? userById.get(reportedId) ?? null : null,
+                product: product && { id: product.id, title: product.title_es || product.title, image: product.images?.[0] ?? null, status: product.status, times: Number(product.reported_count) || 0 },
+            };
+        }),
+    });
+});
+
+// PATCH /api/admin/user-reports/:id  { status: 'resolved' | 'dismissed' | 'open', note? }
+export const decideUserReport = asyncHandler<AdminRequest>(async (req, res) => {
+    const { id } = parseParams(UserReportIdSchema, req.params);
+    const { status, note } = parseBody(DecideUserReportSchema, req.body);
+    const closed = status !== 'open';
+    const { data, error } = await supabase
+        .from('reports')
+        .update({ status, resolved_by: closed ? req.admin!.id : null, resolved_at: closed ? new Date().toISOString() : null, ...(note ? { admin_notes: note } : {}) })
+        .eq('id', id)
+        .select('id, status')
+        .maybeSingle();
+    if (error) throw error;
+    if (!data) throw notFound('Report not found');
+    await logAdminAction(req.admin!.id, req.admin!.email, 'user_report_' + status, 'report', id, note ? { note } : undefined, req.ip, req.headers['user-agent']);
+    res.json(data);
 });

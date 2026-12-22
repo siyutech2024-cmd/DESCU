@@ -34,4 +34,5 @@ export const queryKeys = {
     ratings: (userId: string) => ['ratings', userId] as const,
     publicUser: (userId: string) => ['users', 'public', userId] as const,
     payouts: (userId: string) => ['payouts', userId] as const,
+    blocks: (userId: string) => ['blocks', userId] as const,
 } as const;

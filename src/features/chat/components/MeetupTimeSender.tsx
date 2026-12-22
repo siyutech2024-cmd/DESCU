@@ -65,7 +65,7 @@ export const MeetupTimeSender: React.FC<MeetupTimeSenderProps> = ({ open, sugges
                 datetime: when.toISOString(), date, time,
                 location: location.trim() || t('meetup.location_tbd'),
                 note: note.trim(), product_title: productTitle || '', status: 'proposed',
-            }, `📅 ${t('meetup.send_invite')}: ${date} ${time}`);
+            }, `${t('chat.preview.meetup')}: ${date} ${time}`);
             reset();
             onSent?.();
         } catch {
@@ -88,8 +88,8 @@ export const MeetupTimeSender: React.FC<MeetupTimeSenderProps> = ({ open, sugges
                 {productTitle && <p className="text-sm text-gray-500 truncate">{t('meetup.product')}: <span className="font-bold text-gray-800">{productTitle}</span></p>}
 
                 <Field label={t('meetup.select_date')}>
-                    <div className="grid grid-cols-4 gap-2">
-                        {days.map(d => <ChoiceChip key={d.value} selected={date === d.value} onClick={() => setDate(d.value)} className="capitalize">{d.label}</ChoiceChip>)}
+                    <div className="flex flex-wrap gap-2">
+                        {days.map(d => <ChoiceChip key={d.value} selected={date === d.value} onClick={() => setDate(d.value)} className="whitespace-nowrap capitalize">{d.label}</ChoiceChip>)}
                     </div>
                 </Field>
 

@@ -1,5 +1,5 @@
 import OrderList from '@/features/orders/components/OrderList';
-import { Sheet } from '@/components/ui/Sheet';
+import { ConfirmSheet, Sheet } from '@/components/ui/Sheet';
 import { meetingOptions, offeredAmount } from '../suggestions';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { useCopy } from '@/i18n/useCopy';
@@ -9,25 +9,10 @@ import { mapApiProduct } from '@/features/products/productMapper';
 import { MeetupProposal } from '@/features/orders/components/MeetupProposal';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  Send,
-  CheckCheck,
-  MoreVertical,
-  Image as ImageIcon,
-  Smile,
-  MapPin,
-  CalendarClock,
-  Tag,
-  Clock,
-  Flag,
-  Ban,
-  ChevronRight,
-} from 'lucide-react';
+import { ArrowLeft, ArrowUp, CalendarClock, CheckCheck, ChevronRight, Image as ImageIcon, MapPin, MoreHorizontal, Plus, Tag } from 'lucide-react';
 import { Conversation, User } from '@/types';
 import { useLanguage, useLocale } from '@/i18n';
-import { subscribeToMessages, markMessagesAsRead, getMessages, sendMessage } from '@/services/chatService';
-import { blockUser } from '@/services/moderationService';
+import { deleteConversation, subscribeToMessages, markMessagesAsRead, getMessages, sendMessage } from '@/services/chatService';
 import { ApiError } from '@/lib/api/client';
 import { queryKeys } from '@/lib/queryClient';
 import { notify } from '@/lib/toast';
@@ -37,7 +22,11 @@ import { useRegion } from '@/contexts/RegionContext';
 import { ReportModal } from '@/features/users/components/ReportModal';
 import { MeetupArrangementModal } from '@/features/orders/components/MeetupArrangementModal';
 import { openInMapsUrl } from '@/features/location/places';
-import { Button, Chip, IconButton } from '@/components/ui/primitives';
+import { AgentLine, Button, Chip, IconButton, LinkRow } from '@/components/ui/primitives';
+import { getOptimizedImageUrl } from '@/services/imageOptimizer';
+import { useAssistants } from '@/features/assistant/useAssistants';
+import { useBlock } from '../useBlock';
+import { useHiddenChats } from '../useHiddenChats';
 import { OrderStatusMessage } from './OrderStatusMessage';
 import { PriceNegotiationCard } from './PriceNegotiationCard';
 import { PriceNegotiationSender } from './PriceNegotiationSender';
@@ -74,27 +63,6 @@ type Composer = 'images' | 'offer' | 'location' | 'meetup' | null;
 
 const MESSAGE_LIMIT = 50;
 const OPEN_ORDER_STATUSES_EXCLUDED = new Set(['completed', 'completed_pending_payout', 'cancelled', 'refunded']);
-const EMOJIS = [
-  '😂',
-  '❤️',
-  '👍',
-  '🔥',
-  '😊',
-  '😭',
-  '😍',
-  '🤔',
-  '🎉',
-  '👀',
-  '🙏',
-  '💯',
-  '👋',
-  '😅',
-  '🙌',
-  '😎',
-  '😉',
-  '😢',
-];
-
 /** Parse a rich-message JSON payload; returns null (→ plain-text fallback) when it isn't valid JSON. */
 const safeParseContent = (raw: unknown): Record<string, any> | null => {
   if (raw && typeof raw === 'object') return raw as Record<string, any>;
@@ -129,7 +97,8 @@ const dayKey = (iso: string) => new Date(iso).toDateString();
 export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUser, onBack, hideBack = false }) => {
   const { t, language } = useLanguage();
   const c = useCopy();
-  const intent = useLocation().state?.intent;
+  const location = useLocation();
+  const { intent, draft } = (location.state ?? {}) as { intent?: 'offer' | 'ask'; draft?: string };
   const [suggestedTime, setSuggestedTime] = useState<string>();
   const [viewOrder, setViewOrder] = useState(false);
   const [checkout, setCheckout] = useState(false);
@@ -139,7 +108,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
   const queryClient = useQueryClient();
   const [messages, setMessages] = useState<ChatMessageRow[]>([]);
   const [newMessage, setNewMessage] = useState(
-    intent === 'ask'
+    draft
+      ? draft
+      : intent === 'ask'
       ? c(
           '¿Sigue disponible? ¿Cuándo podrías entregarlo?',
           'Still available? When could you hand it over?',
@@ -148,12 +119,12 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
       : '',
   );
   const [isSending, setIsSending] = useState(false);
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [composer, setComposer] = useState<Composer>(intent === 'offer' ? 'offer' : null);
   const [isMeetupModalOpen, setIsMeetupModalOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
-  const [isBlocking, setIsBlocking] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
+  const [menu, setMenu] = useState<'more' | 'add' | 'delete' | 'block' | null>(null);
+  const { hide } = useHiddenChats();
+  const { assistants } = useAssistants(currentUser.id);
   const [product, setProduct] = useState<ReturnType<typeof mapApiProduct> | null>(null);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -162,8 +133,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   /** scrollHeight captured before prepending older messages, so the viewport doesn't jump. */
   const preserveScrollFromRef = useRef<number | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const pendingMessageIds = useRef<Set<string>>(new Set());
+
+  // What brought the person here is used once: a reload or "back" must not reopen the offer or the draft.
+  useEffect(() => {
+    if (intent || draft) navigate(location.pathname + location.search, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // The order attached to this conversation (newest order for product+buyer, resolved by the API).
   const { orders } = useOrders();
@@ -216,6 +193,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
     };
   }, [conversation.id, currentUser.id, reloadLatest, markRead]);
 
+  // Phones drop the live connection while the app sleeps: catch up on return, and now and then.
+  useEffect(() => {
+    const catchUp = () => {
+      if (document.visibilityState === 'visible') reloadLatest().catch(() => undefined);
+    };
+    const timer = setInterval(catchUp, 15_000);
+    document.addEventListener('visibilitychange', catchUp);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', catchUp);
+    };
+  }, [reloadLatest]);
+
   useEffect(() => {
     if (!conversation.productId) return;
     getProduct(conversation.productId, language)
@@ -236,10 +226,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
       return;
     }
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages.length]);
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSend = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     const text = newMessage.trim();
     if (!text || isSending) return;
     setIsSending(true);
@@ -256,12 +246,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
     };
     setMessages((prev) => [...prev, tempMsg]);
     setNewMessage('');
-    setShowEmojiPicker(false);
     inputRef.current?.focus();
     try {
       const sentMsg = (await sendMessage(conversation.id, currentUser.id, text)) as ChatMessageRow;
       pendingMessageIds.current.add(sentMsg.id);
-      setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...tempMsg, ...sentMsg } : m)));
+      setMessages((prev) => mergeMessages([{ ...tempMsg, ...sentMsg }], prev.filter((m) => m.id !== tempId)));
       invalidateConversations();
       setTimeout(() => {
         pendingMessageIds.current.delete(tempId);
@@ -270,6 +259,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
     } catch (error) {
       pendingMessageIds.current.delete(tempId);
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setNewMessage((typed) => typed || text); // nothing the person wrote is lost
       notify.error(
         error instanceof ApiError && error.status === 403 ? t('chat.blocked_cannot_send') : t('chat.send_failed'),
       );
@@ -283,17 +273,31 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
     invalidateConversations();
   };
 
-  const handleBlockUser = async () => {
+  const { isBlocked, setBlocked, busy: isBlocking } = useBlock(currentUser.id, conversation.otherUser.id);
+  const changeBlock = async (block: boolean) => {
     if (isBlocking) return;
-    setIsBlocking(true);
     try {
-      await blockUser(conversation.otherUser.id);
-      notify.success(t('chat.user_blocked'));
-      invalidateConversations();
-    } catch {
-      notify.error(t('chat.block_failed'));
+      await setBlocked(block);
+      notify.success(block ? t('chat.user_blocked') : c('Ya pueden escribirse otra vez.', 'You can write to each other again.', '你们又可以互发消息了。'));
+    } catch (err) {
+      notify.fromError(err, block ? t('chat.block_failed') : t('toast.action_failed'));
     } finally {
-      setIsBlocking(false);
+      setMenu(null);
+    }
+  };
+
+  const [isDeleting, setIsDeleting] = useState(false);
+  const handleDelete = async () => {
+    setIsDeleting(true);
+    try {
+      await deleteConversation(conversation.id, currentUser.id);
+      invalidateConversations();
+      setMenu(null);
+      navigate('/chat', { replace: true });
+    } catch (err) {
+      notify.fromError(err, t('toast.action_failed'));
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -325,7 +329,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
   };
 
   const openComposer = (which: Composer) => {
-    setShowEmojiPicker(false);
+    setMenu(null);
     setComposer(which);
   };
   const afterRichSend = () => {
@@ -353,150 +357,97 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
 
   const timeLabel = (iso: string) =>
     new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const canBuy =
+    isBuyer &&
+    !hasOpenOrder &&
+    product?.status === 'active' &&
+    (!currentUser.country || !product.country || currentUser.country === product.country);
+  const assistantOn = isSeller && !!assistants[conversation.productId]?.enabled;
+  const assistantName = (mine: boolean) =>
+    mine
+      ? c('Tu asistente', 'Your assistant', '你的助理')
+      : c(`Asistente de ${conversation.otherUser.name}`, `${conversation.otherUser.name}’s assistant`, `${conversation.otherUser.name} 的助理`);
 
   return (
-    // Mobile: a full-height thread above the tab bar. Desktop (md+): fills its pane.
-    <div className="fixed inset-x-0 top-0 bottom-0 z-overlay flex flex-col bg-[#f7f7fb] md:static md:h-full md:z-auto animate-fade-in">
-      {/* Header */}
-      <div className="flex-shrink-0 relative z-20 bg-white border-b border-gray-100 pt-safe md:pt-0">
-        <div className="px-3 md:px-4 h-14 flex items-center gap-2">
+    // Phones: a full-height thread over the page. Desktop (md+): fills its pane.
+    <div className="fixed inset-0 z-overlay flex flex-col bg-white md:static md:z-auto md:h-full">
+      <header className="flex-shrink-0 border-b border-gray-200 pt-safe md:pt-0">
+        <div className="flex h-14 items-center gap-1 px-2 md:px-4">
           {!hideBack && (
-            <IconButton onClick={onBack} aria-label={t('detail.back')} className="-ml-1">
+            <IconButton onClick={onBack} aria-label={t('detail.back')}>
               <ArrowLeft size={22} />
             </IconButton>
           )}
           <button
             type="button"
             onClick={() => navigate(`/user/${conversation.otherUser.id}`)}
-            className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-xl px-1 py-1 hover:bg-gray-50 transition-colors"
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-2xl px-1 text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
           >
-            <img
-              src={conversation.otherUser.avatar}
-              alt=""
-              className="w-9 h-9 rounded-full object-cover bg-gray-100 ring-2 ring-white"
-            />
+            <img src={conversation.otherUser.avatar} alt="" className="h-9 w-9 rounded-full bg-gray-100 object-cover" />
             <span className="min-w-0">
-              <span className="block font-bold text-gray-900 truncate leading-tight">
-                {conversation.otherUser.name}
-              </span>
-              {otherRole && <span className="block text-xs text-gray-500 truncate capitalize">{otherRole}</span>}
+              <span className="block truncate text-[15px] font-bold leading-tight">{conversation.otherUser.name}</span>
+              {otherRole && <span className="block truncate text-[13px] text-gray-500 first-letter:uppercase">{otherRole}</span>}
             </span>
           </button>
-          <div className="flex items-center gap-1 relative">
-            {activeOrder && activeOrder.order_type === 'meetup' && hasOpenOrder && (
-              <IconButton
-                onClick={() => setIsMeetupModalOpen(true)}
-                active
-                title={t('chat.arrange_meetup_btn')}
-                aria-label={t('chat.arrange_meetup_btn')}
-              >
-                <MapPin size={20} />
-              </IconButton>
-            )}
-            <IconButton onClick={() => setShowMenu((v) => !v)} aria-label="Menu" aria-expanded={showMenu}>
-              <MoreVertical size={20} />
-            </IconButton>
-            {showMenu && (
-              <>
-                <div className="fixed inset-0 z-raised" onClick={() => setShowMenu(false)} />
-                <div className="absolute right-0 top-12 w-52 bg-white rounded-xl shadow-xl border border-gray-100 z-overlay overflow-hidden animate-scale-in origin-top-right py-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMenu(false);
-                      setIsReportOpen(true);
-                    }}
-                    className="w-full flex items-center gap-3 text-left px-4 py-2.5 hover:bg-gray-50 text-gray-800 text-sm font-medium"
-                  >
-                    <Flag size={16} className="text-gray-400" />
-                    {t('chat.report_user')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMenu(false);
-                      handleBlockUser();
-                    }}
-                    disabled={isBlocking}
-                    className="w-full flex items-center gap-3 text-left px-4 py-2.5 hover:bg-red-50 text-red-600 text-sm font-medium disabled:opacity-50"
-                  >
-                    <Ban size={16} />
-                    {t('chat.block_user')}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+          <IconButton onClick={() => setMenu('more')} aria-haspopup="dialog" aria-label={c('Más opciones', 'More options', '更多')}>
+            <MoreHorizontal size={21} />
+          </IconButton>
         </div>
 
-        {/* Product strip */}
-        <div className="px-3 md:px-4 pb-2.5">
-          <div className="flex items-center gap-3 rounded-xl bg-gray-50 border border-gray-100 p-2">
+        <div className="px-4 pb-3">
+          <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => conversation.productId && navigate(`/product/${conversation.productId}`)}
-              className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg hover:bg-white transition-colors"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
             >
               <img
-                src={conversation.productImage || undefined}
+                src={conversation.productImage ? getOptimizedImageUrl(conversation.productImage, 'thumbnail') : undefined}
                 alt=""
-                className="w-11 h-11 rounded-lg object-cover bg-gray-200 flex-shrink-0"
+                className="h-12 w-12 flex-shrink-0 rounded-xl bg-gray-100 object-cover"
               />
               <span className="min-w-0">
-                <span className="block text-sm font-bold text-gray-900 truncate">{conversation.productTitle}</span>
-                <span className="block text-xs text-gray-500 truncate">
-                  {product && product.price > 0 ? (
-                    <span className="font-bold text-gray-700 tabular-nums">
-                      {formatCurrency(product.price, product.currency)}
-                    </span>
-                  ) : (
-                    t('chat.view_product')
-                  )}
-                  {product && product.price > 0 && (
-                    <ChevronRight size={12} className="inline ml-0.5 -mt-0.5 text-gray-400" />
-                  )}
+                <span className="block truncate text-sm font-medium">{conversation.productTitle || t('chat.unknown_product')}</span>
+                <span className="flex items-center text-[15px] font-bold">
+                  {product && product.price > 0 ? formatCurrency(product.price, product.currency) : t('chat.view_product')}
+                  <ChevronRight size={15} className="text-gray-400" aria-hidden="true" />
                 </span>
               </span>
             </button>
-            {orderStatus ? (
+            {orderStatus && (
               <Chip tone={orderStatusTone(orderStatus)} title={t('chat.order_status_label')}>
                 {orderStatusLabel(orderStatus, t, { paymentMethod: activeOrder?.payment_method })}
               </Chip>
-            ) : isBuyer && conversation.productId ? (
-              <Button size="sm" variant="secondary" icon={<Tag size={14} />} onClick={() => openComposer('offer')}>
-                {t('chat.make_offer')}
-              </Button>
-            ) : (
-              <Chip tone="neutral">{t('chat.tab.inquiring')}</Chip>
             )}
           </div>
+
           {activeOrder && (
             <>
-              <MeetupProposal order={activeOrder} userId={currentUser.id} />
-              <button
-                className="w-full min-h-11 text-brand-700 font-bold text-sm"
-                onClick={() => setViewOrder(true)}
-              >
-                {c('Ver pedido', 'Order details', '查看订单')} ·{' '}
-                {formatCurrency(activeOrder.total_amount, activeOrder.currency)} →
-              </button>
+              <div className="mt-2.5 empty:hidden"><MeetupProposal order={activeOrder} userId={currentUser.id} onChange={arrange} /></div>
+              <Button block size="sm" variant="secondary" className="mt-2.5" onClick={() => setViewOrder(true)}>
+                {c('Ver pedido', 'Order details', '查看订单')} · {formatCurrency(activeOrder.total_amount, activeOrder.currency)}
+              </Button>
             </>
           )}
-          {isBuyer &&
-            !hasOpenOrder &&
-            product?.status === 'active' &&
-            (!currentUser.country || !product.country || currentUser.country === product.country) && (
-              <div className="flex items-center gap-2 justify-between mt-2">
-                <span className="text-xs">
-                  {agreed
-                    ? c('Válido hasta ', 'Valid until ', '有效期至 ') + new Date(expiry).toLocaleDateString(locale)
-                    : c('Precio publicado', 'Asking price', '商品标价')}
-                </span>
-                <Button size="sm" onClick={() => setCheckout(true)}>
-                  {c('Comprar', 'Buy', '下单')} · {formatCurrency(agreed || product.price, product.currency)}
+          {canBuy && product && !isBlocked && (
+            <div className="mt-2.5">
+              {agreed && (
+                <p className="mb-1.5 text-[13px] text-gray-600">
+                  {c('Precio acordado, válido hasta el', 'Agreed price, valid until', '已谈好的价格，有效期至')} {new Date(expiry).toLocaleDateString(locale)}
+                </p>
+              )}
+              <div className="flex gap-2">
+                {!agreed && (
+                  <Button size="sm" variant="secondary" className="flex-1" onClick={() => openComposer('offer')}>
+                    {c('Ofertar', 'Make an offer', '出价')}
+                  </Button>
+                )}
+                <Button size="sm" className="flex-[1.4]" onClick={() => setCheckout(true)}>
+                  {c('Comprar', 'Buy', '购买')} · {formatCurrency(agreed || product.price, product.currency)}
                 </Button>
               </div>
-            )}
+            </div>
+          )}
           {activeOrder?.meetup_location && (
             <a
               href={openInMapsUrl({
@@ -507,31 +458,21 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
               target="_blank"
               rel="noopener noreferrer"
               title={t('location.open_maps')}
-              className="mt-1.5 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-1.5 text-xs text-brand-800 hover:bg-brand-100 transition-colors"
+              className="mt-1 flex min-h-11 items-center gap-2 text-sm font-medium text-brand-700"
             >
-              <MapPin size={12} className="flex-shrink-0" />
-              <span className="truncate font-medium flex-1">{activeOrder.meetup_location}</span>
-              {activeOrder.meetup_time && (
-                <>
-                  <Clock size={12} className="flex-shrink-0" />
-                  <span className="tabular-nums">
-                    {new Date(activeOrder.meetup_time).toLocaleString(locale, {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    })}
-                  </span>
-                </>
-              )}
+              <MapPin size={16} className="flex-shrink-0" />
+              <span className="min-w-0 flex-1 truncate">
+                {activeOrder.meetup_time &&
+                  `${new Date(activeOrder.meetup_time).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · `}
+                {activeOrder.meetup_location}
+              </span>
             </a>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* Messages — the only scroll container in the column */}
-      <div
-        ref={scrollContainerRef}
-        className="flex-1 min-h-0 overflow-y-auto px-3 md:px-6 py-4 space-y-3 modern-scrollbar scroll-smooth"
-      >
+      {/* Messages: the only part that scrolls */}
+      <div ref={scrollContainerRef} className="modern-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto scroll-smooth px-4 py-4 md:px-6">
         {activeOrder && (
           <MeetupArrangementModal
             isOpen={isMeetupModalOpen}
@@ -558,22 +499,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
           const prev = messages[index - 1];
           const showDay = !prev || dayKey(prev.created_at) !== dayKey(msg.created_at);
           const messageType = msg.message_type || 'text';
-          const richContent =
-            messageType !== 'text' && messageType !== 'system'
-              ? (safeParseContent(msg.content) ?? safeParseContent(msg.text))
-              : null;
+          const isText = messageType === 'text' || messageType === 'system';
+          const richContent = isText ? null : (safeParseContent(msg.content) ?? safeParseContent(msg.text));
           const isSystemEvent = messageType === 'order_status';
 
           const daySeparator = showDay && (
-            <div className="flex justify-center py-1">
-              <span className="rounded-full bg-white border border-gray-100 px-3 py-1 text-[11px] font-bold text-gray-400 first-letter:uppercase">
-                {new Date(msg.created_at).toLocaleDateString(locale, {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'short',
-                })}
-              </span>
-            </div>
+            <p className="py-1.5 text-center text-[13px] text-gray-500 first-letter:uppercase">
+              {new Date(msg.created_at).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })}
+            </p>
           );
 
           if (richContent) {
@@ -583,6 +516,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
               ) : messageType === 'price_negotiation' || messageType === 'price_negotiation_response' ? (
                 <PriceNegotiationCard
                   actionable={!hasOpenOrder && offer?.id === msg.id}
+                  past={messageType === 'price_negotiation' && richContent.status !== 'pending' && offer?.id !== msg.id}
                   content={{ ...richContent, currency: product?.currency } as any}
                   isSeller={isSeller}
                   onUpdate={() => {
@@ -598,8 +532,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
               ) : messageType === 'images' || messageType === 'image' ? (
                 <ImagesMessage content={richContent as any} />
               ) : messageType === 'meetup_time' && hasOpenOrder ? (
-                <button className="bg-white rounded-2xl p-4 text-sm" onClick={arrange}>
-                  {richContent.location} · {new Date(richContent.datetime).toLocaleString(locale)} →
+                <button type="button" className="min-h-11 rounded-3xl border border-gray-200 bg-white px-4 py-3 text-left text-sm font-medium" onClick={arrange}>
+                  {richContent.location} · {new Date(richContent.datetime).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
                 </button>
               ) : messageType === 'meetup_time' ? (
                 <MeetupTimeMessage
@@ -616,47 +550,36 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
             return (
               <React.Fragment key={msg.id}>
                 {daySeparator}
-                <div
-                  className={`flex ${isSystemEvent ? 'justify-center' : isMe ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div
-                    className={`flex flex-col ${isMe && !isSystemEvent ? 'items-end' : 'items-start'} w-full max-w-[min(100%,360px)]`}
-                  >
+                <div className={`flex ${isSystemEvent ? 'justify-center' : isMe ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`flex w-full max-w-[min(100%,360px)] flex-col ${isMe && !isSystemEvent ? 'items-end' : 'items-start'}`}>
                     {card}
-                    <span className="mt-1 px-1 text-[10px] text-gray-400 select-none">
-                      {timeLabel(msg.created_at)}
-                    </span>
+                    <span className="mt-1 px-1 text-xs text-gray-500">{timeLabel(msg.created_at)}</span>
                   </div>
                 </div>
               </React.Fragment>
             );
           }
 
-          const showAvatar = !isMe && messages[index + 1]?.sender_id !== msg.sender_id;
+          const byAssistant = isText && safeParseContent(msg.content)?.assistant === true;
+          const sameAsNext = messages[index + 1]?.sender_id === msg.sender_id && dayKey(messages[index + 1].created_at) === dayKey(msg.created_at);
           return (
             <React.Fragment key={msg.id}>
               {daySeparator}
-              <div className={`flex items-end gap-2 ${isMe ? 'justify-end' : 'justify-start'}`}>
-                {!isMe && (
-                  <img
-                    src={conversation.otherUser.avatar}
-                    alt=""
-                    className={`w-7 h-7 rounded-full object-cover bg-gray-100 flex-shrink-0 ${showAvatar ? '' : 'invisible'}`}
-                  />
-                )}
-                <div
-                  className={`max-w-[80%] sm:max-w-[70%] px-3.5 py-2 text-[15px] leading-relaxed shadow-sm ${isMe ? 'bg-brand-600 text-white rounded-2xl rounded-br-md' : 'bg-white text-gray-800 border border-gray-100 rounded-2xl rounded-bl-md'}`}
+              <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                {byAssistant && <span className="mb-1 px-1 text-xs font-bold text-brand-700">{assistantName(isMe)}</span>}
+                <p
+                  className={`max-w-[82%] whitespace-pre-wrap break-words rounded-[20px] px-4 py-2.5 text-[15px] leading-[21px] sm:max-w-[70%] ${
+                    byAssistant ? 'bg-blush text-gray-900' : isMe ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-900'
+                  }`}
                 >
-                  <p className="whitespace-pre-wrap break-words">
-                    {msg.text || (typeof msg.content === 'string' ? msg.content : '')}
-                  </p>
-                  <div
-                    className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] select-none ${isMe ? 'text-brand-100' : 'text-gray-400'}`}
-                  >
-                    <span>{timeLabel(msg.created_at)}</span>
-                    {isMe && <CheckCheck size={13} className={msg.is_read ? 'text-white' : 'text-brand-300'} />}
-                  </div>
-                </div>
+                  {msg.text || (typeof msg.content === 'string' ? msg.content : '')}
+                </p>
+                {!sameAsNext && (
+                  <span className="mt-1 flex items-center gap-1 px-1 text-xs text-gray-500">
+                    {timeLabel(msg.created_at)}
+                    {isMe && <CheckCheck size={14} className={msg.is_read ? 'text-brand-600' : 'text-gray-400'} aria-label={msg.is_read ? c('Leído', 'Read', '已读') : c('Enviado', 'Sent', '已发送')} />}
+                  </span>
+                )}
               </div>
             </React.Fragment>
           );
@@ -664,115 +587,134 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
         <div ref={messagesEndRef} className="h-1" />
       </div>
 
-      {/* Composer */}
-      <div className="flex-shrink-0 relative z-20 px-3 md:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] md:pb-3 bg-white border-t border-gray-100">
-        {showEmojiPicker && (
-          <div className="absolute bottom-full left-3 mb-2 z-raised animate-scale-in origin-bottom-left">
-            <div className="bg-white p-2 rounded-2xl shadow-xl border border-gray-100 w-64 grid grid-cols-6 gap-1">
-              {EMOJIS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => setNewMessage((v) => v + emoji)}
-                  className="text-2xl rounded-lg p-1 hover:bg-gray-100 active:scale-95 transition"
+      {/* Writing */}
+      <div className="flex-shrink-0 border-t border-gray-200 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-2.5 md:px-4 md:pb-3">
+        {isBlocked ? (
+          <div className="flex min-h-14 items-center justify-between gap-3 px-1">
+            <p className="text-[15px] text-gray-700">{c(`Bloqueaste a ${conversation.otherUser.name}.`, `You blocked ${conversation.otherUser.name}.`, `你屏蔽了 ${conversation.otherUser.name}。`)}</p>
+            <Button size="sm" variant="secondary" loading={isBlocking} onClick={() => void changeBlock(false)}>{c('Desbloquear', 'Unblock', '取消屏蔽')}</Button>
+          </div>
+        ) : (
+        <>
+        {assistantOn && <AgentLine className="px-2 pb-2">{c('Tu asistente contesta aquí. Si escribes tú, se calla 12 horas.', 'Your assistant answers here. If you write, it stays quiet for 12 hours.', '助理正在这里帮你回复。你一开口，它会安静 12 小时。')}</AgentLine>}
+        {((times.length > 0 && (!hasOpenOrder || activeOrder?.order_type === 'meetup')) || (suggested && isBuyer && !hasOpenOrder)) && (
+          <div className="flex flex-wrap gap-2 pb-2">
+            {(!hasOpenOrder || activeOrder?.order_type === 'meetup') &&
+              times.map((time) => (
+                <Button
+                  key={time}
+                  size="sm"
+                  variant="agent"
+                  icon={<CalendarClock size={16} />}
+                  onClick={() => {
+                    setSuggestedTime(time);
+                    arrange();
+                  }}
                 >
-                  {emoji}
-                </button>
+                  {c('Proponer', 'Suggest', '约')} {new Date(time).toLocaleString(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}
+                </Button>
               ))}
-            </div>
-          </div>
-        )}
-
-        {times.length > 0 && (!hasOpenOrder || activeOrder?.order_type === 'meetup') && (
-          <div className="flex flex-wrap gap-2">
-            {times.map((time) => (
-              <button
-                key={time}
-                type="button"
-                className="text-sm min-h-11 px-2 text-brand-700 bg-brand-50 rounded-xl"
-                onClick={() => {
-                  setSuggestedTime(time);
-                  arrange();
-                }}
-              >
-                <CalendarClock className="inline" size={15} />{' '}
-                {new Date(time).toLocaleString(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' })} →
-              </button>
-            ))}
-          </div>
-        )}
-        {suggested && isBuyer && !hasOpenOrder && (
-          <button className="min-h-11 text-brand-700 font-bold text-sm" onClick={() => openComposer('offer')}>
-            {t('chat.make_offer')} · {suggested} →
-          </button>
-        )}
-        <form onSubmit={handleSend} className="flex items-center gap-1">
-          <div className="flex items-center flex-shrink-0">
-            <IconButton
-              size="sm"
-              onClick={() => openComposer('images')}
-              title={t('image.title')}
-              aria-label={t('image.title')}
-            >
-              <ImageIcon size={20} />
-            </IconButton>
-            <IconButton
-              size="sm"
-              onClick={() => setShowEmojiPicker((v) => !v)}
-              active={showEmojiPicker}
-              className="hidden md:inline-flex"
-              aria-label="Emoji"
-            >
-              <Smile size={20} />
-            </IconButton>
-            {isBuyer && conversation.productId && !hasOpenOrder && (
-              <IconButton
-                size="sm"
-                onClick={() => openComposer('offer')}
-                title={t('chat.ask_price')}
-                aria-label={t('chat.ask_price')}
-              >
-                <Tag size={20} />
-              </IconButton>
+            {suggested && isBuyer && !hasOpenOrder && (
+              <Button size="sm" variant="agent" icon={<Tag size={16} />} onClick={() => openComposer('offer')}>
+                {t('chat.make_offer')} {suggested}
+              </Button>
             )}
-            <IconButton
-              size="sm"
-              onClick={() => openComposer('location')}
-              title={t('chat.share_location')}
-              aria-label={t('chat.share_location')}
-            >
-              <MapPin size={20} />
-            </IconButton>
-            <IconButton
-              size="sm"
-              onClick={arrange}
-              title={t('chat.arrange_meetup')}
-              aria-label={t('chat.arrange_meetup')}
-            >
-              <CalendarClock size={20} />
-            </IconButton>
           </div>
-          <input
+        )}
+        <form onSubmit={handleSend} className="flex items-end rounded-[28px] bg-gray-100 p-1.5 focus-within:ring-2 focus-within:ring-brand-300">
+          <IconButton onClick={() => setMenu('add')} aria-haspopup="dialog" aria-label={c('Fotos, lugar u oferta', 'Photos, place or offer', '照片、地点或出价')}>
+            <Plus size={22} />
+          </IconButton>
+          <textarea
             ref={inputRef}
-            type="text"
+            rows={1}
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
-            onFocus={() => setShowEmojiPicker(false)}
+            onKeyDown={(e) => {
+              // Enter sends with a real keyboard; on phones it writes a new line and the button sends.
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
+                e.preventDefault();
+                void handleSend();
+              }
+            }}
             placeholder={t('chat.type')}
-            disabled={isSending}
-            enterKeyHint="send"
-            className="flex-1 min-w-0 h-11 rounded-full border border-gray-200 bg-gray-50 px-4 text-[15px] text-gray-900 placeholder-gray-400 focus:outline-none focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-100 transition"
+            aria-label={t('chat.type')}
+            maxLength={2000}
+            className="modern-scrollbar max-h-32 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-[10px] text-base leading-6 text-gray-900 placeholder-gray-600 outline-none [field-sizing:content]"
           />
           <button
             type="submit"
             disabled={!newMessage.trim() || isSending}
             aria-label={t('chat.send')}
-            className="w-11 h-11 flex-shrink-0 rounded-full flex items-center justify-center transition-colors bg-brand-600 text-white shadow-md shadow-brand-500/25 hover:bg-brand-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:shadow-none"
+            className="grid h-11 w-11 flex-shrink-0 place-items-center rounded-full bg-gray-900 text-white transition-colors hover:bg-gray-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 disabled:bg-gray-300"
           >
-            <Send size={18} />
+            <ArrowUp size={20} strokeWidth={2.5} />
           </button>
         </form>
+        </>
+        )}
       </div>
+
+      <Sheet open={menu === 'add'} onClose={() => setMenu(null)} variant="bottom" size="sm" title={c('Agregar', 'Add', '添加')} closeLabel={t('modal.close')}>
+        <LinkRow icon={<ImageIcon size={20} />} onClick={() => openComposer('images')}>{t('image.title')}</LinkRow>
+        <LinkRow icon={<MapPin size={20} />} onClick={() => openComposer('location')}>{t('chat.share_location')}</LinkRow>
+        <LinkRow
+          icon={<CalendarClock size={20} />}
+          onClick={() => {
+            setMenu(null);
+            arrange();
+          }}
+        >
+          {t('chat.arrange_meetup')}
+        </LinkRow>
+        {isBuyer && conversation.productId && !hasOpenOrder && <LinkRow icon={<Tag size={20} />} onClick={() => openComposer('offer')}>{t('chat.make_offer')}</LinkRow>}
+      </Sheet>
+      <Sheet open={menu === 'more'} onClose={() => setMenu(null)} variant="bottom" size="sm" title={<span className="line-clamp-1">{conversation.otherUser.name}</span>} closeLabel={t('modal.close')}>
+        <LinkRow onClick={() => navigate(`/user/${conversation.otherUser.id}`)}>{c('Ver perfil', 'View profile', '查看主页')}</LinkRow>
+        <LinkRow
+          onClick={() => {
+            hide(conversation.id);
+            navigate('/chat', { replace: true });
+          }}
+          detail={c('Solo en este dispositivo', 'Only on this device', '仅在这台设备上')}
+        >
+          {t('chat.hide_conversation')}
+        </LinkRow>
+        <LinkRow onClick={() => setMenu('delete')}>{t('chat.delete_conversation')}</LinkRow>
+        <LinkRow
+          onClick={() => {
+            setMenu(null);
+            setIsReportOpen(true);
+          }}
+        >
+          {t('chat.report_user')}
+        </LinkRow>
+        {isBlocked
+          ? <LinkRow onClick={() => void changeBlock(false)}>{c('Desbloquear usuario', 'Unblock user', '取消屏蔽')}</LinkRow>
+          : <LinkRow onClick={() => setMenu('block')} className="[&_span]:!text-red-700">{t('chat.block_user')}</LinkRow>}
+      </Sheet>
+      <ConfirmSheet
+        open={menu === 'delete'}
+        onClose={() => setMenu(null)}
+        onConfirm={handleDelete}
+        busy={isDeleting}
+        destructive
+        title={t('chat.delete_conversation')}
+        description={t('chat.delete_confirm')}
+        confirmLabel={t('chat.delete')}
+        cancelLabel={t('chat.cancel')}
+      />
+      <ConfirmSheet
+        open={menu === 'block'}
+        onClose={() => setMenu(null)}
+        onConfirm={() => changeBlock(true)}
+        busy={isBlocking}
+        destructive
+        title={c(`¿Bloquear a ${conversation.otherUser.name}?`, `Block ${conversation.otherUser.name}?`, `屏蔽 ${conversation.otherUser.name}？`)}
+        description={c('No podrán escribirse más.', "You won't be able to write to each other.", '你们将不能再互发消息。')}
+        confirmLabel={t('chat.block_user')}
+        cancelLabel={t('chat.cancel')}
+      />
 
       {activeOrder && viewOrder && (
         <Sheet open onClose={() => setViewOrder(false)} title={t('orders.title')} variant="bottom" size="lg">

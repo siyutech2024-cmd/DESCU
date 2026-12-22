@@ -4,7 +4,7 @@ import { useLanguage } from '@/i18n';
 import { notify } from '@/lib/toast';
 import { Button, inputClass } from '@/components/ui/primitives';
 import { MapPreview } from './MapPreview';
-import { currentPlace, hasCoords, mapSearchUrl, placeLabel, searchPlaces, type Place, type PlaceValue } from './places';
+import { areaOf, currentPlace, hasCoords, mapSearchUrl, placeLabel, searchPlaces, type Place, type PlaceValue } from './places';
 
 interface PlacePickerProps {
     value: PlaceValue | null;
@@ -53,7 +53,7 @@ export const PlacePicker: React.FC<PlacePickerProps> = ({ value, onChange, count
         setIsLocating(true);
         try {
             const p = await currentPlace(t('location.current_name'));
-            choose({ label: placeLabel(p), lat: p.lat, lng: p.lng });
+            choose({ label: placeLabel(p), lat: p.lat, lng: p.lng, area: areaOf(p) });
         } catch (e) {
             notify.error(t((e as Error).message === 'unsupported' ? 'location.geo_unsupported' : 'location.geo_denied'));
         } finally {
@@ -63,19 +63,18 @@ export const PlacePicker: React.FC<PlacePickerProps> = ({ value, onChange, count
 
     if (value) {
         return (
-            <div className="rounded-xl border border-gray-200 overflow-hidden">
-                {hasCoords(value) && <MapPreview lat={value.lat} lng={value.lng} heightClass="h-40" className="rounded-none border-0 border-b border-gray-100" />}
-                <div className="flex items-start gap-3 p-3">
-                    <MapPin size={18} className="text-brand-600 mt-0.5 flex-shrink-0" />
+            <div className="overflow-hidden rounded-3xl border border-gray-200">
+                {hasCoords(value) && <MapPreview lat={value.lat} lng={value.lng} heightClass="h-40" className="!rounded-none border-0 border-b border-gray-200" />}
+                <div className="flex items-center gap-3 p-3 pl-4">
                     <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-gray-900 break-words">{value.label}</p>
+                        <p className="break-words text-[15px] font-semibold text-gray-900">{value.label}</p>
                         {!hasCoords(value) && (
-                            <a href={mapSearchUrl(value.label)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
+                            <a href={mapSearchUrl(value.label)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-[13px] font-semibold text-brand-700">
                                 <ExternalLink size={12} />{t('location.open_maps')}
                             </a>
                         )}
                     </div>
-                    <Button size="sm" variant="ghost" icon={<Pencil size={14} />} onClick={() => { setQuery(hasCoords(value) ? '' : value.label); onChange(null); }}>
+                    <Button size="sm" variant="secondary" onClick={() => { setQuery(hasCoords(value) ? '' : value.label); onChange(null); }}>
                         {t('location.change')}
                     </Button>
                 </div>
@@ -97,26 +96,26 @@ export const PlacePicker: React.FC<PlacePickerProps> = ({ value, onChange, count
                     className={inputClass}
                     maxLength={120}
                 />
-                <Button variant="subtle" size="lg" aria-label={t('meetup.place_search')} disabled={typed.length < 2} loading={isSearching} icon={<Search size={18} />} className="px-4" onClick={search} />
+                <Button aria-label={t('meetup.place_search')} disabled={typed.length < 2} loading={isSearching} icon={isSearching ? undefined : <Search size={18} />} className="!h-[50px] !w-[50px] flex-shrink-0 !px-0" onClick={search} />
             </div>
 
             {results && (
-                <ul className="divide-y divide-gray-100 rounded-xl border border-gray-100 overflow-hidden">
+                <ul className="divide-y divide-gray-200 overflow-hidden rounded-3xl border border-gray-200">
                     {results.map((r, i) => (
                         <li key={`${r.lat}-${r.lng}-${i}`}>
-                            <button type="button" onClick={() => choose({ label: placeLabel(r), lat: r.lat, lng: r.lng })} className="w-full flex items-start gap-3 px-3 py-2.5 text-left hover:bg-gray-50 focus:outline-none focus-visible:bg-brand-50 transition-colors">
+                            <button type="button" onClick={() => choose({ label: placeLabel(r), lat: r.lat, lng: r.lng, area: areaOf(r) })} className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-gray-50 focus:outline-none focus-visible:bg-brand-50 transition-colors">
                                 <MapPin size={16} className="mt-0.5 flex-shrink-0 text-gray-400" />
                                 <span className="min-w-0 flex-1">
-                                    <span className="block text-sm font-bold text-gray-900 truncate">{r.name}</span>
-                                    <span className="block text-xs text-gray-500 truncate">{r.address}</span>
+                                    <span className="block truncate text-[15px] font-semibold text-gray-900">{r.name}</span>
+                                    <span className="block truncate text-[13px] text-gray-500">{r.address}</span>
                                 </span>
                             </button>
                         </li>
                     ))}
-                    {results.length === 0 && <li className="px-3 py-2.5 text-xs text-gray-500">{t('meetup.place_no_results')}</li>}
+                    {results.length === 0 && <li className="px-4 py-3 text-sm text-gray-600">{t('meetup.place_no_results')}</li>}
                     {typed && !requirePin && (
                         <li>
-                            <button type="button" onClick={() => choose({ label: typed })} className="w-full flex items-start gap-3 px-3 py-2.5 text-left hover:bg-gray-50 focus:outline-none focus-visible:bg-brand-50 transition-colors">
+                            <button type="button" onClick={() => choose({ label: typed })} className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-gray-50 focus:outline-none focus-visible:bg-brand-50 transition-colors">
                                 <Pencil size={16} className="mt-0.5 flex-shrink-0 text-gray-400" />
                                 <span className="min-w-0 flex-1 text-sm text-gray-700 break-words">{t('meetup.place_use_text').replace('{0}', typed)}</span>
                             </button>

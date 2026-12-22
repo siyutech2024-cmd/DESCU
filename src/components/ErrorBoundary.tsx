@@ -1,4 +1,12 @@
 import { Component, ErrorInfo, ReactNode } from "react";
+import { Button } from '@/components/ui/primitives';
+
+/** Outside the language provider on purpose: it must work when anything inside has failed. */
+const TEXT: Record<string, { title: string; body: string; action: string }> = {
+    es: { title: 'Algo falló.', body: 'No perdiste nada. Vuelve a cargar la página para seguir.', action: 'Cargar de nuevo' },
+    en: { title: 'Something went wrong.', body: 'Nothing was lost. Reload the page to continue.', action: 'Reload' },
+    zh: { title: '出了点问题。', body: '内容没有丢失，重新加载页面就能继续。', action: '重新加载' },
+};
 
 interface Props {
     children: ReactNode;
@@ -44,24 +52,16 @@ export class ErrorBoundary extends Component<Props, State> {
 
     public render() {
         if (this.state.hasError) {
+            const text = TEXT[document.documentElement.lang.slice(0, 2)] ?? TEXT.es;
             return (
-                <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 p-4">
-                    <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full text-center">
-                        <h1 className="text-2xl font-bold text-gray-900 mb-4">Something went wrong</h1>
-                        <p className="text-gray-600 mb-6">We're sorry, but an unexpected error occurred.</p>
-                        <button
-                            onClick={() => window.location.reload()}
-                            className="bg-brand-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-700 transition-colors w-full"
-                        >
-                            Reload Application
-                        </button>
-                        {import.meta.env.DEV && this.state.error && (
-                            <div className="mt-8 text-left bg-gray-100 p-4 rounded-lg overflow-auto max-h-48 text-xs text-red-600 font-mono">
-                                {this.state.error.toString()}
-                            </div>
-                        )}
-                    </div>
-                </div>
+                <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
+                    <h1 className="text-[27px] font-semibold leading-9 tracking-[-0.015em] text-gray-900">{text.title}</h1>
+                    <p className="mt-2 text-[15px] leading-[22px] text-gray-600">{text.body}</p>
+                    <Button size="lg" className="mt-6" onClick={() => window.location.reload()}>{text.action}</Button>
+                    {import.meta.env.DEV && this.state.error && (
+                        <pre className="mt-8 max-h-48 overflow-auto rounded-2xl bg-gray-100 p-4 text-xs text-red-700">{this.state.error.toString()}</pre>
+                    )}
+                </main>
             );
         }
 

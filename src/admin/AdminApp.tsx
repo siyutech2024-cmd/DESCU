@@ -14,6 +14,8 @@ import DisputeList from './pages/DisputeList';
 import OrderList from './pages/OrderList';
 import PayoutManagement from './pages/PayoutManagement';
 import { Verifications } from './pages/Verifications';
+import { WholesaleProducts } from './pages/WholesaleProducts';
+import { UserReports } from './pages/UserReports';
 import { useAdminLanguage } from './i18n';
 
 export const AdminApp: React.FC = () => {
@@ -36,6 +38,8 @@ export const AdminApp: React.FC = () => {
                     <Route path="disputes" element={<DisputeList />} />
                     <Route path="payouts" element={<PayoutManagement />} />
                     <Route path="verifications" element={<Verifications />} />
+                    <Route path="mayoreo" element={<WholesaleProducts />} />
+                    <Route path="user-reports" element={<UserReports />} />
                 </Route>
             </Routes>
         </>

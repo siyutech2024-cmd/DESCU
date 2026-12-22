@@ -185,12 +185,26 @@ describe('prerender', () => {
     });
 });
 
+describe('wholesale page', () => {
+    it('explains the service and how to order even with an empty catalogue', async () => {
+        const { status, body } = await run('/mayoreo');
+        expect(status).toBe(200);
+        expect(body).toContain('Mayoreo para tu tienda');
+        expect(body).toContain('https://wa.me/525545854886');
+        expect(body).toContain('content="index, follow');
+        expect(body).toContain('<link rel="canonical" href="https://descu.ai/mayoreo" />');
+        expect(body).not.toContain('floor_price');
+        expect((await run('/mayoreo', 'zh')).body).toContain('小店批发进货');
+    });
+});
+
 describe('sitemap', () => {
     it('lists static pages, non-empty landing pages and active products with real lastmod', async () => {
         let body = '';
         const res = { setHeader: () => undefined, status: () => res, send: (b: string) => { body = b; return res; } };
         await sitemap({}, res);
         expect(body).toContain('<loc>https://descu.ai/como-funciona</loc>');
+        expect(body).toContain('<loc>https://descu.ai/mayoreo</loc>');
         expect(body).toContain('<loc>https://descu.ai/buy/electronics/in/ciudad-de-mexico</loc>');
         expect(body).toContain('<loc>https://descu.ai/buy/furniture/in/guadalajara</loc>');
         expect(body).toContain('<loc>https://descu.ai/buy/all/in/guadalajara</loc>');

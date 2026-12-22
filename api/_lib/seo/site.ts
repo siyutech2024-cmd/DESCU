@@ -13,6 +13,8 @@ export const SEO_LANGS: SeoLang[] = ['es', 'en', 'zh'];
 export const BASE_URL = 'https://descu.ai';
 export const OG_IMAGE = `${BASE_URL}/og-image.png`;
 export const HOW_IT_WORKS_PATH = '/como-funciona';
+export const WHOLESALE_PATH = '/mayoreo';
+export const WHOLESALE_WHATSAPP = '525545854886';
 
 export const htmlLangFor = (lang: SeoLang) => (lang === 'zh' ? 'zh-CN' : lang === 'en' ? 'en' : 'es-MX');
 export const ogLocaleFor = (lang: SeoLang) => (lang === 'zh' ? 'zh_CN' : lang === 'en' ? 'en_US' : 'es_MX');
@@ -66,27 +68,55 @@ export const landingPath = (category: CanonicalCategory, citySlug: string) =>
     `/buy/${categorySlug(category)}/in/${citySlug}`;
 
 /** Tagline / boilerplate per language. */
-export const SITE_TEXT: Record<SeoLang, { name: string; tagline: string; shortDesc: string; homeTitle: string; homeDesc: string }> = {
+export const SITE_TEXT: Record<SeoLang, {
+    name: string; tagline: string; shortDesc: string; homeTitle: string; homeDesc: string;
+    /** /mayoreo: `intro` and `points` are what the prerender shows; the page itself is interactive. */
+    wholesale: { title: string; desc: string; heading: string; intro: string; points: string[]; cta: string };
+}> = {
     es: {
         name: 'DESCU',
         tagline: 'Marketplace de segunda mano con IA en México',
-        shortDesc: 'Compra y vende artículos de segunda mano cerca de ti. Publica con una foto: la IA identifica el artículo, escribe la descripción y sugiere el precio. Pago seguro con custodia (Stripe) o entrega en persona.',
+        shortDesc: 'Compra y vende artículos de segunda mano cerca de ti. Publica con una foto: la IA identifica el artículo, escribe la descripción y te dice en cuánto se vende usado. Pago seguro con custodia (Stripe) o entrega en persona.',
         homeTitle: 'DESCU - Compra y Vende Segunda Mano con IA | México',
         homeDesc: 'Marketplace de segunda mano con inteligencia artificial en México. Electrónica, autos, muebles, ropa y más cerca de ti. Publica con una foto y vende con pago seguro.',
+        wholesale: {
+            title: 'Mayoreo para tiendas en México: papelería, abarrotes, celulares | DESCU',
+            desc: 'Surte tu tienda por WhatsApp: papelerías, abarrotes, locales de celulares, estéticas, regalos y ferreterías. Dinos qué vendes y cuánto quieres gastar y armamos el pedido.',
+            heading: 'Mayoreo para tu tienda',
+            intro: 'DESCU Mayoreo surte tiendas de barrio en México. Dices qué tipo de tienda tienes, tu ciudad y tu presupuesto, y armamos una propuesta de pedido que puedes cambiar antes de mandarla por WhatsApp.',
+            points: ['Tiendas: abarrotes, papelerías, locales de celulares, estéticas, regalos, ferreterías, ropa y puestos de mercado.', 'Precio por volumen: cada producto muestra su mínimo y baja de precio al comprar más piezas.', 'Existencia, envío y pago se confirman por WhatsApp antes de enviar.', 'No necesitas cuenta para pedir.'],
+            cta: 'Pedir por WhatsApp',
+        },
     },
     en: {
         name: 'DESCU',
         tagline: 'AI-powered secondhand marketplace in Mexico',
-        shortDesc: 'Buy and sell pre-owned items near you in Mexico. List with one photo: the AI identifies the item, writes the description and suggests a price. Secure escrow payment (Stripe) or in-person handoff.',
+        shortDesc: 'Buy and sell pre-owned items near you in Mexico. List with one photo: the AI identifies the item, writes the description and tells you what it sells for used. Secure escrow payment (Stripe) or in-person handoff.',
         homeTitle: 'DESCU - Buy & Sell Secondhand with AI | Mexico',
         homeDesc: "Mexico's AI-powered secondhand marketplace. Electronics, cars, furniture, clothing and more near you. List with a photo and sell with secure payments.",
+        wholesale: {
+            title: 'Wholesale for shops in Mexico: stationery, groceries, phones | DESCU',
+            desc: 'Stock your shop on WhatsApp: stationery shops, corner shops, phone shops, beauty, gifts and hardware. Tell us what you sell and your budget and we put the order together.',
+            heading: 'Wholesale for your shop',
+            intro: 'DESCU Wholesale stocks neighbourhood shops in Mexico. Say what kind of shop you have, your city and your budget, and get a proposed order you can change before sending it on WhatsApp.',
+            points: ['Shops: groceries, stationery, phone accessories, beauty, gifts, hardware, clothes and market stalls.', 'Volume prices: every product shows its minimum and gets cheaper with more pieces.', 'Stock, shipping and payment are confirmed on WhatsApp before anything ships.', 'You need no account to order.'],
+            cta: 'Order on WhatsApp',
+        },
     },
     zh: {
         name: 'DESCU',
         tagline: '墨西哥 AI 二手交易平台',
-        shortDesc: '在墨西哥就近买卖二手物品。拍一张照片即可发布：AI 自动识别物品、撰写描述并建议价格。支持 Stripe 担保支付或当面交易。',
+        shortDesc: '在墨西哥就近买卖二手物品。拍一张照片即可发布：AI 自动识别物品、撰写描述，并告诉你二手能卖多少。支持 Stripe 担保支付或当面交易。',
         homeTitle: 'DESCU - AI 二手交易平台 | 墨西哥',
         homeDesc: '墨西哥的 AI 二手交易平台。电子产品、汽车、家具、服饰等，就在你身边。拍照发布，安全收款。',
+        wholesale: {
+            title: '墨西哥小店批发进货：文具、杂货、手机配件 | DESCU',
+            desc: '用 WhatsApp 给小店进货：文具店、杂货店、手机店、美容店、礼品店、五金店。告诉我们你卖什么、预算多少，我们帮你配好货。',
+            heading: '小店批发进货',
+            intro: 'DESCU 批发为墨西哥的社区小店供货。说出你的店铺类型、城市和预算，就能得到一份可以修改的进货清单，再用 WhatsApp 发给我们。',
+            points: ['店铺类型：杂货店、文具店、手机店、美容店、礼品店、五金店、服装店和市场摊位。', '阶梯价：每件商品标明起订量，买得越多单价越低。', '库存、运费和付款方式都先在 WhatsApp 上确认，再发货。', '下单不需要注册账号。'],
+            cta: '用 WhatsApp 下单',
+        },
     },
 };
 
@@ -109,18 +139,18 @@ export const howItWorksContent = (lang: SeoLang) => {
             title: 'Cómo funciona DESCU',
             metaTitle: 'Cómo funciona DESCU: vender y comprar segunda mano con IA | DESCU',
             metaDesc: `Guía de DESCU: publica con una foto, la IA redacta y valúa; compra con pago en custodia (tarjeta) o en efectivo al entregar. Publicar es gratis y las ventas en efectivo no tienen comisión; la comisión de servicio aplica solo a pagos en línea. Envío fijo de $${ship} MXN.`,
-            intro: `DESCU es un marketplace de segunda mano en México. Publicar es gratis: tomas una foto, la inteligencia artificial identifica el artículo, escribe título y descripción en español, inglés y chino, y sugiere un precio de mercado. Los compradores ven primero lo que está cerca de ellos, chatean con el vendedor y pagan con custodia (escrow) a través de Stripe o en efectivo al recoger el artículo.`,
+            intro: `DESCU es un marketplace de segunda mano en México. Publicar es gratis: tomas una foto, la inteligencia artificial identifica el artículo, escribe título y descripción en español, inglés y chino, y calcula en cuánto se vende usado. Los compradores dicen qué buscan en una frase, preguntan por el artículo antes de ir, chatean con el vendedor y pagan con custodia (escrow) a través de Stripe o en efectivo al recoger el artículo.`,
             sellHeading: 'Cómo vender',
             buyHeading: 'Cómo comprar',
             faqHeading: 'Preguntas frecuentes',
             sellSteps: [
                 { name: 'Toma una foto', text: 'Abre DESCU, toca "Vender" y toma una o varias fotos del artículo.' },
-                { name: 'La IA redacta el anuncio', text: 'Google Gemini identifica el producto, elige la categoría, escribe el título y la descripción y sugiere un precio. Puedes editar todo antes de publicar.' },
-                { name: 'Publica y chatea', text: 'Publica gratis. Los compradores cercanos te escriben por el chat de DESCU; puedes recibir ofertas y aceptar, rechazar o contraofertar.' },
+                { name: 'La IA redacta el anuncio', text: 'Google Gemini identifica el producto, elige la categoría, escribe el título y la descripción y propone un precio de segunda mano, comparándolo con ventas y anuncios parecidos en DESCU cuando los hay. Puedes editar todo antes de publicar.' },
+                { name: 'Publica y chatea', text: 'Publica gratis. Los compradores cercanos te escriben por el chat de DESCU; puedes recibir ofertas y aceptar, rechazar o contraofertar. Si quieres, un asistente contesta preguntas y negocia por ti sin bajar de tu mínimo; tú decides siempre si cierras el trato.' },
                 { name: 'Entrega y cobra', text: `Entrega en persona o envía el artículo. En pagos en línea el dinero queda en custodia hasta que el comprador confirma la recepción; después se transfiere a tu cuenta por SPEI el precio menos la comisión de servicio del vendedor (${sfee}% + $${sfix} MXN por pedido). En ventas en efectivo recibes el precio completo.` },
             ],
             buySteps: [
-                { name: 'Explora cerca de ti', text: 'La portada muestra artículos ordenados por distancia. Filtra por categoría o busca por palabra clave.' },
+                { name: 'Di qué buscas', text: 'Escribe, dicta o sube una foto de lo que quieres. Puedes poner precio máximo, distancia y forma de entrega, y pedir que te avisemos cuando llegue algo así.' },
                 { name: 'Chatea y negocia', text: 'Pregunta al vendedor, pide más fotos o envía una oferta desde el chat.' },
                 { name: 'Elige cómo pagar', text: `Pago en línea con tarjeta (el dinero queda en custodia) o en efectivo al momento de la entrega. El envío a domicilio cuesta $${ship} MXN fijos y solo está disponible con pago en línea.` },
                 { name: 'Confirma la recepción', text: 'Cuando recibes el artículo confirmas en la app y el pago se libera al vendedor. Si algo sale mal, abres una disputa y el equipo de DESCU interviene.' },
@@ -141,18 +171,18 @@ export const howItWorksContent = (lang: SeoLang) => {
             title: 'How DESCU works',
             metaTitle: 'How DESCU works: sell and buy secondhand with AI | DESCU',
             metaDesc: `DESCU guide: list with one photo and let AI write and price it; buy with escrow (card) or cash on handoff. Listing is free and cash sales carry no fee; the service fee applies only to online payments. Flat MX$${ship} shipping.`,
-            intro: `DESCU is a secondhand marketplace in Mexico. Listing is free: take a photo, the AI identifies the item, writes a title and description in Spanish, English and Chinese, and suggests a market price. Buyers see what is near them first, chat with the seller, and pay through Stripe escrow or in cash when they pick the item up.`,
+            intro: `DESCU is a secondhand marketplace in Mexico. Listing is free: take a photo, the AI identifies the item, writes a title and description in Spanish, English and Chinese, and works out what it sells for used. Buyers say what they want in one sentence, ask about an item before going to see it, chat with the seller, and pay through Stripe escrow or in cash when they pick the item up.`,
             sellHeading: 'How to sell',
             buyHeading: 'How to buy',
             faqHeading: 'Frequently asked questions',
             sellSteps: [
                 { name: 'Take a photo', text: 'Open DESCU, tap "Sell" and take one or more photos of the item.' },
-                { name: 'AI writes the listing', text: 'Google Gemini identifies the product, picks the category, writes the title and description and suggests a price. Edit anything before publishing.' },
-                { name: 'Publish and chat', text: 'Publishing is free. Nearby buyers message you in the DESCU chat; you can receive offers and accept, reject or counter them.' },
+                { name: 'AI writes the listing', text: 'Google Gemini identifies the product, picks the category, writes the title and description and proposes a second-hand price, compared with similar sales and listings on DESCU when there are any. Edit anything before publishing.' },
+                { name: 'Publish and chat', text: 'Publishing is free. Nearby buyers message you in the DESCU chat; you can receive offers and accept, reject or counter them. If you like, an assistant answers questions and negotiates for you without going below your minimum; closing the deal is always your decision.' },
                 { name: 'Hand over and get paid', text: `Meet in person or ship the item. For online payments the money stays in escrow until the buyer confirms receipt, then the price minus the seller service fee (${sfee}% + MX$${sfix} per order) is transferred to your bank account by SPEI. On cash sales you keep the full price.` },
             ],
             buySteps: [
-                { name: 'Browse nearby', text: 'The home feed is sorted by distance. Filter by category or search by keyword.' },
+                { name: 'Say what you want', text: 'Type, dictate or upload a photo of what you are after. Set a maximum price, distance and delivery, and ask to be told when something like it arrives.' },
                 { name: 'Chat and negotiate', text: 'Ask the seller questions, request more photos or send an offer from the chat.' },
                 { name: 'Choose how to pay', text: `Pay online by card (funds are held in escrow) or in cash at handoff. Home delivery costs a flat MX$${ship} and is only available with online payment.` },
                 { name: 'Confirm receipt', text: 'Once you have the item you confirm in the app and the payment is released to the seller. If something is wrong you open a dispute and the DESCU team steps in.' },
@@ -173,18 +203,18 @@ export const howItWorksContent = (lang: SeoLang) => {
             title: 'DESCU 是如何运作的',
             metaTitle: 'DESCU 使用指南：用 AI 买卖二手 | DESCU',
             metaDesc: `DESCU 指南：拍照发布，AI 自动撰写描述并定价；支持担保支付（银行卡）或当面付现。发布免费，现金交易不收费；仅在线支付收取服务费，配送固定 ${ship} 比索。`,
-            intro: `DESCU 是墨西哥的二手交易平台。发布完全免费：拍一张照片，AI 会识别物品、用西班牙语、英语和中文撰写标题与描述，并给出市场参考价。买家优先看到附近的商品，通过聊天联系卖家，可选择 Stripe 担保支付或当面付现。`,
+            intro: `DESCU 是墨西哥的二手交易平台。发布完全免费：拍一张照片，AI 会识别物品、用西班牙语、英语和中文撰写标题与描述，并算出二手能卖多少。买家用一句话说出想找什么，去看货前可以先提问，再通过聊天联系卖家，可选择 Stripe 担保支付或当面付现。`,
             sellHeading: '如何出售',
             buyHeading: '如何购买',
             faqHeading: '常见问题',
             sellSteps: [
                 { name: '拍照', text: '打开 DESCU，点击"出售"，为物品拍一张或多张照片。' },
-                { name: 'AI 撰写商品信息', text: 'Google Gemini 识别商品、选择分类、撰写标题和描述并建议价格。发布前可随意修改。' },
-                { name: '发布并聊天', text: '免费发布。附近的买家会通过 DESCU 聊天联系你；你可以接受、拒绝或反向出价。' },
+                { name: 'AI 撰写商品信息', text: 'Google Gemini 识别商品、选择分类、撰写标题和描述，并参考 DESCU 上类似的成交和在售商品给出二手价。发布前可随意修改。' },
+                { name: '发布并聊天', text: '免费发布。附近的买家会通过 DESCU 聊天联系你；你可以接受、拒绝或反向出价。也可以让助理替你回答问题和议价，绝不低于你的底价；是否成交始终由你决定。' },
                 { name: '交付并收款', text: `当面交付或寄送商品。在线支付的款项在买家确认收货前由平台担保，之后价款扣除卖家服务费（${sfee}% + 每单 ${sfix} 比索）后通过 SPEI 转入你的银行账户。现金成交则全额到手。` },
             ],
             buySteps: [
-                { name: '浏览附近商品', text: '首页按距离排序。可按分类筛选或关键词搜索。' },
+                { name: '说出想找什么', text: '打字、说话或上传照片都行。可以设最高价、距离和交货方式，也可以让我们在有货时提醒你。' },
                 { name: '聊天议价', text: '在聊天中向卖家提问、索取更多照片或直接出价。' },
                 { name: '选择支付方式', text: `在线支付支持银行卡（资金由平台担保），或当面付现。送货上门固定收费 ${ship} 比索，仅限在线支付。` },
                 { name: '确认收货', text: '收到商品后在应用内确认，款项随即释放给卖家。如有问题，可在确认前发起争议，由 DESCU 团队介入处理。' },

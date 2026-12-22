@@ -1,3 +1,4 @@
+import { PAUSE_MARK } from '../domain/sellerPause.js';
 import { categoryVariants } from '../domain/categories.js';
 import { AdminRequest } from '../middleware/adminAuth.js';
 import { supabase } from '../db/supabase.js';
@@ -168,6 +169,13 @@ export const getAdminProduct = asyncHandler<AdminRequest>(async (req, res) => {
     });
 });
 
+/** After an admin decides a listing's status the seller's own pause no longer applies (see domain/sellerPause.ts). */
+const endSellerPause = async (ids: string[]) => {
+    const { error } = await supabase.from('products').update({ review_note: '[Admin] 状态由后台修改' })
+        .in('id', ids).ilike('review_note', `%${PAUSE_MARK}%`);
+    if (error) console.error('[Admin] seller pause not cleared:', error.message);
+};
+
 /**
  * 更新商品信息
  */
@@ -183,6 +191,7 @@ export const updateAdminProduct = asyncHandler<AdminRequest>(async (req, res) =>
     if (error) throw error;
     if (!data && reviewing) throw new HttpError(409, '商品已处理，请刷新审核列表');
     if (!data) throw notFound('商品不存在');
+    if ('status' in updates) await endSellerPause([id]);
 
     // 记录操作日志
     await logAdminAction(
@@ -277,6 +286,7 @@ export const updateProductStatus = asyncHandler<AdminRequest>(async (req, res) =
         .select()
         .single();
     if (error) throw error;
+    await endSellerPause([id]);
 
     // 记录操作日志
     await logAdminAction(
@@ -381,6 +391,7 @@ export const batchUpdateProducts = asyncHandler<AdminRequest>(async (req, res) =
         .in('id', ids)
         .select();
     if (error) throw error;
+    if ('status' in updates) await endSellerPause(ids);
 
     // 记录操作日志
     await logAdminAction(

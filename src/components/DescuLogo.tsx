@@ -1,3 +1,4 @@
+/** The brand mark. Its colours, shape and wordmark typeface are fixed: do not restyle with the interface. */
 export function DescuLogo({ wordmark = 'always' }: { wordmark?: 'always' | 'responsive' | 'hidden' }) {
     return (
         <>
@@ -6,7 +7,7 @@ export function DescuLogo({ wordmark = 'always' }: { wordmark?: 'always' | 'resp
               <path d="M30 20 H50 C70 20 85 35 85 50 C85 65 70 80 50 80 H30 Z" />
             </svg>
           </span>
-          <span className={`${wordmark === "responsive" ? "hidden lg:block" : wordmark === "hidden" ? "hidden" : ""} text-2xl font-black text-gray-900 tracking-tighter`}>DESCU</span>
+          <span className={`${wordmark === "responsive" ? "hidden lg:block" : wordmark === "hidden" ? "hidden" : ""} font-logo text-2xl font-black text-[#111827] tracking-tighter`}>DESCU</span>
         </>
     );
 }

@@ -21,7 +21,8 @@ export const useOrders = () => {
         refetchIntervalInBackground: false,
         queryFn: async () => {
             const data = await api.get<{ orders?: Order[] }>('/api/orders', { params: { limit: 200 }, auth: 'required' });
-            return data.orders ?? [];
+            // The list embeds the listing as `products`; the rest of the app reads `product`.
+            return (data.orders ?? []).map(o => ({ ...o, product: o.product ?? (o as Order & { products?: Order['product'] }).products }));
         },
     });
 

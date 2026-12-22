@@ -56,7 +56,7 @@ export const ImageSender: React.FC<ImageSenderProps> = ({ open, conversationId, 
                 urls.push(result.url);
                 setProgress(Math.round(((i + 1) / files.length) * 100));
             }
-            await sendRichMessage(conversationId, 'images', { images: urls }, `📷 ${t('image.shared').replace('{0}', String(urls.length))}`);
+            await sendRichMessage(conversationId, 'images', { images: urls }, `${t('image.shared').replace('{0}', String(urls.length))}`);
             reset();
             onSent?.();
         } catch {
@@ -78,7 +78,7 @@ export const ImageSender: React.FC<ImageSenderProps> = ({ open, conversationId, 
             dismissible={!uploading}
             footer={
                 <Button block size="lg" onClick={send} disabled={files.length === 0} loading={uploading} icon={<Send size={18} />}>
-                    {uploading ? t('image.uploading').replace('{0}', String(progress)) : t('image.send').replace('{0}', String(files.length))}
+                    {uploading ? t('image.uploading').replace('{0}', String(progress)) : files.length === 0 ? t('image.title') : t('image.send').replace('{0}', String(files.length))}
                 </Button>
             }
         >
@@ -88,27 +88,27 @@ export const ImageSender: React.FC<ImageSenderProps> = ({ open, conversationId, 
             <div className="space-y-4 pb-2">
                 {files.length === 0 ? (
                     <div className="grid grid-cols-2 gap-3">
-                        <button type="button" onClick={() => galleryRef.current?.click()} className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-gray-200 py-8 text-gray-600 hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-700 transition-colors">
+                        <button type="button" onClick={() => galleryRef.current?.click()} className="flex flex-col items-center justify-center gap-2 rounded-3xl bg-gray-100 py-8 text-gray-900 transition-colors hover:bg-gray-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                             <ImageIcon size={26} /><span className="text-sm font-bold">{t('image.from_gallery')}</span>
                         </button>
-                        <button type="button" onClick={() => cameraRef.current?.click()} className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-gray-200 py-8 text-gray-600 hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-700 transition-colors">
+                        <button type="button" onClick={() => cameraRef.current?.click()} className="flex flex-col items-center justify-center gap-2 rounded-3xl bg-gray-100 py-8 text-gray-900 transition-colors hover:bg-gray-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                             <Camera size={26} /><span className="text-sm font-bold">{t('image.take_photo')}</span>
                         </button>
                     </div>
                 ) : (
                     <div className="grid grid-cols-3 gap-2">
                         {previews.map((url, i) => (
-                            <div key={url} className="relative aspect-square rounded-xl overflow-hidden bg-gray-100">
+                            <div key={url} className="relative aspect-square overflow-hidden rounded-2xl bg-gray-100">
                                 <img src={url} alt="" className="w-full h-full object-cover" />
                                 {!uploading && (
-                                    <button type="button" onClick={() => removeAt(i)} aria-label={t('chat.delete')} className="absolute top-1 right-1 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80">
+                                    <button type="button" onClick={() => removeAt(i)} aria-label={t('chat.delete')} className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-gray-900 text-white">
                                         <X size={14} />
                                     </button>
                                 )}
                             </div>
                         ))}
                         {files.length < MAX_IMAGES && !uploading && (
-                            <button type="button" onClick={() => galleryRef.current?.click()} className="aspect-square rounded-xl border-2 border-dashed border-gray-200 flex items-center justify-center text-gray-400 hover:border-brand-300 hover:text-brand-600 transition-colors" aria-label={t('image.from_gallery')}>
+                            <button type="button" onClick={() => galleryRef.current?.click()} className="flex aspect-square items-center justify-center rounded-2xl bg-gray-100 text-gray-900 transition-colors hover:bg-gray-200" aria-label={t('image.from_gallery')}>
                                 <Plus size={24} />
                             </button>
                         )}
@@ -117,11 +117,11 @@ export const ImageSender: React.FC<ImageSenderProps> = ({ open, conversationId, 
 
                 {uploading && (
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
-                        <div className="h-full bg-brand-500 transition-all duration-300" style={{ width: `${progress}%` }} />
+                        <div className="h-full bg-brand-600 transition-all duration-300" style={{ width: `${progress}%` }} />
                     </div>
                 )}
 
-                <p className="text-xs text-gray-400 text-center">{files.length > 0 ? t('image.count').replace('{0}', String(files.length)) : t('image.tip')}</p>
+                <p className="text-center text-[13px] text-gray-500">{files.length > 0 ? t('image.count').replace('{0}', String(files.length)) : t('image.tip')}</p>
             </div>
         </Sheet>
     );

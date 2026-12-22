@@ -1,5 +1,5 @@
 export { useOrders } from './useOrders';
-export { requiresAction } from './orderActions';
+export { nextStep, requiresAction, type OrderStep } from './orderActions';
 
 export { default as OrderList } from './components/OrderList';
 export { OrderStatusCard } from './components/OrderStatusCard';

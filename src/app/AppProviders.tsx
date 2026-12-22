@@ -18,7 +18,7 @@ export const AppProviders: React.FC<{ children: ReactNode }> = ({ children }) =>
                 <RegionProvider>
                     <AuthProvider>
                         {children}
-                        <Toaster position="top-center" containerStyle={{ zIndex: 100 }} />
+                        <Toaster position="top-center" containerStyle={{ zIndex: 100, top: 'calc(12px + env(safe-area-inset-top, 0px))' }} />
                     </AuthProvider>
                 </RegionProvider>
             </LanguageProvider>

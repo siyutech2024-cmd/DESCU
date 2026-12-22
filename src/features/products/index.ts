@@ -10,7 +10,6 @@ export { CATEGORIES, ALL_CATEGORIES, categoryLabelKey } from './categories';
 
 export { ProductCard } from './components/ProductCard';
 export { ProductDetails } from './components/ProductDetails';
-export { SellModal } from './components/SellModal';
 export { CheckoutModal } from './components/CheckoutModal';
 export { AddressForm } from './components/AddressForm';
 export { AddressList } from './components/AddressList';

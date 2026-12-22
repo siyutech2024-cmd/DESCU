@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Truck } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
 import { useLanguage } from '@/i18n';
@@ -51,7 +50,7 @@ export const ShipmentModal: React.FC<ShipmentModalProps> = ({ isOpen, onClose, o
             size="md"
             layer="modal-top"
             closeLabel={t('modal.close')}
-            title={<span className="flex items-center gap-2"><Truck size={20} className="text-brand-600" />{t('ship.title')}</span>}
+            title={t('ship.title')}
         >
             <form onSubmit={submit} className="space-y-4 pb-2">
                 <Field label={t('ship.carrier')} htmlFor="ship-carrier">
@@ -76,7 +75,7 @@ export const ShipmentModal: React.FC<ShipmentModalProps> = ({ isOpen, onClose, o
                     />
                 </Field>
 
-                <Button type="submit" block size="lg" loading={loading} disabled={!carrier || !trackingNumber.trim()} icon={<Truck size={18} />}>{t('ship.confirm')}</Button>
+                <Button type="submit" block size="lg" loading={loading} disabled={!carrier || !trackingNumber.trim()}>{t('ship.confirm')}</Button>
             </form>
         </Sheet>
     );

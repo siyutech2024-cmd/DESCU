@@ -1,4 +1,5 @@
 import { ApiError } from './api/client';
+import { explain, type MessageLanguage } from './serverMessages';
 
 /**
  * Supabase and fetch can reject with AbortError during auth/language transitions.
@@ -22,6 +23,15 @@ export const getErrorMessage = (error: unknown, fallback = 'Unknown error'): str
     }
     return fallback;
 };
+
+const pageLanguage = (): MessageLanguage => {
+    const lang = typeof document === 'undefined' ? 'es' : document.documentElement.lang.slice(0, 2);
+    return lang === 'en' || lang === 'zh' ? lang : 'es';
+};
+
+/** Why something failed, in the language of the page; '' when there is nothing useful to say. */
+export const explainError = (error: unknown): string =>
+    explain(error instanceof ApiError ? error.status : null, getErrorMessage(error, ''), pageLanguage());
 
 export const isUnauthorized = (error: unknown): boolean =>
     error instanceof ApiError && error.status === 401;

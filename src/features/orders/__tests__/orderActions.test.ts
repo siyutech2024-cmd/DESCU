@@ -1,5 +1,5 @@
 import type { Order } from '@/types';
-import { requiresAction } from '../orderActions';
+import { nextStep, requiresAction } from '../orderActions';
 
 const base: Order = {
     id: 'o1',
@@ -33,8 +33,16 @@ describe('requiresAction', () => {
         expect(requiresAction(order({ status: 'paid' }), 'seller')).toBe(true);
         expect(requiresAction(order({ status: 'escrow_held' }), 'seller')).toBe(true);
         expect(requiresAction(order({ status: 'paid' }), 'buyer')).toBe(false);
-        // a paid meetup order needs no shipping
-        expect(requiresAction(order({ status: 'paid', order_type: 'meetup' }), 'seller')).toBe(false);
+    });
+
+    it('a meetup order without a place needs one from either side', () => {
+        const placed = order({ status: 'paid', order_type: 'meetup' });
+        expect(nextStep(placed, 'seller')).toBe('arrange');
+        expect(nextStep(placed, 'buyer')).toBe('arrange');
+        // whoever proposed waits for the other
+        const proposed = order({ ...placed, meetup_proposal: { id: 'x', by: 'buyer', time: '2999-01-01T00:00:00Z', location: 'Metro' } });
+        expect(nextStep(proposed, 'buyer')).toBeNull();
+        expect(nextStep(proposed, 'seller')).toBe('proposal');
     });
 
     it('meetup_arranged needs the confirmation of whoever has not confirmed yet', () => {
@@ -52,8 +60,15 @@ describe('requiresAction', () => {
         expect(requiresAction(order({ status: 'delivered', order_type: 'shipping' }), 'seller')).toBe(false);
     });
 
+    it('the buyer pays an unpaid online order, whatever else is pending', () => {
+        const unpaid = order({ status: 'pending_payment', order_type: 'meetup', meetup_proposal: { id: 'x', by: 'buyer', time: '2999-01-01T00:00:00Z', location: 'Metro' } });
+        expect(nextStep(unpaid, 'buyer')).toBe('pay');
+        expect(nextStep(unpaid, 'seller')).toBe('proposal');
+        expect(requiresAction(order({ status: 'pending_payment' }), 'seller')).toBe(false);
+    });
+
     it('closed and waiting states are not actionable', () => {
-        for (const status of ['pending_payment', 'completed', 'cancelled', 'refunded', 'disputed'] as Order['status'][]) {
+        for (const status of ['completed', 'cancelled', 'refunded', 'disputed'] as Order['status'][]) {
             expect(requiresAction(order({ status }), 'buyer')).toBe(false);
             expect(requiresAction(order({ status }), 'seller')).toBe(false);
         }

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { Button } from './primitives';
 
 /**
  * The one modal shell.
@@ -15,7 +16,7 @@ import { X } from 'lucide-react';
  *   </Sheet>
  */
 
-export type SheetVariant = 'center' | 'bottom';
+export type SheetVariant = 'center' | 'bottom' | 'full';
 export type SheetSize = 'sm' | 'md' | 'lg';
 export type SheetLayer = 'modal' | 'modal-top';
 
@@ -23,7 +24,7 @@ export interface SheetProps {
     open: boolean;
     onClose: () => void;
     children: React.ReactNode;
-    /** `center`: dialog on every size. `bottom`: bottom sheet on mobile, dialog from md up. */
+    /** `center`: dialog on every size. `bottom`: bottom sheet on mobile, dialog from md up. `full`: the whole screen. */
     variant?: SheetVariant;
     size?: SheetSize;
     /** Stack above another open sheet. */
@@ -32,6 +33,8 @@ export interface SheetProps {
     title?: React.ReactNode;
     /** Optional element rendered left of the close button in the standard header. */
     headerExtra?: React.ReactNode;
+    /** Stays above the scrolling body; for flows that bring their own header. */
+    header?: React.ReactNode;
     /** Sticky footer (buttons); gets safe-area padding on mobile. */
     footer?: React.ReactNode;
     /** Backdrop click / Escape close the sheet (default true). Set false for mandatory flows. */
@@ -54,6 +57,7 @@ export interface SheetProps {
 const SIZE_CLASS: Record<SheetVariant, Record<SheetSize, string>> = {
     center: { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg' },
     bottom: { sm: 'md:max-w-sm', md: 'md:max-w-md', lg: 'md:max-w-lg' },
+    full: { sm: '', md: '', lg: '' },
 };
 
 const LAYER_CLASS: Record<SheetLayer, string> = {
@@ -111,6 +115,7 @@ export const Sheet: React.FC<SheetProps> = ({
     layer = 'modal',
     title,
     headerExtra,
+    header,
     footer,
     dismissible = true,
     hideClose = false,
@@ -177,17 +182,19 @@ export const Sheet: React.FC<SheetProps> = ({
     if (!open || typeof document === 'undefined') return null;
 
     const isBottom = variant === 'bottom';
-    const panelShape = isBottom
-        ? 'w-full rounded-t-3xl md:rounded-2xl max-h-[92dvh] md:max-h-[85dvh] animate-sheet-up md:animate-scale-in'
-        : 'w-full rounded-2xl max-h-[90dvh] animate-scale-in';
+    const isFull = variant === 'full';
+    const panelShape = isFull ? 'h-[100dvh] w-full'
+        : isBottom
+        ? 'w-full rounded-t-[28px] md:rounded-[28px] max-h-[92dvh] md:max-h-[85dvh] shadow-xl animate-sheet-up md:animate-scale-in'
+        : 'w-full rounded-[28px] max-h-[90dvh] shadow-xl animate-scale-in';
 
     return createPortal(
         <div
-            className={`fixed inset-0 ${LAYER_CLASS[layer]} flex ${isBottom ? 'items-end md:items-center' : 'items-center p-4'} justify-center md:p-4`}
+            className={`fixed inset-0 ${LAYER_CLASS[layer]} flex justify-center ${isFull ? '' : isBottom ? 'items-end md:items-center md:p-4' : 'items-center p-4'}`}
             onKeyDown={onKeyDown}
         >
             <div
-                className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-fade-in"
+                className="absolute inset-0 bg-gray-900/45 animate-fade-in"
                 onClick={dismissible ? onClose : undefined}
                 aria-hidden="true"
             />
@@ -197,11 +204,12 @@ export const Sheet: React.FC<SheetProps> = ({
                 aria-modal="true"
                 aria-labelledby={title ? titleId : labelledBy}
                 tabIndex={-1}
-                className={`relative bg-white shadow-2xl flex flex-col overflow-hidden outline-none ${panelShape} ${SIZE_CLASS[variant][size]} ${className}`}
+                className={`relative bg-white flex flex-col overflow-hidden outline-none ${panelShape} ${SIZE_CLASS[variant][size]} ${className}`}
             >
+                {header && <div className="flex-shrink-0 pt-safe">{header}</div>}
                 {title !== undefined && (
                     <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-3 flex-shrink-0">
-                        <h2 id={titleId} className="text-lg font-bold text-gray-900 truncate">{title}</h2>
+                        <h2 id={titleId} className="min-w-0 text-xl font-bold leading-snug tracking-[-0.01em] text-gray-900">{title}</h2>
                         <div className="flex items-center gap-2">
                             {headerExtra}
                             {!hideClose && (
@@ -209,7 +217,7 @@ export const Sheet: React.FC<SheetProps> = ({
                                     type="button"
                                     onClick={onClose}
                                     aria-label={closeLabel}
-                                    className="p-3 -mr-2 rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
+                                    className="grid h-11 w-11 -mr-2 place-items-center rounded-full text-gray-900 hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
                                 >
                                     <X size={20} />
                                 </button>
@@ -217,11 +225,11 @@ export const Sheet: React.FC<SheetProps> = ({
                         </div>
                     </div>
                 )}
-                <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${title !== undefined ? 'px-5' : ''} ${footer || /\bp[by]?-/.test(bodyClassName) ? '' : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] md:pb-5'} ${bodyClassName}`}>
+                <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${title !== undefined ? 'px-5' : ''} ${/\bp[by]?-/.test(bodyClassName) ? '' : footer ? 'pb-5' : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] md:pb-5'} ${bodyClassName}`}>
                     {children}
                 </div>
                 {footer && (
-                    <div className="flex-shrink-0 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-4 border-t border-gray-100 bg-white">
+                    <div className="flex-shrink-0 px-5 pt-3.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-4 border-t border-gray-200 bg-white">
                         {footer}
                     </div>
                 )}
@@ -248,27 +256,16 @@ export interface ConfirmSheetProps {
 export const ConfirmSheet: React.FC<ConfirmSheetProps> = ({
     open, onClose, onConfirm, title, description, confirmLabel, cancelLabel, destructive = false, busy = false, icon,
 }) => (
-    <Sheet open={open} onClose={onClose} size="sm" layer="modal-top" labelledBy="confirm-sheet-title" className="p-6">
-        <div className="flex items-start gap-3 mb-4">
-            {icon && <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${destructive ? 'bg-red-100 text-red-500' : 'bg-brand-100 text-brand-600'}`}>{icon}</div>}
-            <div className="min-w-0">
-                <h3 id="confirm-sheet-title" className="font-bold text-gray-900">{title}</h3>
-                {description && <p className="text-sm text-gray-500 mt-1">{description}</p>}
-            </div>
-        </div>
-        <div className="flex gap-3">
-            <button type="button" onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-bold hover:bg-gray-50 transition-colors">
-                {cancelLabel}
-            </button>
-            <button
-                type="button"
-                onClick={onConfirm}
-                disabled={busy}
-                data-autofocus
-                className={`flex-1 py-2.5 rounded-xl text-white font-bold transition-colors disabled:opacity-60 ${destructive ? 'bg-red-500 hover:bg-red-600' : 'bg-brand-600 hover:bg-brand-700'}`}
-            >
-                {confirmLabel}
-            </button>
+    <Sheet open={open} onClose={onClose} size="sm" layer="modal-top" labelledBy="confirm-sheet-title" bodyClassName="p-6">
+        <h3 id="confirm-sheet-title" className="flex items-start gap-2.5 text-xl font-bold leading-snug tracking-[-0.01em] text-gray-900">
+            {icon && <span className={`mt-0.5 flex-shrink-0 ${destructive ? 'text-red-600' : 'text-gray-900'}`}>{icon}</span>}
+            <span className="min-w-0">{title}</span>
+        </h3>
+        {description && <p className="mt-2 text-[15px] leading-snug text-gray-600">{description}</p>}
+        {/* Side by side when both fit, one under the other when the words are long. */}
+        <div className="mt-6 flex flex-wrap-reverse gap-2.5">
+            <Button variant="secondary" className="flex-[1_0_auto] !px-4" onClick={onClose}>{cancelLabel}</Button>
+            <Button variant={destructive ? 'danger' : 'primary'} className="flex-[1_0_auto] !px-4" onClick={onConfirm} loading={busy} data-autofocus>{confirmLabel}</Button>
         </div>
     </Sheet>
 );

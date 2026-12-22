@@ -349,6 +349,45 @@ export const adminApi = {
         });
     },
 
+    // ==================== 批发 ====================
+
+    getUserReports: async (status: 'open' | 'closed' = 'open') => {
+        return apiRequest<{ reports: AdminTypes.UserReport[] }>(`/api/admin/user-reports?status=${status}`);
+    },
+
+    decideUserReport: async (id: string, status: 'resolved' | 'dismissed' | 'open', note?: string) => {
+        return apiRequest(`/api/admin/user-reports/${id}`, { method: 'PATCH', body: JSON.stringify({ status, note }) });
+    },
+
+    getWholesale: async () => {
+        return apiRequest<{ ready: boolean; products: AdminTypes.WholesaleProduct[] }>('/api/admin/mayoreo/products');
+    },
+
+    saveWholesale: async (id: string | null, input: AdminTypes.WholesaleInput) => {
+        return apiRequest<AdminTypes.WholesaleProduct>(`/api/admin/mayoreo/products${id ? `/${id}` : ''}`, {
+            method: id ? 'PUT' : 'POST',
+            body: JSON.stringify(input),
+        });
+    },
+
+    switchWholesale: async (id: string, change: { in_stock?: boolean; status?: 'active' | 'hidden' }) => {
+        return apiRequest<AdminTypes.WholesaleProduct>(`/api/admin/mayoreo/products/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify(change),
+        });
+    },
+
+    deleteWholesale: async (id: string) => {
+        return apiRequest(`/api/admin/mayoreo/products/${id}`, { method: 'DELETE' });
+    },
+
+    suggestWholesale: async (input: { note: string; image?: string }) => {
+        return apiRequest<AdminTypes.WholesaleSuggestion>('/api/admin/mayoreo/suggest', {
+            method: 'POST',
+            body: JSON.stringify(input),
+        });
+    },
+
     // ==================== 支付状态 ====================
 
     getStripeStatus: async () => {

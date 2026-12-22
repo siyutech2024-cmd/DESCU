@@ -106,11 +106,13 @@ export const RegionProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     };
 
     const formatCurrency = (price: number, curr: string) => {
+        // MX$250 and MX$232.50, never MX$232.5.
+        const whole = Number.isInteger(Math.round(price * 100) / 100);
         return new Intl.NumberFormat('en-US', {
             style: 'currency',
             currency: curr,
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 2,
+            minimumFractionDigits: whole ? 0 : 2,
+            maximumFractionDigits: whole ? 0 : 2,
         }).format(price);
     };
 

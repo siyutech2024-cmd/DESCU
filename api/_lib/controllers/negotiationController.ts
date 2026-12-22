@@ -3,12 +3,13 @@ import { asyncHandler, badRequest, forbidden, notFound, parseBody, parseParams }
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { isParticipant } from './chatController.js';
 import { createNotifications } from '../services/notificationService.js';
+import { settleNegotiation } from '../services/negotiationService.js';
+import { answerOffer } from '../services/sellerAssistantService.js';
 import {
     NegotiationIdParamSchema,
     ProductIdParamSchema,
     ProposeNegotiationSchema,
     RespondNegotiationSchema,
-    type NegotiationAction,
 } from '../schemas/negotiations.js';
 
 /**
@@ -21,13 +22,6 @@ import {
 const PROPOSAL_PIN_MS = 48 * 60 * 60 * 1000;
 /** Offers under 30% of the asking price are refused outright. */
 const MIN_OFFER_RATIO = 0.3;
-const RESPONSE_PIN_MS = 24 * 60 * 60 * 1000;
-
-const NEGOTIATION_STATUS: Record<NegotiationAction, 'accepted' | 'rejected' | 'countered'> = {
-    accept: 'accepted',
-    reject: 'rejected',
-    counter: 'countered',
-};
 
 export const proposeNegotiation = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const { conversationId, productId, proposedPrice: offeredPrice } = parseBody(ProposeNegotiationSchema, req.body);
@@ -47,7 +41,7 @@ export const proposeNegotiation = asyncHandler<AuthenticatedRequest>(async (req,
 
     const { data: product, error: productError } = await supabase
         .from('products')
-        .select('id, seller_id, price, title, status')
+        .select('id, seller_id, seller_name, price, currency, title, status')
         .eq('id', productId)
         .maybeSingle();
     if (productError) throw productError;
@@ -99,12 +93,16 @@ export const proposeNegotiation = asyncHandler<AuthenticatedRequest>(async (req,
         pinned_until: new Date(Date.now() + PROPOSAL_PIN_MS),
     });
     if (messageError) console.error(`[Negotiation] Failed to insert proposal message for ${negotiation.id}:`, messageError);
-    await createNotifications([{
-        userId: sellerId, type: 'offer_event', title: 'Recibiste una oferta', body: product.title ?? '',
-        productId, conversationId, data: { event: 'proposed', price: offeredPrice, productTitle: product.title ?? null },
-    }]);
+    // The seller's assistant may counter low offers on its own; everything else waits for the seller.
+    const countered = await answerOffer({ negotiation, product });
+    if (!countered) {
+        await createNotifications([{
+            userId: sellerId, type: 'offer_event', title: 'Recibiste una oferta', body: product.title ?? '',
+            productId, conversationId, data: { event: 'proposed', price: offeredPrice, productTitle: product.title ?? null },
+        }]);
+    }
 
-    res.json({ negotiation });
+    res.json({ negotiation: countered ? { ...negotiation, ...countered } : negotiation });
 });
 
 export const respondToNegotiation = asyncHandler<AuthenticatedRequest>(async (req, res) => {
@@ -130,94 +128,8 @@ export const respondToNegotiation = asyncHandler<AuthenticatedRequest>(async (re
         if (negotiation.status !== 'pending') throw badRequest('Negotiation already processed');
     }
     if (action === 'counter' && Number(counterPrice) > Number(negotiation.original_price)) throw badRequest('Invalid price');
-    const { data: product } = await supabase
-        .from('products')
-        .select('title')
-        .eq('id', negotiation.product_id)
-        .maybeSingle();
-
-    const now = new Date().toISOString();
-    const status = NEGOTIATION_STATUS[action];
-    const updateData: Record<string, unknown> = { responded_at: now, updated_at: now, status };
-    const messageContent: Record<string, unknown> = {
-        negotiationId: id,
-        originalPrice: negotiation.original_price,
-        proposedPrice: negotiation.offered_price,
-        respondedAt: now,
-        productTitle: product?.title || 'Unknown Product',
-        status,
-    };
-
-    let responseText: string;
-    switch (action) {
-        case 'accept': {
-            const finalPrice = counter ? negotiation.counter_price : negotiation.offered_price;
-            messageContent.finalPrice = finalPrice;
-            if (counter) updateData.offered_price = finalPrice;
-            responseText = `✅ ${finalPrice}`;
-            // The agreed price applies to THIS buyer's order only (orderController.createOrder
-            // picks it up); the public listing price is untouched.
-            break;
-        }
-        case 'reject':
-            responseText = '❌';
-            break;
-        case 'counter':
-            // Schema guarantees counterPrice is present for `counter`.
-            updateData.counter_price = counterPrice;
-            messageContent.counterPrice = counterPrice;
-            responseText = `💬 ${counterPrice}`;
-            break;
-    }
-
-    const { data: changed, error: updateError } = await supabase
-        .from('price_negotiations')
-        .update(updateData)
-        .eq('id', id).eq('status', negotiation.status).select('id').maybeSingle();
-    if (updateError) throw updateError;
-    if (!changed) throw badRequest('Negotiation already processed');
-
-    const { error: msgError } = await supabase.from('messages').insert({
-        conversation_id: negotiation.conversation_id,
-        sender_id: userId,
-        text: responseText,
-        message_type: 'price_negotiation_response',
-        content: JSON.stringify(messageContent),
-        is_pinned: true,
-        pinned_until: new Date(Date.now() + RESPONSE_PIN_MS),
-    });
-    if (msgError) console.error(`[Negotiation] Failed to insert response message for ${id}:`, msgError);
-    const offerTitles = { accept: 'Aceptaron tu oferta', reject: 'Rechazaron tu oferta', counter: 'Te hicieron una contraoferta' } as const;
-    await createNotifications([{
-        userId: counter ? negotiation.seller_id : negotiation.buyer_id, type: 'offer_event', title: offerTitles[action], body: product?.title ?? '',
-        productId: negotiation.product_id, conversationId: negotiation.conversation_id,
-        data: { event: status, price: action === 'counter' ? counterPrice : messageContent.finalPrice ?? negotiation.offered_price, productTitle: product?.title ?? null },
-    }]);
-
-    // Flip the status on the original proposal card so the buyer's chat reflects the outcome.
-    const { data: originalMsg } = await supabase
-        .from('messages')
-        .select('id, content')
-        .eq('conversation_id', negotiation.conversation_id)
-        .eq('message_type', 'price_negotiation')
-        .ilike('content', `%${id}%`)
-        .maybeSingle();
-
-    if (originalMsg) {
-        try {
-            const updatedContent = JSON.parse(originalMsg.content);
-            updatedContent.status = status;
-            if (action === 'counter') updatedContent.counterPrice = counterPrice;
-            if (action === 'accept') updatedContent.finalPrice = messageContent.finalPrice;
-
-            await supabase
-                .from('messages')
-                .update({ content: JSON.stringify(updatedContent) })
-                .eq('id', originalMsg.id);
-        } catch (parseError) {
-            console.error(`[Negotiation] Failed to update original proposal message for ${id}:`, parseError);
-        }
-    }
+    const updateData = await settleNegotiation({ negotiation, action, counterPrice, actorId: userId });
+    if (!updateData) throw badRequest('Negotiation already processed');
 
     res.json({ success: true, action, negotiation: updateData });
 });

@@ -1,6 +1,5 @@
 import { useCopy } from '@/i18n/useCopy';
 import React, { useEffect, useState } from 'react';
-import { MapPin, Clock, ShieldCheck } from 'lucide-react';
 import { Order } from '@/types';
 import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
@@ -78,28 +77,25 @@ export const MeetupArrangementModal: React.FC<MeetupArrangementModalProps> = ({ 
             layer="modal-top"
             title={t('meetup.arrange_title')}
             closeLabel={t('modal.close')}
-            footer={<Button block size="lg" onClick={save} loading={isSaving} icon={<MapPin size={18} />}>{c('Proponer lugar y hora','Propose place and time','提议时间和地点')}</Button>}
+            footer={<Button block size="lg" onClick={save} loading={isSaving}>{c('Proponer lugar y hora','Propose place and time','提议时间和地点')}</Button>}
         >
             <div className="space-y-5 pb-2">
-                <Field label={<span className="inline-flex items-center gap-1.5"><MapPin size={15} />{t('meetup.location_detail')}</span>} htmlFor="meetup-place">
+                <Field label={t('meetup.location_detail')} htmlFor="meetup-place">
                     <PlacePicker value={place} onChange={setPlace} country={country} near={near} inputId="meetup-place" />
                 </Field>
 
-                <Field label={<span className="inline-flex items-center gap-1.5"><Clock size={15} />{t('meetup.when')}</span>} htmlFor="meetup-time">
+                <Field label={t('meetup.when')} htmlFor="meetup-time">
                     <input
                         id="meetup-time"
                         type="datetime-local"
                         value={time}
                         min={toLocalInputValue(new Date())}
                         onChange={e => setTime(e.target.value)}
-                        className={`${inputClass} tabular-nums`}
+                        className={`${inputClass}`}
                     />
                 </Field>
 
-                <div className="flex gap-3 rounded-xl bg-emerald-50 border border-emerald-100 p-3.5 text-sm text-emerald-900 leading-relaxed">
-                    <ShieldCheck size={18} className="flex-shrink-0 mt-0.5 text-emerald-600" />
-                    <p>{t(order.payment_method === 'cash' ? 'meetup.safety_cash' : 'meetup.safety_online')}</p>
-                </div>
+                <p className="rounded-3xl bg-gray-100 p-4 text-sm leading-5">{t(order.payment_method === 'cash' ? 'meetup.safety_cash' : 'meetup.safety_online')}</p>
             </div>
         </Sheet>
     );

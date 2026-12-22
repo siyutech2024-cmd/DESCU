@@ -1,108 +1,81 @@
-import { mapApiProduct, type ApiProduct } from '@/features/products/productMapper';
-
 import React from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Coordinates, Product, User } from '../types';
-import { ProductDetails } from '@/features/products/components/ProductDetails';
-import { useSEO } from '../hooks/useSEO';
+import { useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import type { Coordinates, Product, User } from '@/types';
+import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
-import { PackageSearch } from 'lucide-react';
-import { api, ApiError } from '@/lib/api/client';
+import { useSEO } from '@/hooks/useSEO';
+import { ApiError } from '@/lib/api/client';
+import { queryKeys } from '@/lib/queryClient';
 import { useBackNavigation } from '@/lib/useBackNavigation';
+import { Button, EmptyState } from '@/components/ui/primitives';
+import { getProduct } from '@/features/products/productsApi';
+import { mapApiProduct, type ApiProduct } from '@/features/products/productMapper';
+import { ProductDetails } from '@/features/products/components/ProductDetails';
 
 interface ProductPageProps {
     origin: Coordinates | null;
     locate: () => void;
-    products: Product[];
-    // onAddToCart and cart removed - direct purchase model
-    onContactSeller: (product: Product, intent?: 'offer'|'ask') => void;
+    onContactSeller: (product: Product, intent?: 'offer' | 'ask', draft?: string) => void;
     onRequireLogin: () => void;
     user: User | null;
 }
 
-export const ProductPage: React.FC<ProductPageProps> = ({
-    origin, locate, products,
-    onContactSeller,
-    onRequireLogin,
-    user
-}) => {
+/** The listing if any list on this device already has it, so opening one from a feed is instant. */
+const useListedProduct = (id: string | undefined): ApiProduct | undefined => {
+    const client = useQueryClient();
+    return React.useMemo(() => {
+        for (const [, data] of client.getQueriesData<InfiniteData<ApiProduct[]>>({ queryKey: ['products', 'list'] })) {
+            const row = data?.pages?.flat().find(p => p.id === id);
+            if (row) return row;
+        }
+        return undefined;
+    }, [client, id]);
+};
+
+export const ProductPage: React.FC<ProductPageProps> = ({ origin, locate, onContactSeller, onRequireLogin, user }) => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const goBack = useBackNavigation('/');
+    const c = useCopy();
     const { formatPrice, language, t } = useLanguage();
-    const [fetchedProduct, setFetchedProduct] = React.useState<ApiProduct | null>(null);
-    const [loading, setLoading] = React.useState(true);  // Start with loading true
-    const [error, setError] = React.useState<string | null>(null);
+    const listed = useListedProduct(id);
 
-    const inFeed = products.find(p => p.id === id);
-    const product = React.useMemo(() => inFeed || (fetchedProduct && fetchedProduct.id === id
-        ? mapApiProduct(fetchedProduct, origin) : null), [inFeed, fetchedProduct, id, origin]);
-
-    React.useEffect(() => {
-        if (inFeed || !id) {
-            setLoading(false);
-            return;
-        }
-        let active = true;
-        setLoading(true);
-        setError(null);
-        api.get<ApiProduct>(`/api/products/${id}`, { params: { lang: language } })
-            .then(row => {
-                if (!row || row.id !== id) throw new Error('Invalid product');
-                if (active) setFetchedProduct(row);
-            })
-            .catch(err => { if (active) setError(err instanceof ApiError ? err.message : 'Product unavailable'); })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
-    }, [id, inFeed, language]);
+    const { data: row, isLoading, error, refetch } = useQuery({
+        queryKey: queryKeys.products.detail(id ?? '', language),
+        queryFn: ({ signal }) => getProduct(id!, language, signal),
+        enabled: !!id,
+        placeholderData: listed,
+        retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 1,
+    });
+    const product = React.useMemo(() => (row && row.id === id ? mapApiProduct(row, origin) : null), [row, id, origin]);
+    const missing = !isLoading && !product;
+    const gone = missing && (!error || (error instanceof ApiError && [400, 404, 410].includes(error.status)));
 
     useSEO({
-        title: product ? `${product.title} - ${formatPrice(product.price)} | DESCU México` : 'Producto No Encontrado | DESCU',
-        description: product ? `${product.title} a solo ${formatPrice(product.price)} en DESCU. ${product.description?.substring(0, 120) || ''} Compra artículos de segunda mano cerca de ti en México.` : 'Producto no encontrado en DESCU.',
+        title: product ? `${product.title} - ${formatPrice(product.price)} | DESCU México` : 'DESCU',
+        description: product ? `${product.title} a solo ${formatPrice(product.price)} en DESCU. ${product.description?.substring(0, 120) || ''} Compra artículos de segunda mano cerca de ti en México.` : undefined,
         image: product?.images[0],
-        product: product,
-        noindex: !loading && !product,
+        product,
+        noindex: gone,
     });
 
-    if (loading) {
+    if (product) {
+        return <ProductDetails key={product.id} product={product} locate={origin ? undefined : locate} onBack={goBack} onContactSeller={onContactSeller} onRequireLogin={onRequireLogin} user={user} />;
+    }
+    if (isLoading) {
         return (
-            <div className="flex flex-col justify-center items-center min-h-screen gap-4">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-600"></div>
-                <p className="text-gray-500 text-sm">{t('common.loading')}</p>
+            <div className="mx-auto w-full max-w-6xl animate-pulse px-4 md:grid md:grid-cols-2 md:gap-12 md:px-6 md:pt-16" role="status" aria-label={t('common.loading')}>
+                <div className="-mx-4 h-[min(100vw,54dvh)] bg-gray-100 md:mx-0 md:h-[520px] md:rounded-[28px]" />
+                <div className="space-y-3 pt-6"><div className="h-9 w-40 rounded-full bg-gray-100" /><div className="h-5 w-3/4 rounded-full bg-gray-100" /><div className="h-5 w-1/2 rounded-full bg-gray-100" /></div>
             </div>
         );
     }
-
-    if ((!inFeed && error) || !product) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen p-8">
-                <div className="bg-red-50 border border-red-200 rounded-2xl p-8 max-w-md text-center">
-                    <div className="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <PackageSearch size={28} />
-                    </div>
-                    <h2 className="text-xl font-bold text-gray-900 mb-2">{t('product.not_found_title')}</h2>
-                    <p className="text-gray-600 mb-4">{t('product.not_found_body')}</p>
-                    <button
-                        onClick={() => navigate('/')}
-                        className="px-6 py-3 bg-brand-600 text-white rounded-xl font-bold hover:bg-brand-700 transition-colors"
-                    >
-                        {t('product.not_found_back')}
-                    </button>
-                </div>
-            </div>
-        );
-    }
-
     return (
-        <ProductDetails
-            key={product.id}
-            product={product}
-            locate={origin ? undefined : locate}
-            onBack={goBack}
-            onContactSeller={onContactSeller}
-            onRequireLogin={onRequireLogin}
-            isInCart={false}
-            user={user}
-        />
+        <main className="mx-auto w-full max-w-6xl px-4 pt-[calc(2rem+env(safe-area-inset-top,0px))] md:px-6">
+            {gone
+                ? <EmptyState title={t('product.not_found_title')} hint={t('product.not_found_body')} action={<Button onClick={() => navigate('/')}>{t('product.not_found_back')}</Button>} />
+                : <EmptyState title={c('No pude cargar este anuncio.', "I couldn't load this listing.", '这件商品没加载出来。')} hint={c('Revisa tu conexión e inténtalo otra vez.', 'Check your connection and try again.', '检查一下网络，再试一次。')} action={<Button onClick={() => refetch()}>{c('Reintentar', 'Retry', '重试')}</Button>} />}
+        </main>
     );
 };

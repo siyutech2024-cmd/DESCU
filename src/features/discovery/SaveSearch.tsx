@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Sheet } from '@/components/ui/Sheet';
-import { Button } from '@/components/ui/primitives';
+import { Button, ChoiceChip } from '@/components/ui/primitives';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useRegion } from '@/contexts/RegionContext';
@@ -39,7 +39,7 @@ export function SaveSearch({
 }) {
   const c = useCopy(),
     { t } = useLanguage(),
-    { region, currency } = useRegion();
+    { region, currency, formatCurrency } = useRegion();
   const [days, setDays] = useState(7);
   const [frequency, setFrequency] = useState('daily');
   const [saving, setSaving] = useState(false);
@@ -73,61 +73,42 @@ export function SaveSearch({
     <Sheet
       open
       onClose={close}
-      title={
-        product
-          ? c('Avisar si baja de precio', 'Price drop alert', '降价提醒')
-          : c('Alerta de nuevos artículos', 'New listing alert', '上新提醒')
-      }
+      variant="bottom"
+      size="sm"
+      title={product ? c('¿Te aviso si baja?', 'Tell you if it drops?', '降价时提醒你？') : c('¿Sigo buscando por ti?', 'Shall I keep looking for you?', '要我继续帮你找吗？')}
+      closeLabel={t('modal.close')}
       footer={
-        <Button block loading={saving} disabled={!!value.radius_km && !near} onClick={save}>
-          {c('Activar alerta', 'Enable alert', '确认开启')}
+        <Button block size="lg" loading={saving} disabled={!!value.radius_km && !near} onClick={save}>
+          {c('Sí, avísame', 'Yes, tell me', '好，提醒我')}
         </Button>
       }
     >
-      <div className="space-y-4">
-        <p className="font-bold break-words">
-          {product
-            ? product.title + ' · < ' + product.price + ' ' + product.currency
-            : [
-                value.q,
-                t(categoryLabelKey(category)),
-                region,
-                value.max_price && '≤ ' + value.max_price + ' ' + currency,
-                value.delivery && t('delivery.' + value.delivery),
-                value.radius_km && value.radius_km + ' km',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-        </p>
-        <p className="text-sm text-gray-600">
-          {c(
-            'Solo avisos dentro de DESCU. Puedes pausarlos o eliminarlos en Guardados.',
-            'In-app alerts only. Pause or delete in Saved.',
-            '仅站内通知，可在收藏中暂停或删除。',
-          )}
-        </p>
-        {value.radius_km && (
-          <p className="text-sm">
-            {near
-              ? c('Guardamos la zona aproximada.', 'Approximate area saved.', '仅保存大致区域。')
-              : c('Elige una zona primero', 'Choose an area first', '请先选择区域')}
-          </p>
-        )}
-        <div className="flex gap-2">
-          {['daily', 'hourly'].map((f, i) => (
-            <Button key={f} variant={frequency === f ? 'primary' : 'secondary'} onClick={() => setFrequency(f)}>
-              {i ? c('Cada hora', 'Hourly', '每小时') : c('A diario', 'Daily', '每天')}
-            </Button>
-          ))}
-        </div>
-        <div className="flex gap-2">
-          {[7, 30].map((n) => (
-            <Button key={n} variant={days === n ? 'primary' : 'secondary'} onClick={() => setDays(n)}>
-              {n} {c('días', 'days', '天')}
-            </Button>
-          ))}
-        </div>
+      <p className="break-words text-[15px] font-semibold leading-[22px]">
+        {product
+          ? `${product.title}, ${c('por menos de', 'for under', '低于')} ${formatCurrency(Number(product.price), product.currency || 'MXN')}`
+          : [
+              value.q || t(categoryLabelKey(category)),
+              value.q && category !== 'all' && t(categoryLabelKey(category)),
+              value.max_price && c(`hasta ${formatCurrency(value.max_price, currency)}`, `up to ${formatCurrency(value.max_price, currency)}`, `${formatCurrency(value.max_price, currency)} 以内`),
+              value.delivery && t('delivery.' + value.delivery),
+              value.radius_km && c(`a menos de ${value.radius_km} km`, `within ${value.radius_km} km`, `${value.radius_km} 公里内`),
+            ].filter(Boolean).join(', ')}
+      </p>
+      {value.radius_km && !near && <p className="mt-1.5 text-sm text-red-700">{c('Elige una zona primero', 'Choose an area first', '请先选择区域')}</p>}
+      <p className="mb-2 mt-5 text-sm font-semibold">{c('Reviso', 'I check', '检查频率')}</p>
+      <div className="flex flex-wrap gap-2">
+        <ChoiceChip selected={frequency === 'daily'} onClick={() => setFrequency('daily')}>{c('cada día', 'every day', '每天')}</ChoiceChip>
+        <ChoiceChip selected={frequency === 'hourly'} onClick={() => setFrequency('hourly')}>{c('cada hora', 'every hour', '每小时')}</ChoiceChip>
       </div>
+      <p className="mb-2 mt-5 text-sm font-semibold">{c('Durante', 'For', '持续')}</p>
+      <div className="flex flex-wrap gap-2">
+        {[7, 30].map((n) => (
+          <ChoiceChip key={n} selected={days === n} onClick={() => setDays(n)}>{n} {c('días', 'days', '天')}</ChoiceChip>
+        ))}
+      </div>
+      <p className="mt-5 text-[13px] leading-[19px] text-gray-500">
+        {c('Te aviso dentro de DESCU. Puedes pararlo cuando quieras en Guardados.', 'I tell you inside DESCU. Stop it any time in Saved.', '在 DESCU 里通知你，随时可以在"收藏"里停止。')}
+      </p>
     </Sheet>
   );
 }

@@ -9,6 +9,7 @@ import {
     isOrderStatus,
     listingCurrency,
     onlinePaymentBlockReason,
+    orderFor,
 } from '../domain/orders.js';
 import { HttpError, asyncHandler, badRequest, conflict, forbidden, notFound, parseBody, parseParams } from '../lib/http.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
@@ -137,7 +138,7 @@ export const getOrder = asyncHandler<AuthenticatedRequest>(async (req, res) => {
 
     const { data: people } = await supabase.from('users').select('id, name, avatar_url').in('id', [order.buyer_id, order.seller_id]);
     const byId = new Map((people ?? []).map(u => [u.id, u]));
-    res.json({ order: { ...order, buyer: byId.get(order.buyer_id) ?? null, seller: byId.get(order.seller_id) ?? null } });
+    res.json({ order: { ...orderFor(order, userId), buyer: byId.get(order.buyer_id) ?? null, seller: byId.get(order.seller_id) ?? null } });
 });
 
 /** Dual confirmation: each party confirms once; when both have, the order completes through the escrow release path. */

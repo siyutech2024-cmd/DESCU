@@ -1,3 +1,4 @@
+import type { PriceTier, ShopType, WholesaleCategory } from '../../../api/_lib/domain/shops';
 // 管理员后台类型定义
 
 export interface AdminUser {
@@ -170,3 +171,40 @@ export interface StripeStatus {
         lastEvent: { event_type: string; created_at: string } | null;
     };
 }
+
+// ==================== 批发 ====================
+
+export interface WholesaleInput {
+    title_es: string;
+    title_zh: string;
+    description_es: string;
+    note_zh: string;
+    category: WholesaleCategory;
+    shops: ShopType[];
+    images: string[];
+    tiers: PriceTier[];
+    step: number;
+    box_units: number | null;
+    box_weight_kg: number | null;
+    /** Internal: never leaves the admin API. */
+    floor_price: number | null;
+    in_stock: boolean;
+    status: 'active' | 'hidden';
+}
+interface ReportPerson { id: string; name: string | null; email: string | null; avatar_url: string | null }
+/** Something a user reported, with the names needed to decide (GET /api/admin/user-reports). */
+export interface UserReport {
+    id: string;
+    target_type: 'user' | 'product' | 'message' | 'conversation';
+    target_id: string;
+    reason: string;
+    description: string | null;
+    status: string;
+    admin_notes: string | null;
+    created_at: string;
+    reporter: ReportPerson | null;
+    reported: ReportPerson | null;
+    product: { id: string; title: string; image: string | null; status: string; times: number } | null;
+}
+export interface WholesaleProduct extends WholesaleInput { id: string; code: string; created_at: string }
+export type WholesaleSuggestion = Pick<WholesaleInput, 'title_es' | 'title_zh' | 'description_es' | 'category' | 'shops'>;

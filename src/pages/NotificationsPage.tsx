@@ -1,85 +1,70 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, Package, Tag, Zap, ShieldCheck, HandCoins } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
+import { useSEO } from '@/hooks/useSEO';
 import { useAuth } from '@/features/auth';
-import { useMarkAllRead, useNotificationList, notificationTarget, notificationTitle, type AppNotification } from '@/features/notifications';
-import { EmptyState, IconButton } from '@/components/ui/primitives';
-import { SignedOutPlaceholder } from '@/components/SignedOutPlaceholder';
+import { timeAgo } from '@/lib/timeAgo';
 import { useBackNavigation } from '@/lib/useBackNavigation';
+import { useMarkAllRead, useNotificationList, notificationTarget, notificationTitle, type AppNotification } from '@/features/notifications';
+import { SignedOutPlaceholder } from '@/components/SignedOutPlaceholder';
+import { Button, EmptyState, IconButton } from '@/components/ui/primitives';
 
-const ICONS: Record<string, React.ReactNode> = {
-    order_event: <Package size={18} />,
-    offer_event: <HandCoins size={18} />,
-    listing_review: <Tag size={18} />,
-    promotion_event: <Zap size={18} />,
-    verification_result: <ShieldCheck size={18} />,
-};
-
-const timeAgo = (iso: string, language: string) => {
-    const diff = (Date.now() - new Date(iso).getTime()) / 1000;
-    const rtf = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });
-    if (diff < 3600) return rtf.format(-Math.max(1, Math.round(diff / 60)), 'minute');
-    if (diff < 86400) return rtf.format(-Math.round(diff / 3600), 'hour');
-    return rtf.format(-Math.round(diff / 86400), 'day');
-};
-
-/** The bell: everything that happened while you were away, newest first. */
+/** Everything that happened while you were away, newest first. */
 export const NotificationsPage: React.FC = () => {
+    const c = useCopy();
     const { t, language } = useLanguage();
     const { user } = useAuth();
     const navigate = useNavigate();
     const goBack = useBackNavigation('/');
-    const { data, isLoading } = useNotificationList(!!user);
+    const { data, isLoading, isError, refetch } = useNotificationList(!!user);
     const markAll = useMarkAllRead();
+    const fresh = useRef(new Set<string>());
+    useSEO({ title: `${t('notif.title')} | DESCU`, noindex: true });
 
-    // Opening the list counts as reading it (the unread dots stay for this visit).
+    // Opening the list counts as reading it.
     const unread = data?.unread ?? 0;
     useEffect(() => {
         if (unread > 0 && !markAll.isPending) markAll.mutate();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [unread]);
 
-    if (!user) return <SignedOutPlaceholder hintKey="auth.signed_out_hint_profile" icon={Bell} />;
+    if (!user) return <SignedOutPlaceholder hintKey="auth.signed_out_hint_profile" />;
 
     const items = data?.notifications ?? [];
-    const open = (n: AppNotification) => {
-        const to = notificationTarget(n);
-        if (to) navigate(to);
-    };
+    // Opening the page marks everything as read; what was new stays marked until the person leaves.
+    for (const n of items) if (!n.is_read) fresh.current.add(n.id);
+    const open = (n: AppNotification) => { const to = notificationTarget(n); if (to) navigate(to); };
 
     return (
-        <div className="max-w-2xl mx-auto w-full px-4 pt-4 pb-10 animate-fade-in">
-            <div className="flex items-center gap-2 mb-4">
-                <IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2"><ArrowLeft size={22} /></IconButton>
-                <h1 className="text-2xl font-black text-gray-900 tracking-tight">{t('notif.title')}</h1>
-            </div>
-
+        <main className="mx-auto w-full min-w-0 max-w-2xl px-4 pb-16 pt-1 md:px-6 md:pt-8">
+            <IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton>
             {isLoading ? (
-                <div className="space-y-2">{[0, 1, 2].map(i => <div key={i} className="h-[72px] rounded-2xl bg-white border border-gray-100 animate-pulse" />)}</div>
+                <div className="mt-4 animate-pulse space-y-4" role="status" aria-label={t('common.loading')}>{[0, 1, 2, 3].map(i => <div key={i} className="h-12 rounded-2xl bg-gray-100" />)}</div>
+            ) : isError ? (
+                <EmptyState title={c('No pude cargar tus avisos.', "I couldn't load your notices.", '通知没加载出来。')} action={<Button onClick={() => refetch()}>{c('Reintentar', 'Retry', '重试')}</Button>} />
             ) : items.length === 0 ? (
-                <EmptyState icon={<Bell size={26} />} title={t('notif.empty')} hint={t('notif.empty_hint')} className="bg-white rounded-2xl border border-gray-100" />
+                <EmptyState className="!pt-4" title={c('Nada nuevo por ahora.', 'Nothing new for now.', '暂时没有新通知。')} hint={t('notif.empty_hint')} />
             ) : (
-                <ul className="bg-white rounded-2xl border border-gray-100 shadow-sm divide-y divide-gray-100 overflow-hidden">
-                    {items.map(n => (
-                        <li key={n.id}>
-                            <button type="button" onClick={() => open(n)} className="w-full min-h-[72px] flex items-start gap-3 p-4 text-left hover:bg-gray-50 focus:outline-none focus-visible:bg-brand-50 transition-colors">
-                                <span className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${n.is_read ? 'bg-gray-100 text-gray-500' : 'bg-brand-50 text-brand-600'}`}>
-                                    {ICONS[n.notification_type] ?? <Bell size={18} />}
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                    <span className="flex items-start gap-2">
-                                        <span className={`flex-1 text-sm leading-snug ${n.is_read ? 'font-semibold text-gray-700' : 'font-bold text-gray-900'}`}>{notificationTitle(n, t)}</span>
-                                        {!n.is_read && <span className="mt-1.5 w-2 h-2 rounded-full bg-brand-600 flex-shrink-0" aria-label={t('notif.unread')} />}
+                <>
+                    <h1 className="mt-1 text-[27px] font-semibold leading-9 tracking-[-0.015em] md:text-[34px] md:leading-[44px]">{c('Mientras no estabas.', 'While you were away.', '你不在的时候。')}</h1>
+                    <ul className="mt-4 border-b border-gray-200">
+                        {items.map(n => (
+                            <li key={n.id} className="border-t border-gray-200">
+                                <button type="button" onClick={() => open(n)} className="flex w-full items-start gap-3 py-3.5 text-left transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+                                    <span className="min-w-0 flex-1">
+                                        <span className={`block text-[15px] leading-[21px] ${fresh.current.has(n.id) ? 'font-bold' : 'font-medium'}`}>{notificationTitle(n, t)}{fresh.current.has(n.id) && <span className="sr-only"> ({t('notif.unread')})</span>}</span>
+                                        {(n.data?.question || n.data?.productTitle || n.body) && <span className="mt-0.5 block truncate text-sm text-gray-600">{n.data?.question ? `“${n.data.question}”` : n.data?.productTitle || n.body}</span>}
+                                        <span className="mt-0.5 block text-[13px] text-gray-500">{timeAgo(n.created_at, language)}</span>
                                     </span>
-                                    {(n.data?.productTitle || n.body) && <span className="block text-xs text-gray-500 mt-0.5 truncate">{n.data?.productTitle || n.body}</span>}
-                                    <span className="block text-[11px] text-gray-400 mt-1">{timeAgo(n.created_at, language)}</span>
-                                </span>
-                            </button>
-                        </li>
-                    ))}
-                </ul>
+                                    {fresh.current.has(n.id) && <span aria-hidden="true" className="mr-1 mt-[7px] h-2 w-2 flex-shrink-0 rounded-full bg-brand-600" />}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </>
             )}
-        </div>
+        </main>
     );
 };

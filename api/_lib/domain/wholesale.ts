@@ -1,0 +1,42 @@
+import { z } from 'zod';
+import { SHOP_TYPES, WHOLESALE_CATEGORIES } from './shops';
+
+/** Wholesale (Mayoreo): a catalogue of its own, separate from the second-hand listings. */
+
+export { SHOP_TYPES, WHOLESALE_CATEGORIES } from './shops';
+export type { PriceTier, ShopType, WholesaleCategory } from './shops';
+
+/** Tiers in ascending quantity; a bigger order can never cost more per piece. */
+export const TiersSchema = z.array(z.object({
+    min: z.coerce.number().int().positive().max(1_000_000),
+    price: z.coerce.number().positive().max(1_000_000),
+})).min(1).max(5)
+    .transform(t => [...t].sort((a, b) => a.min - b.min))
+    .refine(t => t.every((x, i) => i === 0 || (x.min > t[i - 1].min && x.price <= t[i - 1].price)), 'Each tier needs a higher quantity and a price that is not higher');
+
+const text = (max: number) => z.string().trim().max(max);
+
+export const WholesaleInputSchema = z.object({
+    title_es: text(120).min(2),
+    title_zh: text(120).default(''),
+    description_es: text(600).default(''),
+    note_zh: text(600).default(''),
+    category: z.enum(WHOLESALE_CATEGORIES).default('otros'),
+    shops: z.array(z.enum(SHOP_TYPES)).max(SHOP_TYPES.length).default([]),
+    images: z.array(z.string().url().max(2000)).max(6).default([]),
+    tiers: TiersSchema,
+    /** Quantities go up in steps of this many pieces (an inner pack). */
+    step: z.coerce.number().int().positive().max(100_000).default(1),
+    box_units: z.coerce.number().int().positive().max(1_000_000).nullable().default(null),
+    box_weight_kg: z.coerce.number().positive().max(10_000).nullable().default(null),
+    floor_price: z.coerce.number().positive().max(1_000_000).nullable().default(null),
+    in_stock: z.boolean().default(true),
+    status: z.enum(['active', 'hidden']).default('active'),
+});
+export type WholesaleInput = z.infer<typeof WholesaleInputSchema>;
+
+/** Columns a customer may see. floor_price and note_zh are internal and never leave the admin API. */
+export const PUBLIC_COLUMNS = ['id', 'code', 'title_es', 'title_zh', 'description_es', 'category', 'shops', 'images', 'tiers', 'step', 'box_units', 'box_weight_kg', 'in_stock'] as const;
+
+export const publicWholesale = (row: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(PUBLIC_COLUMNS.map(c => [c, row[c] ?? null]));

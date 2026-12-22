@@ -30,6 +30,11 @@ const collectRoutes = (app: any): Route[] => {
 const EXPECTED_ROUTES = [
     'POST /api/search-intent','GET /api/saved-searches','POST /api/saved-searches','PATCH /api/saved-searches/:id','DELETE /api/saved-searches/:id','GET /api/cron/saved-searches',
     'GET /', 'GET /api/health',
+    // AI help around a listing + wholesale catalogue
+    'POST /api/price-check', 'GET /api/assistants', 'GET /api/products/:id/insights', 'POST /api/products/:id/ask', 'POST /api/products/:id/view',
+    'GET /api/products/:id/assistant', 'PUT /api/products/:id/assistant',
+    'GET /api/mayoreo/products', 'GET /api/admin/mayoreo/products', 'POST /api/admin/mayoreo/products', 'POST /api/admin/mayoreo/suggest',
+    'PUT /api/admin/mayoreo/products/:id', 'PATCH /api/admin/mayoreo/products/:id', 'DELETE /api/admin/mayoreo/products/:id',
     'POST /api/analyze', 'GET /api/products', 'POST /api/products', 'GET /api/products/:id', 'PATCH /api/products/:id/status', 'PATCH /api/products/:id', 'DELETE /api/products/:id',
     'POST /api/conversations', 'DELETE /api/conversations/:conversationId',
     'GET /api/users/:userId/conversations', 'POST /api/messages', 'GET /api/messages/:conversationId', 'PUT /api/messages/:conversationId/read',
@@ -53,6 +58,8 @@ const EXPECTED_ROUTES = [
     'GET /api/markets', 'GET /api/stripe/config', 'GET /api/admin/stripe-status',
     'GET /api/agent/search', 'GET /api/agent/listings/:id', 'POST /api/mcp', 'GET /api/mcp', 'GET /api/chatgpt/mcp', 'POST /api/chatgpt/mcp', 'GET /api/openapi.json',
     'POST /api/reports', 'GET /api/blocks', 'POST /api/blocks', 'DELETE /api/blocks/:userId',
+    'GET /api/admin/user-reports',
+    'PATCH /api/admin/user-reports/:id',
     'GET /api/location/reverse', 'GET /api/location/ip', 'GET /api/location/search',
     'GET /api/cron/auto-review', 'POST /api/cron/auto-review', 'GET /api/cron/expire-orders', 'POST /api/cron/expire-orders',
     'GET /api/admin/dashboard/stats', 'GET /api/admin/auth/me', 'GET /api/admin/logs', 'GET /api/admin/orders', 'POST /api/admin/orders/:id/mark-paid',

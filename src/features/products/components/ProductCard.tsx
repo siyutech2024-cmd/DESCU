@@ -1,110 +1,101 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Truck, Zap, Heart } from 'lucide-react';
+import { Heart, Zap } from 'lucide-react';
 import { formatDistance, isMeaningfulDistance } from '../distance';
+import { photoRatio } from '../photoRatio';
 import { Product, DeliveryType } from '@/types';
 import { useLanguage } from '@/i18n';
+import { useCopy } from '@/i18n/useCopy';
 import { useRegion } from '@/contexts/RegionContext';
 import { getOptimizedImageUrl } from '@/services/imageOptimizer';
 
 interface ProductCardProps {
   product: Product;
-  /** @deprecated cart was removed; kept so existing call sites type-check */
-  isInCart?: boolean;
   /**
-   * Optional click handler. The card is a real link to `/product/:id`, so callers no longer
-   * need to navigate themselves. When provided, it is invoked for plain left clicks *instead of*
-   * the default link navigation; modified clicks (middle / ctrl / cmd) always follow the href.
+   * Optional click handler. The card is a real link to `/product/:id`; when provided it is invoked
+   * for plain left clicks *instead of* the default navigation; modified clicks follow the href.
    */
   onClick?: (product: Product) => void;
   isFavorite?: boolean;
   onToggleFavorite?: (product: Product) => void;
   priority?: boolean;
+  /** Square photo whatever its proportions (rows of equal tiles). */
+  square?: boolean;
 }
 
-/** Feed tile: photo, title (2 lines), price, place. One accent (brand) plus the promoted badge. */
-export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFavorite, onToggleFavorite, priority = false }) => {
+const DAY = 86_400_000;
+
+/** Feed tile: the photo in its own proportions, price, title, where it is, and one fact when there is one. */
+export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFavorite, onToggleFavorite, priority = false, square = false }) => {
   const { t, language } = useLanguage();
+  const c = useCopy();
   const { convertPrice, formatCurrency, currency: userCurrency } = useRegion();
 
-  const localizedTitle = (product as any)[`title_${language}`] || product.title;
-  const productCurrency = product.currency || 'MXN';
-  const { price: convertedPrice, currency: targetCurrency } = convertPrice(product.price, productCurrency);
-  const showDual = productCurrency !== userCurrency;
+  const title = (product as any)[`title_${language}`] || product.title;
+  const currency = product.currency || 'MXN';
+  const { price: converted, currency: target } = convertPrice(product.price, currency);
   const isSold = product.status === 'sold';
   const ships = product.deliveryType === DeliveryType.Shipping || product.deliveryType === DeliveryType.Both;
-  const place = product.city || product.town || product.locationName || '';
+  const placeName = product.town || product.city || product.locationName || '';
+  const place = placeName === 'Unknown' ? '' : placeName;
+  const distance = isMeaningfulDistance(product.distance) ? formatDistance(product.distance) : '';
+  // At most one line, and only what sets this item apart from its neighbours.
+  const fact = isSold ? ''
+    : product.condition === 'new' ? c('Nuevo, sin usar', 'New, never used', '全新未用')
+    : Date.now() - product.createdAt < DAY ? c('Publicado hoy', 'Listed today', '今天上架')
+    : ships ? c('Con envío', 'Ships', '可邮寄')
+    : '';
 
   const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (!onClick) return;
-    const isPlainLeftClick = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-    if (!isPlainLeftClick) return;
+    if (!onClick || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     onClick(product);
   };
 
   return (
-    <Link
-      to={`/product/${product.id}`}
-      onClick={handleCardClick}
-      aria-label={localizedTitle}
-      className="group relative flex min-w-0 h-full flex-col rounded-2xl bg-white transition active:scale-[0.985] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
-    >
-      <div className="relative aspect-square rounded-2xl w-full overflow-hidden flex-shrink-0 bg-gray-100">
-        <img
-          src={getOptimizedImageUrl(product.images[0], 'thumbnail')}
-          alt=""
-          loading={priority ? 'eager' : 'lazy'}
-          decoding="async"
-          width={300}
-          height={300}
-          className={`h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${isSold ? 'grayscale opacity-70' : ''}`}
-        />
-
-        {product.isPromoted && (
-          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-gray-900/75 px-2 py-1 text-[10px] font-semibold text-white">
-            <Zap size={10} className="fill-current" />{t('card.promoted')}
-          </span>
-        )}
-
-        {onToggleFavorite && (
-          <button
-            type="button"
-            aria-label={t('nav.favorites')}
-            aria-pressed={!!isFavorite}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleFavorite(product); }}
-            className={`absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-90 ${isFavorite ? 'text-brand-600' : 'text-gray-700 hover:text-brand-600'}`}
-          >
-            <span className="grid place-items-center rounded-full bg-white/95 shadow-sm h-8 w-8"><Heart size={17} className={isFavorite ? 'fill-current' : ''} /></span>
-          </button>
-        )}
-
-        {isSold && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-            <span className="-rotate-6 rounded-lg bg-white px-3 py-1.5 text-sm font-black text-gray-900 shadow-lg">{t('product.sold')}</span>
-          </div>
-        )}
-
-        {isMeaningfulDistance(product.distance) && !isSold && (
-          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-1 text-[11px] font-semibold text-white">
-            <MapPin size={12} />{formatDistance(product.distance!)}
-          </span>
-        )}
-      </div>
-
-      <div className="flex flex-1 flex-col px-1 pt-1.5 pb-1 md:px-2">
-        <div>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[17px] md:text-xl font-extrabold tracking-tight text-gray-950 tabular-nums break-all">{formatCurrency(product.price, productCurrency)}</span>
-            {ships && <Truck size={14} className="text-gray-400 flex-shrink-0" aria-label={t('delivery.shipping')} />}
-          </div>
-        <h4 className="mt-0.5 line-clamp-2 text-[13px] md:text-sm font-medium leading-[1.35] break-words text-gray-800 transition-colors group-hover:text-brand-700">
-          {localizedTitle}
-        </h4>
-          {showDual && <p className="text-[10px] md:text-xs font-bold text-gray-400 tabular-nums">≈ {formatCurrency(convertedPrice, targetCurrency)}</p>}
-          {place && place !== "Unknown" && <p className="mt-1 truncate text-xs text-gray-500">{place}</p>}
+    <article className="group relative min-w-0">
+      <Link
+        to={`/product/${product.id}`}
+        onClick={handleCardClick}
+        className="block rounded-[20px] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
+      >
+        <div className="relative w-full overflow-hidden rounded-[20px] bg-gray-100" style={{ aspectRatio: String(square ? 1 : photoRatio(product.images[0])) }}>
+          {product.images[0] && (
+            <img
+              src={getOptimizedImageUrl(product.images[0], 'thumbnail')}
+              alt=""
+              loading={priority ? 'eager' : 'lazy'}
+              decoding="async"
+              className={`absolute inset-0 h-full w-full object-cover ${isSold ? 'opacity-60 grayscale' : ''}`}
+            />
+          )}
+          {isSold && <span className="absolute bottom-2.5 left-2.5 rounded-full bg-white px-3 py-1.5 text-[13px] font-bold text-gray-900">{t('product.sold')}</span>}
         </div>
-      </div>
-    </Link>
+        <div className="px-0.5 pt-2">
+          <p className="text-lg font-bold leading-tight text-gray-900">{formatCurrency(product.price, currency)}</p>
+          {currency !== userCurrency && <p className="text-[13px] text-gray-500">≈ {formatCurrency(converted, target)}</p>}
+          <h3 className="mt-0.5 line-clamp-2 break-words text-sm leading-[19px] text-gray-900">{title}</h3>
+          <p className="mt-0.5 truncate text-[13px] text-gray-500">
+            {product.isPromoted && <span className="mr-1 inline-flex items-center gap-0.5"><Zap size={12} aria-hidden="true" />{t('card.promoted')} ·</span>}
+            {[distance, place].filter(Boolean).join(' · ')}
+          </p>
+          {fact && <p className="mt-0.5 truncate text-[13px] font-semibold text-brand-700">{fact}</p>}
+        </div>
+      </Link>
+
+      {onToggleFavorite && (
+        <button
+          type="button"
+          aria-label={`${t('nav.favorites')}: ${title}`}
+          aria-pressed={!!isFavorite}
+          onClick={() => onToggleFavorite(product)}
+          className="absolute right-1 top-1 grid h-11 w-11 place-items-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"
+        >
+          <span className={`grid h-[34px] w-[34px] place-items-center rounded-full transition-colors ${isFavorite ? 'bg-brand-700 text-white' : 'bg-white text-gray-900'}`}>
+            <Heart size={17} className={isFavorite ? 'fill-current' : ''} />
+          </span>
+        </button>
+      )}
+    </article>
   );
 };

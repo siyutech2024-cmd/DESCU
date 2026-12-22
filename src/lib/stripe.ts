@@ -20,5 +20,5 @@ export const getStripePromise = (): Promise<Stripe | null> =>
 
 export const STRIPE_APPEARANCE = {
     theme: 'stripe' as const,
-    variables: { colorPrimary: '#db2777', borderRadius: '12px', fontFamily: 'Inter, system-ui, sans-serif' },
+    variables: { colorPrimary: '#16131a', colorText: '#16131a', colorDanger: '#b91c1c', borderRadius: '16px', fontFamily: 'system-ui, sans-serif', fontSizeBase: '16px' },
 };

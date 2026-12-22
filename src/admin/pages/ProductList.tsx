@@ -330,7 +330,7 @@ export const ProductList: React.FC = () => {
                                             浏览 <SortIcon field="views_count" />
                                         </div>
                                     </th>
-                                    <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">状态</th>
+                                    <th className="whitespace-nowrap px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">状态</th>
                                     <th className="px-6 py-4 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">操作</th>
                                 </tr>
                             </thead>
@@ -416,7 +416,7 @@ export const ProductList: React.FC = () => {
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4">
-                                                <span className={`px-3 py-1.5 text-xs font-bold rounded-lg border ${product.status === 'active' ? 'bg-green-50/80 text-green-700 border-green-200' :
+                                                <span className={`whitespace-nowrap px-3 py-1.5 text-xs font-bold rounded-lg border ${product.status === 'active' ? 'bg-green-50/80 text-green-700 border-green-200' :
                                                     product.status === 'inactive' ? 'bg-gray-100/80 text-gray-700 border-gray-200' :
                                                         'bg-yellow-50/80 text-yellow-700 border-yellow-200'
                                                     }`}>

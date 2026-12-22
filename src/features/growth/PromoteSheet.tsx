@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { Check, Lock, TrendingUp, Zap } from 'lucide-react';
-import { useLanguage } from '@/i18n';
+import { useLanguage, useLocale } from '@/i18n';
+import { useCopy } from '@/i18n/useCopy';
 import { useRegion } from '@/contexts/RegionContext';
 import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
@@ -29,7 +29,7 @@ const PayStep: React.FC<{ intent: Intent; onPaid: (endsAt: string | null) => voi
         setError(null);
         const { error: payError, paymentIntent } = await stripe.confirmPayment({
             elements, redirect: 'if_required',
-            confirmParams: { return_url: `${window.location.origin}/profile` },
+            confirmParams: { return_url: `${window.location.origin}/ventas` },
         });
         if (payError || paymentIntent?.status !== 'succeeded') {
             setError(payError?.message || t('pay.failed'));
@@ -48,8 +48,8 @@ const PayStep: React.FC<{ intent: Intent; onPaid: (endsAt: string | null) => voi
     return (
         <form onSubmit={pay} className="space-y-4">
             <PaymentElement />
-            {error && <p role="alert" className="text-sm font-medium text-red-600 bg-red-50 rounded-xl p-3">{error}</p>}
-            <Button type="submit" size="lg" block loading={busy} disabled={!stripe} icon={<Lock size={18} />}>
+            {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{error}</p>}
+            <Button type="submit" size="lg" block loading={busy} disabled={!stripe}>
                 {t('promo.pay', { amount: formatCurrency(intent.amount, intent.currency) })}
             </Button>
         </form>
@@ -61,7 +61,9 @@ const PayStep: React.FC<{ intent: Intent; onPaid: (endsAt: string | null) => voi
  * A still-running promotion is extended, never overlapped.
  */
 export const PromoteSheet: React.FC<{ product: Product | null; onClose: () => void; onPromoted?: (id: string) => void }> = ({ product, onClose, onPromoted }) => {
+    const c = useCopy();
     const { t } = useLanguage();
+    const locale = useLocale();
     const { formatCurrency } = useRegion();
     const qc = useQueryClient();
     const [selected, setSelected] = useState<Plan['id']>('d3');
@@ -93,7 +95,7 @@ export const PromoteSheet: React.FC<{ product: Product | null; onClose: () => vo
 
     const done = (endsAt: string | null) => {
         if (!product) return;
-        notify.success(endsAt ? t('promo.active_until', { date: new Date(endsAt).toLocaleString() }) : t('promo.activating'));
+        notify.success(endsAt ? t('promo.active_until', { date: new Date(endsAt).toLocaleDateString(locale, { day: 'numeric', month: 'long' }) }) : t('promo.activating'));
         onPromoted?.(product.id);
         qc.invalidateQueries({ queryKey: ['products'] });
         close();
@@ -102,16 +104,16 @@ export const PromoteSheet: React.FC<{ product: Product | null; onClose: () => vo
     const days = (h: number) => Math.round(h / 24);
 
     return (
-        <Sheet open={!!product} onClose={close} variant="bottom" size="md" title={<span className="flex items-center gap-2"><Zap size={20} className="text-amber-500 fill-amber-400" />{t('promo.title')}</span>}>
+        <Sheet open={!!product} onClose={close} variant="bottom" size="md" title={t('promo.title')} closeLabel={t('modal.close')}>
             {product && !supported ? (
-                <p className="text-sm text-gray-600 bg-gray-50 rounded-2xl p-4">{t('promo.unavailable')}</p>
+                <p className="pb-2 text-[15px] leading-[22px] text-gray-600">{t('promo.unavailable')}</p>
             ) : intent ? (
                 <Elements stripe={getStripePromise()} options={{ clientSecret: intent.clientSecret, appearance: STRIPE_APPEARANCE }}>
                     <PayStep intent={intent} onPaid={done} />
                 </Elements>
             ) : (
                 <div className="space-y-4">
-                    <p className="text-sm text-gray-600 flex items-start gap-2"><TrendingUp size={16} className="text-brand-600 mt-0.5 flex-shrink-0" />{t('promo.pitch')}</p>
+                    <p className="text-[15px] leading-[22px] text-gray-600">{t('promo.pitch')}</p>
                     <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('promo.title')}>
                         {plans.map(p => {
                             const on = selected === p.id;
@@ -122,22 +124,16 @@ export const PromoteSheet: React.FC<{ product: Product | null; onClose: () => vo
                                     role="radio"
                                     aria-checked={on}
                                     onClick={() => setSelected(p.id)}
-                                    className={`relative min-h-[88px] rounded-2xl border-2 p-3 text-center transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${on ? 'border-brand-600 bg-brand-50' : 'border-gray-200 bg-white hover:border-brand-200'}`}
+                                    className={`min-h-[84px] rounded-3xl border-[1.5px] p-3 text-left transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${on ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white hover:border-gray-900'}`}
                                 >
-                                    {p.id === 'd3' && <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-amber-400 text-[10px] font-extrabold text-amber-950 whitespace-nowrap">{t('promo.popular')}</span>}
-                                    <span className="block text-lg font-black text-gray-900">{t('promo.days', { n: days(p.hours) })}</span>
-                                    <span className="block text-sm font-bold text-brand-700 tabular-nums mt-1">{formatCurrency(p.amount, p.currency)}</span>
-                                    {on && <Check size={14} className="absolute top-2 right-2 text-brand-600" />}
+                                    <span className="block text-[15px] font-semibold">{days(p.hours) === 1 ? c('1 día', '1 day', '1 天') : t('promo.days', { n: days(p.hours) })}</span>
+                                    <span className="mt-0.5 block text-lg font-bold">{formatCurrency(p.amount, p.currency)}</span>
                                 </button>
                             );
                         })}
                     </div>
-                    <ul className="text-xs text-gray-500 space-y-1">
-                        <li>• {t('promo.note_top')}</li>
-                        <li>• {t('promo.note_extend')}</li>
-                        <li>• {t('promo.note_review')}</li>
-                    </ul>
-                    <Button size="lg" block loading={creating} disabled={plans.length === 0} onClick={start} icon={<Zap size={18} />}>{t('promo.continue')}</Button>
+                    <p className="text-[13px] leading-[19px] text-gray-500">{t('promo.note_top')} {t('promo.note_extend')} {t('promo.note_review')}</p>
+                    <Button size="lg" block loading={creating} disabled={plans.length === 0} onClick={start}>{t('promo.continue')}</Button>
                 </div>
             )}
         </Sheet>

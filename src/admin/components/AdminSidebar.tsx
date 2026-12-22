@@ -14,7 +14,9 @@ import {
     CheckCircle,
     ShoppingBag,
     Banknote,
-    BadgeCheck
+    BadgeCheck,
+    Boxes,
+    Flag
 } from 'lucide-react';
 import { AdminLanguageSwitch } from '../i18n';
 
@@ -34,6 +36,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     const location = useLocation();
     const [pendingReviewsCount, setPendingReviewsCount] = useState<number>(0);
     const [pendingVerifications, setPendingVerifications] = useState<number>(0);
+    const [openReports, setOpenReports] = useState<number>(0);
 
     const isActive = (path: string) => {
         return location.pathname.startsWith(`/admin/${path}`);
@@ -64,9 +67,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             } catch { /* table may not exist yet */ }
         };
 
-        fetchPendingCount();
-        fetchPendingVerifications();
-        const interval = setInterval(() => { fetchPendingCount(); fetchPendingVerifications(); }, 60000); // 每分钟刷新
+        const fetchOpenReports = async () => {
+            try {
+                const res = await adminApi.getUserReports('open');
+                setOpenReports(res.data?.reports?.length ?? 0);
+            } catch { /* shown on its own page */ }
+        };
+
+        const refresh = () => { fetchPendingCount(); fetchPendingVerifications(); fetchOpenReports(); };
+        refresh();
+        const interval = setInterval(refresh, 60000); // 每分钟刷新
         return () => clearInterval(interval);
     }, []);
 
@@ -112,6 +122,24 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     color: 'text-blue-600',
                     badge: pendingVerifications > 0 ? String(pendingVerifications) : undefined
                 },
+                {
+                    path: 'user-reports',
+                    icon: Flag,
+                    label: '用户举报',
+                    color: 'text-red-600',
+                    badge: openReports > 0 ? String(openReports) : undefined
+                },
+            ]
+        },
+        {
+            section: '批发',
+            items: [
+                {
+                    path: 'mayoreo',
+                    icon: Boxes,
+                    label: '批发商品',
+                    color: 'text-pink-600'
+                }
             ]
         },
         {

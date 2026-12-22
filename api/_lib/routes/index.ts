@@ -15,6 +15,8 @@ import { notificationsRouter } from './notifications.js';
 import { growthRouter } from './growth.js';
 import { marketsRouter } from './markets.js';
 import { agentsRouter } from './agents.js';
+import { assistantRouter } from './assistant.js';
+import { wholesaleRouter } from './wholesale.js';
 
 /**
  * Mount every feature router. Order matters only where paths overlap:
@@ -36,5 +38,7 @@ export const registerRoutes = (app: Express): void => {
     app.use(growthRouter);
     app.use(marketsRouter);
     app.use(agentsRouter);
+    app.use(assistantRouter);
+    app.use(wholesaleRouter);
     app.use(systemRouter);
 };

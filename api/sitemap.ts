@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { CANONICAL_CATEGORIES, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
 import { ALL_MEXICO_SLUG, SEO_CITIES, productInCity } from './_lib/seo/cities.js';
-import { BASE_URL, HOW_IT_WORKS_PATH, categorySlug } from './_lib/seo/site.js';
+import { BASE_URL, HOW_IT_WORKS_PATH, WHOLESALE_PATH, categorySlug } from './_lib/seo/site.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -16,7 +16,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
  */
 
 /** Last time the static copy of these pages changed — bump when editing the SPA pages / prerender templates. */
-const STATIC_LASTMOD = '2026-09-04';
+const STATIC_LASTMOD = '2026-12-22';
 
 function escapeXml(str: string): string {
     if (!str) return '';
@@ -69,6 +69,7 @@ export default async function handler(req: any, res: any) {
 
         xml += urlEntry('/', newest, 'daily', '1.0', alternates('/'));
         xml += urlEntry(HOW_IT_WORKS_PATH, STATIC_LASTMOD, 'monthly', '0.8', alternates(HOW_IT_WORKS_PATH));
+        xml += urlEntry(WHOLESALE_PATH, STATIC_LASTMOD, 'weekly', '0.8', alternates(WHOLESALE_PATH));
         xml += urlEntry('/privacy-policy', STATIC_LASTMOD, 'yearly', '0.2');
 
         // Landing pages: category × (all Mexico + cities), only where there is at least one listing.

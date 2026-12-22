@@ -6,7 +6,30 @@ export default {
     ],
     theme: {
         extend: {
+            fontFamily: {
+                sans: ['"Schibsted Grotesk Variable"', 'ui-sans-serif', 'system-ui', '-apple-system', '"PingFang SC"', '"Noto Sans SC"', '"Microsoft YaHei"', 'sans-serif', '"Apple Color Emoji"', '"Segoe UI Emoji"', '"Noto Color Emoji"'],
+                // The wordmark keeps the typeface it has always had, whatever the interface uses.
+                logo: ['ui-sans-serif', 'system-ui', 'sans-serif', '"Apple Color Emoji"', '"Segoe UI Emoji"', '"Segoe UI Symbol"', '"Noto Color Emoji"'],
+            },
             colors: {
+                // Neutrals share the faint violet of the ink, so pink sits on them without clashing.
+                gray: {
+                    50: '#faf9fb',
+                    100: '#f3f1f5',
+                    200: '#e7e4ea',
+                    300: '#cfcad4',
+                    400: '#857f8c',
+                    500: '#6b6572',
+                    600: '#5a5460',
+                    700: '#403b47',
+                    800: '#2a2630',
+                    900: '#16131a',
+                    950: '#0e0c11',
+                },
+                // What the assistant says and does sits on this tint.
+                blush: '#fdeef5',
+                // Only for leaving to WhatsApp.
+                whatsapp: '#15803d',
                 brand: {
                     50: '#fdf2f8',
                     100: '#fce7f3',

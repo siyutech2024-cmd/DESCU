@@ -23,10 +23,11 @@ export const supabase = createClient(url, key, {
     }
 });
 
-export const uploadProductImage = async (file: File): Promise<string | null> => {
+/** `size` goes into the file name, so lists know the photo's proportions before it loads (photoRatio.ts). */
+export const uploadProductImage = async (file: File, size?: { width: number; height: number }): Promise<string | null> => {
     try {
         const fileExt = file.name.split('.').pop();
-        const fileName = `${Math.random()}.${fileExt}`;
+        const fileName = `${Math.random()}${size ? `_${Math.round(size.width)}x${Math.round(size.height)}` : ''}.${fileExt}`;
         const filePath = `${fileName}`;
 
         const { error: uploadError } = await supabase.storage

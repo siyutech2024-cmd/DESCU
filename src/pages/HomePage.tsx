@@ -1,180 +1,126 @@
 import React from 'react';
-import { Discovery, type DiscoveryProps } from '@/features/discovery/Discovery';
+import { Link, useNavigate } from 'react-router-dom';
+import type { Product } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
-import { ProductCard } from '@/features/products/components/ProductCard';
-import { SearchX, Package } from 'lucide-react';
 import { useLanguage } from '@/i18n';
-
-import { Product } from '../types';
-import { useNavigate, Link } from 'react-router-dom';
-import { useSEO } from '../hooks/useSEO';
+import { useSEO } from '@/hooks/useSEO';
+import { useScrollMemory } from '@/lib/useScrollMemory';
 import { Button, EmptyState } from '@/components/ui/primitives';
-import { DetailedLocationInfo } from '../services/locationService';
+import { Feed, FeedSkeleton } from '@/features/products/components/Feed';
+import type { Criteria } from '@/features/discovery/intent';
+import type { SellSeed } from '@/features/composer/Composer';
+import type { ShopType } from '@/features/mayoreo/shops';
+import { WishSentence } from '@/features/home/WishSentence';
+import { FeedSentence } from '@/features/home/FeedSentence';
+import { TaskList } from '@/features/home/TaskList';
+import type { AgentTask } from '@/features/home/agentTasks';
 // Shared with the bot prerender so both render the same titles.
 import { SITE_TEXT, categoryLabel } from '../../api/_lib/seo/site';
 
 interface HomePageProps {
-    sortedProducts: Product[];
-    discovery?: DiscoveryProps;
-    failed?: boolean;
-    retry?: () => void;
-    selectedCategory: string;
-    setSelectedCategory: (category: string) => void;
-    isLoadingLoc: boolean;
-    isLoadingProducts: boolean;
-    permissionDenied: boolean;
-    searchQuery: string;
-    onSellClick: () => void;
-    // cart and onAddToCart removed - direct purchase model
+    products: Product[];
+    loading: boolean;
+    failed: boolean;
+    retry: () => void;
     hasMore: boolean;
     isLoadingMore: boolean;
     onLoadMore: () => void;
+    criteria: Criteria;
+    onCriteria: (v: Criteria) => void;
+    category: string;
+    onCategory: (id: string) => void;
+    area: string | null;
+    country: string;
+    onPlace: () => void;
+    tasks: AgentTask[];
     favorites: Set<string>;
-    onToggleFavorite: (product: Product) => void;
-    locationInfo?: DetailedLocationInfo | null;
+    onToggleFavorite: (p: Product) => void;
+    onBuy: (wish: Criteria) => void;
+    onSell: (seed?: SellSeed) => void;
+    onStock: (shop: ShopType, budget: number) => void;
+    /** Set on /buy/{category}/in/{city}: the page then opens on its listings. `city` is null for the whole country. */
+    landing: { city: string | null; wide: string | null } | null;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
-    sortedProducts,
-    selectedCategory,
-    discovery,
-    failed,
-    retry,
-    isLoadingProducts,
-
-    searchQuery,
-    onSellClick,
-    hasMore,
-    isLoadingMore,
-    onLoadMore,
-    favorites,
-    onToggleFavorite,
+    products, loading, failed, retry, hasMore, isLoadingMore, onLoadMore, criteria, onCriteria, category, onCategory,
+    area, country, onPlace, tasks, favorites, onToggleFavorite, onBuy, onSell, onStock, landing,
 }) => {
     const { t, language } = useLanguage();
     const c = useCopy();
     const navigate = useNavigate();
 
-    // Title/description follow the language and the active category (also used for /buy/{category}/in/{city}).
-    const seoText = SITE_TEXT[language];
-    const seoCategory = selectedCategory !== 'all' ? categoryLabel(selectedCategory, language) : null;
+    // Title/description follow the language and the active category.
+    const site = SITE_TEXT[language];
+    const label = category !== 'all' ? categoryLabel(category, language) : null;
+    const place = landing?.city || c('México', 'Mexico', '墨西哥');
+    const heading = label
+        ? c(`${label} de segunda mano en ${place}`, `Used ${label.toLowerCase()} in ${place}`, `${place}二手${label}`)
+        : c(`Artículos de segunda mano en ${place}`, `Second-hand items in ${place}`, `${place}二手好物`);
     useSEO({
-        title: seoCategory
-            ? language === 'en'
-                ? `Used ${seoCategory} in Mexico | DESCU`
-                : language === 'zh'
-                  ? `墨西哥二手${seoCategory} | DESCU`
-                  : `${seoCategory} de segunda mano en México | DESCU`
-            : seoText.homeTitle,
-        description: seoCategory
-            ? language === 'en'
-                ? `Pre-owned ${seoCategory.toLowerCase()} near you in Mexico. ${seoText.shortDesc}`
-                : language === 'zh'
-                  ? `墨西哥附近的二手${seoCategory}。${seoText.shortDesc}`
-                  : `${seoCategory} de segunda mano cerca de ti en México. ${seoText.shortDesc}`
-            : seoText.homeDesc,
+        title: label || landing ? `${heading} | DESCU` : site.homeTitle,
+        description: label || landing ? `${heading}. ${site.shortDesc}` : site.homeDesc,
     });
 
-    const blocked = discovery?.value.radius_km && !discovery.near;
-    React.useLayoutEffect(() => {
-        if (isLoadingProducts) return;
-        try {
-            const y = Number(sessionStorage.getItem('descu-scroll') || 0);
-            if (y) window.scrollTo(0, y);
-            sessionStorage.removeItem('descu-scroll');
-        } catch { /* storage blocked */ }
-    }, [isLoadingProducts]);
-    return (
-        <main className="max-w-5xl mx-auto px-2.5 md:px-3.5 pt-1 md:pt-5 w-full min-w-0">
-            {discovery && <Discovery {...discovery} />}
-            {blocked ? null : failed ? (
-                <Button onClick={retry} variant="secondary" block>
-                    {c('Reintentar', 'Retry', '重新加载')}
-                </Button>
-            ) : isLoadingProducts ? (
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-2.5 gap-y-4 md:gap-6">
-                    {[...Array(6)].map((_, i) => (
-                        <div
-                            key={i}
-                            className="animate-pulse rounded-2xl overflow-hidden bg-white"
-                        >
-                            <div className="aspect-square bg-gray-100 rounded-2xl" />
-                            <div className="p-3 space-y-2">
-                                <div className="h-4 bg-gray-200 rounded w-3/4" />
-                                <div className="h-3 bg-gray-100 rounded w-1/2" />
-                                <div className="h-5 bg-brand-100 rounded w-1/3" />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            ) : sortedProducts.length === 0 ? (
-                <EmptyState
-                    icon={searchQuery ? <SearchX size={30} /> : <Package size={30} />}
-                    title={searchQuery ? t('list.no_results') : t('list.empty')}
-                    hint={searchQuery ? t('list.search_hint') : t('list.empty_hint')}
-                    action={
-                        discovery?.value.radius_km && discovery.value.radius_km < 10000 ? (
-                            <Button
-                                onClick={() =>
-                                    discovery.apply({
-                                        ...discovery.value,
-                                        radius_km: discovery.value.radius_km! * 2,
-                                    })
-                                }
-                            >
-                                {c('Ampliar a', 'Expand to', '扩大至')} {discovery.value.radius_km * 2} km
-                            </Button>
-                        ) : !searchQuery ? (
-                            <Button size="lg" onClick={onSellClick}>
-                                {t('nav.sell')}
-                            </Button>
-                        ) : undefined
-                    }
-                    className="bg-white rounded-2xl border border-gray-100 shadow-sm py-20"
-                />
-            ) : (
-                <div className="flex flex-col gap-8">
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-2.5 gap-y-4 md:gap-6">
-                        {sortedProducts.map((product, index) => (
-                            <ProductCard
-                                key={product.id}
-                                product={product}
-                                isInCart={false}
-                                onClick={(p) => {
-                                    try { sessionStorage.setItem('descu-scroll', String(window.scrollY)); } catch { /* storage blocked */ }
-                                    navigate('/product/' + p.id);
-                                    window.scrollTo(0, 0);
-                                }}
-                                isFavorite={favorites.has(product.id)}
-                                onToggleFavorite={onToggleFavorite}
-                                priority={index < 4}
-                            />
-                        ))}
-                    </div>
+    const remember = useScrollMemory('home', !loading);
+    const waitingForPlace = !!criteria.radius_km && !area;
 
-                    {hasMore && (
-                        <div className="flex justify-center pt-4">
-                            <Button
-                                variant="secondary"
-                                size="lg"
-                                onClick={onLoadMore}
-                                loading={isLoadingMore}
-                                className="min-w-[200px]"
-                            >
-                                {isLoadingMore ? t('list.loading_more') : t('list.load_more')}
-                            </Button>
-                        </div>
-                    )}
-                </div>
+    return (
+        <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pt-3 md:px-6 md:pt-12">
+            {landing ? (
+                <h1 className="mb-3 text-[26px] font-bold leading-tight tracking-[-0.015em] md:text-[40px]">{heading}</h1>
+            ) : (
+                <WishSentence products={products} onBuy={onBuy} onSell={onSell} onStock={onStock} />
             )}
 
-            <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 py-10 text-xs font-medium text-gray-400">
+            {tasks.length > 0 && <div className="mt-8 md:mt-12"><TaskList tasks={tasks} /></div>}
+
+            <section className={landing ? '' : 'mt-9 md:mt-16'}>
+                <FeedSentence value={criteria} onChange={onCriteria} category={category} onCategory={onCategory} area={area} country={country} onPlace={onPlace} />
+                <div className="mt-4 md:mt-6">
+                    {waitingForPlace ? (
+                        <EmptyState title={c('¿Desde dónde medimos?', 'Measure from where?', '从哪里开始算距离？')} action={<Button onClick={onPlace}>{c('Elegir mi zona', 'Choose my area', '选择我的区域')}</Button>} />
+                    ) : failed ? (
+                        <EmptyState
+                            title={c('No pude cargar los anuncios.', "I couldn't load the listings.", '商品没加载出来。')}
+                            hint={c('Revisa tu conexión e inténtalo otra vez.', 'Check your connection and try again.', '检查一下网络，再试一次。')}
+                            action={<Button onClick={retry}>{c('Reintentar', 'Retry', '重试')}</Button>}
+                        />
+                    ) : loading ? (
+                        <FeedSkeleton />
+                    ) : products.length === 0 ? (
+                        <EmptyState
+                            title={landing?.city
+                                ? c(`Todavía no hay nada en ${landing.city}.`, `Nothing in ${landing.city} yet.`, `${landing.city}还没有商品。`)
+                                : criteria.radius_km
+                                ? c(`No hay nada a menos de ${criteria.radius_km} km.`, `Nothing within ${criteria.radius_km} km.`, `${criteria.radius_km} 公里内还没有商品。`)
+                                : c('Aquí todavía no hay nada.', 'Nothing here yet.', '这里还没有商品。')}
+                            hint={criteria.radius_km || landing?.city ? undefined : c('Puedes ser la primera persona en vender algo.', 'You could be the first to sell something.', '你可以第一个来卖。')}
+                            action={landing?.wide
+                                ? <Button onClick={() => navigate(landing.wide!)}>{c('Ver en todo México', 'See all of Mexico', '看全墨西哥')}</Button>
+                                : criteria.radius_km
+                                ? <Button onClick={() => onCriteria({ ...criteria, radius_km: undefined })}>{c('Quitar el límite de distancia', 'Remove the distance limit', '取消距离限制')}</Button>
+                                : <Button onClick={() => onSell()}>{t('nav.sell')}</Button>}
+                        />
+                    ) : (
+                        <Feed
+                            products={products}
+                            favorites={favorites}
+                            onToggleFavorite={onToggleFavorite}
+                            onOpen={p => { remember(); navigate('/product/' + p.id); }}
+                            hasMore={hasMore}
+                            isLoadingMore={isLoadingMore}
+                            onLoadMore={onLoadMore}
+                        />
+                    )}
+                </div>
+            </section>
+
+            <footer className="mt-12 flex flex-wrap items-center gap-x-5 border-t border-gray-200 pt-4 text-[13px] font-medium text-gray-600">
                 <span>© {new Date().getFullYear()} DESCU</span>
-                <Link to="/como-funciona" className="hover:text-brand-600">
-                    {t('footer.how_it_works')}
-                </Link>
-                <Link to="/privacy-policy" className="hover:text-brand-600">
-                    {t('footer.privacy')}
-                </Link>
+                <Link to="/como-funciona" className="flex min-h-11 items-center hover:text-gray-900">{t('footer.how_it_works')}</Link>
+                <Link to="/mayoreo" className="flex min-h-11 items-center hover:text-gray-900">{c('Mayoreo', 'Wholesale', '批发')}</Link>
+                <Link to="/privacy-policy" className="flex min-h-11 items-center hover:text-gray-900">{t('footer.privacy')}</Link>
             </footer>
         </main>
     );

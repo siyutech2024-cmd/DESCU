@@ -23,7 +23,7 @@ export const MapPreview: React.FC<MapPreviewProps> = ({ lat, lng, heightClass = 
             rel="noopener noreferrer"
             title={t('location.click_map')}
             aria-label={t('location.click_map')}
-            className={`block relative rounded-xl overflow-hidden border border-gray-100 bg-gray-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${className}`}
+            className={`relative block overflow-hidden rounded-2xl border border-gray-200 bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${className}`}
         >
             <iframe src={mapEmbedUrl(lat, lng)} className={`w-full ${heightClass} border-0 pointer-events-none`} title={t('location.map_preview')} loading="lazy" tabIndex={-1} />
             <span className="absolute inset-0" aria-hidden="true" />
