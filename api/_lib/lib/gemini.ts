@@ -171,21 +171,50 @@ const MISSING_MS = 30 * 60_000;
 
 type ChatAnswer = { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
 
-const chat = async (key: string, model: string, messages: unknown[], settings: Record<string, unknown>): Promise<{ response: Response; body: ChatAnswer }> => {
+const chat = async (key: string, model: string, messages: unknown[], settings: Record<string, unknown>, signal?: AbortSignal): Promise<{ response: Response; body: ChatAnswer }> => {
     const turnedDown = refused.get(model);
     const allowed = Object.fromEntries(Object.entries(settings).filter(([name, value]) => value !== undefined && !turnedDown?.has(name)));
     const response = await fetch(`${openAiBaseUrl()}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
         body: JSON.stringify({ model, messages, ...allowed }),
+        signal,
     });
     const body = await response.json().catch(() => ({})) as ChatAnswer;
     // "Unsupported parameter: 'reasoning_effort'" → the same question without it.
     const culprit = response.status === 400 ? Object.keys(allowed).find(name => name !== 'response_format' && (body.error?.message ?? '').includes(name)) : undefined;
     if (!culprit) return { response, body };
     refused.set(model, new Set([...(turnedDown ?? []), culprit]));
-    return chat(key, model, messages, settings);
+    return chat(key, model, messages, settings, signal);
 };
+
+type Ask = (model: string, signal?: AbortSignal) => Promise<string>;
+/** Quick answers normally take about 3 s here; when one drags on, the next model gets the same question. */
+const HEDGE_MS = 3500;
+/** The first good answer of several models: the next one starts when the last one fails or takes too long. */
+const firstAnswer = (models: string[], ask: Ask): Promise<string> => new Promise((resolve, reject) => {
+    const stop = new AbortController();
+    let next = 0, running = 0, over = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = (reason?: unknown) => {
+        clearTimeout(timer);
+        if (over) return;
+        if (next >= models.length) {
+            if (running === 0) { over = true; reject(reason); }
+            return;
+        }
+        running++;
+        ask(models[next++], stop.signal).then(text => {
+            if (over) return;
+            over = true;
+            clearTimeout(timer);
+            resolve(text);
+            stop.abort();
+        }, error => { running--; start(error); });
+        timer = setTimeout(() => start(new Error('Every model is taking too long')), HEDGE_MS);
+    };
+    start();
+});
 
 const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort: Effort, only?: string): Promise<string> => {
     const key = openAiKey();
@@ -196,41 +225,56 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort:
         ? `Respond with a single JSON object only, written compactly: no line breaks or indentation.${config.responseSchema ? ` It must match this schema: ${JSON.stringify(config.responseSchema)}` : ''}`
         : undefined;
     const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: toOpenAiContent(params.contents, config.mediaResolution === 'MEDIA_RESOLUTION_LOW') }];
-    let lastError: unknown = null;
-    const tried = new Set<string>();
-    const wanted = only ? [only] : effort === 'quick' ? quickModels() : openAiModels();
-    const served = wanted.filter(m => (missingUntil.get(m) ?? 0) < Date.now());
-    const candidates = [...(discoveredModel && !only ? [discoveredModel] : []), ...(served.length ? served : wanted)];
-    for (let i = 0; i < candidates.length; i++) {
-        const model = candidates[i];
-        if (tried.has(model)) continue;
-        tried.add(model);
+
+    /** Throws with `tryNext` when another model may do better. */
+    const ask: Ask = async (model, signal) => {
         const { response, body } = await chat(key, model, messages, {
             response_format: wantsJson ? { type: 'json_object' } : undefined,
             temperature: typeof config.temperature === 'number' ? config.temperature : undefined,
             reasoning_effort: reasoningFor(model, effort),
-        });
+        }, signal);
         if (!response.ok) {
             const message = body.error?.message ?? 'request failed';
-            const error = Object.assign(new Error(`OpenAI-compatible ${response.status} (${model}): ${message}`), { status: response.status });
+            const error = Object.assign(new Error(`OpenAI-compatible ${response.status} (${model}): ${message}`), { status: response.status, tryNext: false });
             if (isModelUnavailable(error) || (response.status !== 401 && response.status !== 429 && /model|channel|\u6a21\u578b|\u6e20\u9053/i.test(message))) {
-                lastError = error;
+                error.tryNext = true;
                 missingUntil.set(model, Date.now() + MISSING_MS);
                 if (discoveredModel === model) discoveredModel = null;
-                // Configured ids exhausted: ask the endpoint which models it actually serves.
-                if (i === candidates.length - 1 && !discoveredModel && !only) {
-                    const found = await discoverOpenAiModel(key);
-                    if (found && !tried.has(found)) { discoveredModel = found; candidates.push(found); }
-                }
-                continue;
             }
             throw error;
         }
         const text = body.choices?.[0]?.message?.content;
-        if (!text) { lastError = new Error(`Empty response from ${model}`); continue; }
+        if (!text) throw Object.assign(new Error(`Empty response from ${model}`), { tryNext: true });
         lastWorkingModel = `openai:${model}`;
         if (!only && !openAiModels().includes(model) && !quickModels().includes(model)) discoveredModel = model;
         return stripCodeFence(text);
+    };
+
+    const wanted = only ? [only] : effort === 'quick' ? quickModels() : openAiModels();
+    const served = wanted.filter(m => (missingUntil.get(m) ?? 0) < Date.now());
+    const candidates = [...new Set([...(discoveredModel && !only ? [discoveredModel] : []), ...(served.length ? served : wanted)])];
+    let lastError: unknown = null;
+    if (effort === 'quick' && candidates.length > 1) {
+        try {
+            return await firstAnswer(candidates.slice(0, 2), ask);
+        } catch (error) {
+            if (!(error as { tryNext?: boolean })?.tryNext) throw error;
+            lastError = error;
+            candidates.splice(0, 2);
+        }
+    }
+    for (const model of candidates) {
+        try {
+            return await ask(model);
+        } catch (error) {
+            if (!(error as { tryNext?: boolean })?.tryNext) throw error;
+            lastError = error;
+        }
+    }
+    // Every id we know is gone: ask the endpoint which models it actually serves.
+    if (!only) {
+        const found = await discoverOpenAiModel(key);
+        if (found && !wanted.includes(found)) { discoveredModel = found; return ask(found); }
     }
     throw lastError ?? new Error('No OpenAI-compatible model answered');
 };

@@ -64,6 +64,37 @@ describe('how much a task may think', () => {
         await generateJson({ contents: 'x' }, 'quick');
         expect(asked.map(a => a.model)).toEqual(['gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-sol']);
     });
+    it('asks a second model when the first one drags on, and takes the first answer', async () => {
+        jest.useFakeTimers();
+        const signals: AbortSignal[] = [];
+        asked.length = 0;
+        globalThis.fetch = ((_url: string, init: { body: string; signal: AbortSignal }) => {
+            asked.push(JSON.parse(init.body));
+            signals.push(init.signal);
+            return asked.length === 1 ? new Promise(() => undefined) : Promise.resolve({ ok: true, status: 200, json: async () => ok.body });
+        }) as any;
+        const answer = generateJson({ contents: 'x' }, 'quick');
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(asked).toHaveLength(1);
+        await jest.advanceTimersByTimeAsync(1000);
+        expect(await answer).toEqual({ a: 1 });
+        expect(asked.map(a => a.model)).toEqual(['gpt-5.6-luna', 'gpt-5.6-sol']);
+        expect(signals[0].aborted).toBe(true);
+        jest.useRealTimers();
+    });
+    it('asks the endpoint what it serves when every known model is gone', async () => {
+        const gone = { ok: false, status: 404, json: async () => ({ error: { message: 'model not found' } }) };
+        asked.length = 0;
+        globalThis.fetch = (async (url: string, init?: { body: string }) => {
+            if (url.endsWith('/models')) return { ok: true, json: async () => ({ data: [{ id: 'text-embedding-9' }, { id: 'nova-1' }] }) };
+            const body = JSON.parse(init!.body);
+            asked.push(body.model);
+            return body.model === 'nova-1' ? { ok: true, status: 200, json: async () => ok.body } : gone;
+        }) as any;
+        expect(await generateJson({ contents: 'x' }, 'quick')).toEqual({ a: 1 });
+        expect(await generateJson({ contents: 'x' })).toEqual({ a: 1 });
+        expect(asked).toEqual(['gpt-5.6-luna', 'gpt-5.6-sol', 'nova-1', 'nova-1']);
+    });
     it('drops a setting the endpoint turns down', async () => {
         answers({ status: 400, body: { error: { message: "Unsupported parameter: 'reasoning_effort'" } } }, ok);
         await generateJson({ contents: 'x' }, 'quick');

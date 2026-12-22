@@ -34,6 +34,7 @@ describe('which listing to open first', () => {
     it('leads with the best one and leaves out what does not belong', () => {
         expect(readPick({ best: 2, not: [3, 9], why: ' Es  la única. ' }, ids)).toEqual({ fits: ['b', 'a'], best: 'b', why: 'Es la única.' });
         expect(readPick({ best: '1', not: 'x', why: 'Ok' }, ids)).toEqual({ fits: ['a', 'b', 'c'], best: 'a', why: 'Ok' });
+        expect(readPick({ best: 3, fits: [3, 1, 1, 8], why: 'Ok' }, ids)).toEqual({ fits: ['c', 'a'], best: 'c', why: 'Ok' });
     });
     it('never recommends without a reason or outside the list', () => {
         expect(readPick({ best: 2, not: [], why: '' }, ids)).toEqual({ fits: ['b', 'a', 'c'], best: null, why: '' });
