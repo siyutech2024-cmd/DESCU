@@ -1,5 +1,7 @@
 import type { Conversation, ConversationLastMessage, User } from '@/types';
 import { avatarFor } from '@/features/auth/authService';
+import type { Language } from '@/types';
+import { localTitle } from '@/lib/localTitle';
 
 interface PartyInfo {
     id: string;
@@ -27,6 +29,8 @@ export interface ApiConversation {
     updated_at: string;
     productTitle?: string;
     product_title?: string;
+    /** The same name in the three languages, once translated. */
+    productTitles?: { title_es: string | null; title_en: string | null; title_zh: string | null } | null;
     productImage?: string;
     product_image?: string;
     sellerInfo?: PartyInfo;
@@ -75,7 +79,7 @@ const resolveOtherUser = (c: ApiConversation, currentUserId: string, buyerId: st
     return toUser({ id: otherId });
 };
 
-export const mapApiConversation = (c: ApiConversation, currentUserId: string): Conversation => {
+export const mapApiConversation = (c: ApiConversation, currentUserId: string, language: Language = 'es'): Conversation => {
     // Prefer the explicit buyer/seller ids; fall back to the historical user1=buyer / user2=seller convention.
     const buyerId = c.buyer_id || c.user1_id;
     const sellerId = c.seller_id || c.user2_id;
@@ -84,7 +88,7 @@ export const mapApiConversation = (c: ApiConversation, currentUserId: string): C
     return {
         id: c.id,
         productId: c.product_id,
-        productTitle: c.productTitle || c.product_title || '', // empty → ChatList shows the localized unknown-product label
+        productTitle: localTitle({ title: c.productTitle || c.product_title, ...c.productTitles }, language), // empty → ChatList shows the localized unknown-product label
         productImage: c.productImage || c.product_image || '',
         otherUser: resolveOtherUser(c, currentUserId, buyerId, sellerId),
         messages: [],

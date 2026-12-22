@@ -154,8 +154,37 @@ const MISSING_FUNCTION = new Set(['42883', 'PGRST202']);
 export const resolveSort = (q: ListProductsQuery): ProductSort =>
     q.sort ?? (q.q ? 'relevance' : (q.lat !== undefined && q.lng !== undefined ? 'nearest' : 'newest'));
 
+/** Any of several words, in any language, the thing itself first; null when the function is not installed. */
+const searchAnyWord = async (q: ListProductsQuery): Promise<Record<string, unknown>[] | null> => {
+    const sort = resolveSort(q);
+    const { data, error } = await supabase.rpc('search_any', {
+        p_terms: [...new Set([...(q.q ? [q.q] : []), ...(q.any ?? [])])],
+        p_categories: q.category && q.category !== 'all' ? categoryVariants(q.category) : null,
+        p_country: q.country ? q.country.toUpperCase() : null,
+        p_lat: q.lat ?? null,
+        p_lng: q.lng ?? null,
+        p_radius_km: q.lat !== undefined && q.lng !== undefined ? q.radius_km ?? null : null,
+        p_min_price: q.min_price ?? null,
+        p_max_price: q.max_price ?? null,
+        p_delivery: q.delivery ?? null,
+        p_sort: sort,
+        p_limit: Math.min(q.limit, 100),
+        p_offset: q.offset,
+    });
+    if (error) {
+        if (!MISSING_FUNCTION.has(String(error.code))) throw error;
+        console.warn('[Products] search_any is not installed; searching with the single word');
+        return null;
+    }
+    return (data ?? []) as Record<string, unknown>[];
+};
+
 /** Calls public.search_products; returns null when the function is not installed. */
 const searchProducts = async (q: ListProductsQuery): Promise<Record<string, unknown>[] | null> => {
+    if (q.any?.length) {
+        const smart = await searchAnyWord(q);
+        if (smart) return smart;
+    }
     const { data, error } = await supabase.rpc('search_products', {
         p_q: q.q ?? null,
         p_categories: q.category && q.category !== 'all' ? categoryVariants(q.category) : null,

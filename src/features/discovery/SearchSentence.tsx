@@ -56,19 +56,33 @@ export const SearchSentence: React.FC<{
                     options={['all', ...CATEGORIES].map(id => ({ value: id, label: id === 'all' ? c('Todas las categorías', 'Every category', '全部分类') : t(categoryLabelKey(id)) }))}
                     value={category}
                     onPick={id => { onChange(value, id); close(); }}
-                    custom={{ placeholder: c('Escribe qué buscas', 'Type what you want', '输入想找的东西'), submitLabel: c('Buscar', 'Search', '搜索'), initial: value.q, maxLength: 120, onSubmit: q => { onChange({ ...value, q }); close(); } }}
+                    custom={{ placeholder: c('Escribe qué buscas', 'Type what you want', '输入想找的东西'), submitLabel: c('Buscar', 'Search', '搜索'), initial: value.q, maxLength: 120, onSubmit: q => { onChange({ ...value, q, wish: undefined }); close(); } }}
+                />
+            ),
+        },
+        wish: {
+            text: value.wish ?? '',
+            label: c('Cómo lo quieres', 'What it should be like', '有什么要求'),
+            panel: (close: () => void) => (
+                <Choices<string>
+                    options={[{ value: '', label: c('No importa', "Doesn't matter", '都可以') }]}
+                    value={undefined}
+                    onPick={() => { onChange({ ...value, wish: undefined }); close(); }}
+                    custom={{ placeholder: c('Color, tamaño, para quién…', 'Colour, size, who it is for…', '颜色、大小、给谁用…'), submitLabel: c('Usar', 'Use', '确定'), initial: value.wish, maxLength: 60, onSubmit: wish => { onChange({ ...value, wish: wish.trim() || undefined }); close(); } }}
                 />
             ),
         },
         limit: {
-            text: value.max_price ? c(`por menos de ${money(value.max_price)}`, `for under ${money(value.max_price)}`, `${money(value.max_price)} 以内`) : c('a cualquier precio', 'at any price', '价格不限'),
+            text: value.min_price && value.max_price ? c(`de ${money(value.min_price)} a ${money(value.max_price)}`, `from ${money(value.min_price)} to ${money(value.max_price)}`, `${money(value.min_price)} 到 ${money(value.max_price)}`)
+                : value.min_price ? c(`desde ${money(value.min_price)}`, `from ${money(value.min_price)}`, `${money(value.min_price)} 以上`)
+                : value.max_price ? c(`por menos de ${money(value.max_price)}`, `for under ${money(value.max_price)}`, `${money(value.max_price)} 以内`) : c('a cualquier precio', 'at any price', '价格不限'),
             label: c('Precio máximo', 'Highest price', '最高价'),
             panel: (close: () => void) => (
                 <Choices<number>
                     options={[...limits.map(n => ({ value: n, label: money(n) })), { value: 0, label: c('Sin límite', 'No limit', '不限') }]}
                     value={value.max_price ?? 0}
-                    onPick={n => { onChange({ ...value, max_price: n || undefined }); close(); }}
-                    custom={{ placeholder: c('Otra cantidad', 'Another amount', '其他金额'), submitLabel: c('Usar', 'Use', '确定'), inputMode: 'numeric', maxLength: 9, onSubmit: s => { const n = parseAmount(s.replace(/[^\d.,]/g, '')); if (n > 0 && n <= 1e8) { onChange({ ...value, max_price: n }); close(); } } }}
+                    onPick={n => { onChange({ ...value, min_price: undefined, max_price: n || undefined }); close(); }}
+                    custom={{ placeholder: c('Otra cantidad', 'Another amount', '其他金额'), submitLabel: c('Usar', 'Use', '确定'), inputMode: 'numeric', maxLength: 9, onSubmit: s => { const n = parseAmount(s.replace(/[^\d.,]/g, '')); if (n > 0 && n <= 1e8) { onChange({ ...value, min_price: undefined, max_price: n }); close(); } } }}
                 />
             ),
         },
@@ -116,7 +130,11 @@ export const SearchSentence: React.FC<{
                 const rest = [value.delivery && w('delivery'), value.radius_km && w('place'), value.sort && w('sort'), anyUnset && w('more')].filter(Boolean);
                 return (
                     <>
-                        {language === 'zh' ? <>找{w('thing')}，{w('limit')}</> : language === 'en' ? <>Looking for {w('thing')} {w('limit')}</> : <>Busco {w('thing')} {w('limit')}</>}
+                        {language === 'zh'
+                            // 好看的 goes before the thing; anything else after it.
+                            ? <>找{value.wish?.endsWith('的') && w('wish')}{w('thing')}，{value.wish && !value.wish.endsWith('的') && <>{w('wish')}，</>}{w('limit')}</>
+                            : language === 'en' ? <>Looking for {w('thing')}{value.wish && <>, {w('wish')},</>} {w('limit')}</>
+                            : <>Busco {w('thing')}{value.wish && <> {w('wish')}</>} {w('limit')}</>}
                         {rest.map((node, i) => <React.Fragment key={i}>{comma}{node}</React.Fragment>)}
                         {language === 'zh' ? '。' : '.'}
                     </>

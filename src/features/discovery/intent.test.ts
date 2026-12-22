@@ -1,4 +1,4 @@
-import { nextSearch, parseIntent, searchFromParams, searchPath, sellOffer, sellSubject, wishOf } from './intent';
+import { isPlainThing, nextSearch, parseIntent, searchFromParams, searchPath, sellOffer, sellSubject, wantedInWords, wishOf } from './intent';
 test.each([
   ['Busco una bici hasta $1,500, a 5 km en persona', 'bici', 'meetup'],
   ['Find a bike under $1500 within 5 km shipping', 'bike', 'shipping'],
@@ -54,4 +54,26 @@ test('a new thing starts over, a condition refines', () => {
   const now = { q: 'mouse', max_price: 100, radius_km: 10 };
   expect(nextSearch(now, { q: 'silla' })).toEqual({ q: 'silla', radius_km: 10 });
   expect(nextSearch(now, { q: '', delivery: 'shipping' })).toEqual({ ...now, delivery: 'shipping' });
+});
+test.each([
+  ['我想要一个好看的自行车', { q: '自行车', wish: '好看的' }],
+  ['帮我找一辆便宜的自行车', { q: '自行车', wish: '便宜的', sort: 'price_asc' }],
+  ['有没有便宜的耳机', { q: '耳机', wish: '便宜的', sort: 'price_asc' }],
+  ['给女儿买的玩具', { q: '玩具', wish: '给女儿买的' }],
+  ['自行车', { q: '自行车' }],
+  ['Quiero una bicicleta bonita y barata', { q: 'bicicleta', wish: 'bonita barata', sort: 'price_asc' }],
+  ['estoy buscando un celular usado', { q: 'celular', wish: 'usado' }],
+  ['oye me gustaría una mesa', { q: 'mesa' }],
+  ['I want a nice cheap bike', { q: 'bike', wish: 'nice cheap', sort: 'price_asc' }],
+])('the device alone understands %s', (text, meant) => expect(parseIntent(text)).toEqual(meant));
+test.each([
+  ['bicicleta', true], ['iPhone 13', true], ['耳机', true], ['mouse gamer Logitech', true],
+  ['quiero una bici', false], ['我想要自行车', false], ['algo para mi hija', false], ['mouse 100 pesos', false], ['una bici bonita', false], ['', false],
+])('"%s" is a plain name: %s', (text, plain) => expect(isPlainThing(text)).toBe(plain));
+test('a wish travels in the link and a new thing drops the old one', () => {
+  const value = { q: '自行车', wish: '好看的', min_price: 100, max_price: 900 };
+  expect(searchFromParams(new URL(searchPath(value), 'https://descu.ai').searchParams).value).toEqual(value);
+  expect(nextSearch(value, { q: '耳机' })).toEqual({ q: '耳机' });
+  expect(nextSearch({ q: '自行车', wish: '好看的' }, { q: '', sort: 'price_asc' })).toEqual({ q: '自行车', wish: '好看的', sort: 'price_asc' });
+  expect(wantedInWords({ q: 'bici', wish: 'bonita', max_price: 900, sort: 'price_asc' })).toBe('bici, bonita, max 900 MXN, the cheapest that is worth it');
 });

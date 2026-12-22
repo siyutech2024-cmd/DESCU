@@ -351,6 +351,14 @@ export const adminApi = {
 
     // ==================== 批发 ====================
 
+    getMissingTranslations: async () => {
+        return apiRequest<{ remaining: number }>('/api/admin/batch-translate');
+    },
+
+    translateMissing: async () => {
+        return apiRequest<{ translated: number; failed: number; remaining: number }>('/api/admin/batch-translate', { method: 'POST' });
+    },
+
     getUserReports: async (status: 'open' | 'closed' = 'open') => {
         return apiRequest<{ reports: AdminTypes.UserReport[] }>(`/api/admin/user-reports?status=${status}`);
     },

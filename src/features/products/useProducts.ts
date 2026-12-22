@@ -21,6 +21,9 @@ export interface UseProductsOptions {
     category?: string;
     /** Debounced search text; searched on the server. */
     q?: string;
+    /** Other words for the same thing; one match is enough. */
+    any?: string[];
+    min_price?: number;
     max_price?: number;
     radius_km?: number;
     delivery?: 'meetup' | 'shipping';
@@ -28,6 +31,8 @@ export interface UseProductsOptions {
     sort?: 'newest' | 'nearest' | 'price_asc' | 'price_desc';
     /** Real viewer position (null while unknown) — sent so the server sorts by distance. */
     near?: Coordinates | null;
+    /** False while something the request depends on is still being worked out. */
+    enabled?: boolean;
 }
 
 export const useProducts = (
@@ -35,30 +40,35 @@ export const useProducts = (
     {
         category = 'all',
         q = '',
+        any,
         near = null,
+        min_price,
         max_price,
         radius_km,
         delivery,
         country,
         sort,
+        enabled = true,
     }: UseProductsOptions = {},
 ) => {
     const { language } = useLanguage();
     const queryClient = useQueryClient();
     const nearKey = near ? `${near.latitude.toFixed(2)},${near.longitude.toFixed(2)}` : '';
     const query_ = q.trim();
+    const anyKey = any?.join('|') ?? '';
     const queryKey = useMemo(
         () =>
             [
                 ...queryKeys.products.list(language, category, query_, nearKey),
-                { max_price, radius_km, delivery, country, sort },
+                { any: anyKey, min_price, max_price, radius_km, delivery, country, sort },
             ] as const,
-        [language, category, query_, nearKey, max_price, radius_km, delivery, country, sort],
+        [language, category, query_, nearKey, anyKey, min_price, max_price, radius_km, delivery, country, sort],
     );
 
     const query = useInfiniteQuery<ApiProduct[], Error, ProductPages, typeof queryKey, number>({
         queryKey,
         initialPageParam: 1,
+        enabled,
         queryFn: ({ pageParam, signal }) =>
             listProducts(
                 {
@@ -66,7 +76,9 @@ export const useProducts = (
                     page: pageParam,
                     category,
                     q: query_,
+                    any: anyKey ? anyKey.split('|') : undefined,
                     near,
+                    min_price,
                     max_price,
                     radius_km,
                     delivery,

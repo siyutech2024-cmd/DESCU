@@ -64,7 +64,7 @@ const facts = (p: InsightProduct) => ({
 });
 
 /** First photo as inline data; null when it cannot be fetched quickly. Only our own storage is read. */
-const loadPhoto = async (url: string | undefined): Promise<{ mimeType: string; data: string } | null> => {
+export const loadPhoto = async (url: string | undefined): Promise<{ mimeType: string; data: string } | null> => {
     const base = process.env.SUPABASE_URL?.replace(/\/+$/, '');
     if (!url || !base || !url.startsWith(`${base}/storage/v1/object/public/`)) return null;
     try {

@@ -15,8 +15,9 @@ import { useProductFilters } from '@/features/products/useProductFilters';
 import { Feed, FeedSkeleton } from '@/features/products/components/Feed';
 import { SaveSearch } from '@/features/discovery/SaveSearch';
 import { SearchSentence } from '@/features/discovery/SearchSentence';
-import { BestPickCard } from '@/features/discovery/BestPickCard';
+import { BestPickCard, BestPickThinking } from '@/features/discovery/BestPickCard';
 import { bestPick } from '@/features/discovery/bestPick';
+import { useSearchWords, useSmartPick } from '@/features/discovery/understanding';
 import { searchFromParams, searchPath, type Criteria } from '@/features/discovery/intent';
 
 interface SearchPageProps {
@@ -40,10 +41,27 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, area, onPlace, f
     const { value, category } = useMemo(() => searchFromParams(params), [params]);
     const [saving, setSaving] = useState(false);
 
-    const feed = useProducts(origin, { ...value, category, near: origin, country: region === 'Global' ? undefined : region });
+    const country = region === 'Global' ? undefined : region;
+    const { words, near, ready } = useSearchWords(value.q);
+    const feed = useProducts(origin, { ...value, any: words, category, near: origin, country, enabled: ready });
     const { filteredProducts: results } = useProductFilters(feed.products, origin);
-    const pick = useMemo(() => (value.sort === 'price_desc' ? null : bestPick(results, value.q)), [results, value.q, value.sort]);
+
+    // Nothing like it: other kinds of things that could still help.
+    const none = ready && !feed.isLoading && !feed.error && results.length === 0;
+    const instead = useProducts(origin, { q: near[0], any: near.slice(1), near: origin, country, enabled: none && near.length > 0 });
+    const { filteredProducts: helpful } = useProductFilters(instead.products, origin);
+
+    // The assistant reads the results; the plain rules take over when it cannot.
+    const worthReading = !!value.q && value.sort !== 'price_desc' && results.length > (value.wish ? 0 : 1);
+    const { pick: smart, thinking } = useSmartPick(value, results, worthReading);
+    const byRule = useMemo(() => (value.sort === 'price_desc' ? null : bestPick(results, value.q)), [results, value.q, value.sort]);
+    const first = smart?.best ? results.find(p => p.id === smart.best) : undefined;
+    const pick = first ? { product: first, reasons: [], caution: null } : smart ? null : byRule;
+    const fits = useMemo(() => new Set(smart?.fits ?? []), [smart]);
     const rest = pick ? results.filter(p => p.id !== pick.product.id) : results;
+    // What really is the thing, then what only mentions it.
+    const same = smart ? smart.fits.map(id => rest.find(p => p.id === id)).filter((p): p is Product => !!p) : rest;
+    const related = smart ? rest.filter(p => !fits.has(p.id)) : [];
 
     const set = (v: Criteria, cat = category) => navigate(searchPath(v, cat), { replace: true });
     const remember = useScrollMemory('search' + params.toString(), !feed.isLoading);
@@ -54,7 +72,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, area, onPlace, f
 
     // What stands in the way when nothing is found, one tap each to drop.
     const relax: { label: string; to: Criteria }[] = [
-        ...(value.max_price ? [{ label: c('Sin límite de precio', 'No price limit', '不限价格'), to: { ...value, max_price: undefined } }] : []),
+        ...(value.max_price || value.min_price ? [{ label: c('Sin límite de precio', 'No price limit', '不限价格'), to: { ...value, min_price: undefined, max_price: undefined } }] : []),
         ...(value.radius_km ? [{ label: c('Más lejos', 'Farther away', '范围大一点'), to: { ...value, radius_km: undefined } }] : []),
         ...(value.delivery ? [{ label: c('Con o sin envío', 'Any delivery', '不限交货方式'), to: { ...value, delivery: undefined } }] : []),
     ];
@@ -70,37 +88,54 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, area, onPlace, f
                     <EmptyState className="!pt-4" title={c('¿Desde dónde medimos?', 'Measure from where?', '从哪里开始算距离？')} action={<Button onClick={onPlace}>{c('Elegir mi zona', 'Choose my area', '选择我的区域')}</Button>} />
                 ) : feed.error ? (
                     <EmptyState className="!pt-4" title={c('No pude buscar.', "I couldn't search.", '没搜成功。')} hint={c('Revisa tu conexión e inténtalo otra vez.', 'Check your connection and try again.', '检查一下网络，再试一次。')} action={<Button onClick={() => feed.refetch()}>{c('Reintentar', 'Retry', '重试')}</Button>} />
-                ) : feed.isLoading ? (
+                ) : feed.isLoading || !ready ? (
                     <FeedSkeleton />
                 ) : results.length === 0 ? (
-                    <EmptyState
-                        className="!pt-4"
-                        title={relax.length > 0 ? c(`No encontré ${what} con esas condiciones.`, `I found no ${what} with those conditions.`, `按这些条件没找到${what}。`) : c(`Ahora no hay ${what}.`, `There is no ${what} right now.`, `现在没有${what}。`)}
-                        hint={relax.length > 0
-                            ? c('Prueba quitando una condición, o te aviso cuando llegue.', 'Drop one of the conditions, or I can tell you when it arrives.', '去掉一个条件试试，或者有了我告诉你。')
-                            : c('Te aviso en cuanto alguien lo publique.', "I'll tell you as soon as somebody lists it.", '有人发布我就告诉你。')}
-                        action={
-                            <div className="flex flex-wrap gap-2.5">
-                                <Button onClick={alert}>{c('Avísame cuando llegue', 'Tell me when it arrives', '有货提醒我')}</Button>
-                                {relax.map(r => <Button key={r.label} variant="secondary" onClick={() => set(r.to)}>{r.label}</Button>)}
-                            </div>
-                        }
-                    />
+                    <>
+                        <EmptyState
+                            className="!pt-4"
+                            title={relax.length > 0 ? c(`No encontré ${what} con esas condiciones.`, `I found no ${what} with those conditions.`, `按这些条件没找到${what}。`) : c(`Ahora no hay ${what}.`, `There is no ${what} right now.`, `现在没有${what}。`)}
+                            hint={relax.length > 0
+                                ? c('Prueba quitando una condición, o te aviso cuando llegue.', 'Drop one of the conditions, or I can tell you when it arrives.', '去掉一个条件试试，或者有了我告诉你。')
+                                : c('Te aviso en cuanto alguien lo publique.', "I'll tell you as soon as somebody lists it.", '有人发布我就告诉你。')}
+                            action={
+                                <div className="flex flex-wrap gap-2.5">
+                                    <Button onClick={alert}>{c('Avísame cuando llegue', 'Tell me when it arrives', '有货提醒我')}</Button>
+                                    {relax.map(r => <Button key={r.label} variant="secondary" onClick={() => set(r.to)}>{r.label}</Button>)}
+                                </div>
+                            }
+                        />
+                        {helpful.length > 0 && (
+                            <section className="mt-6">
+                                <h2 className="mb-3.5 text-base font-bold">{c('Esto te puede servir', 'These could help', '这些也许用得上')}</h2>
+                                <Feed products={helpful} favorites={favorites} onToggleFavorite={onToggleFavorite} onOpen={open} hasMore={instead.hasMore} isLoadingMore={instead.isLoadingMore} onLoadMore={instead.loadMore} />
+                            </section>
+                        )}
+                    </>
                 ) : (
                     <>
-                        {pick && <BestPickCard pick={pick} onOpen={open} onAsk={onAsk} saved={favorites.has(pick.product.id)} onSave={onToggleFavorite} />}
-                        {rest.length > 0 && (
-                            <section className={pick ? 'mt-9' : ''}>
-                                {pick && <h2 className="mb-3.5 text-base font-bold">{c('También hay', 'There is also', '还有这些')}</h2>}
+                        {thinking ? <BestPickThinking count={Math.min(results.length, 20)} /> : pick && <BestPickCard pick={pick} why={first && smart?.why} onOpen={open} onAsk={onAsk} saved={favorites.has(pick.product.id)} onSave={onToggleFavorite} />}
+                        {smart && smart.fits.length === 0 && (
+                            <p className="text-[17px] font-semibold leading-6">{c(`Ahora no hay ${what} tal cual. Esto es lo más parecido.`, `There is no ${what} as such right now. This is the closest.`, `现在没有正好是${what}的，这些最接近。`)}</p>
+                        )}
+                        {same.length > 0 && !(thinking && results.length === 1) && (
+                            <section className={thinking || pick ? 'mt-9' : ''}>
+                                {pick && !thinking && <h2 className="mb-3.5 text-base font-bold">{c('También hay', 'There is also', '还有这些')}</h2>}
                                 <Feed
-                                    products={rest}
+                                    products={same}
                                     favorites={favorites}
                                     onToggleFavorite={onToggleFavorite}
                                     onOpen={open}
-                                    hasMore={feed.hasMore}
+                                    hasMore={feed.hasMore && related.length === 0}
                                     isLoadingMore={feed.isLoadingMore}
                                     onLoadMore={feed.loadMore}
                                 />
+                            </section>
+                        )}
+                        {related.length > 0 && (
+                            <section className="mt-9">
+                                {fits.size > 0 && <h2 className="mb-3.5 text-base font-bold">{c('Relacionado', 'Related', '相关的')}</h2>}
+                                <Feed products={related} favorites={favorites} onToggleFavorite={onToggleFavorite} onOpen={open} hasMore={feed.hasMore} isLoadingMore={feed.isLoadingMore} onLoadMore={feed.loadMore} />
                             </section>
                         )}
                         {!feed.hasMore && (

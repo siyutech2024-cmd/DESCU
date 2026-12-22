@@ -1,3 +1,4 @@
+import { MissingTranslations } from '../components/MissingTranslations';
 import React, { useState, useEffect } from 'react';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import { AdminProduct } from '../types/admin';
@@ -194,6 +195,8 @@ export const ProductList: React.FC = () => {
                     </div>
                 </div>
             </div>
+
+            <MissingTranslations onDone={() => void fetchProducts()} />
 
             {/* Glass Filter Panel */}
             <div className="glass-panel p-6 rounded-[2rem] space-y-6">

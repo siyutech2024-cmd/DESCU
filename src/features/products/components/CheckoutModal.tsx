@@ -1,3 +1,4 @@
+import { localTitle } from '@/lib/localTitle';
 import { useCopy } from '@/i18n/useCopy';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryClient';
@@ -238,7 +239,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <div className="space-y-5">
                         <div className="flex items-center gap-3.5">
                             <img src={product.images[0] ? getOptimizedImageUrl(product.images[0], 'thumbnail') : undefined} alt="" className="h-16 w-16 flex-shrink-0 rounded-2xl bg-gray-100 object-cover" />
-                            <p className="line-clamp-2 min-w-0 text-[15px] font-semibold leading-5">{product.title}</p>
+                            <p className="line-clamp-2 min-w-0 text-[15px] font-semibold leading-5">{localTitle(product, language)}</p>
                         </div>
                         <Sentence
                             as="p"

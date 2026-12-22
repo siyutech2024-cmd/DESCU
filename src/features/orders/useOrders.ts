@@ -4,6 +4,8 @@ import type { Order } from '@/types';
 import { api } from '@/lib/api/client';
 import { queryKeys } from '@/lib/queryClient';
 import { useAuth } from '@/features/auth';
+import { useLanguage } from '@/i18n';
+import { localTitle } from '@/lib/localTitle';
 import { requiresAction } from './orderActions';
 
 const ORDERS_POLL_MS = 30_000;
@@ -12,6 +14,7 @@ const CLOSED_STATUSES: Order['status'][] = ['completed', 'completed_pending_payo
 /** The signed-in user's orders (as buyer or seller), polled every 30 s while the tab is visible. */
 export const useOrders = () => {
     const { user } = useAuth();
+    const { language } = useLanguage();
     const userId = user?.id ?? '';
 
     const query = useQuery({
@@ -26,7 +29,10 @@ export const useOrders = () => {
         },
     });
 
-    const orders = useMemo(() => (userId ? query.data ?? [] : []), [query.data, userId]);
+    const orders = useMemo<Order[]>(
+        () => (userId ? (query.data ?? []).map(o => (o.product ? { ...o, product: { ...o.product, title: localTitle(o.product, language) } } : o)) : []),
+        [query.data, userId, language],
+    );
     /** All orders that are not closed — informational, not a to-do count. */
     const pendingOrderCount = useMemo(() => orders.filter(o => !CLOSED_STATUSES.includes(o.status)).length, [orders]);
     /** Orders waiting on the signed-in user (drives the bottom-nav badge). */

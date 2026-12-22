@@ -1,5 +1,8 @@
 export type Criteria = {
   q: string;
+  /** What else matters, in the person's words: "bonita", "para niña", "好看的". */
+  wish?: string;
+  min_price?: number;
   max_price?: number;
   radius_km?: number;
   delivery?: 'shipping' | 'meetup';
@@ -12,6 +15,43 @@ export const parseAmount = (s: string) =>
       .replace(/,(?=\d{3}\b)/g, '')
       .replace(',', '.'),
   );
+
+const ASKING =
+  /^(?:(?:hola|oye|por favor|hi|hey|please)\s+)*(?:(?:estoy|ando|i'm|i am)\s+)?(?:(?:me\s+)?(?:busco|buscando|interesa(?:r[ií]a)?|gustar[ií]a|(?:quiero|quisiera|necesito|ocupo)(?:\s+(?:comprar|encontrar|conseguir|ver))?)|buscar|comprar|find(?:\s+me)?|looking\s+for|(?:i\s+want|i'd\s+like|i\s+need)(?:\s+to\s+(?:buy|find))?|buy|show\s+me)\s+(?:(?:un|una|unos|unas|el|la|los|las|a|an|some|the)\s+)?/i;
+const ASKING_ZH =
+  /^(?:你好|请|麻烦)?(?:你)?(?:能不能|可以|可不可以)?(?:帮我|给我)?(?:我)?(?:想要?|需要|打算|要)?(?:买|找|看看|搜索?|有没有|有)?(?:到)?(?:[一几两](?:个|台|部|辆|件|双|条|把|只|张|些|点|款|本|套)|个|辆|部|件|双|台(?=电脑|电视|电扇|空调|冰箱|洗衣机|打印机|手机|笔记本|相机|游戏机|平板|咖啡机|微波炉))?/;
+/** Taste and condition: they matter to the person but no listing is found by them. */
+const TASTE =
+  /^(?:bonit|lind|hermos|bell|chid|barat|econ[oó]mic|buen|mejor|usad|nuev|segund|cute|nice|good|pretty|beautiful|cheap|affordable|used|second-?hand)(?:[oa]s?|a|o|es|er|est|os|as)?$/i;
+const TASTE_ZH = /^(?:非常|很|比较|稍微|又)?(?:好看|漂亮|便宜|实惠|划算|不错|好|新|旧|二手|可爱|时尚|高级|干净|合适)(?:又(?:好看|漂亮|便宜|实惠|新|干净))?的?/;
+const CHEAP = /\b(?:barat[oa]s?|econ[oó]mic[oa]s?|cheap(?:est|er)?|affordable)\b|便宜|实惠|划算/i;
+
+/** "una bici bonita" → bici + bonita; "好看的自行车" → 自行车 + 好看的. */
+const thingAndWish = (said: string): { thing: string; wish: string } => {
+  if (/[\u4e00-\u9fff]/.test(said)) {
+    let rest = said.replace(/\s+/g, '').replace(ASKING_ZH, '');
+    // In Chinese everything before the last 的 describes the thing.
+    const at = rest.lastIndexOf('的');
+    let wish = '';
+    if (at > 0 && at < rest.length - 1) {
+      wish = rest.slice(0, at + 1);
+      rest = rest.slice(at + 1);
+    } else {
+      const taste = rest.match(TASTE_ZH)?.[0] ?? '';
+      if (taste && taste.length < rest.length) {
+        wish = taste;
+        rest = rest.slice(taste.length);
+      }
+    }
+    return { thing: (rest || said).slice(0, 120), wish: wish.slice(0, 60) };
+  }
+  const words = said.replace(ASKING, '').split(' ').filter(Boolean);
+  const isTaste = (w: string) => TASTE.test(w);
+  const thing = words.filter((w) => !isTaste(w)).join(' ').replace(/\s+(?:y|e|and)$/i, '').replace(/^(?:y|and)\s+/i, '').trim();
+  const wish = words.filter(isTaste).join(' ');
+  return thing ? { thing: thing.slice(0, 120), wish: wish.slice(0, 60) } : { thing: '', wish: wish.slice(0, 60) };
+};
+
 export function parseIntent(text: string): Criteria {
   const result: Criteria = { q: '' };
   let q = text
@@ -44,17 +84,34 @@ export function parseIntent(text: string): Criteria {
       result.delivery = 'shipping';
       return ' ';
     });
-  result.q = q
-    .replace(
-      /^(?:(?:busco|(?:quiero|quisiera|necesito)(?:\s+(?:comprar|encontrar))?|buscar|comprar|find|looking for|(?:i want|i'd like|i need)(?:\s+to\s+buy)?|buy|show me)\s+(?:(?:un|una|unos|unas|a|an|some)\s+)?|我?想?要?买(?:个|一个|一台|一部|辆|一辆)?|帮我找(?:个|一个)?|找(?:个|一个)?)/i,
-      '',
-    )
-    .replace(/[,，。?!¿！、]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 120);
+  const { thing, wish } = thingAndWish(
+    q
+      .replace(/[,，。?!¿！、]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  );
+  result.q = thing;
+  if (wish) result.wish = wish;
+  if (!result.sort && CHEAP.test(text)) result.sort = 'price_asc';
   return result;
 }
+
+const TALK =
+  /[$¿?¡!,，。]|\b(?:quiero|quisiera|busco|buscando|necesito|ocupo|me|mi|para|algo|que|un[ao]?s?|con|sin|menos|m[aá]s|barat\w*|bonit\w*|cerca|want|need|looking|for|some|something|my|cheap\w*|nice|near|under|with|the|a|pesos?|km)\b|[我你想要买找给个的有没吗便宜近]/i;
+/** "bicicleta", "iPhone 13", "耳机": a thing and nothing else, so there is nothing to work out. */
+export const isPlainThing = (text: string): boolean => {
+  const t = text.trim();
+  return t.length > 0 && t.length <= 40 && t.split(/\s+/).length <= 3 && !TALK.test(t);
+};
+
+/** Everything asked for, in one line, for the assistant that reads the results. */
+export const wantedInWords = (v: Criteria): string =>
+  [
+    v.q, v.wish,
+    v.min_price && `min ${v.min_price} MXN`, v.max_price && `max ${v.max_price} MXN`,
+    v.sort === 'price_asc' && 'the cheapest that is worth it', v.sort === 'nearest' && 'close by', v.sort === 'newest' && 'recently listed',
+    v.delivery === 'shipping' && 'must ship', v.delivery === 'meetup' && 'in person',
+  ].filter(Boolean).join(', ');
 
 /** What somebody typing into the one text field wants: find something, sell something, or stock a shop. */
 export type Wish = 'buy' | 'sell' | 'wholesale';
@@ -71,6 +128,8 @@ const SORTS = ['newest', 'nearest', 'price_asc', 'price_desc'] as const;
 export function searchPath(v: Criteria, category = 'all'): string {
   const p = new URLSearchParams();
   if (v.q) p.set('q', v.q);
+  if (v.wish) p.set('w', v.wish);
+  if (v.min_price) p.set('min', String(v.min_price));
   if (v.max_price) p.set('max', String(v.max_price));
   if (v.radius_km) p.set('km', String(v.radius_km));
   if (v.delivery) p.set('d', v.delivery);
@@ -90,6 +149,8 @@ export function searchFromParams(p: URLSearchParams): { value: Criteria; categor
   return {
     value: {
       q: (p.get('q') ?? '').trim().slice(0, 120),
+      wish: (p.get('w') ?? '').trim().slice(0, 60) || undefined,
+      min_price: number('min', 1e8),
       max_price: number('max', 1e8),
       radius_km: number('km', 20000),
       delivery: delivery === 'shipping' || delivery === 'meetup' ? delivery : undefined,

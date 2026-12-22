@@ -38,7 +38,7 @@ import {
 } from '../controllers/adminMessageController.js';
 import { completePayout, getPayoutQueue, markPayoutProcessing } from '../controllers/adminPayoutController.js';
 import { getAiStatus, sendAdminMessage, triggerAiReview } from '../controllers/adminSystemController.js';
-import { batchTranslateProducts } from '../services/batchTranslateService.js';
+import { batchTranslateProducts, missingTranslations } from '../services/batchTranslateService.js';
 import { getStripeStatus } from '../controllers/adminStripeController.js';
 
 /**
@@ -91,6 +91,7 @@ router.post('/api/admin/settings/batch', requireAdmin, batchUpdateSettings);
 router.post('/api/admin/trigger-review', requireAdmin, triggerAiReview);
 router.get('/api/admin/ai-status', requireAdmin, getAiStatus);
 router.get('/api/admin/stripe-status', requireAdmin, getStripeStatus);
+router.get('/api/admin/batch-translate', requireAdmin, missingTranslations);
 router.post('/api/admin/batch-translate', requireAdmin, batchTranslateProducts);
 
 // Admin posts a system message into a conversation (admins are not participants, so not via /api/messages)

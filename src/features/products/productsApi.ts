@@ -13,8 +13,11 @@ export interface ListProductsParams {
     category?: string;
     /** Free-text search, done on the server over every listing. */
     q?: string;
+    /** Other words for the same thing; one match is enough. */
+    any?: string[];
     /** Viewer position: the server sorts by distance when known. */
     near?: { latitude: number; longitude: number } | null;
+    min_price?: number;
     max_price?:number;
     radius_km?:number;
     delivery?:'meetup'|'shipping';
@@ -22,7 +25,7 @@ export interface ListProductsParams {
     sort?: 'relevance' | 'newest' | 'nearest' | 'price_asc' | 'price_desc';
 }
 
-export const listProducts = ({ language, page, limit = PRODUCTS_PAGE_SIZE, sellerId, category, q, near, sort, max_price,radius_km,delivery,country }: ListProductsParams, signal?: AbortSignal) =>
+export const listProducts = ({ language, page, limit = PRODUCTS_PAGE_SIZE, sellerId, category, q, any, near, sort, min_price, max_price,radius_km,delivery,country }: ListProductsParams, signal?: AbortSignal) =>
     api.get<ApiProduct[]>('/api/products', {
         params: {
             lang: language,
@@ -31,10 +34,11 @@ export const listProducts = ({ language, page, limit = PRODUCTS_PAGE_SIZE, selle
             seller_id: sellerId,
             category: category && category !== 'all' ? category : undefined,
             q: q?.trim() || undefined,
+            any: any?.length ? any.join('|') : undefined,
             // Rounded to ~1 km: enough for sorting, and keeps the cache key stable while the GPS settles.
             lat: near ? Math.round(near.latitude * 100) / 100 : undefined,
             lng: near ? Math.round(near.longitude * 100) / 100 : undefined,
-            sort, max_price,radius_km,delivery,country,
+            sort, min_price, max_price,radius_km,delivery,country,
         },
         signal,
     });

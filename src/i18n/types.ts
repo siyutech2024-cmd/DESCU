@@ -12,5 +12,4 @@ export interface LanguageContextValue {
      * Missing keys: DEV → `[key]` (+ console.warn once); PROD → English string, else the key.
      */
     t: (key: string, params?: TranslationParams) => string;
-    formatPrice: (price: number) => string;
 }

@@ -1,74 +1,35 @@
-import { useRef, useState, useEffect } from 'react';
 import { Mic, Square } from 'lucide-react';
 import { useCopy } from '@/i18n/useCopy';
-import { useLocale } from '@/i18n';
+import { useLanguage } from '@/i18n';
 import { notify } from '@/lib/toast';
+import { useDictation, type DictationProblem } from '@/lib/useDictation';
 
-interface Recognition {
-  lang: string;
-  start(): void;
-  stop(): void;
-  abort(): void;
-  onresult: (e: { results: { transcript: string }[][] }) => void;
-  onerror: () => void;
-  onend: () => void;
-}
+/** Why nothing was written down, and what to do about it. */
+export const useDictationProblem = () => {
+    const c = useCopy();
+    return (problem: DictationProblem): string => problem === 'blocked'
+        ? c('Permite el micrófono en tu navegador para hablarme.', 'Allow the microphone in your browser to talk to me.', '请在浏览器里允许使用麦克风。')
+        : problem === 'microphone' ? c('No encuentro tu micrófono.', "I can't find your microphone.", '没找到麦克风。')
+        : problem === 'silence' ? c('No te escuché. Prueba otra vez.', "I didn't hear you. Try again.", '没听到声音，再说一次。')
+        : c('No pude escucharte. Prueba otra vez o escríbelo.', "I couldn't listen. Try again or type it.", '没听清，再试一次，或者直接打字。');
+};
+
+/** A microphone that writes into the field next to it. */
 export function Dictate({ onText }: { onText: (text: string) => void }) {
-  const c = useCopy(),
-    locale = useLocale();
-  const [active, setActive] = useState(false);
-  const ref = useRef<Recognition | null>(null);
-  useEffect(
-    () => () => {
-      const old = ref.current;
-      ref.current = null;
-      old?.abort();
-    },
-    [],
-  );
-  const w = window as Window & {
-    SpeechRecognition?: new () => Recognition;
-    webkitSpeechRecognition?: new () => Recognition;
-  };
-  const Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
-  if (!Speech) return null;
-  function speak() {
-    if (active) {
-      ref.current?.stop();
-      return;
-    }
-    if (!Speech) return;
-    const r = (ref.current = new Speech());
-    r.lang = locale;
-    r.onresult = (e) => {
-      if (ref.current === r && e.results[0]?.[0]) onText(e.results[0][0].transcript);
-    };
-    r.onerror = () => {
-      if (ref.current === r) {
-        notify.error(c('Escribe o prueba otra vez', 'Type or try again', '请打字或重试'));
-        setActive(false);
-      }
-    };
-    r.onend = () => setActive(false);
-    try {
-      r.start();
-      setActive(true);
-    } catch {
-      r.onerror();
-    }
-  }
-  return (
-    <button
-      type="button"
-      className={
-        'grid place-items-center min-w-11 h-11 rounded-full ' +
-        (active ? 'bg-brand-600 text-white' : 'text-gray-700 hover:bg-gray-100')
-      }
-      onClick={speak}
-      aria-pressed={active}
-      aria-label={c('Dictar', 'Dictate', '语音输入')}
-    >
-      {active ? <Square size={18} /> : <Mic size={20} />}
-    </button>
-  );
+    const c = useCopy();
+    const { language } = useLanguage();
+    const explain = useDictationProblem();
+    const voice = useDictation({ onDone: onText, onProblem: p => notify.error(explain(p)) });
+    if (!voice.supported) return null;
+    return (
+        <button
+            type="button"
+            className={'grid h-11 min-w-11 place-items-center rounded-full ' + (voice.listening ? 'bg-brand-600 text-white' : 'text-gray-700 hover:bg-gray-100')}
+            onClick={() => (voice.listening ? voice.finish() : voice.listen(language))}
+            aria-pressed={voice.listening}
+            aria-label={voice.listening ? c('Terminar', 'Finish', '说完了') : c('Dictar', 'Dictate', '语音输入')}
+        >
+            {voice.listening ? <Square size={18} /> : <Mic size={20} />}
+        </button>
+    );
 }

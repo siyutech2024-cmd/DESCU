@@ -29,3 +29,9 @@ test('has nothing to offer without listings', () => {
     expect(popularThings([], 'es', 'MXN')).toEqual([]);
     expect(popularThings(real, 'es', 'USD')).toEqual([]);
 });
+test('praise and packaging are not things', () => {
+    const out = popularThings([item('Buen CD', 200, '不错的 CD'), item('Bonito CD', 200, '不错的CD'), item('Bonito CD', 200), item('Juego de vasos', 90), item('Lámpara bonita', 100)], 'es', 'MXN');
+    expect(out[0]).toMatchObject({ word: 'CD', count: 3 });
+    expect(out.map(x => x.word)).toEqual(['CD', 'vasos', 'lámpara']);
+    expect(popularThings([item('Buen CD', 200, '不错的 CD')], 'zh', 'MXN')[0].word).toBe('CD');
+});

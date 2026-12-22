@@ -60,6 +60,8 @@ export const ListProductsQuerySchema = z.object({
     category: z.string().max(60).optional(),
     // Search / feed (public feed only; ignored for seller and status listings)
     q: z.string().trim().max(120).optional().transform(v => v || undefined),
+    /** Other words for the same thing, separated by "|": one match is enough. */
+    any: z.string().max(600).optional().transform(v => (v ? v.split('|').map(w => w.trim()).filter(Boolean).slice(0, 12) : undefined)),
     lat: z.coerce.number().min(-90).max(90).optional().catch(undefined),
     lng: z.coerce.number().min(-180).max(180).optional().catch(undefined),
     radius_km: z.coerce.number().positive().max(20000).optional().catch(undefined),

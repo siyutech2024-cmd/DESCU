@@ -151,7 +151,7 @@ export const getUserConversations = asyncHandler<AuthenticatedRequest>(async (re
     const conversationIds = rows.map(c => c.id);
 
     const [productsRes, usersRes, recentRes, unreadRes, ordersRes] = await Promise.all([
-        supabase.from('products').select('id, title, images, seller_id, seller_name, seller_avatar').in('id', productIds),
+        supabase.from('products').select('id, title, title_es, title_en, title_zh, images, seller_id, seller_name, seller_avatar').in('id', productIds),
         supabase.from('users').select('id, name, avatar_url').in('id', userIds),
         loadLastMessages(conversationIds),
         // Unread = sent by the other party and not yet read.
@@ -227,6 +227,7 @@ export const getUserConversations = asyncHandler<AuthenticatedRequest>(async (re
         return {
             ...conversation,
             productTitle: product?.title || null, // the client shows a localized placeholder
+            productTitles: product ? { title_es: product.title_es ?? null, title_en: product.title_en ?? null, title_zh: product.title_zh ?? null } : null,
             productImage: product?.images?.[0] || '',
             sellerInfo,
             buyerInfo: publicUser(buyerId),

@@ -14,6 +14,7 @@ import { queryKeys } from '@/lib/queryClient';
 import { ApiError } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
 import { useAuth } from '@/features/auth';
+import { localTitle } from '@/lib/localTitle';
 import { mapApiConversation, type ApiConversation } from './conversationMapper';
 
 /**
@@ -23,7 +24,7 @@ import { mapApiConversation, type ApiConversation } from './conversationMapper';
  */
 export const useConversations = () => {
     const { user, openLoginModal } = useAuth();
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const userId = user?.id ?? '';
@@ -34,9 +35,17 @@ export const useConversations = () => {
         enabled: !!userId,
         queryFn: async () => {
             const rows = (await getUserConversations(userId)) as ApiConversation[];
-            return rows.map(row => mapApiConversation(row, userId));
+            return rows.map(row => mapApiConversation(row, userId, language));
         },
     });
+
+    // Names of things follow the language of the page.
+    const shownIn = useRef(language);
+    useEffect(() => {
+        if (shownIn.current === language) return;
+        shownIn.current = language;
+        queryClient.invalidateQueries({ queryKey });
+    }, [language, queryClient, queryKey]);
 
     const invalidate = useCallback(() => {
         queryClient.invalidateQueries({ queryKey });
@@ -121,7 +130,7 @@ export const useConversations = () => {
                         buyerId: user.id,
                         sellerId: product.seller.id,
                         productId: product.id,
-                        productTitle: product.title,
+                        productTitle: localTitle(product, language),
                         productImage: product.images[0],
                         messages: [],
                         lastMessageTime: Date.now(),
@@ -133,7 +142,7 @@ export const useConversations = () => {
                 notify.error(t('toast.chat_open_failed'));
             }
         },
-        [user, conversations, navigate, openLoginModal, queryClient, queryKey, t]
+        [user, conversations, navigate, openLoginModal, queryClient, queryKey, t, language]
     );
 
     const sendMessage = useCallback(

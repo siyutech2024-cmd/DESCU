@@ -1,0 +1,63 @@
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api/client';
+import { useLanguage } from '@/i18n';
+import type { Language, Product } from '@/types';
+import { wantedInWords, type Criteria, type Wish } from './intent';
+
+/** What the assistant understood (api/_lib/services/searchUnderstanding.ts). */
+export interface Meaning extends Criteria {
+    kind: Wish;
+    /** Words sellers use for the thing, in any language. */
+    words: string[];
+    /** Other kinds of things that could help when there is none. */
+    near: string[];
+}
+
+export const meaningKey = (language: Language, text: string) => ['meaning', language, text.trim().toLowerCase()] as const;
+export const fetchMeaning = (text: string, language: Language, heard: string[] = [], signal?: AbortSignal) =>
+    api.get<Meaning>('/api/search-understand', { params: { text: text.trim().slice(0, 200), lang: language, heard: heard.join('|') || undefined }, signal });
+
+const PATIENCE_MS = 2200;
+
+/**
+ * Other words for what is being looked for ("自行车" → bicicleta, bici, bike). The search waits for
+ * them a moment, never longer: without them it still looks for the word itself.
+ */
+export const useSearchWords = (q: string) => {
+    const { language } = useLanguage();
+    const key = q ? `${language}:${q}` : '';
+    const { data, isError } = useQuery({
+        queryKey: meaningKey(language, q),
+        queryFn: ({ signal }) => fetchMeaning(q, language, [], signal),
+        enabled: !!q,
+        staleTime: Infinity,
+        gcTime: 60 * 60_000,
+        retry: false,
+    });
+    const [waitedFor, setWaitedFor] = useState('');
+    useEffect(() => {
+        if (!key) return;
+        const timer = setTimeout(() => setWaitedFor(key), PATIENCE_MS);
+        return () => clearTimeout(timer);
+    }, [key]);
+    return { words: data?.words ?? [], near: data?.near ?? [], ready: !q || !!data || isError || waitedFor === key };
+};
+
+export interface SmartPick { fits: string[]; best: string | null; why: string }
+const READ = 20;
+
+/** Reads the first results against what was asked: which really fit, which to open first and why. */
+export const useSmartPick = (value: Criteria, results: Product[], enabled: boolean) => {
+    const { language } = useLanguage();
+    const wanted = wantedInWords(value).slice(0, 200);
+    const ids = results.slice(0, READ).map(p => p.id).join(',');
+    const query = useQuery({
+        queryKey: ['smart-pick', language, wanted, ids],
+        queryFn: ({ signal }) => api.get<SmartPick>('/api/search-pick', { params: { text: wanted, lang: language, ids }, signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(16_000)]) : signal }),
+        enabled: enabled && !!wanted && !!ids,
+        staleTime: 30 * 60_000,
+        retry: false,
+    });
+    return { pick: query.data ?? null, thinking: query.isFetching && !query.data };
+};

@@ -135,7 +135,7 @@ export const createDispute = asyncHandler<AuthenticatedRequest>(async (req, res)
 });
 
 // Get User Orders (Buyer or Seller)
-const ORDER_PRODUCT_COLUMNS = 'products(id, title, images, price, currency, status)';
+const ORDER_PRODUCT_COLUMNS = 'products(id, title, title_es, title_en, title_zh, images, price, currency, status)';
 
 export const getUserOrders = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const userId = req.user!.id;

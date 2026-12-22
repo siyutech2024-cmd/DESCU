@@ -13,11 +13,13 @@ import type { BestPick, PickReason } from './bestPick';
 /** The result the assistant would open first, its reasons, and what is still worth asking. */
 export const BestPickCard: React.FC<{
     pick: BestPick;
+    /** The assistant's own reason, when it read the listings; otherwise the facts say it. */
+    why?: string;
     onOpen: (p: Product) => void;
     onAsk: (p: Product, question?: string) => void;
     saved: boolean;
     onSave: (p: Product) => void;
-}> = ({ pick, onOpen, onAsk, saved, onSave }) => {
+}> = ({ pick, why: said, onOpen, onAsk, saved, onSave }) => {
     const c = useCopy();
     const { language, t } = useLanguage();
     const { formatCurrency } = useRegion();
@@ -35,13 +37,13 @@ export const BestPickCard: React.FC<{
             case 'ships': return c('se puede enviar', 'can be shipped', '可以邮寄');
         }
     };
-    const why = reasons.map(say).join(language === 'zh' ? '，' : ', ') + (language === 'zh' ? '。' : '.');
-    const warning = !caution ? '' : caution.kind === 'too_cheap'
+    const why = said || reasons.map(say).join(language === 'zh' ? '，' : ', ') + (language === 'zh' ? '。' : '.');
+    const warning = said || !caution ? '' : caution.kind === 'too_cheap'
         ? c('Cuesta mucho menos que los demás. Revísalo en persona antes de pagar.', 'It costs far less than the others. See it in person before paying.', '比其他的便宜很多，付款前最好当面看货。')
         : caution.kind === 'old'
             ? c(`Lleva ${caution.months} meses publicado. Conviene preguntar si sigue disponible.`, `It was listed ${caution.months} months ago. Better ask if it is still available.`, `已经发布 ${caution.months} 个月了，最好先问问还在不在。`)
             : c('El anuncio no dice en qué estado está.', "The listing doesn't say what condition it is in.", '没有写成色。');
-    const question = !caution || caution.kind === 'too_cheap' ? undefined : caution.kind === 'old' ? c('Hola, ¿sigue disponible?', 'Hi, is it still available?', '你好，还在吗？') : c('Hola, ¿en qué estado está?', 'Hi, what condition is it in?', '你好，成色怎么样？');
+    const question = said || !caution || caution.kind === 'too_cheap' ? undefined : caution.kind === 'old' ? c('Hola, ¿sigue disponible?', 'Hi, is it still available?', '你好，还在吗？') : c('Hola, ¿en qué estado está?', 'Hi, what condition is it in?', '你好，成色怎么样？');
     const place = [isMeaningfulDistance(p.distance) ? formatDistance(p.distance) : '', p.town || p.city || ''].filter(Boolean).join(' · ');
 
     return (
@@ -76,5 +78,16 @@ export const BestPickCard: React.FC<{
                 </div>
             </div>
         </article>
+    );
+};
+
+/** Holds the card's place while the assistant reads the results. */
+export const BestPickThinking: React.FC<{ count: number }> = ({ count }) => {
+    const c = useCopy();
+    return (
+        <div role="status" className="flex min-h-[132px] flex-col justify-center rounded-[28px] bg-blush p-5 md:min-h-[180px] md:p-7">
+            <AgentLine className="animate-pulse motion-reduce:animate-none">{count === 1 ? c('Leyendo el anuncio por ti…', 'Reading the listing for you…', '正在帮你看这件…') : c(`Leyendo ${count} anuncios por ti…`, `Reading ${count} listings for you…`, `正在帮你看这 ${count} 件…`)}</AgentLine>
+            <p className="mt-1.5 text-[15px] leading-[22px] text-gray-700">{c('Te digo cuál vería primero y por qué.', "I'll tell you which one I'd look at first, and why.", '看完告诉你先看哪件，为什么。')}</p>
+        </div>
     );
 };

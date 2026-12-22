@@ -4,6 +4,10 @@ import { asyncHandler, parseBody, parseParams, HttpError, badRequest, conflict }
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { categoryVariants, CANONICAL_CATEGORIES } from '../domain/categories.js';
+import { parseQuery } from '../lib/http.js';
+import { callerAddress, withinLimit } from '../lib/limits.js';
+import { understand } from '../services/searchUnderstanding.js';
+import { pickListing } from '../services/searchPick.js';
 
 const filters = {
     q: z.string().trim().max(120),
@@ -68,6 +72,44 @@ export const interpret = asyncHandler<AuthenticatedRequest>(async (req, res) => 
     )
         throw new HttpError(422, 'Try keywords');
     res.json(valid.data);
+});
+
+const language = z.enum(['en', 'es', 'zh']).catch('es');
+const UnderstandQuery = z.object({
+    text: z.string().trim().min(1).max(200),
+    lang: language,
+    /** Other things the voice recognition heard, best first. */
+    heard: z.string().max(400).optional().transform((s) => (s ? s.split('|').map((x) => x.trim()).filter(Boolean).slice(0, 3) : [])),
+});
+
+/**
+ * GET /api/search-understand?text=&lang= — what a person means, for everybody (no account).
+ * The same text always means the same, so the CDN answers repeats.
+ */
+export const understandSearch = asyncHandler(async (req, res) => {
+    const { text, lang, heard } = parseQuery(UnderstandQuery, req.query);
+    if (!isAiConfigured()) throw new HttpError(503, 'AI unavailable');
+    if (!withinLimit(`understand:${callerAddress(req)}`, 60, 10 * 60_000)) throw new HttpError(429, 'Too many searches, try again later');
+    const meaning = await understand(text, lang, heard);
+    if (!meaning) throw new HttpError(422, 'Try keywords');
+    res.set('Cache-Control', 'public, max-age=600, s-maxage=604800, stale-while-revalidate=604800');
+    res.json(meaning);
+});
+
+const PickQuery = z.object({
+    text: z.string().trim().min(1).max(200),
+    lang: language,
+    ids: z.string().max(1200).transform((s) => s.split(',')).pipe(z.array(z.guid()).min(1).max(24)),
+});
+
+/** GET /api/search-pick?text=&lang=&ids= — which of these listings to open first, and why. */
+export const pickSearch = asyncHandler(async (req, res) => {
+    const { text, lang, ids } = parseQuery(PickQuery, req.query);
+    if (!isAiConfigured()) throw new HttpError(503, 'AI unavailable');
+    if (!withinLimit(`pick:${callerAddress(req)}`, 40, 10 * 60_000)) throw new HttpError(429, 'Too many searches, try again later');
+    const pick = await pickListing(text, lang, ids);
+    res.set('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
+    res.json(pick);
 });
 
 export const savedQuery = z

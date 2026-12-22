@@ -1,10 +1,12 @@
 import React from 'react';
+import { localTitle } from '@/lib/localTitle';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import type { Coordinates, Product, User } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
+import { useRegion } from '@/contexts/RegionContext';
 import { ApiError } from '@/lib/api/client';
 import { queryKeys } from '@/lib/queryClient';
 import { useBackNavigation } from '@/lib/useBackNavigation';
@@ -38,7 +40,8 @@ export const ProductPage: React.FC<ProductPageProps> = ({ origin, locate, onCont
     const navigate = useNavigate();
     const goBack = useBackNavigation('/');
     const c = useCopy();
-    const { formatPrice, language, t } = useLanguage();
+    const { language, t } = useLanguage();
+    const { formatCurrency } = useRegion();
     const listed = useListedProduct(id);
 
     const { data: row, isLoading, error, refetch } = useQuery({
@@ -52,9 +55,13 @@ export const ProductPage: React.FC<ProductPageProps> = ({ origin, locate, onCont
     const missing = !isLoading && !product;
     const gone = missing && (!error || (error instanceof ApiError && [400, 404, 410].includes(error.status)));
 
+    const name = localTitle(product, language);
+    const price = product ? formatCurrency(product.price, product.currency || 'MXN') : '';
+    const about = product ? (product[`description_${language}`] || product.description || '').slice(0, 120) : '';
+
     useSEO({
-        title: product ? `${product.title} - ${formatPrice(product.price)} | DESCU México` : 'DESCU',
-        description: product ? `${product.title} a solo ${formatPrice(product.price)} en DESCU. ${product.description?.substring(0, 120) || ''} Compra artículos de segunda mano cerca de ti en México.` : undefined,
+        title: product ? `${name} - ${price} | DESCU` : 'DESCU',
+        description: product ? c(`${name} por ${price} en DESCU. ${about} Compra artículos de segunda mano cerca de ti en México.`, `${name} for ${price} on DESCU. ${about} Buy second-hand items near you in Mexico.`, `${name}，${price}。${about} 在 DESCU 买身边的二手好物。`) : undefined,
         image: product?.images[0],
         product,
         noindex: gone,

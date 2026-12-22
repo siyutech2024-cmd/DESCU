@@ -7,6 +7,7 @@ import { autoCompleteOrders } from '../services/autoCompleteService.js';
 import { expirePromotions } from '../services/promotionService.js';
 import { purgeReviewedIdentityFiles } from '../services/verificationService.js';
 import { reconcilePendingPayments } from '../services/paymentReconcileService.js';
+import { fillMissingTranslations } from '../services/productTranslation.js';
 
 /**
  * Cron job handlers — triggered by an external scheduler holding CRON_SECRET
@@ -43,11 +44,13 @@ export const runAutoReview = asyncHandler(async (req, res) => {
     const stats = await autoReviewPendingProducts(CRON_REVIEW_BATCH);
     // Listings the rule check published while AI was down get their real AI audit now.
     const recheck = await recheckRuleApprovedProducts(10);
+    // Listings that went live without their translations get them now.
+    const translations = await fillMissingTranslations(12).catch(err => { console.error('[Cron] translations failed:', err); return null; });
     // Same payment safety net as the :30 job, so a missed payment is booked within half an hour.
     const reconcile = await reconcilePendingPayments(20).catch(err => { console.error('[Cron] reconcile failed:', err); return null; });
-    console.log('[Cron] Auto-review completed:', stats, 'recheck:', recheck, 'reconcile:', reconcile);
+    console.log('[Cron] Auto-review completed:', stats, 'recheck:', recheck, 'translations:', translations, 'reconcile:', reconcile);
 
-    res.json({ success: true, message: 'Auto-review completed', stats, recheck, reconcile, timestamp: new Date().toISOString() });
+    res.json({ success: true, message: 'Auto-review completed', stats, recheck, translations, reconcile, timestamp: new Date().toISOString() });
 });
 
 /**

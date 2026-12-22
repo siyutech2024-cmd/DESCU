@@ -85,12 +85,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
         [language]
     );
 
-    const formatPrice = useCallback(
-        (price: number) => (language === 'zh' ? `¥${price.toLocaleString()}` : `$${price.toLocaleString()}`),
-        [language]
-    );
-
-    const value = useMemo(() => ({ language, setLanguage, t, formatPrice }), [language, t, formatPrice]);
+    const value = useMemo(() => ({ language, setLanguage, t }), [language, t]);
 
     return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 };

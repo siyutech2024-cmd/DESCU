@@ -1,50 +1,80 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api/client';
 import { useLanguage } from '@/i18n';
 import { compressImage, fileToBase64 } from '@/services/utils';
-import { parseIntent, type Criteria } from './intent';
+import { isPlainThing, parseIntent, wishOf, type Criteria, type Wish } from './intent';
+import { fetchMeaning, meaningKey, type Meaning } from './understanding';
 
 export type IntentStatus = 'idle' | 'thinking' | 'reading' | 'unclear' | 'failed';
+export type Understood = Criteria & { kind: Wish };
+
+const criteriaOf = ({ q, wish, min_price, max_price, radius_km, delivery, sort }: Criteria): Criteria => ({
+    q, ...(wish ? { wish } : {}), ...(min_price ? { min_price } : {}), ...(max_price ? { max_price } : {}),
+    ...(radius_km ? { radius_km } : {}), ...(delivery ? { delivery } : {}), ...(sort ? { sort } : {}),
+});
 
 /**
- * Turns what somebody typed or photographed into search criteria. Plain words are read on the
- * device; longer sentences and photos go to the AI (signed-in people only, it costs money). The
- * numbers the device read itself always win over the AI's.
+ * Turns what somebody typed, said or photographed into what they mean. A plain name is a search
+ * already; a sentence goes to the assistant, and if that takes too long the device reads it itself.
+ * Photos need an account: they cost more to look at.
  */
-export const useSearchIntent = (signedIn: boolean) => {
+export const useSearchIntent = () => {
     const { language } = useLanguage();
+    const client = useQueryClient();
     const [status, setStatus] = useState<IntentStatus>('idle');
     const request = useRef(0);
-    useEffect(() => () => { request.current++; }, []);
+    const abort = useRef<AbortController | null>(null);
+    const forget = useCallback(() => { request.current++; abort.current?.abort(); abort.current = null; }, []);
+    useEffect(() => forget, [forget]);
 
     /** Forget whatever is in flight. */
-    const cancel = useCallback(() => { request.current++; setStatus('idle'); }, []);
+    const cancel = useCallback(() => { forget(); setStatus('idle'); }, [forget]);
+
+    /** null when it was cancelled. `heard` are other readings of the same speech. */
+    const understand = useCallback(async (text: string, heard: string[] = []): Promise<Understood | null> => {
+        const read = (): Understood => ({ kind: wishOf(text), ...parseIntent(text) });
+        if (isPlainThing(text)) { cancel(); return { kind: 'buy', q: text.trim() }; }
+
+        forget();
+        const id = request.current;
+        const control = new AbortController();
+        abort.current = control;
+        const timer = setTimeout(() => control.abort(), 8000);
+        setStatus('thinking');
+        try {
+            const meaning: Meaning = await fetchMeaning(text, language, heard, control.signal);
+            if (id !== request.current) return null;
+            // The results page asks for the other words of this thing: it already has them.
+            if (meaning.q) client.setQueryData(meaningKey(language, meaning.q), { ...meaning, kind: 'buy', wish: '' });
+            setStatus('idle');
+            return { kind: meaning.kind, ...criteriaOf(meaning) };
+        } catch {
+            if (id !== request.current) return null;
+            setStatus('idle');
+            return read();
+        } finally {
+            clearTimeout(timer);
+        }
+    }, [language, client, cancel, forget]);
 
     /** null when it was cancelled or the photo could not be read (see `status`). */
-    const understand = useCallback(async (text: string, photo?: File): Promise<Criteria | null> => {
-        const id = ++request.current;
-        const read = parseIntent(text);
-        const needsAi = signedIn && (!!photo || text.trim().split(/\s+/).length >= 4 || text.length > 12);
-        if (!needsAi) { setStatus('idle'); return read; }
-
-        setStatus(photo ? 'reading' : 'thinking');
+    const look = useCallback(async (photo: File): Promise<Criteria | null> => {
+        forget();
+        const id = request.current;
+        setStatus('reading');
         try {
-            const image = photo ? await fileToBase64(await compressImage(photo, 800, 0.74, 150)) : undefined;
-            const ai = await api.post<Criteria>('/api/search-intent', { text, image, language }, { auth: 'required' });
+            const image = await fileToBase64(await compressImage(photo, 800, 0.74, 150));
+            const seen = await api.post<Criteria>('/api/search-intent', { text: '', image, language }, { auth: 'required' });
             if (id !== request.current) return null;
             setStatus('idle');
-            return { ...ai, max_price: read.max_price ?? ai.max_price, radius_km: read.radius_km ?? ai.radius_km, delivery: read.delivery ?? ai.delivery };
+            return { q: seen.q };
         } catch (error) {
             if (id !== request.current) return null;
-            if (photo) {
-                setStatus(error instanceof ApiError && error.status === 422 ? 'unclear' : 'failed');
-                return null;
-            }
-            // Without the AI the words themselves still make a search.
-            setStatus('idle');
-            return read;
+            setStatus(error instanceof ApiError && error.status === 422 ? 'unclear' : 'failed');
+            return null;
         }
-    }, [language, signedIn]);
+    }, [language, forget]);
 
-    return { status, understand, cancel };
+    return { status, understand, look, cancel };
 };
