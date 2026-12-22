@@ -1,9 +1,10 @@
 import { supabase } from '../db/supabase.js';
 import { asyncHandler, notFound, parseBody, parseParams } from '../lib/http.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
-import { AdminMessageSchema, ConversationIdParamSchema } from '../schemas/admin.js';
+import { AdminMessageSchema, AiTestSchema, ConversationIdParamSchema } from '../schemas/admin.js';
 import { autoReviewPendingProducts } from '../services/auditService.js';
-import { isAiConfigured as isAnyAiConfigured, lastGeminiModel, geminiModelChain, discoveredOpenAiModels, openAiModels } from '../lib/gemini.js';
+import { understandWith } from '../services/searchUnderstanding.js';
+import { isAiConfigured as isAnyAiConfigured, lastGeminiModel, geminiModelChain, openAiModels, quickModels, servedModels } from '../lib/gemini.js';
 
 /**
  * Admin system endpoints: manual AI review trigger, AI/cron configuration status,
@@ -42,11 +43,24 @@ export const getAiStatus = asyncHandler<AdminRequest>(async (_req, res) => {
         models: geminiModelChain(),
         lastWorkingModel: lastGeminiModel(),
         openAiModels: openAiModels(),
-        openAiAvailableModels: discoveredOpenAiModels().slice(0, 200),
+        quickModels: quickModels(),
+        openAiAvailableModels: (await servedModels()).slice(0, 200),
         message: aiConfigured
             ? 'AI service is configured and ready'
             : 'GEMINI_API_KEY is not configured - AI review will not work',
     });
+});
+
+/** POST /api/admin/ai-test — one real question to one model: does it answer, how fast, what does it say. */
+export const testAiModel = asyncHandler<AdminRequest>(async (req, res) => {
+    const { model } = parseBody(AiTestSchema, req.body);
+    const start = Date.now();
+    try {
+        const answer = await understandWith(model, '想给八岁的女儿买个生日礼物，她喜欢画画，五百块以内', 'zh');
+        res.json({ model, ms: Date.now() - start, ok: !!answer, answer });
+    } catch (error) {
+        res.json({ model, ms: Date.now() - start, ok: false, problem: String((error as Error)?.message ?? error).slice(0, 200) });
+    }
 });
 
 /** POST /api/admin/conversations/:id/messages — admin posts a system message into a conversation. */

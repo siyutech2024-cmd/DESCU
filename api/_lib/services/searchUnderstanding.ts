@@ -76,6 +76,10 @@ export const cleanUnderstanding = (raw: unknown): Understanding | null => {
     return JSON.parse(JSON.stringify({ kind, q, words: q ? words : [], near: q ? near : [], wish, ...range, radius_km, delivery, sort })) as Understanding;
 };
 
+/** The same question to one model, without the cache: how fast it is and whether it understands. */
+export const understandWith = async (model: string, text: string, language: SpokenLanguage): Promise<Understanding | null> =>
+    cleanUnderstanding(await withTimeout(generateJson<unknown>({ contents: instruction(text, language, []), config: { temperature: 0 } }, 'quick', model), 20_000, 'The model'));
+
 const known = new Map<string, Understanding>();
 const KNOWN_MAX = 500;
 

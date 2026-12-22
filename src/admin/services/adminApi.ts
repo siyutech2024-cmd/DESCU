@@ -401,4 +401,14 @@ export const adminApi = {
     getStripeStatus: async () => {
         return apiRequest<AdminTypes.StripeStatus>('/api/admin/stripe-status');
     },
+
+    // ==================== AI 状态 ====================
+
+    getAiStatus: async () => {
+        return apiRequest<AdminTypes.AiStatus>('/api/admin/ai-status');
+    },
+
+    testAiModel: async (model: string) => {
+        return apiRequest<AdminTypes.AiTest>('/api/admin/ai-test', { method: 'POST', body: JSON.stringify({ model }) });
+    },
 };

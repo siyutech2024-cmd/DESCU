@@ -172,6 +172,18 @@ export interface StripeStatus {
     };
 }
 
+export interface AiStatus {
+    aiConfigured: boolean;
+    pendingReviewCount: number;
+    /** Models for photos, prices, reviews and replies, in order. */
+    openAiModels: string[];
+    /** Models for what somebody is waiting for: searches, translations, questions about an item. */
+    quickModels: string[];
+    openAiAvailableModels: string[];
+    lastWorkingModel: string | null;
+}
+export interface AiTest { model: string; ok: boolean; ms: number; problem?: string; answer?: { q: string; wish: string; words: string[]; max_price?: number } | null }
+
 // ==================== 批发 ====================
 
 export interface WholesaleInput {

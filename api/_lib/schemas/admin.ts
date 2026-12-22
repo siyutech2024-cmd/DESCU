@@ -19,6 +19,8 @@ export const CompletePayoutSchema = z.object({
 });
 export type CompletePayoutInput = z.infer<typeof CompletePayoutSchema>;
 
+export const AiTestSchema = z.object({ model: z.string().trim().min(1).max(100).regex(/^[\w./:@-]+$/) });
+
 export const AdminMessageSchema = z.object({
     text: z.string().trim().min(1, 'text is required').max(4000, 'Message too long'),
 });

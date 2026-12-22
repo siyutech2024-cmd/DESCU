@@ -115,7 +115,7 @@ export const discoveredOpenAiModels = (): string[] => discoveredModels;
 
 const discoverOpenAiModel = async (key: string): Promise<string | null> => {
     try {
-        const r = await fetch(`${openAiBaseUrl()}/models`, { headers: { Authorization: `Bearer ${key}` } });
+        const r = await fetch(`${openAiBaseUrl()}/models`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(6000) });
         if (!r.ok) return null;
         const body = await r.json() as { data?: { id?: string }[] };
         discoveredModels = (body.data ?? []).map(m => String(m.id ?? '')).filter(Boolean);
@@ -123,6 +123,13 @@ const discoverOpenAiModel = async (key: string): Promise<string | null> => {
     } catch {
         return null;
     }
+};
+
+/** Ids the endpoint serves, asked now (for the admin AI status). */
+export const servedModels = async (): Promise<string[]> => {
+    const key = openAiKey();
+    if (key) await discoverOpenAiModel(key);
+    return discoveredModels;
 };
 
 /**
@@ -171,7 +178,7 @@ const chat = async (key: string, model: string, messages: unknown[], settings: R
     return chat(key, model, messages, settings);
 };
 
-const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort: Effort): Promise<string> => {
+const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort: Effort, only?: string): Promise<string> => {
     const key = openAiKey();
     if (!key) throw new Error('OpenAI is not configured (OPENAI_API_KEY)');
     const config = (params.config ?? {}) as { responseMimeType?: string; responseSchema?: unknown; temperature?: number };
@@ -182,9 +189,9 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort:
     const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: toOpenAiContent(params.contents) }];
     let lastError: unknown = null;
     const tried = new Set<string>();
-    const wanted = effort === 'quick' ? quickModels() : openAiModels();
+    const wanted = only ? [only] : effort === 'quick' ? quickModels() : openAiModels();
     const served = wanted.filter(m => (missingUntil.get(m) ?? 0) < Date.now());
-    const candidates = [...(discoveredModel ? [discoveredModel] : []), ...(served.length ? served : wanted)];
+    const candidates = [...(discoveredModel && !only ? [discoveredModel] : []), ...(served.length ? served : wanted)];
     for (let i = 0; i < candidates.length; i++) {
         const model = candidates[i];
         if (tried.has(model)) continue;
@@ -202,7 +209,7 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort:
                 missingUntil.set(model, Date.now() + MISSING_MS);
                 if (discoveredModel === model) discoveredModel = null;
                 // Configured ids exhausted: ask the endpoint which models it actually serves.
-                if (i === candidates.length - 1 && !discoveredModel) {
+                if (i === candidates.length - 1 && !discoveredModel && !only) {
                     const found = await discoverOpenAiModel(key);
                     if (found && !tried.has(found)) { discoveredModel = found; candidates.push(found); }
                 }
@@ -213,7 +220,7 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort:
         const text = body.choices?.[0]?.message?.content;
         if (!text) { lastError = new Error(`Empty response from ${model}`); continue; }
         lastWorkingModel = `openai:${model}`;
-        if (!openAiModels().includes(model) && !quickModels().includes(model)) discoveredModel = model;
+        if (!only && !openAiModels().includes(model) && !quickModels().includes(model)) discoveredModel = model;
         return stripCodeFence(text);
     }
     throw lastError ?? new Error('No OpenAI-compatible model answered');
@@ -224,9 +231,10 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort:
  * Gemini first (model chain); if Gemini is not configured or fails for any reason (bad key,
  * quota, every model retired) and OPENAI_API_KEY is set, the same request goes to OpenAI.
  */
-export const generateText = async (params: Omit<GenerateParams, 'model'>, effort: Effort = 'normal'): Promise<string> => {
+/** `only`: this model or nothing (the admin's speed test). */
+export const generateText = async (params: Omit<GenerateParams, 'model'>, effort: Effort = 'normal', only?: string): Promise<string> => {
     let geminiError: unknown = null;
-    if (isGeminiConfigured()) {
+    if (isGeminiConfigured() && !only) {
         try {
             return await generateWithGemini(params);
         } catch (error) {
@@ -235,7 +243,7 @@ export const generateText = async (params: Omit<GenerateParams, 'model'>, effort
             console.warn('[AI] Gemini failed, falling back to OpenAI:', (error as Error)?.message ?? error);
         }
     }
-    if (isOpenAiConfigured()) return generateWithOpenAi(params, effort);
+    if (isOpenAiConfigured()) return generateWithOpenAi(params, effort, only);
     throw geminiError ?? new Error('No AI provider configured (GEMINI_API_KEY or OPENAI_API_KEY)');
 };
 
@@ -265,11 +273,11 @@ const generateWithGemini = async (params: Omit<GenerateParams, 'model'>): Promis
 };
 
 /** generateText + JSON.parse; asks for application/json output. */
-export const generateJson = async <T>(params: Omit<GenerateParams, 'model'>, effort: Effort = 'normal'): Promise<T> => {
+export const generateJson = async <T>(params: Omit<GenerateParams, 'model'>, effort: Effort = 'normal', only?: string): Promise<T> => {
     const text = await generateText({
         ...params,
         config: { responseMimeType: 'application/json', ...(params.config ?? {}) },
-    }, effort);
+    }, effort, only);
     return JSON.parse(text) as T;
 };
 

@@ -37,7 +37,7 @@ import {
     flagAdminMessage
 } from '../controllers/adminMessageController.js';
 import { completePayout, getPayoutQueue, markPayoutProcessing } from '../controllers/adminPayoutController.js';
-import { getAiStatus, sendAdminMessage, triggerAiReview } from '../controllers/adminSystemController.js';
+import { getAiStatus, sendAdminMessage, testAiModel, triggerAiReview } from '../controllers/adminSystemController.js';
 import { batchTranslateProducts, missingTranslations } from '../services/batchTranslateService.js';
 import { getStripeStatus } from '../controllers/adminStripeController.js';
 
@@ -90,6 +90,7 @@ router.post('/api/admin/settings/batch', requireAdmin, batchUpdateSettings);
 // Admin System (AI review + diagnostics)
 router.post('/api/admin/trigger-review', requireAdmin, triggerAiReview);
 router.get('/api/admin/ai-status', requireAdmin, getAiStatus);
+router.post('/api/admin/ai-test', requireAdmin, testAiModel);
 router.get('/api/admin/stripe-status', requireAdmin, getStripeStatus);
 router.get('/api/admin/batch-translate', requireAdmin, missingTranslations);
 router.post('/api/admin/batch-translate', requireAdmin, batchTranslateProducts);
