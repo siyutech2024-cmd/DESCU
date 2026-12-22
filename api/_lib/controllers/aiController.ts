@@ -3,7 +3,7 @@ import { HttpError, asyncHandler, parseBody } from '../lib/http.js';
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { AnalyzeImageSchema, PRODUCT_LANGUAGES } from '../schemas/products.js';
-import { CONDITION_GRADES, analysisPrompt, analysisSchema, cleanAnalysis, type AnalysisPart } from '../domain/listingAnalysis.js';
+import { CONDITION_GRADES, analysisPrompt, analysisSchema, cleanAnalysis, type AnalysisPart, type ListingAnalysis } from '../domain/listingAnalysis.js';
 import type { PriceRange } from '../domain/usedPrice.js';
 import { suggestUsedPrice } from '../services/comparablesService.js';
 
@@ -18,12 +18,14 @@ const getLanguageName = (lang: string): string => {
 
 /**
  * POST /api/analyze — photos → a listing draft with a second-hand price.
- * `part` asks for half of it, so the seller reads the text while the price is worked out:
- * "words" (title, description, category, condition) or "price". Without it both come at once, as
- * older app versions expect; `suggestedPrice` is the used price for them too.
+ *
+ * With `stream`, one JSON object per line as soon as it is known, in any order: the name, the
+ * description, the price; a part that failed says so ({"part":"text","failed":true}). Without it
+ * everything comes at once, as older app versions expect; `suggestedPrice` is the used price for
+ * them too.
  */
 export const analyzeImage = asyncHandler<AuthenticatedRequest>(async (req, res) => {
-    const { image, language, otherImages, note, currency, part } = parseBody(AnalyzeImageSchema, req.body);
+    const { image, language, otherImages, note, currency, stream } = parseBody(AnalyzeImageSchema, req.body);
 
     if (!isAiConfigured()) {
         // The listing form still works without AI: the seller fills the fields by hand.
@@ -33,33 +35,52 @@ export const analyzeImage = asyncHandler<AuthenticatedRequest>(async (req, res) 
     const photos = [image, ...otherImages].map(value => ({
         inlineData: { mimeType: value.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg', data: value.split(',').pop()! },
     }));
-    const look = (what: AnalysisPart) => generateJson<Record<string, unknown>>({
-        contents: { parts: [...photos, { text: analysisPrompt(what, { langName: getLanguageName(language || 'es'), currency, note }) }] },
-        config: { responseMimeType: 'application/json', responseSchema: analysisSchema(what) as never, temperature: 0.3 },
-    }, what === 'words' ? 'quick' : 'light');
+    const look = (part: AnalysisPart) => generateJson<Record<string, unknown>>({
+        contents: { parts: [...photos, { text: analysisPrompt(part, { langName: getLanguageName(language || 'es'), currency, note }) }] },
+        config: { responseMimeType: 'application/json', responseSchema: analysisSchema(part) as never, temperature: 0.3 },
+    }, part === 'worth' ? 'light' : 'quick');
+    const worthOf = async (analysis: ListingAnalysis) => {
+        const { title, itemName, estimate, suggestedPrice, newPrice, priceFactors, missingPhotos } = analysis;
+        const pricing = await suggestUsedPrice([title, itemName], estimate, { currency, excludeSellerId: req.user!.id });
+        // An asking price the seller dictated wins over any suggestion.
+        const dictated = /\d/.test(note) && suggestedPrice > 0;
+        return { suggestedPrice: dictated ? suggestedPrice : pricing?.mid ?? suggestedPrice, newPrice, priceFactors, missingPhotos, pricing };
+    };
+    const parts: Record<AnalysisPart, () => Promise<Record<string, unknown> | null>> = {
+        name: async () => {
+            const a = cleanAnalysis(await look('name'));
+            return a && { title: a.title, category: a.category, suggestedDeliveryType: a.suggestedDeliveryType, conditionGrade: a.conditionGrade };
+        },
+        text: async () => {
+            const a = cleanAnalysis({ title: '-', ...(await look('text')) });
+            return a?.description ? { description: a.description } : null;
+        },
+        worth: async () => {
+            const raw = await look('worth');
+            const a = cleanAnalysis({ ...raw, title: raw.itemName });
+            return a && worthOf(a);
+        },
+    };
+
+    if (stream) {
+        res.status(200).set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+        res.flushHeaders();
+        await Promise.all((Object.keys(parts) as AnalysisPart[]).map(async part => {
+            const found = await parts[part]().catch(error => { console.error(`AI Analysis failed (${part}):`, error); return null; });
+            res.write(JSON.stringify(found ? { part, ...found } : { part, failed: true }) + '\n');
+        }));
+        res.end();
+        return;
+    }
 
     // The upstream call can fail for many reasons (quota, safety block, malformed JSON); the
     // client only needs to know the analysis failed — the cause goes to the server log.
-    let data: Record<string, unknown>;
-    try {
-        const [worth, words] = await Promise.all([part === 'words' ? {} : look('worth'), part === 'price' ? {} : look('words')]);
-        data = { ...worth, ...words };
-    } catch (error) {
+    const [name, text, worth] = await Promise.all([parts.name(), parts.text(), parts.worth()]).catch(error => {
         console.error('AI Analysis failed:', error);
         throw new HttpError(500, 'Failed to analyze image');
-    }
-
-    const analysis = cleanAnalysis(part === 'price' ? { ...data, title: data.itemName } : data);
-    if (!analysis) throw new HttpError(500, 'Failed to analyze image');
-    const { title, description, category, suggestedDeliveryType, itemName, conditionGrade, estimate, suggestedPrice, newPrice, priceFactors, missingPhotos } = analysis;
-    const words = { title, description, category, suggestedDeliveryType, itemName, conditionGrade };
-    if (part === 'words') return res.json(words);
-
-    const pricing = await suggestUsedPrice([title, itemName], estimate, { currency, excludeSellerId: req.user!.id });
-    // An asking price the seller dictated wins over any suggestion.
-    const dictated = /\d/.test(note) && suggestedPrice > 0;
-    const worth = { suggestedPrice: dictated ? suggestedPrice : pricing?.mid ?? suggestedPrice, newPrice, priceFactors, missingPhotos, pricing };
-    res.json(part === 'price' ? worth : { ...words, ...worth });
+    });
+    if (!name || !text || !worth) throw new HttpError(500, 'Failed to analyze image');
+    res.json({ ...name, ...text, ...worth });
 });
 
 const PriceCheckSchema = z.object({

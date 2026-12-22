@@ -193,7 +193,7 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort:
     const config = (params.config ?? {}) as { responseMimeType?: string; responseSchema?: unknown; temperature?: number; mediaResolution?: string };
     const wantsJson = config.responseMimeType === 'application/json';
     const system = wantsJson
-        ? `Respond with a single JSON object only.${config.responseSchema ? ` It must match this schema: ${JSON.stringify(config.responseSchema)}` : ''}`
+        ? `Respond with a single JSON object only, written compactly: no line breaks or indentation.${config.responseSchema ? ` It must match this schema: ${JSON.stringify(config.responseSchema)}` : ''}`
         : undefined;
     const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: toOpenAiContent(params.contents, config.mediaResolution === 'MEDIA_RESOLUTION_LOW') }];
     let lastError: unknown = null;

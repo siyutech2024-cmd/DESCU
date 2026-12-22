@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { MediaResolution } from '@google/genai';
 import { supabase } from '../db/supabase.js';
-import { generateJson, isGeminiConfigured } from '../lib/gemini.js';
+import { generateJson } from '../lib/gemini.js';
 import { withTimeout } from '../lib/limits.js';
-import { isOwnPhoto, loadPhoto } from './listingInsightsService.js';
+import { showPhoto } from './listingInsightsService.js';
 import type { SpokenLanguage } from './searchUnderstanding.js';
 
 /**
@@ -49,13 +49,6 @@ export const readPick = (raw: unknown, ids: string[]): SearchPick => {
     const list = chosen ? [chosen, ...ids.filter((id, i) => id !== chosen && !not.includes(i + 1))] : [];
     const text = why.trim().replace(/\s+/g, ' ').slice(0, 260);
     return { fits: list, best: chosen && text ? chosen : null, why: chosen ? text : '' };
-};
-
-/** Our photos are public, so the model can fetch them itself; Gemini wants the bytes. */
-const showPhoto = async (url: string | undefined) => {
-    if (!isGeminiConfigured()) return url && isOwnPhoto(url) ? { fileData: { fileUri: url, mimeType: 'image/jpeg' } } : null;
-    const photo = await loadPhoto(url);
-    return photo && { inlineData: photo };
 };
 
 /** `look`: how it looks matters to them, so the first photos are looked at too. */

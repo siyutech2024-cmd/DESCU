@@ -16,7 +16,7 @@ import { hasCoords } from '@/features/location/places';
 import { parseIntent } from '@/features/discovery/intent';
 import type { SellSeed } from '@/features/composer/Composer';
 import { draftKey } from '@/features/products/listingDraft';
-import { checkUsedPrice, describePhotos, pricePhotos, type ListingWords, type ListingWorth } from '@/features/products/analyzeApi';
+import { checkUsedPrice, readPhotos, type ListingName, type ListingWorth } from '@/features/products/analyzeApi';
 import { CATEGORIES, categoryLabelKey, normalizeCategory } from '@/features/products/categories';
 import { photoRatio } from '@/features/products/photoRatio';
 import type { ApiProduct } from '@/features/products/productMapper';
@@ -83,6 +83,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         (['title', 'description', 'price', 'grade'] as const).filter(k => !!draft[k]).concat(draftIsEmpty(draft) ? [] : (['category', 'delivery'] as never[])),
     ));
     const job = useRef(0);
+    const textJob = useRef(0);
     const priceJob = useRef(0);
     const analyses = useRef(0);
     const uploaded = useRef(new Map<string, string>());
@@ -99,7 +100,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         if (lost) leave();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [lost]);
-    useEffect(() => () => { job.current++; priceJob.current++; }, []);
+    useEffect(() => () => { job.current++; textJob.current++; priceJob.current++; }, []);
 
     const patch = useCallback((p: Partial<Draft>) => setDraft(d => ({ ...d, ...p })), []);
     const change = (p: Partial<Draft>) => { for (const k of Object.keys(p)) mine.current.add(k as keyof Draft); patch(p); };
@@ -107,11 +108,10 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
     // ---------- What the photos show ----------
 
     const free = (k: keyof Draft) => !mine.current.has(k);
-    const applyWords = (r: ListingWords) => setDraft(d => {
+    const applyName = (r: ListingName) => setDraft(d => {
         const next: Draft = {
             ...d,
             title: free('title') ? r.title.slice(0, 200) : d.title,
-            description: free('description') ? r.description.slice(0, 5000) : d.description,
             category: free('category') ? normalizeCategory(r.category) : d.category,
             grade: free('grade') && r.conditionGrade ? r.conditionGrade : d.grade,
             delivery: free('delivery') && currency === 'MXN' && r.suggestedDeliveryType ? (r.suggestedDeliveryType as DeliveryType) : d.delivery,
@@ -134,28 +134,34 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         };
     });
 
-    /** Two looks at once: the text is ready first, the price while the seller reads it. */
+    /** Name first, then the text and the price while the seller reads it or moves on. */
     const analyze = async (photos: string[], note: string) => {
-        const id = ++job.current;
-        const priceId = ++priceJob.current;
+        const id = ++job.current, textId = ++textJob.current, priceId = ++priceJob.current;
         analyses.current++;
         setAnalyzing(true);
         setPricing(true);
         setFailed(false);
-        pricePhotos(photos, language, note, currency)
-            .then(r => { if (priceId === priceJob.current) applyWorth(r); })
-            .catch(() => undefined) // worked out from the title when the seller goes on
-            .finally(() => { if (priceId === priceJob.current) setPricing(false); });
-        try {
-            const result = await describePhotos(photos, language, note, currency);
-            if (id !== job.current) return;
-            if (!result || typeof result.title !== 'string' || typeof result.description !== 'string') throw new Error('Invalid response');
-            applyWords(result);
-        } catch {
-            if (id === job.current) setFailed(true);
-        } finally {
-            if (id === job.current) setAnalyzing(false);
-        }
+        const done = { name: false, worth: false };
+        const finish = (part: 'name' | 'worth', ok: boolean) => {
+            if (done[part]) return;
+            done[part] = true;
+            if (part === 'name' && id === job.current) { setFailed(!ok); setAnalyzing(false); }
+            // A price that failed is worked out from the title when the seller goes on.
+            if (part === 'worth' && priceId === priceJob.current) setPricing(false);
+        };
+        await readPhotos(photos, { language, note, currency }, found => {
+            if (found.part === 'text') {
+                if (!found.failed && textId === textJob.current) setDraft(d => (free('description') ? { ...d, description: found.description.slice(0, 5000) } : d));
+            } else if (found.part === 'worth') {
+                if (!found.failed && priceId === priceJob.current) applyWorth(found);
+                finish('worth', !found.failed);
+            } else {
+                if (!found.failed && id === job.current) applyName(found);
+                finish('name', !found.failed);
+            }
+        }).catch(() => undefined);
+        finish('name', false);
+        finish('worth', false);
     };
 
     const addPhotos = async (files: File[]) => {
@@ -192,6 +198,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
 
     const startOver = () => {
         job.current++;
+        textJob.current++;
         priceJob.current++;
         analyses.current = 0;
         mine.current.clear();
@@ -380,7 +387,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                         <button type="button" disabled={reading} aria-label={i === 0 ? t('modal.cover') : c('Usar como portada', 'Use as cover', '设为封面')} onClick={() => change({ photos: [src, ...draft.photos.filter((_, j) => j !== i)] })} className={`block aspect-square w-full overflow-hidden rounded-2xl border-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${i === 0 ? 'border-gray-900' : 'border-transparent'}`}>
                             <img src={src} alt="" className="h-full w-full object-cover" />
                         </button>
-                        <button type="button" disabled={reading} aria-label={c('Quitar foto', 'Remove photo', '删除照片')} onClick={() => { job.current++; setAnalyzing(false); change({ photos: draft.photos.filter((_, j) => j !== i) }); }} className="absolute -right-1.5 -top-1.5 grid h-9 w-9 place-items-center focus:outline-none">
+                        <button type="button" disabled={reading} aria-label={c('Quitar foto', 'Remove photo', '删除照片')} onClick={() => { job.current++; textJob.current++; setAnalyzing(false); change({ photos: draft.photos.filter((_, j) => j !== i) }); }} className="absolute -right-1.5 -top-1.5 grid h-9 w-9 place-items-center focus:outline-none">
                             <span className="grid h-6 w-6 place-items-center rounded-full bg-gray-900 text-white"><X size={14} strokeWidth={2.5} /></span>
                         </button>
                     </li>

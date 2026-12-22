@@ -1,11 +1,10 @@
-import { api } from '@/lib/api/client';
+import { api, apiLines } from '@/lib/api/client';
 import type { Language } from '@/types';
 import type { UsedPrice } from '../../../api/_lib/domain/usedPrice';
 
 /** What the photos show (POST /api/analyze, see api/_lib/controllers/aiController.ts). */
-export interface ListingWords {
+export interface ListingName {
     title: string;
-    description: string;
     /** lowercase: electronics | furniture | clothing | books | sports | vehicles | real_estate | services | other */
     category: string;
     suggestedDeliveryType?: 'meetup' | 'shipping' | 'both';
@@ -19,12 +18,36 @@ export interface ListingWorth {
     missingPhotos?: { what: string; why: string }[];
     pricing?: UsedPrice | null;
 }
+export type PhotoFinding =
+    | ({ part: 'name'; failed?: undefined } & ListingName)
+    | { part: 'text'; failed?: undefined; description: string }
+    | ({ part: 'worth'; failed?: undefined } & ListingWorth)
+    | { part: 'name' | 'text' | 'worth'; failed: true };
 
-const analyze = <T>(part: 'words' | 'price') => ([image, ...otherImages]: string[], language: Language, note = '', currency = 'MXN') =>
-    api.post<T>('/api/analyze', { image, language, otherImages, note, currency, part }, { auth: 'required' });
-/** The AI key lives server-side only. Both can be asked for at the same time. */
-export const describePhotos = analyze<ListingWords>('words');
-export const pricePhotos = analyze<ListingWorth>('price');
+/** A smaller copy for reading: it leaves a phone much faster than the photo of the listing. */
+const readingCopy = (src: string, side: number): Promise<string> =>
+    new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => {
+            const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.naturalWidth * k);
+            canvas.height = Math.round(img.naturalHeight * k);
+            const g = canvas.getContext('2d');
+            if (!g) { resolve(src); return; }
+            g.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const copy = canvas.toDataURL('image/jpeg', 0.74);
+            resolve(copy.length < src.length ? copy : src);
+        };
+        img.onerror = () => resolve(src);
+        img.src = src;
+    });
+
+/** Name, description and price of the item in the photos, each handed over as soon as it is known. */
+export const readPhotos = async (photos: string[], { language, note = '', currency = 'MXN' }: { language: Language; note?: string; currency?: string }, onFound: (found: PhotoFinding) => void): Promise<void> => {
+    const [image, ...otherImages] = await Promise.all(photos.map((p, i) => readingCopy(p, i === 0 ? 1100 : 800)));
+    await apiLines<PhotoFinding>('/api/analyze', { method: 'POST', body: { image, otherImages, language, note, currency, stream: true }, auth: 'required' }, onFound);
+};
 
 /** Second-hand price for an item described in words. */
 export const checkUsedPrice = (input: { title: string; conditionGrade?: string; currency: string; productId?: string }) =>

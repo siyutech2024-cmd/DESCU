@@ -63,18 +63,7 @@ const extractErrorMessage = (status: number, body: unknown): string => {
     return `Request failed with status ${status}`;
 };
 
-/**
- * Typed fetch wrapper for the DESCU API.
- *
- * - Prefixes `API_BASE_URL`
- * - Serialises JSON bodies
- * - Attaches the Supabase bearer token according to `auth`
- * - Throws `ApiError` for non-2xx responses (message taken from `{ error | message }`)
- * - Returns parsed JSON (or `undefined` for empty responses)
- */
-export async function apiFetch<T = unknown>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-    const { method = 'GET', body, params, auth = 'none', headers = {}, signal } = options;
-
+const send = async (path: string, { method = 'GET', body, params, auth = 'none', headers = {}, signal }: ApiRequestOptions): Promise<Response> => {
     const requestHeaders: Record<string, string> = { ...headers };
 
     if (auth !== 'none') {
@@ -92,13 +81,11 @@ export async function apiFetch<T = unknown>(path: string, options: ApiRequestOpt
         payload = JSON.stringify(body);
     }
 
-    const response = await fetch(`${API_BASE_URL}${path}${buildQuery(params)}`, {
-        method,
-        headers: requestHeaders,
-        body: payload,
-        signal,
-    });
+    return fetch(`${API_BASE_URL}${path}${buildQuery(params)}`, { method, headers: requestHeaders, body: payload, signal });
+};
 
+/** The parsed body; throws ApiError for non-2xx answers. */
+const read = async (response: Response): Promise<unknown> => {
     const text = await response.text();
     let data: unknown = undefined;
     if (text) {
@@ -108,12 +95,44 @@ export async function apiFetch<T = unknown>(path: string, options: ApiRequestOpt
             data = text;
         }
     }
-
     if (!response.ok) {
         throw new ApiError(response.status, extractErrorMessage(response.status, data), data);
     }
+    return data;
+};
 
-    return data as T;
+/**
+ * Typed fetch wrapper for the DESCU API.
+ *
+ * - Prefixes `API_BASE_URL`
+ * - Serialises JSON bodies
+ * - Attaches the Supabase bearer token according to `auth`
+ * - Throws `ApiError` for non-2xx responses (message taken from `{ error | message }`)
+ * - Returns parsed JSON (or `undefined` for empty responses)
+ */
+export async function apiFetch<T = unknown>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+    return await read(await send(path, options)) as T;
+}
+
+/** For answers with one JSON object per line: each is handed over as soon as it arrives. */
+export async function apiLines<T>(path: string, options: ApiRequestOptions, onLine: (line: T) => void): Promise<void> {
+    const response = await send(path, options);
+    if (!response.ok) { await read(response); return; }
+    let rest = '';
+    const take = (text: string, last = false) => {
+        const lines = (rest + text).split('\n');
+        rest = last ? '' : lines.pop() ?? '';
+        for (const line of lines) if (line.trim()) onLine(JSON.parse(line) as T);
+    };
+    const reader = response.body?.getReader();
+    if (!reader) { take(await response.text(), true); return; }
+    const decoder = new TextDecoder();
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        take(decoder.decode(value, { stream: true }));
+    }
+    take(decoder.decode(), true);
 }
 
 export const api = {
