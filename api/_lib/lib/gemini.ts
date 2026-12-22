@@ -75,17 +75,17 @@ export const isOpenAiConfigured = (): boolean => !!openAiKey();
 /** Any provider usable. */
 export const isAiConfigured = (): boolean => isGeminiConfigured() || isOpenAiConfigured();
 
-type OpenAiPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+type OpenAiPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail?: 'low' } };
 
-/** Gemini-style `contents` → one OpenAI user message. */
-export const toOpenAiContent = (contents: unknown): OpenAiPart[] => {
+/** Gemini-style `contents` → one OpenAI user message. `coarse`: a small version of each photo is enough. */
+export const toOpenAiContent = (contents: unknown, coarse = false): OpenAiPart[] => {
     if (typeof contents === 'string') return [{ type: 'text', text: contents }];
     const parts = (contents as { parts?: unknown[] } | null)?.parts ?? [];
     return parts.flatMap((part): OpenAiPart[] => {
         const p = part as { text?: string; inlineData?: { mimeType?: string; data?: string } };
         if (typeof p.text === 'string') return [{ type: 'text', text: p.text }];
         if (p.inlineData?.data) {
-            return [{ type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType || 'image/jpeg'};base64,${p.inlineData.data}` } }];
+            return [{ type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType || 'image/jpeg'};base64,${p.inlineData.data}`, ...(coarse ? { detail: 'low' as const } : {}) } }];
         }
         return [];
     });
@@ -144,12 +144,16 @@ export const servedModels = async (): Promise<string[]> => {
  */
 export type Effort = 'quick' | 'light' | 'normal';
 
-/** Models for quick tasks: OPENAI_FAST_MODEL, else the lighter sibling of the configured one (…-luna, or …-terra on a gateway). */
+/**
+ * Models for quick tasks: OPENAI_FAST_MODEL, else the small sibling of the configured one (…-luna).
+ * Gateways have no small ones, and there the flagship without thinking answers first (measured from
+ * the back office: 2.9 s against 3.5 to 6 s for the others).
+ */
 export const quickModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
     const own = (env.OPENAI_FAST_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean);
     const configured = openAiModels(env);
-    const lighter = isGateway(env) ? '-terra' : '-luna';
-    return [...new Set([...own, ...configured.map(m => m.replace(/-(?:sol|terra)$/, lighter)), ...configured])];
+    const small = isGateway(env) ? [] : configured.map(m => m.replace(/-(?:sol|terra)$/, '-luna'));
+    return [...new Set([...own, ...small, ...configured])];
 };
 
 /** The model's own word for it; undefined when it has no such setting. */
@@ -185,12 +189,12 @@ const chat = async (key: string, model: string, messages: unknown[], settings: R
 const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort: Effort, only?: string): Promise<string> => {
     const key = openAiKey();
     if (!key) throw new Error('OpenAI is not configured (OPENAI_API_KEY)');
-    const config = (params.config ?? {}) as { responseMimeType?: string; responseSchema?: unknown; temperature?: number };
+    const config = (params.config ?? {}) as { responseMimeType?: string; responseSchema?: unknown; temperature?: number; mediaResolution?: string };
     const wantsJson = config.responseMimeType === 'application/json';
     const system = wantsJson
         ? `Respond with a single JSON object only.${config.responseSchema ? ` It must match this schema: ${JSON.stringify(config.responseSchema)}` : ''}`
         : undefined;
-    const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: toOpenAiContent(params.contents) }];
+    const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: toOpenAiContent(params.contents, config.mediaResolution === 'MEDIA_RESOLUTION_LOW') }];
     let lastError: unknown = null;
     const tried = new Set<string>();
     const wanted = only ? [only] : effort === 'quick' ? quickModels() : openAiModels();

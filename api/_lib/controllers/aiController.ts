@@ -3,7 +3,7 @@ import { HttpError, asyncHandler, parseBody } from '../lib/http.js';
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { AnalyzeImageSchema, PRODUCT_LANGUAGES } from '../schemas/products.js';
-import { ANALYSIS_SCHEMA, CONDITION_GRADES, analysisPrompt, cleanAnalysis } from '../domain/listingAnalysis.js';
+import { CONDITION_GRADES, analysisPrompt, analysisSchema, cleanAnalysis, type AnalysisPart } from '../domain/listingAnalysis.js';
 import type { PriceRange } from '../domain/usedPrice.js';
 import { suggestUsedPrice } from '../services/comparablesService.js';
 
@@ -18,51 +18,48 @@ const getLanguageName = (lang: string): string => {
 
 /**
  * POST /api/analyze — photos → a listing draft with a second-hand price.
- * The first five fields of the answer are what older app versions read; `suggestedPrice` is the
- * used price for them too.
+ * `part` asks for half of it, so the seller reads the text while the price is worked out:
+ * "words" (title, description, category, condition) or "price". Without it both come at once, as
+ * older app versions expect; `suggestedPrice` is the used price for them too.
  */
 export const analyzeImage = asyncHandler<AuthenticatedRequest>(async (req, res) => {
-    const { image, language, otherImages, note, currency } = parseBody(AnalyzeImageSchema, req.body);
+    const { image, language, otherImages, note, currency, part } = parseBody(AnalyzeImageSchema, req.body);
 
     if (!isAiConfigured()) {
         // The listing form still works without AI: the seller fills the fields by hand.
         throw new HttpError(503, 'AI analysis is temporarily unavailable');
     }
 
+    const photos = [image, ...otherImages].map(value => ({
+        inlineData: { mimeType: value.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg', data: value.split(',').pop()! },
+    }));
+    const look = (what: AnalysisPart) => generateJson<Record<string, unknown>>({
+        contents: { parts: [...photos, { text: analysisPrompt(what, { langName: getLanguageName(language || 'es'), currency, note }) }] },
+        config: { responseMimeType: 'application/json', responseSchema: analysisSchema(what) as never, temperature: 0.3 },
+    }, what === 'words' ? 'quick' : 'light');
+
     // The upstream call can fail for many reasons (quota, safety block, malformed JSON); the
     // client only needs to know the analysis failed — the cause goes to the server log.
-    let data: unknown;
+    let data: Record<string, unknown>;
     try {
-        data = await generateJson({
-            contents: {
-                parts: [
-                    ...[image, ...otherImages].map(value => ({
-                        inlineData: {
-                            mimeType: value.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg',
-                            data: value.split(',').pop()!,
-                        },
-                    })),
-                    { text: analysisPrompt({ langName: getLanguageName(language || 'es'), currency, note }) },
-                ],
-            },
-            config: {
-                responseMimeType: 'application/json',
-                responseSchema: ANALYSIS_SCHEMA as never,
-                temperature: 0.3,
-            },
-        }, 'light');
+        const [worth, words] = await Promise.all([part === 'words' ? {} : look('worth'), part === 'price' ? {} : look('words')]);
+        data = { ...worth, ...words };
     } catch (error) {
         console.error('AI Analysis failed:', error);
         throw new HttpError(500, 'Failed to analyze image');
     }
 
-    const analysis = cleanAnalysis(data);
+    const analysis = cleanAnalysis(part === 'price' ? { ...data, title: data.itemName } : data);
     if (!analysis) throw new HttpError(500, 'Failed to analyze image');
-    const { estimate, ...listing } = analysis;
-    const pricing = await suggestUsedPrice([listing.title, listing.itemName], estimate, { currency, excludeSellerId: req.user!.id });
+    const { title, description, category, suggestedDeliveryType, itemName, conditionGrade, estimate, suggestedPrice, newPrice, priceFactors, missingPhotos } = analysis;
+    const words = { title, description, category, suggestedDeliveryType, itemName, conditionGrade };
+    if (part === 'words') return res.json(words);
+
+    const pricing = await suggestUsedPrice([title, itemName], estimate, { currency, excludeSellerId: req.user!.id });
     // An asking price the seller dictated wins over any suggestion.
-    const dictated = /\d/.test(note) && listing.suggestedPrice > 0;
-    res.json({ ...listing, suggestedPrice: dictated ? listing.suggestedPrice : pricing?.mid ?? listing.suggestedPrice, pricing });
+    const dictated = /\d/.test(note) && suggestedPrice > 0;
+    const worth = { suggestedPrice: dictated ? suggestedPrice : pricing?.mid ?? suggestedPrice, newPrice, priceFactors, missingPhotos, pricing };
+    res.json(part === 'price' ? worth : { ...words, ...worth });
 });
 
 const PriceCheckSchema = z.object({

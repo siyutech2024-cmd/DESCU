@@ -81,14 +81,15 @@ const PickQuery = z.object({
     text: z.string().trim().min(1).max(200),
     lang: language,
     ids: z.string().max(1200).transform((s) => s.split(',')).pipe(z.array(z.guid()).min(1).max(24)),
+    look: z.literal('1').optional().catch(undefined),
 });
 
-/** GET /api/search-pick?text=&lang=&ids= — which of these listings to open first, and why. */
+/** GET /api/search-pick?text=&lang=&ids=&look=1 — which of these listings to open first, and why. */
 export const pickSearch = asyncHandler(async (req, res) => {
-    const { text, lang, ids } = parseQuery(PickQuery, req.query);
+    const { text, lang, ids, look } = parseQuery(PickQuery, req.query);
     if (!isAiConfigured()) throw new HttpError(503, 'AI unavailable');
     if (!withinLimit(`pick:${callerAddress(req)}`, 40, 10 * 60_000)) throw new HttpError(429, 'Too many searches, try again later');
-    const pick = await pickListing(text, lang, ids);
+    const pick = await pickListing(text, lang, ids, !!look);
     res.set('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
     res.json(pick);
 });

@@ -95,9 +95,10 @@ export const MarketplaceApp: React.FC = () => {
         if (!origin) openPlace();
         else if (city) navigate('/'); // "Near me" is no longer a page about one city.
     };
+    const home = pathname === '/' || !!landing;
     const feed = useProducts(origin, city
         ? { sort: criteria.sort && criteria.sort !== 'nearest' ? criteria.sort : 'newest', category, near: { latitude: city.lat, longitude: city.lng }, radius_km: city.km, country: 'MX' }
-        : { ...criteria, category, near: origin, country: region === 'Global' ? undefined : region });
+        : { ...criteria, category, near: origin, country: region === 'Global' ? undefined : region, enabled: home });
     const { filteredProducts } = useProductFilters(feed.products, origin);
 
     const { favorites, toggleFavorite } = useFavorites();
@@ -146,7 +147,6 @@ export const MarketplaceApp: React.FC = () => {
     // ---------- The text field ----------
 
     const searching = pathname === '/buscar';
-    const home = pathname === '/' || !!landing;
     const goSearch = (value: Criteria, cat = 'all') => {
         navigate(searchPath(value, cat));
         if (!origin && (value.radius_km || value.sort === 'nearest')) openPlace();

@@ -45,7 +45,7 @@ describe('how much a task may think', () => {
         expect(quickModels()).toEqual(['gpt-5.6-luna', 'gpt-5.6-sol']);
         expect(quickModels({ OPENAI_FAST_MODEL: 'x', OPENAI_MODEL: 'gpt-4o-mini' } as any)).toEqual(['x', 'gpt-4o-mini']);
         const gateway = { OPENAI_BASE_URL: 'https://gateway.example/v1' } as any;
-        expect([openAiModels(gateway), quickModels(gateway)]).toEqual([['gpt-5.6-sol', 'gpt-5.6-terra'], ['gpt-5.6-terra', 'gpt-5.6-sol']]);
+        expect([openAiModels(gateway), quickModels(gateway)]).toEqual([['gpt-5.6-sol', 'gpt-5.6-terra'], ['gpt-5.6-sol', 'gpt-5.6-terra']]);
         expect(openAiModels({} as any)).toEqual(['gpt-4o-mini']);
         expect(pickModel(['text-embedding-3', 'gpt-7-nova'])).toBe('gpt-7-nova');
         expect(['gpt-5.6-sol', 'gpt-5-mini', 'gpt-4o-mini'].map(m => reasoningFor(m, 'quick'))).toEqual(['none', 'minimal', undefined]);

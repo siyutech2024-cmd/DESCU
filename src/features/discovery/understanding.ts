@@ -63,7 +63,7 @@ export const useSmartPick = (value: Criteria, results: Product[], enabled: boole
     const ids = results.slice(0, READ).map(p => p.id).join(',');
     const query = useQuery({
         queryKey: ['smart-pick', language, wanted, ids],
-        queryFn: ({ signal }) => api.get<SmartPick>('/api/search-pick', { params: { text: wanted, lang: language, ids }, signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(16_000)]) : signal }),
+        queryFn: ({ signal }) => api.get<SmartPick>('/api/search-pick', { params: { text: wanted, lang: language, ids, look: value.wish ? 1 : undefined }, signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(16_000)]) : signal }),
         enabled: enabled && !!wanted && !!ids,
         staleTime: 30 * 60_000,
         retry: false,

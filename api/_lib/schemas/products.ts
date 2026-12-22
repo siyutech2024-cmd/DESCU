@@ -80,6 +80,7 @@ export const AnalyzeImageSchema = z.object({
     note:z.string().max(500).default(''),
     image: z.string().min(1, 'Image data is required').max(15_000_000),
     language: z.enum(PRODUCT_LANGUAGES).optional().catch(undefined),
+    part: z.enum(['words', 'price']).optional(),
 });
 export type AnalyzeImageInput = z.infer<typeof AnalyzeImageSchema>;
 

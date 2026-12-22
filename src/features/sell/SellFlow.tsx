@@ -16,7 +16,7 @@ import { hasCoords } from '@/features/location/places';
 import { parseIntent } from '@/features/discovery/intent';
 import type { SellSeed } from '@/features/composer/Composer';
 import { draftKey } from '@/features/products/listingDraft';
-import { analyzeProductImage, checkUsedPrice, type ProductAnalysis } from '@/features/products/analyzeApi';
+import { checkUsedPrice, describePhotos, pricePhotos, type ListingWords, type ListingWorth } from '@/features/products/analyzeApi';
 import { CATEGORIES, categoryLabelKey, normalizeCategory } from '@/features/products/categories';
 import { photoRatio } from '@/features/products/photoRatio';
 import type { ApiProduct } from '@/features/products/productMapper';
@@ -106,12 +106,8 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
 
     // ---------- What the photos show ----------
 
-    const applyAnalysis = (r: ProductAnalysis) => setDraft(d => {
-        const free = (k: keyof Draft) => !mine.current.has(k);
-        const factors = (r.priceFactors ?? []).map(f => ({ ...f, on: f.seen }));
-        const suggested = r.pricing ? priceFor(d.pace ?? 'fair', r.pricing) : Number(r.suggestedPrice) || 0;
-        // The seller said a price in the note: that one stands.
-        const dictated = /\d/.test(d.note) && Number(r.suggestedPrice) > 0 && r.suggestedPrice !== r.pricing?.mid;
+    const free = (k: keyof Draft) => !mine.current.has(k);
+    const applyWords = (r: ListingWords) => setDraft(d => {
         const next: Draft = {
             ...d,
             title: free('title') ? r.title.slice(0, 200) : d.title,
@@ -119,26 +115,42 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
             category: free('category') ? normalizeCategory(r.category) : d.category,
             grade: free('grade') && r.conditionGrade ? r.conditionGrade : d.grade,
             delivery: free('delivery') && currency === 'MXN' && r.suggestedDeliveryType ? (r.suggestedDeliveryType as DeliveryType) : d.delivery,
+        };
+        // The price of these photos is on its way, for the item as it is named now.
+        return { ...next, pricedFor: pricingKey(next) };
+    });
+    const applyWorth = (r: ListingWorth) => setDraft(d => {
+        const suggested = r.pricing ? priceFor(d.pace ?? 'fair', r.pricing) : Number(r.suggestedPrice) || 0;
+        // The seller said a price in the note: that one stands.
+        const dictated = /\d/.test(d.note) && Number(r.suggestedPrice) > 0 && r.suggestedPrice !== r.pricing?.mid;
+        return {
+            ...d,
             price: free('price') && (dictated || suggested > 0) ? String(dictated ? r.suggestedPrice : suggested) : d.price,
             pace: dictated ? null : d.pace,
             pricing: r.pricing ?? null,
             newPrice: r.newPrice ?? null,
-            factors,
+            factors: (r.priceFactors ?? []).map(f => ({ ...f, on: f.seen })),
             photoTips: r.missingPhotos ?? [],
         };
-        return { ...next, pricedFor: r.pricing ? pricingKey(next) : '' };
     });
 
+    /** Two looks at once: the text is ready first, the price while the seller reads it. */
     const analyze = async (photos: string[], note: string) => {
         const id = ++job.current;
+        const priceId = ++priceJob.current;
         analyses.current++;
         setAnalyzing(true);
+        setPricing(true);
         setFailed(false);
+        pricePhotos(photos, language, note, currency)
+            .then(r => { if (priceId === priceJob.current) applyWorth(r); })
+            .catch(() => undefined) // worked out from the title when the seller goes on
+            .finally(() => { if (priceId === priceJob.current) setPricing(false); });
         try {
-            const result = await analyzeProductImage(photos[0], language, photos.slice(1), note, currency);
+            const result = await describePhotos(photos, language, note, currency);
             if (id !== job.current) return;
             if (!result || typeof result.title !== 'string' || typeof result.description !== 'string') throw new Error('Invalid response');
-            applyAnalysis(result);
+            applyWords(result);
         } catch {
             if (id === job.current) setFailed(true);
         } finally {
@@ -185,6 +197,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         mine.current.clear();
         uploaded.current.clear();
         setAnalyzing(false);
+        setPricing(false);
         setFailed(false);
         setDraft(emptyDraft);
         latest.current = emptyDraft;
@@ -274,7 +287,8 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
     const leavePhotos = () => {
         job.current++;
         setAnalyzing(false);
-        if (user && draft.pricedFor !== pricingKey(draft)) void priceIt(draft);
+        // Named or graded differently from what the photos were priced for, or never priced.
+        if (user && (draft.pricedFor !== pricingKey(draft) || (!draft.pricing && !pricing))) void priceIt(draft);
         next();
     };
 
@@ -415,20 +429,6 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                 )}
             </div>
 
-            {!analyzing && draft.photoTips.length > 0 && draft.photos.length < MAX_PHOTOS && (
-                <section className="mt-7">
-                    <AgentLine>{c('Con estas fotos calculo mejor', 'With these photos I can price it better', '补上这些照片，我估得更准')}</AgentLine>
-                    <ul className="mt-3 border-b border-gray-200">
-                        {draft.photoTips.map(tip => (
-                            <li key={tip.what} className="flex min-h-[66px] items-center gap-3 border-t border-gray-200 py-2">
-                                <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold first-letter:uppercase">{tip.what}</span><span className="block text-[13px] text-gray-500 first-letter:uppercase">{tip.why}</span></span>
-                                <Button size="sm" variant="subtle" onClick={() => (phone ? takePhoto() : gallery.current?.click())}>{phone ? c('Tomar', 'Take', '拍一张') : c('Subir', 'Upload', '上传')}</Button>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            )}
-
             <div className="mt-7">
                 <label htmlFor="sell-note" className="block text-base font-bold">{c('¿Algo que no se vea?', 'Anything the photos don’t show?', '照片里看不出来的？')}</label>
                 <div className="mt-2 flex items-center rounded-full bg-gray-100 pl-4 pr-1 focus-within:ring-2 focus-within:ring-brand-300">
@@ -446,6 +446,20 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                 </div>
                 {draft.note.trim() && !analyzing && <Button size="sm" variant="agent" className="mt-2.5" onClick={applyNote}>{user ? c('Tenerlo en cuenta', 'Take it into account', '算进去') : c('Añadir al texto', 'Add to the text', '加到介绍里')}</Button>}
             </div>
+
+            {!analyzing && draft.photoTips.length > 0 && draft.photos.length < MAX_PHOTOS && (
+                <section className="mt-7">
+                    <AgentLine>{c('Con estas fotos calculo mejor', 'With these photos I can price it better', '补上这些照片，我估得更准')}</AgentLine>
+                    <ul className="mt-3 border-b border-gray-200">
+                        {draft.photoTips.map(tip => (
+                            <li key={tip.what} className="flex min-h-[66px] items-center gap-3 border-t border-gray-200 py-2">
+                                <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold first-letter:uppercase">{tip.what}</span><span className="block text-[13px] text-gray-500 first-letter:uppercase">{tip.why}</span></span>
+                                <Button size="sm" variant="subtle" onClick={() => (phone ? takePhoto() : gallery.current?.click())}>{phone ? c('Tomar', 'Take', '拍一张') : c('Subir', 'Upload', '上传')}</Button>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
         </>
     );
 
