@@ -78,12 +78,12 @@ if [ -z "$PHONE" ]; then
   if [ -z "$NAME" ]; then
     IMAGE="$(cd "$SDK/system-images" 2>/dev/null && ls -d android-*/google*/* 2>/dev/null | sort -V | tail -1)"
     [ -n "$IMAGE" ] || { echo "  Android Studio 里没有模拟器，也没有下载系统镜像，跳过试用。"; exit 0; }
-    echo "  临时建一台模拟器（$IMAGE），用完会删掉"
+    echo "  临时建一台模拟器（${IMAGE}），用完会删掉"
     make_phone "$IMAGE"
     export ANDROID_AVD_HOME="$OWN"
     NAME=descu
   fi
-  echo "  正在启动模拟器 $NAME（在后台，不会弹出窗口）"
+  echo "  正在启动模拟器 ${NAME}（在后台，不会弹出窗口）"
   "$EMULATOR" -avd "$NAME" -no-window -no-audio -no-boot-anim -no-snapshot >"$OUT/emulator.log" 2>&1 &
   STARTED=$!
 fi
