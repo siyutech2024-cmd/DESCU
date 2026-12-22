@@ -26,6 +26,7 @@ import { openInMapsUrl } from '@/features/location/places';
 import { AgentLine, Button, Chip, IconButton, LinkRow } from '@/components/ui/primitives';
 import { getOptimizedImageUrl } from '@/services/imageOptimizer';
 import { useAssistants } from '@/features/assistant/useAssistants';
+import { DELETED_NAME } from '../../../../api/_lib/domain/account';
 import { useBlock } from '../useBlock';
 import { useHiddenChats } from '../useHiddenChats';
 import { OrderStatusMessage } from './OrderStatusMessage';
@@ -275,6 +276,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
   };
 
   const { isBlocked, setBlocked, busy: isBlocking } = useBlock(currentUser.id, conversation.otherUser.id);
+  const gone = conversation.otherUser.name === DELETED_NAME;
   const changeBlock = async (block: boolean) => {
     if (isBlocking) return;
     try {
@@ -430,7 +432,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
               </Button>
             </>
           )}
-          {canBuy && product && !isBlocked && (
+          {canBuy && product && !isBlocked && !gone && (
             <div className="mt-2.5">
               {agreed && (
                 <p className="mb-1.5 text-[13px] text-gray-600">
@@ -590,7 +592,9 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
 
       {/* Writing */}
       <div className="flex-shrink-0 border-t border-gray-200 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-2.5 md:px-4 md:pb-3">
-        {isBlocked ? (
+        {gone ? (
+          <p className="flex min-h-14 items-center px-1 text-[15px] text-gray-700">{c('Esta persona eliminó su cuenta.', 'This person deleted their account.', '对方已经注销了账号。')}</p>
+        ) : isBlocked ? (
           <div className="flex min-h-14 items-center justify-between gap-3 px-1">
             <p className="text-[15px] text-gray-700">{c(`Bloqueaste a ${conversation.otherUser.name}.`, `You blocked ${conversation.otherUser.name}.`, `你屏蔽了 ${conversation.otherUser.name}。`)}</p>
             <Button size="sm" variant="secondary" loading={isBlocking} onClick={() => void changeBlock(false)}>{c('Desbloquear', 'Unblock', '取消屏蔽')}</Button>

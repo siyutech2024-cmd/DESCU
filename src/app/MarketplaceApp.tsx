@@ -43,6 +43,7 @@ const NotificationsPage = React.lazy(() => import('@/pages/NotificationsPage').t
 const WholesalePage = React.lazy(() => import('@/pages/WholesalePage').then(m => ({ default: m.WholesalePage })));
 const HowItWorksPage = React.lazy(() => import('@/pages/HowItWorksPage').then(m => ({ default: m.HowItWorksPage })));
 const PrivacyPolicyPage = React.lazy(() => import('@/pages/PrivacyPolicyPage'));
+const DeleteAccountPage = React.lazy(() => import('@/pages/DeleteAccountPage').then(m => ({ default: m.DeleteAccountPage })));
 
 // Flows — code-split
 const SellFlow = React.lazy(() => import('@/features/sell/SellFlow').then(m => ({ default: m.SellFlow })));
@@ -228,6 +229,8 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/notifications" element={<NotificationsPage />} />
                         <Route path="/mayoreo" element={<WholesalePage />} />
                         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+                        <Route path="/eliminar-cuenta" element={<DeleteAccountPage />} />
+                        <Route path="/delete-account" element={<Navigate to="/eliminar-cuenta" replace />} />
                         <Route path="/como-funciona" element={<HowItWorksPage onSellClick={() => startSelling()} />} />
                         <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>

@@ -45,7 +45,7 @@ const EXPECTED_ROUTES = [
     'POST /api/stripe/create-payment-intent', 'POST /api/stripe/confirm-payment',
     'GET /api/users/:userId/credit', 'GET /api/users/payouts', 'POST /api/users/update-location', 'GET /api/users/bank-info', 'POST /api/users/bank-info',
     'GET /api/users/addresses', 'POST /api/users/addresses', 'PUT /api/users/addresses/:id', 'DELETE /api/users/addresses/:id',
-    'POST /api/users/me', 'GET /api/users/favorites', 'POST /api/users/favorites/:productId/toggle', 'GET /api/users/:userId',
+    'POST /api/users/me', 'GET /api/users/me/deletion', 'DELETE /api/users/me', 'GET /api/users/favorites', 'POST /api/users/favorites/:productId/toggle', 'GET /api/users/:userId',
     'POST /api/negotiations/propose', 'POST /api/negotiations/:id/respond', 'GET /api/negotiations/product/:productId',
     'POST /api/ratings', 'GET /api/ratings/:userId/stats', 'GET /api/ratings/:userId/can-rate',
     // notifications

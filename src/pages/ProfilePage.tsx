@@ -132,6 +132,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, onUpdateUser, on
                 <LinkRow onClick={() => navigate('/ventas')} end={arrow}>{c('Mis ventas', 'My listings', '我在卖的')}</LinkRow>
                 <LinkRow onClick={() => navigate('/orders')} end={arrow}>{c('Pedidos', 'Orders', '订单')}</LinkRow>
                 <LinkRow onClick={() => navigate('/privacy-policy')} end={arrow}>{t('profile.privacy_policy')}</LinkRow>
+                <LinkRow onClick={() => navigate('/eliminar-cuenta')} end={arrow}>{c('Eliminar mi cuenta', 'Delete my account', '注销账号')}</LinkRow>
                 <LinkRow onClick={() => { void logout().then(() => navigate('/')); }}>{t('nav.logout')}</LinkRow>
             </section>
 

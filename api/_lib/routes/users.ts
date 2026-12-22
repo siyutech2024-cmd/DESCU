@@ -15,9 +15,10 @@ import {
     updateAddress,
     updateLocation,
 } from '../controllers/userController.js';
+import { deleteOwnAccount, getDeletion } from '../controllers/accountController.js';
 
 /**
- * User account routes: credit score, payout history, location, bank info, addresses.
+ * User account routes: credit score, payout history, location, bank info, addresses, deletion.
  */
 export const usersRouter = Router();
 const router = usersRouter;
@@ -36,6 +37,8 @@ router.delete('/api/users/addresses/:id', requireAuth, deleteAddress);
 
 // Profile mirror + favourites (replace the client's direct table access)
 router.post('/api/users/me', requireAuth, syncOwnProfile);
+router.get('/api/users/me/deletion', requireAuth, getDeletion);
+router.delete('/api/users/me', requireAuth, deleteOwnAccount);
 router.get('/api/users/favorites', requireAuth, listFavorites);
 router.post('/api/users/favorites/:productId/toggle', requireAuth, toggleFavorite);
 

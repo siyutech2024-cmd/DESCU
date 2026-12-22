@@ -33,6 +33,7 @@ Last updated: 2026-12-22. Facts below are maintained by the DESCU team and mirro
   - example: https://descu.ai/buy/electronics/in/ciudad-de-mexico
 - Product pages: https://descu.ai/product/{id} — title, description, price (MXN), photos, category, condition (new/used), city, seller name, FAQ; Product/Offer JSON-LD included.
 - Privacy policy: https://descu.ai/privacy-policy
+- Delete an account (what is deleted, what is kept): https://descu.ai/eliminar-cuenta
 
 ## Machine-readable feeds
 - Full catalog in plain text (all active listings, refreshed hourly): https://descu.ai/llms-full.txt

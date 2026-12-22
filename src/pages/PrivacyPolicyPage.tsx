@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useLanguage } from '@/i18n';
 import { ArrowLeft } from 'lucide-react';
 import { useBackNavigation } from '@/lib/useBackNavigation';
@@ -20,10 +21,14 @@ const PrivacyPolicyPage: React.FC = () => {
 
 Recopilamos los siguientes tipos de información:
 • **Información de la cuenta**: cuando te registras, recopilamos tu nombre, correo electrónico y datos de perfil.
-• **Ubicación**: para mostrarte artículos cercanos, pedimos acceso a tu ubicación.
+• **Ubicación**: al entrar, tu conexión nos dice en qué ciudad estás. Para medir distancias o acordar un punto de encuentro, pedimos acceso a tu ubicación; puedes decir que no y escribir la zona.
 • **Cámara y fotos**: cuando publicas un artículo, pedimos acceso a tu cámara y a tus fotos para tomar o subir imágenes.
 • **Voz**: si tocas el micrófono para buscar o dictar, el servicio de voz de tu teléfono o navegador convierte lo que dices en texto. Nosotros solo recibimos el texto, nunca el audio.
-• **Datos de uso**: recopilamos información sobre cómo usas nuestros servicios.`
+• **Mensajes**: guardamos los mensajes y las fotos que envías en el chat.
+• **Compras y ventas**: guardamos tus pedidos y, si hay envío, el nombre, teléfono y dirección de entrega. Los pagos con tarjeta los procesa Stripe: nosotros no vemos ni guardamos el número de tu tarjeta.
+• **Datos bancarios**: si vendes y cobras en línea, guardamos la cuenta donde quieres recibir tu dinero.
+• **Identificación**: si pides la verificación, revisamos las fotos de tu identificación y una selfie, y las borramos 30 días después.
+• **Datos de uso**: medimos con Google Analytics cómo se usan nuestros servicios.`
             },
             {
                 title: '2. Para qué usamos la información',
@@ -58,7 +63,9 @@ Recopilamos los siguientes tipos de información:
 • Dejar de recibir comunicaciones de marketing
 • Solicitar una copia de tus datos
 
-Para ejercer estos derechos, usa los ajustes de la aplicación o contacta a nuestro equipo de soporte.`
+Puedes eliminar tu cuenta cuando quieras en [descu.ai/eliminar-cuenta](/eliminar-cuenta) o desde tu perfil. Se borran tu perfil, tus anuncios, direcciones, datos bancarios, favoritos y fotos de identificación. Conservamos el registro de tus compras y ventas el tiempo que pidan las leyes fiscales, y los mensajes que ya enviaste quedan en el chat de la otra persona, sin tu nombre.
+
+Para los demás derechos, escríbenos al correo de abajo.`
             },
             {
                 title: '6. Cookies y seguimiento',
@@ -81,8 +88,7 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
             {
                 title: '9. Contacto',
                 content: `Si tienes preguntas sobre este aviso de privacidad, escríbenos:
-• Correo: siyutech2024@gmail.com
-• Desde "Ayuda y comentarios" en la aplicación`
+• Correo: siyutech2024@gmail.com`
             }
         ]
     } : language === 'zh' ? {
@@ -96,10 +102,14 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
 
 我们收集以下类型的信息：
 • **账户信息**：当您注册时，我们收集您的姓名、电子邮件地址和个人资料信息。
-• **位置信息**：为了向您显示附近的商品，我们会请求访问您的位置。
+• **位置信息**：登录时，我们会根据您的网络判断您所在的城市。计算距离或约定见面地点时，我们会请求访问您的位置；您可以拒绝，改为手动填写区域。
 • **相机和照片**：当您发布商品时，我们会请求访问您的相机和照片库以拍摄或上传商品图片。
 • **语音**：当您点击麦克风搜索或口述时，由您手机或浏览器的语音服务把话转成文字。我们只收到文字，不会收到录音。
-• **使用数据**：我们收集有关您如何使用我们服务的信息。`
+• **消息**：我们保存您在聊天中发送的消息和照片。
+• **买卖订单**：我们保存您的订单；需要邮寄时，还包括收件人姓名、电话和地址。银行卡付款由 Stripe 处理，我们看不到也不保存您的卡号。
+• **银行资料**：如果您在线收款，我们保存您用来收款的账户。
+• **身份证件**：如果您申请实名认证，我们会审核证件照片和自拍，并在 30 天后删除。
+• **使用数据**：我们用 Google Analytics 统计服务的使用情况。`
             },
             {
                 title: '2. 信息使用',
@@ -134,7 +144,9 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
 • 选择退出营销通信
 • 请求导出您的数据
 
-如需行使这些权利，请通过应用内的设置或联系我们的支持团队。`
+您可以随时在 [descu.ai/eliminar-cuenta](/eliminar-cuenta) 或个人主页里注销账号。注销后会删除您的个人资料、商品、地址、银行资料、收藏和证件照片。买卖订单的记录按税法要求的期限保留；已经发出的消息留在对方的聊天里，但不再显示您的名字。
+
+如需行使其他权利，请写信到下面的邮箱。`
             },
             {
                 title: '6. Cookie 和跟踪',
@@ -157,8 +169,7 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
             {
                 title: '9. 联系我们',
                 content: `如果您对本隐私政策有任何疑问，请联系我们：
-• 电子邮件：siyutech2024@gmail.com
-• 通过应用内的"帮助与反馈"功能`
+• 电子邮件：siyutech2024@gmail.com`
             }
         ]
     } : {
@@ -172,10 +183,14 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
 
 We collect the following types of information:
 • **Account Information**: When you register, we collect your name, email address, and profile information.
-• **Location Information**: To show you nearby products, we request access to your location.
+• **Location Information**: When you sign in, your connection tells us which city you are in. To measure distances or agree on a meeting point, we request access to your location; you can refuse and type the area instead.
 • **Camera and Photos**: When you post products, we request access to your camera and photo library to take or upload product images.
 • **Voice**: If you tap the microphone to search or dictate, your phone's or browser's speech service turns what you say into text. We only receive the text, never the audio.
-• **Usage Data**: We collect information about how you use our services.`
+• **Messages**: We store the messages and photos you send in the chat.
+• **Purchases and Sales**: We store your orders and, for shipped items, the name, phone number and delivery address. Card payments are processed by Stripe: we never see or store your card number.
+• **Bank Details**: If you sell and get paid online, we store the account where you want to receive your money.
+• **Identification**: If you ask to be verified, we review the photos of your ID and a selfie, and delete them 30 days later.
+• **Usage Data**: We use Google Analytics to measure how our services are used.`
             },
             {
                 title: '2. How We Use Information',
@@ -210,7 +225,9 @@ We collect the following types of information:
 • Opt out of marketing communications
 • Request export of your data
 
-To exercise these rights, please use the settings in the app or contact our support team.`
+You can delete your account at any time at [descu.ai/eliminar-cuenta](/eliminar-cuenta) or from your profile. This deletes your profile, listings, addresses, bank details, favorites and ID photos. We keep the record of your purchases and sales for as long as tax law requires, and the messages you already sent stay in the other person's chat without your name.
+
+For the other rights, write to the address below.`
             },
             {
                 title: '6. Cookies and Tracking',
@@ -233,16 +250,19 @@ You can control cookie usage through your browser settings.`
             {
                 title: '9. Contact Us',
                 content: `If you have any questions about this Privacy Policy, please contact us:
-• Email: siyutech2024@gmail.com
-• Through the "Help & Feedback" feature in the app`
+• Email: siyutech2024@gmail.com`
             }
         ]
     };
 
     useSEO({ title: `${content.title} | DESCU` });
 
-    /** "**Bold**" inside the texts above. */
-    const rich = (text: string) => text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold text-gray-900">{part}</strong> : part));
+    /** "**Bold**" and "[words](/page)" inside the texts above. */
+    const rich = (text: string) => text.split(/(\*\*.+?\*\*|\[.+?\]\(\/.+?\))/g).map((part, i) => {
+        if (part.startsWith('**')) return <strong key={i} className="font-semibold text-gray-900">{part.slice(2, -2)}</strong>;
+        const link = /^\[(.+)\]\((.+)\)$/.exec(part);
+        return link ? <Link key={i} to={link[2]} className="font-semibold text-brand-700 underline underline-offset-2">{link[1]}</Link> : part;
+    });
 
     return (
         <main className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-16 pt-1 md:px-6 md:pt-8">

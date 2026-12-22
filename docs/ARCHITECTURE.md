@@ -77,6 +77,9 @@ web app, the API and the Capacitor mobile shells.
   `AppProviders` (the admin mounts its own).
 - Auth-gated actions call `requireUser(fn)` from `useAuth()` — it opens the login modal
   when signed out.
+- A person deletes their account at `/eliminar-cuenta` (`services/accountDeletionService.ts` says what
+  goes and what stays). A new table with personal data must be added to `PERSONAL` there, to the
+  privacy page and to the Data safety form in Google Play.
 - Route table is guarded by `api/_lib/__tests__/routes.test.ts`; update `EXPECTED_ROUTES`
   deliberately when adding endpoints.
 

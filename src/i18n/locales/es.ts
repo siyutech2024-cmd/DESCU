@@ -103,7 +103,7 @@ export const es: TranslationTable = {
   'profile.save': 'Guardar cambios',
   'profile.is_verified': 'Identidad verificada',
   'profile.boost': 'Destacar',
-  'profile.privacy_policy': 'Política de privacidad',
+  'profile.privacy_policy': 'Aviso de privacidad',
   'report.title': '¿Qué está mal?',
   'report.reason': 'Motivo del reporte',
   'report.reason.misinfo': 'Desinformación o propaganda política',
