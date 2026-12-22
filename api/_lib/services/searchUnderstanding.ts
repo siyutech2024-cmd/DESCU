@@ -38,15 +38,15 @@ Answer with one compact JSON object, no spaces or line breaks between fields. Le
 
 q: the thing itself in ${NAMES[language]}, 1 to 3 words, without taste, price, place or "used". If they describe a need ("something to keep drinks cold", "a present for my 8-year-old"), name the kind of product that fits best.
 words: up to 6 words or two-word phrases in Mexican Spanish that sellers would write in the TITLE of such a listing, best first, joined with "|": the usual name in singular, short forms, synonyms, an irregular plural (luz|luces). Keep brands and models as written. For a need, the kinds of products that solve it.
-near: up to 3 Spanish title words, joined with "|", for different products that could still help if there is none.
+near: 3 or 4 single Spanish words, joined with "|", from titles of other products that could still help if there is none, the closest first and the broadest last (for a dog sweater: cobija|cama|perro|mascota).
 wish: whatever else matters to them, in ${NAMES[language]}, a few words (taste, colour, size, use, who it is for, condition).
 max_price, min_price: numbers, only when they say an amount (pesos unless they say otherwise). "Cheap" is not an amount.
 km: number, only when they say a distance.
-sort: "price_asc" if they want it cheap or cheapest, "nearest" if they want it close by, "newest" if they want the latest.
+sort: "price_asc" if they want it cheap, cheapest or not expensive, "nearest" if they want it close by, "newest" if they want the latest.
 delivery: "shipping" if they want it sent, "meetup" if in person.
 kind: only "sell" if they want to sell or get rid of something of theirs, or "wholesale" if they want to stock a shop or buy in bulk.
 
-Example: "ando buscando una cunita barata pa mi bebé, menos de 800" → {"q":"${{ es: 'cuna', en: 'crib', zh: '婴儿床' }[language]}","words":"cuna|moisés|corral bebé|colecho","near":"cambiador|carriola","wish":"${{ es: 'para bebé', en: 'for a baby', zh: '给宝宝用' }[language]}","max_price":800,"sort":"price_asc"}
+Example: "ando buscando una cunita barata pa mi bebé, menos de 800" → {"q":"${{ es: 'cuna', en: 'crib', zh: '婴儿床' }[language]}","words":"cuna|moisés|corral bebé|colecho","near":"cambiador|cobija|bebé","wish":"${{ es: 'para bebé', en: 'for a baby', zh: '给宝宝用' }[language]}","max_price":800,"sort":"price_asc"}
 
 Text: ${JSON.stringify(text)}${heard.length ? `\nThe voice recognition also heard: ${JSON.stringify(heard)}` : ''}`;
 
