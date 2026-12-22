@@ -81,7 +81,10 @@ export const DeleteAccountPage: React.FC = () => {
     return (
         <main className="mx-auto w-full min-w-0 max-w-2xl px-4 pb-16 pt-1 md:px-6 md:pt-8">
             <IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton>
-            <h1 className="mt-1 text-[31px] font-semibold leading-[40px] tracking-[-0.02em]">{c('Quiero eliminar mi cuenta.', 'I want to delete my account.', '我想注销账号。')}</h1>
+            <h1 className="mt-1 text-[31px] font-semibold leading-[40px] tracking-[-0.02em]">{c('Quiero eliminar mi cuenta de DESCU.', 'I want to delete my DESCU account.', '我想注销 DESCU 账号。')}</h1>
+            <p className="mt-2 text-[17px] leading-[26px] text-gray-600">
+                {c('Entra con esa cuenta, toca “Eliminar mi cuenta” y confirma. Se elimina en ese momento.', 'Sign in with that account, tap “Delete my account” and confirm. It is deleted right then.', '登录要注销的账号，点"注销账号"并确认，立即生效。')}
+            </p>
             {user && <p className="mt-1 truncate text-[15px] text-gray-600">{user.email}</p>}
 
             <List
@@ -97,7 +100,7 @@ export const DeleteAccountPage: React.FC = () => {
             <List
                 title={c('Se conserva', 'Kept', '会保留')}
                 items={[
-                    c('El registro de tus compras y ventas, con la dirección de entrega, el tiempo que pidan las leyes fiscales. También sirve para resolver reclamos.', 'The record of your purchases and sales, with the delivery address, for as long as tax law requires. It also settles claims.', '买卖订单的记录和收货地址，按税法要求的期限保留，出现纠纷时也用得上。'),
+                    c('El registro de tus compras y ventas, con la dirección de entrega, el tiempo que piden las leyes fiscales (cinco años en México). También sirve para resolver reclamos.', 'The record of your purchases and sales, with the delivery address, for as long as tax law requires (five years in Mexico). It also settles claims.', '买卖订单的记录和收货地址，按税法要求的期限保留（墨西哥为五年），出现纠纷时也用得上。'),
                     c('Los mensajes que ya enviaste, en el chat de la otra persona. Ahí apareces como “Cuenta eliminada”.', 'The messages you already sent, in the other person’s chat. There you appear as “Cuenta eliminada” (deleted account).', '已经发出的消息留在对方的聊天里，你的名字会显示为"Cuenta eliminada"（账号已注销）。'),
                 ]}
             />
@@ -105,8 +108,7 @@ export const DeleteAccountPage: React.FC = () => {
             <div className="mt-8">
                 {isInitialising ? <div className="h-14" aria-busy="true" /> : !user ? (
                     <>
-                        <p className="text-[15px] leading-[22px] text-gray-700">{c('Entra con la cuenta que quieres eliminar.', 'Sign in with the account you want to delete.', '请登录要注销的账号。')}</p>
-                        <Button size="lg" className="mt-3" onClick={openLoginModal}>{t('nav.login')}</Button>
+                        <Button size="lg" onClick={openLoginModal}>{t('nav.login')}</Button>
                         <p className="mt-6 text-sm leading-[21px] text-gray-600">
                             {c('¿Ya no puedes entrar? Escríbenos desde el correo de tu cuenta y la eliminamos nosotros. La dirección está al final del', 'Can’t sign in any more? Write to us from the email of your account and we delete it. The address is at the end of the', '登录不了？请用账号的邮箱写信给我们，我们来注销。邮箱地址在')}{' '}
                             <Link to="/privacy-policy" className="font-semibold text-brand-700 underline underline-offset-2">{c('aviso de privacidad', 'privacy policy', '隐私政策的最后')}</Link>{c('.', '.', '。')}

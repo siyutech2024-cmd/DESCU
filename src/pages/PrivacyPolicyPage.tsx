@@ -63,7 +63,7 @@ Recopilamos los siguientes tipos de información:
 • Dejar de recibir comunicaciones de marketing
 • Solicitar una copia de tus datos
 
-Puedes eliminar tu cuenta cuando quieras en [descu.ai/eliminar-cuenta](/eliminar-cuenta) o desde tu perfil. Se borran tu perfil, tus anuncios, direcciones, datos bancarios, favoritos y fotos de identificación. Conservamos el registro de tus compras y ventas el tiempo que pidan las leyes fiscales, y los mensajes que ya enviaste quedan en el chat de la otra persona, sin tu nombre.
+Puedes eliminar tu cuenta cuando quieras en [descu.ai/eliminar-cuenta](/eliminar-cuenta) o desde tu perfil. Se borran tu perfil, tus anuncios, direcciones, datos bancarios, favoritos y fotos de identificación. Conservamos el registro de tus compras y ventas el tiempo que piden las leyes fiscales (cinco años en México), y los mensajes que ya enviaste quedan en el chat de la otra persona, sin tu nombre.
 
 Para los demás derechos, escríbenos al correo de abajo.`
             },
@@ -144,7 +144,7 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
 • 选择退出营销通信
 • 请求导出您的数据
 
-您可以随时在 [descu.ai/eliminar-cuenta](/eliminar-cuenta) 或个人主页里注销账号。注销后会删除您的个人资料、商品、地址、银行资料、收藏和证件照片。买卖订单的记录按税法要求的期限保留；已经发出的消息留在对方的聊天里，但不再显示您的名字。
+您可以随时在 [descu.ai/eliminar-cuenta](/eliminar-cuenta) 或个人主页里注销账号。注销后会删除您的个人资料、商品、地址、银行资料、收藏和证件照片。买卖订单的记录按税法要求的期限保留（墨西哥为五年）；已经发出的消息留在对方的聊天里，但不再显示您的名字。
 
 如需行使其他权利，请写信到下面的邮箱。`
             },
@@ -225,7 +225,7 @@ We collect the following types of information:
 • Opt out of marketing communications
 • Request export of your data
 
-You can delete your account at any time at [descu.ai/eliminar-cuenta](/eliminar-cuenta) or from your profile. This deletes your profile, listings, addresses, bank details, favorites and ID photos. We keep the record of your purchases and sales for as long as tax law requires, and the messages you already sent stay in the other person's chat without your name.
+You can delete your account at any time at [descu.ai/eliminar-cuenta](/eliminar-cuenta) or from your profile. This deletes your profile, listings, addresses, bank details, favorites and ID photos. We keep the record of your purchases and sales for as long as tax law requires (five years in Mexico), and the messages you already sent stay in the other person's chat without your name.
 
 For the other rights, write to the address below.`
             },
