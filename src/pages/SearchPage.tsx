@@ -58,7 +58,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, area, onPlace, f
     const byRule = useMemo(() => (value.sort === 'price_desc' ? null : bestPick(results, value.q)), [results, value.q, value.sort]);
     const first = smart?.best ? results.find(p => p.id === smart.best) : undefined;
     const only = thinking && results.length === 1 ? results[0] : undefined;
-    const pick = first || only ? { product: (first ?? only)!, reasons: [], caution: null } : smart ? null : byRule;
+    const pick = thinking && !only ? null : first || only ? { product: (first ?? only)!, reasons: [], caution: null } : smart ? null : byRule;
     const fits = useMemo(() => new Set(smart?.fits ?? []), [smart]);
     const rest = pick ? results.filter(p => p.id !== pick.product.id) : results;
     // What really is the thing, then what only mentions it.

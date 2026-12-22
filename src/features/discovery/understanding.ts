@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 import { useLanguage } from '@/i18n';
 import type { Language, Product } from '@/types';
@@ -50,8 +50,19 @@ export const useSearchWords = (q: string) => {
     return { words: data?.words?.length ? data.words : common, ready: !q || common.length > 0 || !!data || isError || waitedFor === q };
 };
 
-/** Other kinds of things that could help; asked for only when nothing was found. */
-export const useNearThings = (q: string, nothingFound: boolean): string[] => useMeaning(q, nothingFound).data?.near ?? [];
+/** Other kinds of things that could help; asked for only when nothing was found and nobody said yet. */
+export const useNearThings = (q: string, nothingFound: boolean): string[] => {
+    const { language } = useLanguage();
+    const told = useQueryClient().getQueryData<Meaning>(meaningKey(language, q))?.near ?? [];
+    const { data } = useQuery({
+        queryKey: ['near', language, q.trim().toLowerCase()],
+        queryFn: async ({ signal }) => (await fetchMeaning(q, language, [], signal)).near,
+        enabled: nothingFound && !!q && told.length === 0,
+        staleTime: Infinity,
+        retry: false,
+    });
+    return told.length > 0 ? told : data ?? [];
+};
 
 export interface SmartPick { fits: string[]; best: string | null; why: string }
 const READ = 20;

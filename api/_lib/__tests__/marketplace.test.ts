@@ -133,8 +133,8 @@ test('alerts require specific criteria and save approximate coordinates only whe
 
 
 test('a photo search ignores price and distance in screenshots and accepts unused null fields', async () => {
-    (generateJson as jest.Mock).mockResolvedValueOnce({ q: 'MacBook Air', max_price: 8800, radius_km: 1.2, delivery: null });
-    await expect(run(interpret, buyer, { image: 'YWJj', text: '', language: 'zh' })).resolves.toEqual({ q: 'MacBook Air' });
+    (generateJson as jest.Mock).mockResolvedValueOnce({ q: 'MacBook Air', words: 'macbook|laptop', max_price: 8800, radius_km: 1.2, delivery: null });
+    await expect(run(interpret, buyer, { image: 'YWJj', text: '', language: 'zh' })).resolves.toEqual({ q: 'MacBook Air', words: ['macbook', 'laptop'] });
 });
 test('a photo with no identified product cannot silently return the entire feed', async () => {
     (generateJson as jest.Mock).mockResolvedValueOnce({ q: '', max_price: 100 });

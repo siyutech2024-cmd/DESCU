@@ -90,8 +90,10 @@ export const useSearchIntent = () => {
         setStatus('reading');
         try {
             const image = await fileToBase64(await compressImage(photo, 800, 0.74, 150));
-            const seen = await api.post<Criteria>('/api/search-intent', { text: '', image, language }, { auth: 'required' });
+            const seen = await api.post<Criteria & { words?: string[] }>('/api/search-intent', { text: '', image, language }, { auth: 'required' });
             if (id !== request.current) return null;
+            // It already said what sellers call it, so the results page need not ask again.
+            if (seen.words?.length) client.setQueryData(meaningKey(language, seen.q), { kind: 'buy', q: seen.q, words: seen.words, near: [], wish: '' } satisfies Meaning);
             setStatus('idle');
             return { q: seen.q };
         } catch (error) {
@@ -99,7 +101,7 @@ export const useSearchIntent = () => {
             setStatus(error instanceof ApiError && error.status === 422 ? 'unclear' : 'failed');
             return null;
         }
-    }, [language, forget]);
+    }, [language, client, forget]);
 
     return { status, prepare, understand, look, cancel };
 };
