@@ -5,6 +5,7 @@ import { uploadChatImage, compressImage } from '@/services/chatImageUpload';
 import { sendRichMessage } from '@/services/chatService';
 import { useLanguage } from '@/i18n';
 import { notify } from '@/lib/toast';
+import { useCamera } from '@/lib/useCamera';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/primitives';
 
@@ -25,6 +26,7 @@ export const ImageSender: React.FC<ImageSenderProps> = ({ open, conversationId, 
     const [progress, setProgress] = useState<number | null>(null);
     const galleryRef = useRef<HTMLInputElement>(null);
     const cameraRef = useRef<HTMLInputElement>(null);
+    const openCamera = useCamera();
 
     // Object URLs are revoked whenever the preview set changes or the sheet unmounts.
     useEffect(() => () => { previews.forEach(u => URL.revokeObjectURL(u)); }, [previews]);
@@ -91,7 +93,7 @@ export const ImageSender: React.FC<ImageSenderProps> = ({ open, conversationId, 
                         <button type="button" onClick={() => galleryRef.current?.click()} className="flex flex-col items-center justify-center gap-2 rounded-3xl bg-gray-100 py-8 text-gray-900 transition-colors hover:bg-gray-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                             <ImageIcon size={26} /><span className="text-sm font-bold">{t('image.from_gallery')}</span>
                         </button>
-                        <button type="button" onClick={() => cameraRef.current?.click()} className="flex flex-col items-center justify-center gap-2 rounded-3xl bg-gray-100 py-8 text-gray-900 transition-colors hover:bg-gray-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+                        <button type="button" onClick={() => openCamera(cameraRef.current)} className="flex flex-col items-center justify-center gap-2 rounded-3xl bg-gray-100 py-8 text-gray-900 transition-colors hover:bg-gray-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                             <Camera size={26} /><span className="text-sm font-bold">{t('image.take_photo')}</span>
                         </button>
                     </div>

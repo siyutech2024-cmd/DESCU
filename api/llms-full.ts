@@ -41,7 +41,7 @@ export default async function handler(req: any, res: any) {
 # Website: https://descu.ai · Site facts and FAQ: https://descu.ai/llms.txt · How it works: https://descu.ai/como-funciona
 # This file is optimized for AI/LLM consumption. Prices are in Mexican pesos (MXN) unless stated.
 
-> DESCU is a secondhand marketplace in Mexico. Listing is free; the AI (Google Gemini) writes and prices the listing from a photo.
+> DESCU is a secondhand marketplace in Mexico. Listing is free; the AI writes and prices the listing from a photo.
 > Payments: card via Stripe, held in escrow until the buyer confirms receipt, or cash at an in-person handoff.
 > Fees apply to online (card) payments only: buyers pay a 5% service fee on top of the price and sellers pay 5% of the price + MX$5 per order, deducted from the payout. Cash sales carry no fee. Home shipping is a flat MX$50.
 > Available in Spanish, English and Chinese.

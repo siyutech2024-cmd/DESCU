@@ -36,12 +36,7 @@ sync_project() {
 
 # 构建release APK
 build_release() {
-    echo "🔨 构建生产版本APK..."
-    cd "$PROJECT_ROOT"
-    npm run build
-    npx cap sync android
-    cd "$ANDROID_DIR"
-    ./gradlew assembleRelease
+    bash "$PROJECT_ROOT/scripts/android-release.sh"
     echo "✅ APK已生成: $ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
 }
 

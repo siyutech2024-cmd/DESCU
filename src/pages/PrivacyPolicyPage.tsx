@@ -22,6 +22,7 @@ Recopilamos los siguientes tipos de información:
 • **Información de la cuenta**: cuando te registras, recopilamos tu nombre, correo electrónico y datos de perfil.
 • **Ubicación**: para mostrarte artículos cercanos, pedimos acceso a tu ubicación.
 • **Cámara y fotos**: cuando publicas un artículo, pedimos acceso a tu cámara y a tus fotos para tomar o subir imágenes.
+• **Voz**: si tocas el micrófono para buscar o dictar, el servicio de voz de tu teléfono o navegador convierte lo que dices en texto. Nosotros solo recibimos el texto, nunca el audio.
 • **Datos de uso**: recopilamos información sobre cómo usas nuestros servicios.`
             },
             {
@@ -97,6 +98,7 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
 • **账户信息**：当您注册时，我们收集您的姓名、电子邮件地址和个人资料信息。
 • **位置信息**：为了向您显示附近的商品，我们会请求访问您的位置。
 • **相机和照片**：当您发布商品时，我们会请求访问您的相机和照片库以拍摄或上传商品图片。
+• **语音**：当您点击麦克风搜索或口述时，由您手机或浏览器的语音服务把话转成文字。我们只收到文字，不会收到录音。
 • **使用数据**：我们收集有关您如何使用我们服务的信息。`
             },
             {
@@ -172,6 +174,7 @@ We collect the following types of information:
 • **Account Information**: When you register, we collect your name, email address, and profile information.
 • **Location Information**: To show you nearby products, we request access to your location.
 • **Camera and Photos**: When you post products, we request access to your camera and photo library to take or upload product images.
+• **Voice**: If you tap the microphone to search or dictate, your phone's or browser's speech service turns what you say into text. We only receive the text, never the audio.
 • **Usage Data**: We collect information about how you use our services.`
             },
             {

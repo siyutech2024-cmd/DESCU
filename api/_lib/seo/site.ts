@@ -145,7 +145,7 @@ export const howItWorksContent = (lang: SeoLang) => {
             faqHeading: 'Preguntas frecuentes',
             sellSteps: [
                 { name: 'Toma una foto', text: 'Abre DESCU, toca "Vender" y toma una o varias fotos del artículo.' },
-                { name: 'La IA redacta el anuncio', text: 'Google Gemini identifica el producto, elige la categoría, escribe el título y la descripción y propone un precio de segunda mano, comparándolo con ventas y anuncios parecidos en DESCU cuando los hay. Puedes editar todo antes de publicar.' },
+                { name: 'La IA redacta el anuncio', text: 'Identifica el producto, elige la categoría, escribe el título y la descripción y propone un precio de segunda mano, comparándolo con ventas y anuncios parecidos en DESCU cuando los hay. Puedes editar todo antes de publicar.' },
                 { name: 'Publica y chatea', text: 'Publica gratis. Los compradores cercanos te escriben por el chat de DESCU; puedes recibir ofertas y aceptar, rechazar o contraofertar. Si quieres, un asistente contesta preguntas y negocia por ti sin bajar de tu mínimo; tú decides siempre si cierras el trato.' },
                 { name: 'Entrega y cobra', text: `Entrega en persona o envía el artículo. En pagos en línea el dinero queda en custodia hasta que el comprador confirma la recepción; después se transfiere a tu cuenta por SPEI el precio menos la comisión de servicio del vendedor (${sfee}% + $${sfix} MXN por pedido). En ventas en efectivo recibes el precio completo.` },
             ],
@@ -177,7 +177,7 @@ export const howItWorksContent = (lang: SeoLang) => {
             faqHeading: 'Frequently asked questions',
             sellSteps: [
                 { name: 'Take a photo', text: 'Open DESCU, tap "Sell" and take one or more photos of the item.' },
-                { name: 'AI writes the listing', text: 'Google Gemini identifies the product, picks the category, writes the title and description and proposes a second-hand price, compared with similar sales and listings on DESCU when there are any. Edit anything before publishing.' },
+                { name: 'AI writes the listing', text: 'It identifies the product, picks the category, writes the title and description and proposes a second-hand price, compared with similar sales and listings on DESCU when there are any. Edit anything before publishing.' },
                 { name: 'Publish and chat', text: 'Publishing is free. Nearby buyers message you in the DESCU chat; you can receive offers and accept, reject or counter them. If you like, an assistant answers questions and negotiates for you without going below your minimum; closing the deal is always your decision.' },
                 { name: 'Hand over and get paid', text: `Meet in person or ship the item. For online payments the money stays in escrow until the buyer confirms receipt, then the price minus the seller service fee (${sfee}% + MX$${sfix} per order) is transferred to your bank account by SPEI. On cash sales you keep the full price.` },
             ],
@@ -209,7 +209,7 @@ export const howItWorksContent = (lang: SeoLang) => {
             faqHeading: '常见问题',
             sellSteps: [
                 { name: '拍照', text: '打开 DESCU，点击"出售"，为物品拍一张或多张照片。' },
-                { name: 'AI 撰写商品信息', text: 'Google Gemini 识别商品、选择分类、撰写标题和描述，并参考 DESCU 上类似的成交和在售商品给出二手价。发布前可随意修改。' },
+                { name: 'AI 撰写商品信息', text: '识别商品、选择分类、撰写标题和描述，并参考 DESCU 上类似的成交和在售商品给出二手价。发布前可随意修改。' },
                 { name: '发布并聊天', text: '免费发布。附近的买家会通过 DESCU 聊天联系你；你可以接受、拒绝或反向出价。也可以让助理替你回答问题和议价，绝不低于你的底价；是否成交始终由你决定。' },
                 { name: '交付并收款', text: `当面交付或寄送商品。在线支付的款项在买家确认收货前由平台担保，之后价款扣除卖家服务费（${sfee}% + 每单 ${sfix} 比索）后通过 SPEI 转入你的银行账户。现金成交则全额到手。` },
             ],

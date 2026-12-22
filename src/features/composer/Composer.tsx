@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Camera, Loader2, Mic, X } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { ArrowUp, Camera, Images, Loader2, Mic, X } from 'lucide-react';
 import type { Language } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useAuth } from '@/features/auth';
 import { useDictationProblem } from '@/components/Dictate';
 import { speechLanguage } from '@/lib/speechLanguage';
+import { useCamera } from '@/lib/useCamera';
 import { useDictation } from '@/lib/useDictation';
 import { Sheet } from '@/components/ui/Sheet';
 import { AgentLine, Button } from '@/components/ui/primitives';
@@ -37,6 +39,9 @@ export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSel
     const [photo, setPhoto] = useState<File | null>(null);
     const [asking, setAsking] = useState(false);
     const file = useRef<HTMLInputElement>(null);
+    const camera = useRef<HTMLInputElement>(null);
+    const openCamera = useCamera();
+    const [choosing, setChoosing] = useState(false);
     const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : ''), [photo]);
     useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
     const busy = status === 'thinking' || status === 'reading';
@@ -70,6 +75,13 @@ export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSel
         const timer = setTimeout(() => prepare(saying), 550);
         return () => clearTimeout(timer);
     }, [saying, prepare]);
+    const { listening, cancel: stopListening } = voice;
+    useEffect(() => {
+        if (!listening) return;
+        const escape = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); stopListening(); } };
+        document.addEventListener('keydown', escape);
+        return () => document.removeEventListener('keydown', escape);
+    }, [listening, stopListening]);
     const talk = (lang: Language) => { cancel(); setProblem(''); setText(''); voice.listen(lang); };
 
     const searchByPhoto = async () => {
@@ -78,7 +90,24 @@ export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSel
         const found = await look(photo);
         if (found) { setPhoto(null); onSearch(found); }
     };
-    const pickPhoto = () => { cancel(); setProblem(''); file.current?.click(); };
+    // A browser offers the camera next to the gallery by itself; inside the app only the gallery opens.
+    const pickPhoto = () => { cancel(); setProblem(''); if (Capacitor.isNativePlatform()) setChoosing(true); else file.current?.click(); };
+    const photoField = (ref: React.RefObject<HTMLInputElement>, capture?: 'environment') => (
+        <input
+            ref={ref}
+            type="file"
+            accept="image/*"
+            capture={capture}
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={e => {
+                const chosen = e.target.files?.[0];
+                e.target.value = '';
+                if (chosen) { setPhoto(chosen); setAsking(true); }
+            }}
+        />
+    );
 
     const photoNote = status === 'reading' ? c('Viendo qué hay en tu foto…', 'Looking at your photo…', '正在看你的照片…')
         : status === 'unclear' ? c('No distingo el artículo. Prueba con otra foto.', "I can't make out the item. Try another photo.", '没看清是什么，换一张试试。')
@@ -129,19 +158,8 @@ export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSel
                             <button type="button" className={tool} disabled={busy} onClick={pickPhoto} aria-label={c('Usar una foto', 'Use a photo', '用照片')}>
                                 <Camera size={22} />
                             </button>
-                            <input
-                                ref={file}
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                aria-hidden="true"
-                                tabIndex={-1}
-                                onChange={e => {
-                                    const chosen = e.target.files?.[0];
-                                    e.target.value = '';
-                                    if (chosen) { setPhoto(chosen); setAsking(true); }
-                                }}
-                            />
+                            {photoField(file)}
+                            {photoField(camera, 'environment')}
                             <input
                                 type="text"
                                 enterKeyHint="send"
@@ -170,6 +188,12 @@ export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSel
                 )}
             </div>
 
+            <Sheet open={choosing} onClose={() => setChoosing(false)} variant="bottom" size="sm" title={c('¿Una foto nueva o una que ya tienes?', 'A new photo or one you have?', '拍一张，还是从相册选？')} closeLabel={c('Cerrar', 'Close', '关闭')}>
+                <div className="space-y-2.5 pt-1">
+                    <Button block size="lg" icon={<Camera size={20} />} onClick={() => { setChoosing(false); openCamera(camera.current); }}>{c('Tomar foto', 'Take a photo', '拍照')}</Button>
+                    <Button block size="lg" variant="secondary" icon={<Images size={20} />} onClick={() => { setChoosing(false); file.current?.click(); }}>{c('Elegir de mis fotos', 'Choose from my photos', '从相册选')}</Button>
+                </div>
+            </Sheet>
             <Sheet
                 open={asking && !!photo}
                 onClose={() => { setAsking(false); setPhoto(null); }}

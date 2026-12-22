@@ -20,7 +20,7 @@ export const ImagesMessage: React.FC<ImagesMessageProps> = ({ content }) => {
     useEffect(() => {
         if (viewer === null) return;
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setViewer(null);
+            if (e.key === 'Escape') { e.preventDefault(); setViewer(null); }
             if (e.key === 'ArrowRight') setViewer(v => (v === null ? v : (v + 1) % count));
             if (e.key === 'ArrowLeft') setViewer(v => (v === null ? v : (v - 1 + count) % count));
         };
@@ -54,7 +54,7 @@ export const ImagesMessage: React.FC<ImagesMessageProps> = ({ content }) => {
 
             {viewer !== null && createPortal(
                 <div className="fixed inset-0 z-toast bg-black/95 flex items-center justify-center p-4 animate-fade-in" onClick={() => setViewer(null)} role="dialog" aria-modal="true">
-                    <button type="button" onClick={() => setViewer(null)} aria-label={t('modal.close')} className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20 transition-colors">
+                    <button type="button" onClick={() => setViewer(null)} aria-label={t('modal.close')} className="absolute top-[calc(1rem+env(safe-area-inset-top,0px))] right-4 w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20 transition-colors">
                         <X size={22} />
                     </button>
                     {count > 1 && (
@@ -65,7 +65,7 @@ export const ImagesMessage: React.FC<ImagesMessageProps> = ({ content }) => {
                     )}
                     <img src={images[viewer]} alt="" className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl" onClick={e => e.stopPropagation()} />
                     {count > 1 && (
-                        <span className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs font-bold text-white">{viewer + 1} / {count}</span>
+                        <span className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs font-bold text-white">{viewer + 1} / {count}</span>
                     )}
                 </div>,
                 document.body,

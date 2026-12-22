@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<!--
+  The only page inside the phone app: everything else is https://descu.ai itself (capacitor.config.ts).
+  It shows when descu.ai cannot be opened, so it brings its own styles, logo and words.
+-->
+<html lang="es-MX">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>DESCU</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    html { -webkit-tap-highlight-color: transparent; }
+    body {
+      display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
+      padding: env(safe-area-inset-top, 0px) 20px calc(16px + env(safe-area-inset-bottom, 0px));
+      background: #fff; color: #16131a;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Noto Sans SC", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    header { display: flex; align-items: center; height: 56px; }
+    .mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: #db2777; }
+    main { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 72px; }
+    h1 { font-size: 31px; line-height: 40px; font-weight: 700; letter-spacing: -0.02em; }
+    p { margin-top: 12px; font-size: 17px; line-height: 26px; color: #5a5460; }
+    button {
+      width: 100%; min-height: 56px; border: 0; border-radius: 9999px; background: #16131a; color: #fff;
+      font: inherit; font-size: 17px; font-weight: 700;
+    }
+    button:active { background: #2a2630; }
+    button:focus-visible { outline: 4px solid #fbcfe8; }
+    button[aria-busy="true"] { opacity: .55; }
+  </style>
+</head>
+
+<body>
+  <header>
+    <span class="mark">
+      <svg viewBox="0 0 100 100" width="20" height="20" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" aria-label="DESCU" role="img">
+        <path d="M30 20 H50 C70 20 85 35 85 50 C85 65 70 80 50 80 H30 Z" />
+      </svg>
+    </span>
+  </header>
+  <main id="root" role="status"><div><h1 id="title"></h1><p id="text"></p></div></main>
+  <button id="again" type="button"></button>
+  <script>
+    (function () {
+      var SITE = 'https://descu.ai';
+      var words = {
+        es: {
+          offline: ['Te quedaste sin internet.', 'En cuanto vuelva, abro DESCU solo.'],
+          down: ['DESCU no responde.', 'No es tu teléfono. Prueba otra vez en un momento.'],
+          again: 'Intentar de nuevo'
+        },
+        en: {
+          offline: ["You're offline.", "I'll open DESCU as soon as the connection is back."],
+          down: ["DESCU isn't answering.", "It isn't your phone. Try again in a moment."],
+          again: 'Try again'
+        },
+        zh: {
+          offline: ['没有网络了。', '网络恢复后，我会自动打开 DESCU。'],
+          down: ['DESCU 暂时没有响应。', '不是你手机的问题，过一会儿再试。'],
+          again: '再试一次'
+        }
+      };
+      var language = (navigator.language || 'es').slice(0, 2);
+      var w = words[language] || words.es;
+      document.documentElement.lang = words[language] ? language : 'es-MX';
+      var title = document.getElementById('title');
+      var text = document.getElementById('text');
+      var again = document.getElementById('again');
+      again.textContent = w.again;
+
+      function say(what) { title.textContent = what[0]; text.textContent = what[1]; }
+      function open() { again.setAttribute('aria-busy', 'true'); location.replace(SITE + '/'); }
+      /** Does anything answer at descu.ai? Its status cannot be read from here, only that it answered. */
+      function reach() { return fetch(SITE + '/robots.txt', { mode: 'no-cors', cache: 'no-store' }); }
+      /** Back online: open the site without being asked. */
+      function wait() {
+        setTimeout(function () { reach().then(open, wait); }, 3000);
+      }
+
+      say(w.offline);
+      reach().then(function () { say(w.down); }, wait);
+      again.addEventListener('click', open);
+    })();
+  </script>
+</body>
+
+</html>

@@ -24,7 +24,7 @@ npm run dev                   # web app    → http://localhost:5173 (proxies /a
 | `npm run build` | Type-check + production build to `dist/` |
 | `npm run typecheck` | `tsc --noEmit` (strict) |
 | `npm test` | Jest unit tests (API client, mappers, route table) |
-| `npm run android:build` | Build web + `cap sync android` |
+| `npm run android:build` | Signed Android bundle (the app opens descu.ai, so there is no web build in it) |
 | `npm run android:open` / `ios:open` | Open the native project |
 
 ## Project layout

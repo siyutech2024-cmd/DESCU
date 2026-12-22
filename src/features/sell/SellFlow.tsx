@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Camera, Check, Images, Plus, Trash2, X } from 'lucide-react';
-import { Camera as NativeCamera, CameraResultType, CameraSource } from '@capacitor/camera';
-import { isNativePlatform } from '@/features/auth/authService';
 import { Category, DeliveryType, type Coordinates, type User } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
+import { useCamera } from '@/lib/useCamera';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useLanguage } from '@/i18n';
 import { useRegion } from '@/contexts/RegionContext';
@@ -181,15 +180,8 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         if (user && next.length > before && analyses.current < AUTO_ANALYSES) void analyze(next, latest.current.note);
     };
 
-    const takePhoto = async () => {
-        if (!isNativePlatform()) { camera.current?.click(); return; }
-        try {
-            const shot = await NativeCamera.getPhoto({ quality: 90, resultType: CameraResultType.Uri, source: CameraSource.Camera, width: 1200 });
-            if (shot.webPath) await addPhotos([new File([await (await fetch(shot.webPath)).blob()], 'photo.jpg', { type: 'image/jpeg' })]);
-        } catch {
-            camera.current?.click();
-        }
-    };
+    const openCamera = useCamera();
+    const takePhoto = () => openCamera(camera.current);
     const fromInput = (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(e.target.files ?? []);
         e.target.value = '';

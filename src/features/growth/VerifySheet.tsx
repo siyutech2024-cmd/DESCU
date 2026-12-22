@@ -39,7 +39,7 @@ const PhotoSlot: React.FC<{ label: string; hint: string; icon: React.ReactNode; 
                 <span className="line-clamp-2 text-[13px] leading-[18px] text-gray-500">{file ? file.name : hint}</span>
             </span>
             <Camera size={18} className="flex-shrink-0 text-gray-900" />
-            <input type="file" accept="image/jpeg,image/png,image/webp" capture={capture} className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) onPick(f); }} />
+            <input type="file" accept={capture ? 'image/*' : 'image/jpeg,image/png,image/webp'} capture={capture} className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) onPick(f); }} />
         </label>
     );
 };

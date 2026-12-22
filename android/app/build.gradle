@@ -14,8 +14,8 @@ android {
         applicationId "com.venya.marketplace"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 13
-        versionName "1.6"
+        versionCode 14
+        versionName "1.7"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -39,7 +39,11 @@ android {
     buildTypes {
         release {
             signingConfig signingConfigs.release
-            minifyEnabled false
+            // Smaller and faster to open; Google Play asks for it. What is found by name is kept by
+            // Capacitor's own rules. -PshrinkCode=false builds without it.
+            def shrinkCode = (project.findProperty('shrinkCode') ?: 'true').toBoolean()
+            minifyEnabled shrinkCode
+            shrinkResources shrinkCode
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

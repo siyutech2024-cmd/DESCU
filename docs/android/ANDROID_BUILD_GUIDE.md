@@ -1,258 +1,40 @@
-# Android签名APK/AAB构建指南
+# Android App：怎么打包、怎么发布
 
-## 前置条件
+**App 直接打开 https://descu.ai**（`capacitor.config.ts` 里的 `server.url`）。
+网站一更新，App 里马上就是新的，不用重新打包，也没有任何地址或密钥要填。
 
-✅ Android Studio已安装
-✅ Java JDK 21已配置
-✅ Capacitor项目已同步完成
+只有下面这些内容改了，才需要重新打包：
 
----
+| 改了什么 | 在哪里 |
+|---|---|
+| 图标、启动画面、权限、版本号 | `android/app/` |
+| 语音输入（手机自带的语音识别） | `android/app/src/main/java/com/venya/marketplace/SpeechPlugin.java`，网页这边是 `src/lib/nativeSpeech.ts` |
+| 没有网络时的页面 | `app-shell/index.html` |
+| Capacitor 本身或它的插件 | `package.json` |
 
-## 第一步: 创建签名密钥
+## 打包
 
-### 方法A: 使用Android Studio GUI
+1. 版本号加一：`android/app/build.gradle` 里的 `versionCode`（每次必须更大）和 `versionName`。
+2. 在 Mac 上双击 **`打包Android.command`**。它会：
+   - 更新代码（`git pull`）；
+   - 检查 App 里有没有服务器地址、descu.ai 能不能打开，**没有就停下，不打包**；
+   - 生成签名的安装包 `android/app/build/outputs/bundle/release/app-release.aab`，并再检查一次地址；
+   - 如果 Android Studio 里建过模拟器，自动装上去试一遍，截图放在 `android/smoke/`。
+3. 日志在 `_to_delete_android-release.log`。
 
-1. 打开 **Build** → **Generate Signed Bundle / APK**
-2. 选择 **APK** 或 **Android App Bundle** (推荐AAB用于Google Play)
-3. 点击 **Create new...** 创建新密钥库
+需要：Android Studio（自带 JDK 和 SDK）、Node.js、`android/keystore.properties` 和它指向的密钥文件。
+密钥文件和密码**永远不要提交到 Git**，丢了就不能再更新这个 App。
 
-**填写密钥信息**:
-```
-Key store path: /Users/ishak/descu-keystore.jks
-Password: [设置强密码]
-Alias: descu-key
-Key password: [与keystore密码相同或不同]
-Validity: 25 years
-First and Last Name: [您的名字]
-Organization: Venya Marketplace
-Country: [您的国家代码，如MX]
-```
+## 发布
 
-### 方法B: 使用命令行
+Google Play Console → DESCU → 先放到「内部测试」，等 Google 的发布前报告（真机截图和崩溃记录）没有问题，再推到「正式版」。
 
-```bash
-# 在项目根目录执行
-keytool -genkey -v -keystore ~/descu-keystore.jks \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -alias descu-key
-```
+## 为什么有那个地址检查
 
-**⚠️ 重要**: 妥善保存密钥文件和密码，它们是发布应用的唯一凭证！
+1.4、1.5、1.6 三个版本把网页装在 App 里，打包的电脑上没有填服务器地址，结果装好后没有商品、也不能登录。
+现在 App 不再自带网页，打包时也会检查，不会再出现。
 
----
+## 代码压缩（R8）
 
-## 第二步: 配置Gradle签名
-
-### 创建密钥配置文件
-
-在 `android/` 目录下创建 `keystore.properties`:
-
-```properties
-storeFile=/Users/ishak/descu-keystore.jks
-storePassword=YOUR_KEYSTORE_PASSWORD
-keyAlias=descu-key
-keyPassword=YOUR_KEY_PASSWORD
-```
-
-**⚠️ 安全提示**: 将此文件添加到 `.gitignore`，不要提交到Git！
-
-### 修改 build.gradle
-
-编辑 `android/app/build.gradle`，在 `android {}` 块前添加:
-
-```gradle
-// 加载密钥配置
-def keystorePropertiesFile = rootProject.file("keystore.properties")
-def keystoreProperties = new Properties()
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-}
-
-android {
-    // ... 现有配置 ...
-    
-    // 添加签名配置
-    signingConfigs {
-        release {
-            if (keystorePropertiesFile.exists()) {
-                storeFile file(keystoreProperties['storeFile'])
-                storePassword keystoreProperties['storePassword']
-                keyAlias keystoreProperties['keyAlias']
-                keyPassword keystoreProperties['keyPassword']
-            }
-        }
-    }
-    
-    buildTypes {
-        release {
-            signingConfig signingConfigs.release  // 添加这行
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-    }
-}
-```
-
----
-
-## 第三步: 在Android Studio中构建
-
-### 构建签名APK
-
-1. **Build** → **Generate Signed Bundle / APK**
-2. 选择 **APK**
-3. 选择您的密钥库文件
-4. 输入密码和别名
-5. 选择 **release** build variant
-6. 勾选 **V1 (Jar Signature)** 和 **V2 (Full APK Signature)**
-7. 点击 **Finish**
-
-**输出位置**: `android/app/release/app-release.apk`
-
-### 构建App Bundle (推荐用于Google Play)
-
-1. **Build** → **Generate Signed Bundle / APK**
-2. 选择 **Android App Bundle**
-3. 选择您的密钥库和release variant
-4. 点击 **Finish**
-
-**输出位置**: `android/app/release/app-release.aab`
-
----
-
-## 第四步: 测试签名APK
-
-### 安装到设备
-
-```bash
-# 使用adb安装
-adb install android/app/release/app-release.apk
-
-# 或在Android Studio中
-# Run → Select 'app' → Run 'app'
-```
-
-### 验证签名
-
-```bash
-# 查看APK签名信息
-keytool -printcert -jarfile android/app/release/app-release.apk
-```
-
----
-
-## 第五步: 准备Google Play发布
-
-### 优化AAB大小
-
-在 `android/app/build.gradle` 中启用代码压缩:
-
-```gradle
-buildTypes {
-    release {
-        signingConfig signingConfigs.release
-        minifyEnabled true  // 改为true
-        shrinkResources true  // 添加
-        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-    }
-}
-```
-
-### 生成上传密钥 (可选但推荐)
-
-Google Play支持使用上传密钥与签名密钥分离:
-
-```bash
-keytool -genkeypair -alias upload-key -keyalg RSA \
-  -keysize 2048 -validity 10000 \
-  -keystore ~/descu-upload-keystore.jks
-```
-
-### Google Play Console准备
-
-1. 访问 [Google Play Console](https://play.google.com/console)
-2. 创建新应用
-3. 填写应用详情:
-   - **应用名称**: Venya Marketplace
-   - **包名**: com.venya.marketplace
-   - **类别**: 购物
-4. 上传AAB文件
-5. 填写隐私政策、屏幕截图等
-
----
-
-## 常见问题排查
-
-### 问题1: 找不到密钥库
-
-**解决**: 确保 `keystore.properties` 中的路径是绝对路径
-
-### 问题2: 构建失败 - ProGuard错误
-
-**解决**: 在 `proguard-rules.pro` 中添加:
-```
--keep class com.venya.marketplace.** { *; }
--keep class io.ionic.** { *; }
-```
-
-### 问题3: APK安装失败
-
-**解决**: 卸载之前的debug版本:
-```bash
-adb uninstall com.venya.marketplace
-```
-
-### 问题4: 签名验证失败
-
-**解决**: 确保V1和V2签名都启用
-
----
-
-## 快速命令参考
-
-```bash
-# 构建release APK (需要先配置签名)
-cd android
-./gradlew assembleRelease
-
-# 构建release AAB
-./gradlew bundleRelease
-
-# 查看构建变体
-./gradlew tasks --all | grep -i release
-
-# 清理构建
-./gradlew clean
-```
-
----
-
-## 版本号管理
-
-在 `android/app/build.gradle` 中更新版本:
-
-```gradle
-defaultConfig {
-    applicationId "com.venya.marketplace"
-    minSdkVersion rootProject.ext.minSdkVersion
-    targetSdkVersion rootProject.ext.targetSdkVersion
-    versionCode 1        // 每次发布递增
-    versionName "1.0.0"  // 显示给用户的版本号
-}
-```
-
----
-
-## 安全检查清单
-
-- [ ] 密钥库文件已备份到安全位置
-- [ ] keystore.properties 已添加到 .gitignore
-- [ ] 密码已安全保存
-- [ ] 已启用V1和V2签名
-- [ ] 已测试签名APK在真机上运行
-- [ ] 版本号已正确设置
-- [ ] 已准备好Google Play所需的所有资源
-
----
-
-**祝您发布顺利！** 🚀
+正式版开着压缩（Google Play 要求）。如果压缩失败，脚本会自动不压缩再打一次；
+手动关闭用 `./gradlew -PshrinkCode=false bundleRelease`。

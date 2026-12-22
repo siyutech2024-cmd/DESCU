@@ -44,7 +44,8 @@ web app, the API and the Capacitor mobile shells.
 │   ├── prerender.ts, sitemap.ts, rss.ts, llms-full.ts, indexnow.ts   SEO functions
 ├── server/dev.ts         Local API server running the same Express app (npm run server)
 ├── database/             SQL: migrations/ (ordered), legacy/ (historic one-offs), scripts/
-├── android/ ios/         Capacitor native projects (web build synced from dist/)
+├── android/ ios/         Capacitor native projects; they open https://descu.ai
+├── app-shell/            The one page inside the app: no internet / site not answering
 ├── docs/                 Guides: setup/, android/, DEPLOYMENT.md, archive/
 ├── scripts/              Admin/ops scripts (icons, seeding, signing helpers)
 └── marketing/            Store screenshots and social images
@@ -92,6 +93,7 @@ npm run typecheck            # tsc --noEmit
 
 ## Mobile
 
-`npm run android:build` builds the web app and syncs it into `android/`. Signing needs
+The app opens https://descu.ai (`server.url` in `capacitor.config.ts`), so it always matches the site.
+`npm run android:build` makes the signed bundle and refuses to when that address is missing. Signing needs
 `android/keystore.properties` (see `keystore.properties.example`) and the release keystore —
 neither is tracked in git.

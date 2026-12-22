@@ -27,6 +27,7 @@ import { AccountMenu } from '@/components/AccountMenu';
 import { LocationSheet } from '@/components/LocationSheet';
 import { TopBar } from '@/components/TopBar';
 import { PageLoader } from './PageLoader';
+import { useBackButton } from './useBackButton';
 
 // Pages — code-split
 const HomePage = React.lazy(() => import('@/pages/HomePage').then(m => ({ default: m.HomePage })));
@@ -57,6 +58,7 @@ export const MarketplaceApp: React.FC = () => {
     const navigate = useNavigate();
     const { pathname, search } = useLocation();
     const moved = useNavigationType();
+    useBackButton();
     const client = useQueryClient();
     const { user, login, updateUser, markVerified, isLoginModalOpen, openLoginModal, closeLoginModal, isInitialising } = useAuth();
     const { region } = useRegion();
