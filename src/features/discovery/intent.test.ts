@@ -1,4 +1,5 @@
-import { isPlainThing, nextSearch, parseIntent, searchFromParams, searchPath, sellOffer, sellSubject, wantedInWords, wishOf } from './intent';
+import { isPlainThing, nextSearch, parseIntent, readAlone, searchFromParams, searchPath, sellOffer, sellSubject, wantedInWords, wishOf } from './intent';
+import { commonWords } from './commonThings';
 test.each([
   ['Busco una bici hasta $1,500, a 5 km en persona', 'bici', 'meetup'],
   ['Find a bike under $1500 within 5 km shipping', 'bike', 'shipping'],
@@ -77,3 +78,19 @@ test('a wish travels in the link and a new thing drops the old one', () => {
   expect(nextSearch({ q: '自行车', wish: '好看的' }, { q: '', sort: 'price_asc' })).toEqual({ q: '自行车', wish: '好看的', sort: 'price_asc' });
   expect(wantedInWords({ q: 'bici', wish: 'bonita', max_price: 900, sort: 'price_asc' })).toBe('bici, bonita, max 900 MXN, the cheapest that is worth it');
 });
+test.each([
+  ['我想要一个好看的自行车', { q: '自行车', wish: '好看的' }],
+  ['给女儿买个好看的自行车', { q: '自行车', wish: '给女儿，好看的' }],
+  ['busco una bici para mi hija por menos de 1500 pesos', { q: 'bici', wish: 'para mi hija', max_price: 1500 }],
+  ['quiero unos audífonos bluetooth baratos', { q: 'audífonos bluetooth', wish: 'baratos', sort: 'price_asc' }],
+  ['I need a desk for my son', { q: 'desk', wish: 'for my son' }],
+  ['a couch under $2000', { q: 'couch', max_price: 2000 }],
+])('nobody waits for %s', (text, meant) => expect(readAlone(text)).toEqual(meant));
+test.each([
+  '想给八岁的女儿买个生日礼物，她喜欢画画', 'algo para mi hija que le gusta pintar', 'una bici para mi hijo de 8 años', 'una bici por menos de mil pesos',
+  'mesa de billar', 'something to keep my drinks cold', '晚上骑车要用的', 'una bici para niño cerca de mi casa', '不要太贵的手机',
+])('the assistant reads "%s"', text => expect(readAlone(text)).toBeNull());
+test.each([
+  ['Bicicletas', 'bicicleta'], ['手机', 'celular'], ['headphones', 'audífonos'], ['lentes', 'lentes'], ['蓝牙耳机', 'audífonos bluetooth'], ['Xbox', 'xbox'], ['sillón', 'sofá'], ['zapatos', 'zapato'],
+])('%s is a common thing: %s', (name, first) => expect(commonWords(name)[0]).toBe(first));
+test('what the device does not know has no words', () => expect([commonWords('telescopio'), commonWords(''), commonWords('自行车灯')]).toEqual([[], [], []]));

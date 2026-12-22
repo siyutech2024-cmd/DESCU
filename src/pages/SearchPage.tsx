@@ -17,7 +17,7 @@ import { SaveSearch } from '@/features/discovery/SaveSearch';
 import { SearchSentence } from '@/features/discovery/SearchSentence';
 import { BestPickCard, BestPickThinking } from '@/features/discovery/BestPickCard';
 import { bestPick } from '@/features/discovery/bestPick';
-import { useSearchWords, useSmartPick } from '@/features/discovery/understanding';
+import { useNearThings, useSearchWords, useSmartPick } from '@/features/discovery/understanding';
 import { searchFromParams, searchPath, type Criteria } from '@/features/discovery/intent';
 
 interface SearchPageProps {
@@ -42,12 +42,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, area, onPlace, f
     const [saving, setSaving] = useState(false);
 
     const country = region === 'Global' ? undefined : region;
-    const { words, near, ready } = useSearchWords(value.q);
+    const { words, ready } = useSearchWords(value.q);
     const feed = useProducts(origin, { ...value, any: words, category, near: origin, country, enabled: ready });
     const { filteredProducts: results } = useProductFilters(feed.products, origin);
 
     // Nothing like it: other kinds of things that could still help.
     const none = ready && !feed.isLoading && !feed.error && results.length === 0;
+    const near = useNearThings(value.q, none);
     const instead = useProducts(origin, { q: near[0], any: near.slice(1), near: origin, country, enabled: none && near.length > 0 });
     const { filteredProducts: helpful } = useProductFilters(instead.products, origin);
 
@@ -56,7 +57,8 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, area, onPlace, f
     const { pick: smart, thinking } = useSmartPick(value, results, worthReading);
     const byRule = useMemo(() => (value.sort === 'price_desc' ? null : bestPick(results, value.q)), [results, value.q, value.sort]);
     const first = smart?.best ? results.find(p => p.id === smart.best) : undefined;
-    const pick = first ? { product: first, reasons: [], caution: null } : smart ? null : byRule;
+    const only = thinking && results.length === 1 ? results[0] : undefined;
+    const pick = first || only ? { product: (first ?? only)!, reasons: [], caution: null } : smart ? null : byRule;
     const fits = useMemo(() => new Set(smart?.fits ?? []), [smart]);
     const rest = pick ? results.filter(p => p.id !== pick.product.id) : results;
     // What really is the thing, then what only mentions it.
@@ -114,11 +116,11 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, area, onPlace, f
                     </>
                 ) : (
                     <>
-                        {thinking ? <BestPickThinking count={Math.min(results.length, 20)} /> : pick && <BestPickCard pick={pick} why={first && smart?.why} onOpen={open} onAsk={onAsk} saved={favorites.has(pick.product.id)} onSave={onToggleFavorite} />}
+                        {thinking && !only ? <BestPickThinking count={Math.min(results.length, 20)} /> : pick && <BestPickCard pick={pick} why={first && smart?.why} reading={!!only} onOpen={open} onAsk={onAsk} saved={favorites.has(pick.product.id)} onSave={onToggleFavorite} />}
                         {smart && smart.fits.length === 0 && (
                             <p className="text-[17px] font-semibold leading-6">{c(`Ahora no hay ${what} tal cual. Esto es lo más parecido.`, `There is no ${what} as such right now. This is the closest.`, `现在没有正好是${what}的，这些最接近。`)}</p>
                         )}
-                        {same.length > 0 && !(thinking && results.length === 1) && (
+                        {same.length > 0 && (
                             <section className={thinking || pick ? 'mt-9' : ''}>
                                 {pick && !thinking && <h2 className="mb-3.5 text-base font-bold">{c('También hay', 'There is also', '还有这些')}</h2>}
                                 <Feed

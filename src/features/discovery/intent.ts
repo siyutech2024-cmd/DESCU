@@ -1,3 +1,5 @@
+import { commonWords } from './commonThings';
+
 export type Criteria = {
   q: string;
   /** What else matters, in the person's words: "bonita", "para niña", "好看的". */
@@ -26,6 +28,9 @@ const TASTE =
 const TASTE_ZH = /^(?:非常|很|比较|稍微|又)?(?:好看|漂亮|便宜|实惠|划算|不错|好|新|旧|二手|可爱|时尚|高级|干净|合适)(?:又(?:好看|漂亮|便宜|实惠|新|干净))?的?/;
 const CHEAP = /\b(?:barat[oa]s?|econ[oó]mic[oa]s?|cheap(?:est|er)?|affordable)\b|便宜|实惠|划算/i;
 
+/** "给女儿买个自行车": who it is for comes first in Chinese. */
+const FOR_ZH = /^(给[^买找挑选]{1,8})(?:买|找|挑|选)(?:一?[个辆台部件双条把只张些款])?(.+)$/;
+
 /** "una bici bonita" → bici + bonita; "好看的自行车" → 自行车 + 好看的. */
 const thingAndWish = (said: string): { thing: string; wish: string } => {
   if (/[\u4e00-\u9fff]/.test(said)) {
@@ -34,7 +39,8 @@ const thingAndWish = (said: string): { thing: string; wish: string } => {
     const at = rest.lastIndexOf('的');
     let wish = '';
     if (at > 0 && at < rest.length - 1) {
-      wish = rest.slice(0, at + 1);
+      // "给女儿买个好看的" → 给女儿，好看的
+      wish = rest.slice(0, at + 1).replace(FOR_ZH, (all, who, how) => (how === '的' ? all : `${who}，${how}`));
       rest = rest.slice(at + 1);
     } else {
       const taste = rest.match(TASTE_ZH)?.[0] ?? '';
@@ -45,7 +51,7 @@ const thingAndWish = (said: string): { thing: string; wish: string } => {
     }
     return { thing: (rest || said).slice(0, 120), wish: wish.slice(0, 60) };
   }
-  const words = said.replace(ASKING, '').split(' ').filter(Boolean);
+  const words = said.replace(ASKING, '').replace(/^(?:un|una|unos|unas|el|la|los|las|a|an|some|the)\s+(?=\S)/i, '').split(' ').filter(Boolean);
   const isTaste = (w: string) => TASTE.test(w);
   const thing = words.filter((w) => !isTaste(w)).join(' ').replace(/\s+(?:y|e|and)$/i, '').replace(/^(?:y|and)\s+/i, '').trim();
   const wish = words.filter(isTaste).join(' ');
@@ -95,6 +101,29 @@ export function parseIntent(text: string): Criteria {
   if (!result.sort && CHEAP.test(text)) result.sort = 'price_asc';
   return result;
 }
+
+/** Conditions the device cannot turn into a filter, and amounts in words: the assistant reads those. */
+const HARD = /\d|\b(?:mil|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|pesos?|menos|m[aá]s|m[aá]ximo|m[ií]nimo|cerca|lejos|entre|hundred|thousand|less|more|near|close|between|under|over|no|sin|without|not|o|or)\b|[百千万块元近远不没或]/i;
+/** What Spanish and English say after the thing: "bici para mi hija", "a bike for my daughter". */
+const AFTER = /^(.+?)\s+((?:para|pa|con|de color|color|que|for|with|that)\s.+)$/i;
+
+/**
+ * A request the device can read by itself, so nobody waits for it: a common thing, with taste, price,
+ * place and who it is for. null when any of it is left unread.
+ */
+export const readAlone = (text: string): Criteria | null => {
+  const read = parseIntent(text);
+  if (!read.q) return null;
+  if (commonWords(read.q).length > 0) return read.wish && HARD.test(read.wish) ? null : read;
+  const latin = read.q.match(AFTER);
+  const chinese = read.q.match(FOR_ZH);
+  const [thing, rest] = latin ? [latin[1], latin[2]] : chinese ? [chinese[2], chinese[1]] : [];
+  if (!thing || !rest) return null;
+  const inner = chinese ? parseIntent(thing) : { q: thing, wish: undefined };
+  if (commonWords(inner.q).length === 0 || HARD.test(rest)) return null;
+  const wish = (chinese ? [rest, inner.wish] : [read.wish, rest]).filter(Boolean).join(chinese ? '，' : ' ').slice(0, 60);
+  return { ...read, q: inner.q, wish };
+};
 
 const TALK =
   /[$¿?¡!,，。]|\b(?:quiero|quisiera|busco|buscando|necesito|ocupo|me|mi|para|algo|que|un[ao]?s?|con|sin|menos|m[aá]s|barat\w*|bonit\w*|cerca|want|need|looking|for|some|something|my|cheap\w*|nice|near|under|with|the|a|pesos?|km)\b|[我你想要买找给个的有没吗便宜近]/i;

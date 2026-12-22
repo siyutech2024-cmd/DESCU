@@ -62,9 +62,12 @@ export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
  */
 export const openAiBaseUrl = (env: NodeJS.ProcessEnv = process.env): string =>
     (env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+/** Nobody chose a model: gateways carry the current flagships, not the small official models. */
+const GATEWAY_MODELS = ['gpt-5.6-sol', 'gpt-5.6-terra'];
+const isGateway = (env: NodeJS.ProcessEnv): boolean => !!env.OPENAI_BASE_URL?.trim() && !/api\.openai\.com/.test(env.OPENAI_BASE_URL);
 export const openAiModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
     const list = (env.OPENAI_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean);
-    return list.length ? [...new Set(list)] : [DEFAULT_OPENAI_MODEL];
+    return list.length ? [...new Set(list)] : isGateway(env) ? GATEWAY_MODELS : [DEFAULT_OPENAI_MODEL];
 };
 /** Trimmed: a key pasted with a trailing newline or quotes is a common cause of 401. */
 export const openAiKey = (): string | undefined => process.env.OPENAI_API_KEY?.trim().replace(/^['"]|['"]$/g, '') || undefined;
@@ -105,7 +108,8 @@ export const pickModel = (available: string[], preferred: string[] = PREFERRED_O
         const i = ids.findIndex(id => id.includes(want) && !/(audio|realtime|tts|transcribe|embedding|image|search|instruct)/.test(id));
         if (i >= 0) return available[i];
     }
-    return null;
+    // None we know by name: any model that answers in words is better than no assistant at all.
+    return available.find(id => !/audio|realtime|tts|whisper|transcribe|embed|image|dall|video|sora|moderation|rerank|search|instruct/i.test(id)) ?? null;
 };
 
 let discoveredModel: string | null = null;
@@ -140,12 +144,12 @@ export const servedModels = async (): Promise<string[]> => {
  */
 export type Effort = 'quick' | 'light' | 'normal';
 
-/** Models for quick tasks: OPENAI_FAST_MODEL, else the small sibling of the configured one (…-sol → …-luna). */
+/** Models for quick tasks: OPENAI_FAST_MODEL, else the lighter sibling of the configured one (…-luna, or …-terra on a gateway). */
 export const quickModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
     const own = (env.OPENAI_FAST_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean);
     const configured = openAiModels(env);
-    const siblings = configured.map(m => m.replace(/-(?:sol|terra)$/, '-luna')).filter(m => !configured.includes(m));
-    return [...new Set([...own, ...siblings, ...configured])];
+    const lighter = isGateway(env) ? '-terra' : '-luna';
+    return [...new Set([...own, ...configured.map(m => m.replace(/-(?:sol|terra)$/, lighter)), ...configured])];
 };
 
 /** The model's own word for it; undefined when it has no such setting. */

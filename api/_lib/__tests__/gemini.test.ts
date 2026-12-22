@@ -1,4 +1,4 @@
-import { __resetGeminiForTests, geminiModelChain, generateJson, isModelUnavailable, quickModels, reasoningFor, stripCodeFence } from '../lib/gemini';
+import { __resetGeminiForTests, geminiModelChain, generateJson, isModelUnavailable, openAiModels, pickModel, quickModels, reasoningFor, stripCodeFence } from '../lib/gemini';
 
 describe('gemini helper', () => {
     it('builds the model chain from env, de-duplicated', () => {
@@ -44,6 +44,10 @@ describe('how much a task may think', () => {
     it('knows the small sibling and each model\'s words for it', () => {
         expect(quickModels()).toEqual(['gpt-5.6-luna', 'gpt-5.6-sol']);
         expect(quickModels({ OPENAI_FAST_MODEL: 'x', OPENAI_MODEL: 'gpt-4o-mini' } as any)).toEqual(['x', 'gpt-4o-mini']);
+        const gateway = { OPENAI_BASE_URL: 'https://gateway.example/v1' } as any;
+        expect([openAiModels(gateway), quickModels(gateway)]).toEqual([['gpt-5.6-sol', 'gpt-5.6-terra'], ['gpt-5.6-terra', 'gpt-5.6-sol']]);
+        expect(openAiModels({} as any)).toEqual(['gpt-4o-mini']);
+        expect(pickModel(['text-embedding-3', 'gpt-7-nova'])).toBe('gpt-7-nova');
         expect(['gpt-5.6-sol', 'gpt-5-mini', 'gpt-4o-mini'].map(m => reasoningFor(m, 'quick'))).toEqual(['none', 'minimal', undefined]);
         expect(reasoningFor('gpt-5.6-sol', 'light')).toBe('low');
         expect(reasoningFor('gpt-5.6-sol', 'normal')).toBeUndefined();

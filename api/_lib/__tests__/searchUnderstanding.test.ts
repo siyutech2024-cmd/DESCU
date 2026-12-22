@@ -14,8 +14,12 @@ describe('what somebody means', () => {
             .toEqual({ kind: 'buy', q: '自行车', words: ['bicicleta', 'Bici', 'bike'], near: ['casco'], wish: '好看的' });
     });
     it('reads amounts written as text, orders a range and drops nonsense', () => {
-        expect(cleanUnderstanding({ q: 'mesa', words: ['mesa'], min_price: '900', max_price: 500, radius_km: -3, sort: 'best', delivery: 'drone', kind: 'steal' }))
+        expect(cleanUnderstanding({ q: 'mesa', words: ['mesa'], min_price: '900', max_price: 500, km: -3, sort: 'best', delivery: 'drone', kind: 'steal' }))
             .toEqual({ kind: 'buy', q: 'mesa', words: ['mesa'], near: [], wish: '', min_price: 500, max_price: 900 });
+    });
+    it('reads the compact form the assistant answers in', () => {
+        expect(cleanUnderstanding({ q: 'cuna', words: 'cuna|moisés| corral bebé |cuna|', near: 'cambiador|carriola', wish: 'para bebé', max_price: 800, km: 5, sort: 'price_asc' }))
+            .toEqual({ kind: 'buy', q: 'cuna', words: ['cuna', 'moisés', 'corral bebé'], near: ['cambiador', 'carriola'], wish: 'para bebé', max_price: 800, radius_km: 5, sort: 'price_asc' });
     });
     it('accepts a condition without a thing, but not an empty answer', () => {
         expect(cleanUnderstanding({ q: '', words: ['x'], sort: 'price_asc' })).toEqual({ kind: 'buy', q: '', words: [], near: [], wish: '', sort: 'price_asc' });

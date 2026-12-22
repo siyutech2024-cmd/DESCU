@@ -17,7 +17,7 @@ const SKIP = new Set([
 
 const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** cable/cables, monitor/monitores, luz/luces → one group. */
-const stem = (s: string) => fold(s).replace(/(?:es|s|e)$/, '').replace(/z$/, 'c');
+export const stem = (s: string) => fold(s).replace(/(?:es|s|e)$/, '').replace(/z$/, 'c');
 
 const words = (title: string): string[] =>
     // Two letters only count as a name when written like one: CD, TV, PC.

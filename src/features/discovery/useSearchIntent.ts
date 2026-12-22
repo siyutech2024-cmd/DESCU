@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api/client';
 import { useLanguage } from '@/i18n';
 import { compressImage, fileToBase64 } from '@/services/utils';
-import { isPlainThing, parseIntent, wishOf, type Criteria, type Wish } from './intent';
+import { isPlainThing, parseIntent, readAlone, wishOf, type Criteria, type Wish } from './intent';
 import { fetchMeaning, meaningKey, type Meaning } from './understanding';
 
 export type IntentStatus = 'idle' | 'thinking' | 'reading' | 'unclear' | 'failed';
@@ -16,7 +16,8 @@ const criteriaOf = ({ q, wish, min_price, max_price, radius_km, delivery, sort }
 
 /**
  * Turns what somebody typed, said or photographed into what they mean. A plain name is a search
- * already; a sentence goes to the assistant, and if that takes too long the device reads it itself.
+ * already and everyday requests are read on the spot; anything else goes to the assistant, and if
+ * that takes too long the device reads it as well as it can.
  * Photos need an account: they cost more to look at.
  */
 export const useSearchIntent = () => {
@@ -35,6 +36,8 @@ export const useSearchIntent = () => {
     const understand = useCallback(async (text: string, heard: string[] = []): Promise<Understood | null> => {
         const read = (): Understood => ({ kind: wishOf(text), ...parseIntent(text) });
         if (isPlainThing(text)) { cancel(); return { kind: 'buy', q: text.trim() }; }
+        const alone = wishOf(text) === 'buy' ? readAlone(text) : null;
+        if (alone) { cancel(); return { kind: 'buy', ...alone }; }
 
         forget();
         const id = request.current;

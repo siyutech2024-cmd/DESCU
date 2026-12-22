@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 import { useLanguage } from '@/i18n';
 import type { Language, Product } from '@/types';
+import { commonWords } from './commonThings';
 import { wantedInWords, type Criteria, type Wish } from './intent';
 
 /** What the assistant understood (api/_lib/services/searchUnderstanding.ts). */
@@ -18,31 +19,39 @@ export const meaningKey = (language: Language, text: string) => ['meaning', lang
 export const fetchMeaning = (text: string, language: Language, heard: string[] = [], signal?: AbortSignal) =>
     api.get<Meaning>('/api/search-understand', { params: { text: text.trim().slice(0, 200), lang: language, heard: heard.join('|') || undefined }, signal });
 
-const PATIENCE_MS = 2200;
+const PATIENCE_MS = 2500;
 
-/**
- * Other words for what is being looked for ("自行车" → bicicleta, bici, bike). The search waits for
- * them a moment, never longer: without them it still looks for the word itself.
- */
-export const useSearchWords = (q: string) => {
+const useMeaning = (q: string, enabled: boolean) => {
     const { language } = useLanguage();
-    const key = q ? `${language}:${q}` : '';
-    const { data, isError } = useQuery({
+    return useQuery({
         queryKey: meaningKey(language, q),
         queryFn: ({ signal }) => fetchMeaning(q, language, [], signal),
-        enabled: !!q,
+        enabled: enabled && !!q,
         staleTime: Infinity,
         gcTime: 60 * 60_000,
         retry: false,
     });
+};
+
+/**
+ * Other words for what is being looked for ("自行车" → bicicleta, bici). The device knows the common
+ * ones; for the rest the search waits a moment, never longer: without them it still looks for the
+ * word itself.
+ */
+export const useSearchWords = (q: string) => {
+    const common = useMemo(() => commonWords(q), [q]);
+    const { data, isError } = useMeaning(q, common.length === 0);
     const [waitedFor, setWaitedFor] = useState('');
     useEffect(() => {
-        if (!key) return;
-        const timer = setTimeout(() => setWaitedFor(key), PATIENCE_MS);
+        if (!q) return;
+        const timer = setTimeout(() => setWaitedFor(q), PATIENCE_MS);
         return () => clearTimeout(timer);
-    }, [key]);
-    return { words: data?.words ?? [], near: data?.near ?? [], ready: !q || !!data || isError || waitedFor === key };
+    }, [q]);
+    return { words: data?.words?.length ? data.words : common, ready: !q || common.length > 0 || !!data || isError || waitedFor === q };
 };
+
+/** Other kinds of things that could help; asked for only when nothing was found. */
+export const useNearThings = (q: string, nothingFound: boolean): string[] => useMeaning(q, nothingFound).data?.near ?? [];
 
 export interface SmartPick { fits: string[]; best: string | null; why: string }
 const READ = 20;
