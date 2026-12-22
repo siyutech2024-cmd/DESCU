@@ -354,7 +354,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
     activeOrder?.order_type === 'meetup' && hasOpenOrder ? setIsMeetupModalOpen(true) : openComposer('meetup');
   const otherRole = conversation.sellerId
     ? conversation.sellerId === conversation.otherUser.id
-      ? t('detail.seller')
+      ? c('Vendedor', 'Seller', '卖家')
       : t('chat.buyer_one')
     : '';
 

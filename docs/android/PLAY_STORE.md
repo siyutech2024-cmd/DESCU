@@ -6,7 +6,7 @@ so everything the site collects counts as collected by the app.
 ## Pictures (`docs/android/store/`)
 
 `DESCU-0-portada.png` is the feature graphic (1024×500); `1` to `5` are the phone screenshots (1080×1920),
-in that order. They are real screens of the site with sample goods, rendered from CC0 models: no brands,
+in that order; `en/` and `zh/` hold the same set for the English and Chinese listings. They are real screens of the site with sample goods, rendered from CC0 models: no brands,
 no real people. Take new ones when the home, search, sell, price or chat screen changes visibly.
 
 ## Data safety form
