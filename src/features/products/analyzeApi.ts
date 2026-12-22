@@ -5,6 +5,8 @@ import type { UsedPrice } from '../../../api/_lib/domain/usedPrice';
 /** What the photos show (POST /api/analyze, see api/_lib/controllers/aiController.ts). */
 export interface ListingName {
     title: string;
+    /** The title in a sentence: "Es un sillón de terciopelo". */
+    said?: string;
     /** lowercase: electronics | furniture | clothing | books | sports | vehicles | real_estate | services | other */
     category: string;
     suggestedDeliveryType?: 'meetup' | 'shipping' | 'both';

@@ -27,7 +27,7 @@ import { Dictate } from '@/components/Dictate';
 import { ConfirmSheet, Sheet } from '@/components/ui/Sheet';
 import { Choices, Sentence } from '@/components/ui/Sentence';
 import { AgentLine, Button, ChoiceChip, Field, IconButton, Segmented, inputClass } from '@/components/ui/primitives';
-import { draftIsEmpty, emptyDraft, loadDraft, pricingKey, storeDraft, validPrice, type Draft, type Grade } from './draft';
+import { draftIsEmpty, emptyDraft, loadDraft, pricingKey, splitSaid, storeDraft, validPrice, type Draft, type Grade } from './draft';
 import { PricePlot } from './PricePlot';
 import { adjustRange, factorAmount, priceFor, startingFloor, type Pace } from './priceAdvice';
 import type { SellStep, SellSteps } from './useSellSteps';
@@ -111,6 +111,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         const next: Draft = {
             ...d,
             title: free('title') ? r.title.slice(0, 200) : d.title,
+            said: free('title') ? r.said ?? '' : d.said,
             category: free('category') ? normalizeCategory(r.category) : d.category,
             grade: free('grade') && r.conditionGrade ? r.conditionGrade : d.grade,
             delivery: free('delivery') && currency === 'MXN' && r.suggestedDeliveryType ? (r.suggestedDeliveryType as DeliveryType) : d.delivery,
@@ -298,6 +299,8 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         { value: 'fair', label: c('con detalles', 'with some wear', '有瑕疵') },
     ];
     const gradeName = grades.find(g => g.value === draft.grade)?.label ?? '';
+    // "Es un sillón…", "Son unos audífonos…"; a title typed by hand follows a plain "Es".
+    const [saysWhat, what] = splitSaid(draft.said, draft.title) ?? [c('Es ', 'It’s ', '这是'), draft.title];
     const conditionText = draft.grade === 'like_new' ? c('Estado: como nuevo.', 'Condition: like new.', '成色：几乎全新。')
         : draft.grade === 'good' ? c('Estado: bueno.', 'Condition: good.', '成色：状态良好。')
         : draft.grade === 'fair' ? c('Estado: usado, con detalles.', 'Condition: used, with some wear.', '成色：有瑕疵。') : '';
@@ -405,7 +408,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                             size="md"
                             words={{
                                 title: {
-                                    text: draft.title || c('…¿qué?', '…what?', '……什么？'),
+                                    text: what || c('…¿qué?', '…what?', '……什么？'),
                                     label: c('Qué es', 'What it is', '是什么'),
                                     panel: close => <Choices<string> options={[]} value={undefined} onPick={() => undefined} custom={{ placeholder: c('Marca, modelo, tamaño…', 'Brand, model, size…', '品牌、型号、尺寸…'), submitLabel: c('Listo', 'Done', '好了'), initial: draft.title, maxLength: 200, onSubmit: title => { change({ title }); close(); } }} />,
                                 },
@@ -419,7 +422,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                                 // A word that is still a question brings its own punctuation.
                                 const and = draft.title ? c(', ', ', ', '，') : c(' ', ' ', '');
                                 const end = gradeName ? c('.', '.', '。') : '';
-                                return <>{c('Es ', 'It’s ', '这是')}{w('title')}{and}{w('grade')}{end}</>;
+                                return <>{saysWhat}{w('title')}{and}{w('grade')}{end}</>;
                             }}
                         />
                         <p className="mt-1 text-sm text-gray-600">
@@ -443,7 +446,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                         enterKeyHint="done"
                         onChange={e => patch({ note: e.target.value })}
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); applyNote(); } }}
-                        placeholder={c('La batería dura poco, tengo la caja', 'Battery is weak, I have the box', '电池不太行，盒子还在')}
+                        placeholder={c('Lo usé un año, tengo la caja', 'Used it for a year, I have the box', '用了一年，盒子还在')}
                         className="h-[52px] min-w-0 flex-1 bg-transparent text-base text-gray-900 placeholder-gray-600 outline-none"
                     />
                     <Dictate onText={note => patch({ note })} />

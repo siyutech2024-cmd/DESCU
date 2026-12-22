@@ -49,7 +49,7 @@ export const analyzeImage = asyncHandler<AuthenticatedRequest>(async (req, res) 
     const parts: Record<AnalysisPart, () => Promise<Record<string, unknown> | null>> = {
         name: async () => {
             const a = cleanAnalysis(await look('name'));
-            return a && { title: a.title, category: a.category, suggestedDeliveryType: a.suggestedDeliveryType, conditionGrade: a.conditionGrade };
+            return a && { title: a.title, said: a.said, category: a.category, suggestedDeliveryType: a.suggestedDeliveryType, conditionGrade: a.conditionGrade };
         },
         text: async () => {
             const a = cleanAnalysis({ title: '-', ...(await look('text')) });

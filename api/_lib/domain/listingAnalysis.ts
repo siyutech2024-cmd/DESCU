@@ -22,7 +22,7 @@ const list = (properties: Record<string, unknown>) => ({ type: 'ARRAY', items: {
 const GRADE = { conditionGrade: { type: 'STRING', enum: [...CONDITION_GRADES] } };
 const FIELDS: Record<AnalysisPart, Record<string, unknown>> = {
     name: {
-        title: STRING,
+        title: STRING, said: STRING,
         category: { type: 'STRING', enum: ['electronics', 'furniture', 'clothing', 'books', 'sports', 'vehicles', 'real_estate', 'services', 'other'] },
         suggestedDeliveryType: { type: 'STRING', enum: ['meetup', 'shipping', 'both'] },
         ...GRADE,
@@ -45,6 +45,7 @@ const amount = z.coerce.number().finite().min(0).max(100_000_000).catch(0);
 
 const Raw = z.object({
     title: text(200),
+    said: text(240),
     description: text(5000),
     category: text(60),
     suggestedPrice: amount,
@@ -64,7 +65,10 @@ const Raw = z.object({
 });
 
 export interface ListingAnalysis {
-    title: string; description: string; category: string;
+    title: string;
+    /** The title in a sentence: "Es un sillón de terciopelo". Empty when the model gave none. */
+    said: string;
+    description: string; category: string;
     suggestedPrice: number; suggestedDeliveryType: 'meetup' | 'shipping' | 'both';
     itemName: string; conditionGrade: ConditionGrade | null;
     estimate: PriceRange | null; newPrice: number | null;
@@ -85,7 +89,7 @@ export const cleanAnalysis = (raw: unknown): ListingAnalysis | null => {
     const high = a.usedPriceHigh >= mid && (!newPrice || a.usedPriceHigh <= newPrice) ? a.usedPriceHigh : mid * 1.2;
 
     return {
-        title: a.title, description: a.description, category: a.category,
+        title: a.title, said: a.said, description: a.description, category: a.category,
         suggestedPrice: a.suggestedPrice, suggestedDeliveryType: a.suggestedDeliveryType,
         itemName: a.itemName || a.title, conditionGrade: a.conditionGrade,
         estimate: mid > 0 ? { low, mid, high } : null,
@@ -109,6 +113,7 @@ ${part === 'text' ? `SAFETY INSTRUCTIONS:
 
 TASK: write the description of the listing in ${langName}: 2 to 4 short plain sentences, at most 60 words: what the photos show, its parts and features, visible wear, and what the note adds. The title already gives brand and model, so do not name them. No price, no sales talk.` : part === 'name' ? `TASK: name the item. title MUST be in ${langName}.
 title: what a buyer would search for: the thing, then brand, model or size if known, at most 9 words.
+said: a short sentence in ${langName} that says what the thing is: the verb and article that fit, then exactly the words of the title in the same order, lower case unless a word is a name. Like "Es un sillón de terciopelo", "Son unos audífonos Sony WH-1000XM4", "It's a velvet armchair", "这是一张丝绒单人沙发".
 category: one of the enum values. A car is 'vehicles', a house or apartment is 'real_estate'.
 suggestedDeliveryType: 'meetup' for large items.
 ${GRADE_RULE}` : `TASK: say what it is worth SECOND-HAND. itemName, priceFactors.label and missingPhotos MUST be in ${langName}.

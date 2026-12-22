@@ -12,6 +12,8 @@ export interface AssistantDraft { enabled: boolean; floor: number | null; negoti
 export interface Draft {
     photos: string[];
     title: string;
+    /** The title in a sentence, as the assistant put it: "Es un sillón de terciopelo". */
+    said: string;
     description: string;
     price: string;
     category: Category;
@@ -31,13 +33,24 @@ export interface Draft {
 }
 
 export const emptyDraft: Draft = {
-    photos: [], title: '', description: '', price: '', category: Category.Other, delivery: DeliveryType.Meetup, grade: '', place: null,
+    photos: [], title: '', said: '', description: '', price: '', category: Category.Other, delivery: DeliveryType.Meetup, grade: '', place: null,
     note: '', pace: 'fair', pricing: null, pricedFor: '', newPrice: null, factors: [], photoTips: [],
     assistant: { enabled: false, floor: null, negotiate: true, answer: true, meetup: '' },
 };
 
 export const draftIsEmpty = (d: Draft) => d.photos.length === 0 && !d.title.trim() && !d.note.trim() && !d.price;
 export const pricingKey = (d: Pick<Draft, 'title' | 'grade'>) => `${d.title.trim().toLowerCase()}|${d.grade}`;
+/**
+ * "Es un sillón de terciopelo" with the title "Sillón de terciopelo" → ["Es un ", "sillón de terciopelo"].
+ * null when the sentence is about another title, for example after the seller corrected it.
+ */
+export const splitSaid = (said: string, title: string): [string, string] | null => {
+    const sentence = said.trim().replace(/[.。]$/, ''), name = title.trim();
+    const at = sentence.length - name.length;
+    const lead = sentence.slice(0, Math.max(0, at)).replace(/'/g, '’');
+    if (!name || !/^(?:(?:es|son|it’s|they’re|this is|these are)(?: [^ ]+){0,3} |这是[^ ]{0,3})$/i.test(lead) || sentence.slice(at).toLowerCase() !== name.toLowerCase()) return null;
+    return [lead, sentence.slice(at)];
+};
 export const validPrice = (price: string) => /^\d+(?:\.\d{1,2})?$/.test(price) && Number(price) > 0 && Number(price) <= 1e8;
 
 /** Reads a stored draft, including ones written by the previous version of the form. */

@@ -3,6 +3,7 @@ import type { Product } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { englishArticle } from '@/i18n/englishArticle';
+import { spanishArticle } from '@/i18n/spanishArticle';
 import { useRegion } from '@/contexts/RegionContext';
 import { Choices, Sentence } from '@/components/ui/Sentence';
 import { Button } from '@/components/ui/primitives';
@@ -115,7 +116,7 @@ export const WishSentence: React.FC<WishSentenceProps> = ({ products, onBuy, onS
     const sentence = (w: (k: keyof typeof words) => React.ReactNode) => {
         if (verb === 'sell') return language === 'zh' ? <>我想{w('verb')}一样东西，{w('pace')}。</> : language === 'en' ? <>I want to {w('verb')} something {w('pace')}.</> : <>Quiero {w('verb')} algo {w('pace')}.</>;
         if (verb === 'wholesale') return language === 'zh' ? <>我想给{w('shop')}{w('verb')}，预算 {w('budget')}。</> : language === 'en' ? <>I want to {w('verb')} {w('shop')} with {w('budget')}.</> : <>Quiero {w('verb')} {w('shop')} con {w('budget')}.</>;
-        return language === 'zh' ? <>我想{w('verb')}{w('thing')}，{w('limit')}。</> : language === 'en' ? <>I want to {w('verb')} {q ? englishArticle(q) : ''}{w('thing')} {w('limit')}.</> : <>Quiero {w('verb')} {w('thing')} {w('limit')}.</>;
+        return language === 'zh' ? <>我想{w('verb')}{w('thing')}，{w('limit')}。</> : language === 'en' ? <>I want to {w('verb')} {q ? englishArticle(q) : ''}{w('thing')} {w('limit')}.</> : <>Quiero {w('verb')} {q ? spanishArticle(q) : ''}{w('thing')} {w('limit')}.</>;
     };
 
     const act = () => {

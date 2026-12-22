@@ -32,7 +32,7 @@ const run = (body: Record<string, unknown>) => new Promise<{ code: number; body?
 beforeEach(() => {
     resetDb({ products: [], orders: [] });
     asked.length = 0;
-    answers.name = () => ({ title: 'Bici Trek', category: 'sports', suggestedDeliveryType: 'meetup', conditionGrade: 'good' });
+    answers.name = () => ({ title: 'Bici Trek', said: 'Es una bici Trek', category: 'sports', suggestedDeliveryType: 'meetup', conditionGrade: 'good' });
     answers.text = () => ({ description: 'Roja, con frenos de disco.' });
     answers.worth = () => ({ itemName: 'Trek Marlin 5', conditionGrade: 'good', usedPriceLow: 2800, usedPriceMid: 3200, usedPriceHigh: 3600, newPrice: 9900, suggestedPrice: 3200, priceFactors: [{ label: 'Raspón', percent: -5, seen: true }], missingPhotos: [] });
 });
@@ -50,7 +50,7 @@ describe('reading the photos of a listing', () => {
         const { lines } = await run({ stream: true });
         quiet.mockRestore();
         expect(lines).toHaveLength(3);
-        expect(lines!.find(l => l.part === 'name')).toMatchObject({ title: 'Bici Trek', category: 'sports' });
+        expect(lines!.find(l => l.part === 'name')).toMatchObject({ title: 'Bici Trek', said: 'Es una bici Trek', category: 'sports' });
         expect(lines!.find(l => l.part === 'worth')).toMatchObject({ suggestedPrice: 3200, pricing: { mid: 3200 } });
         expect(lines!.find(l => l.part === 'text')).toEqual({ part: 'text', failed: true });
     });

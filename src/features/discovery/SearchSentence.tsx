@@ -2,6 +2,7 @@ import React from 'react';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { englishArticle } from '@/i18n/englishArticle';
+import { spanishArticle } from '@/i18n/spanishArticle';
 import { useRegion } from '@/contexts/RegionContext';
 import { CATEGORIES, categoryLabelKey } from '@/features/products/categories';
 import { Choices, Sentence } from '@/components/ui/Sentence';
@@ -136,8 +137,8 @@ export const SearchSentence: React.FC<{
                             // 好看的 goes before the thing; anything else after it.
                             ? <>找{value.wish?.endsWith('的') && w('wish')}{w('thing')}，{value.wish && !value.wish.endsWith('的') && <>{w('wish')}，</>}{w('limit')}</>
                             : language === 'en' ? <>Looking for {englishArticle(value.q)}{w('thing')}{value.wish && <>, {w('wish')},</>} {w('limit')}</>
-                            // "bici para mi hija", "bici bonita"; but "juguete, regalo de cumpleaños,"
-                            : <>Busco {w('thing')}{value.wish && (flows ? <> {w('wish')}</> : <>, {w('wish')},</>)} {w('limit')}</>}
+                            // "una bici para mi hija", "una bici bonita"; but "un juguete, regalo de cumpleaños,"
+                            : <>Busco {spanishArticle(value.q)}{w('thing')}{value.wish && (flows ? <> {w('wish')}</> : <>, {w('wish')},</>)} {w('limit')}</>}
                         {rest.map((node, i) => <React.Fragment key={i}>{comma}{node}</React.Fragment>)}
                         {language === 'zh' ? '。' : '.'}
                     </>
