@@ -10,6 +10,12 @@ in that order; `tablet-1` to `tablet-4` are the 10-inch tablet screenshots (1920
 same set for the English and Chinese listings. They are real screens of the site with sample goods, rendered from
 CC0 models: no brands, no real people. Take new ones when the home, search, sell, price or chat screen changes visibly.
 
+The two custom listings (people searching for used phones, people wanting to sell) use the same pictures; the
+selling one starts with `3` and `4`. The tablet pictures go into both tablet fields, 7 and 10 inch.
+
+Before saving, Google asks whether pictures were made with AI. These were (captions, layout and the rendered goods),
+so all of them are labelled "created or edited using AI"; the logo is not. Google shows that label in the store.
+
 ## Data safety form
 
 Collected, never sold and not shared (payment, hosting, AI and analytics companies work for us as service
