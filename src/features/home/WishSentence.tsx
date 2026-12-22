@@ -90,7 +90,7 @@ export const WishSentence: React.FC<WishSentenceProps> = ({ products, onBuy, onS
             ),
         },
         limit: {
-            text: max ? c(`por menos de ${money(max)}`, `for under ${money(max)}`, `${money(max)} 以内`) : c('a cualquier precio', 'at any price', '价格不限'),
+            text: max ? c(`por menos de ${money(max)}`, `for under ${money(max)}`, `${money(max)}\u00a0以内`) : c('a cualquier precio', 'at any price', '价格不限'),
             label: c('Hasta cuánto', 'Up to how much', '最多花多少'),
             panel: (close: () => void) => amountPanel(n => { setLimit(n || 'any'); close(); }, limits, max, { value: 0, label: c('Sin límite', 'No limit', '不限') }),
         },

@@ -6,14 +6,16 @@ so everything the site collects counts as collected by the app.
 ## Pictures (`docs/android/store/`)
 
 `DESCU-0-portada.png` is the feature graphic (1024×500); `1` to `5` are the phone screenshots (1080×1920),
-in that order; `en/` and `zh/` hold the same set for the English and Chinese listings. They are real screens of the site with sample goods, rendered from CC0 models: no brands,
-no real people. Take new ones when the home, search, sell, price or chat screen changes visibly.
+in that order; `tablet-1` to `tablet-4` are the 10-inch tablet screenshots (1920×1080); `en/` and `zh/` hold the
+same set for the English and Chinese listings. They are real screens of the site with sample goods, rendered from
+CC0 models: no brands, no real people. Take new ones when the home, search, sell, price or chat screen changes visibly.
 
 ## Data safety form
 
 Collected, never sold and not shared (payment, hosting, AI and analytics companies work for us as service
 providers, which Google does not count as sharing). Encrypted in transit. Accounts are created with Google
-sign-in (OAuth). Account deletion: https://descu.ai/eliminar-cuenta
+sign-in (OAuth). Account deletion: https://descu.ai/eliminar-cuenta. That page and /privacy-policy also carry their
+text in the HTML (`scripts/readablePages.ts`), for checkers that do not run JavaScript.
 
 | Data type | Required | Purpose |
 |---|---|---|

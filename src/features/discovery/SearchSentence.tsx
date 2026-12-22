@@ -77,7 +77,7 @@ export const SearchSentence: React.FC<{
         limit: {
             text: value.min_price && value.max_price ? c(`de ${money(value.min_price)} a ${money(value.max_price)}`, `from ${money(value.min_price)} to ${money(value.max_price)}`, `${money(value.min_price)} 到 ${money(value.max_price)}`)
                 : value.min_price ? c(`desde ${money(value.min_price)}`, `from ${money(value.min_price)}`, `${money(value.min_price)} 以上`)
-                : value.max_price ? c(`por menos de ${money(value.max_price)}`, `for under ${money(value.max_price)}`, `${money(value.max_price)} 以内`) : c('a cualquier precio', 'at any price', '价格不限'),
+                : value.max_price ? c(`por menos de ${money(value.max_price)}`, `for under ${money(value.max_price)}`, `${money(value.max_price)}\u00a0以内`) : c('a cualquier precio', 'at any price', '价格不限'),
             label: c('Precio máximo', 'Highest price', '最高价'),
             panel: (close: () => void) => (
                 <Choices<number>

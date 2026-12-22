@@ -134,6 +134,9 @@
     @apply hover:border-brand-600 focus:outline-none focus-visible:rounded focus-visible:ring-4 focus-visible:ring-brand-200;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
+    /* Chinese may break between any two characters: here a word moves to the next line whole, unless it is longer than one. */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
   .word[aria-expanded='true'] { @apply border-brand-600; }
 }
