@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { SHOP_TYPES, WHOLESALE_CATEGORIES } from './shops';
+import { SHOP_TYPES, WHOLESALE_CATEGORIES } from './shops.js';
 
 /** Wholesale (Mayoreo): a catalogue of its own, separate from the second-hand listings. */
 
-export { SHOP_TYPES, WHOLESALE_CATEGORIES } from './shops';
-export type { PriceTier, ShopType, WholesaleCategory } from './shops';
+export { SHOP_TYPES, WHOLESALE_CATEGORIES } from './shops.js';
+export type { PriceTier, ShopType, WholesaleCategory } from './shops.js';
 
 /** Tiers in ascending quantity; a bigger order can never cost more per piece. */
 export const TiersSchema = z.array(z.object({
