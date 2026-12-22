@@ -5,6 +5,7 @@ import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useAuth } from '@/features/auth';
 import { useDictationProblem } from '@/components/Dictate';
+import { speechLanguage } from '@/lib/speechLanguage';
 import { useDictation } from '@/lib/useDictation';
 import { Sheet } from '@/components/ui/Sheet';
 import { AgentLine, Button } from '@/components/ui/primitives';
@@ -22,8 +23,6 @@ interface ComposerProps {
 
 const tool = 'grid h-11 w-11 flex-shrink-0 place-items-center rounded-full text-gray-900 transition-colors hover:bg-gray-200/70 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 disabled:opacity-40';
 const SPOKEN: { value: Language; label: string }[] = [{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }, { value: 'zh', label: '中文' }];
-/** The language somebody last spoke in, for as long as the page is open. */
-let spokenLanguage: Language | null = null;
 
 /** One field for everything: words, voice or a photo. It works out whether to search, sell or stock a shop. */
 export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSell, onWholesale }) => {
@@ -71,7 +70,7 @@ export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSel
         const timer = setTimeout(() => prepare(saying), 550);
         return () => clearTimeout(timer);
     }, [saying, prepare]);
-    const talk = (lang: Language) => { cancel(); setProblem(''); setText(''); spokenLanguage = lang; voice.listen(lang); };
+    const talk = (lang: Language) => { cancel(); setProblem(''); setText(''); voice.listen(lang); };
 
     const searchByPhoto = async () => {
         if (!photo) return;
@@ -88,7 +87,7 @@ export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSel
     const note = photoNote || problem || (status === 'thinking' ? c('Entendiendo lo que buscas…', 'Working out what you mean…', '正在理解你的意思…') : '');
     const noteAction = status === 'reading' || status === 'thinking' ? { label: c('Cancelar', 'Cancel', '取消'), act: cancel }
         : photoNote ? { label: c('Otra foto', 'Another photo', '换一张'), act: pickPhoto }
-        : { label: c('Hablar', 'Talk', '再说一次'), act: () => talk(spokenLanguage ?? language) };
+        : { label: c('Hablar', 'Talk', '再说一次'), act: () => talk(speechLanguage(language)) };
 
     return (
         <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-gray-200 bg-white pl-safe pr-safe md:border-0 md:bg-transparent md:bg-gradient-to-t md:from-white md:from-60% md:to-transparent md:pt-10">
@@ -154,7 +153,7 @@ export const Composer: React.FC<ComposerProps> = ({ placeholder, onSearch, onSel
                                 className="h-11 min-w-0 flex-1 bg-transparent px-1.5 text-base text-gray-900 placeholder-gray-600 outline-none"
                             />
                             {voice.supported && (
-                                <button type="button" className={tool} disabled={busy} onClick={() => talk(spokenLanguage ?? language)} aria-label={c('Hablar', 'Talk', '语音输入')}>
+                                <button type="button" className={tool} disabled={busy} onClick={() => talk(speechLanguage(language))} aria-label={c('Hablar', 'Talk', '语音输入')}>
                                     <Mic size={21} />
                                 </button>
                             )}

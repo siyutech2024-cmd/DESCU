@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Language } from '@/types';
-import { localeFor } from '@/i18n';
+import { localeFor, useLanguage } from '@/i18n';
+import { rememberSpeech } from './speechLanguage';
 
 /** The browser's own speech recognition (Chrome, Safari, Android Chrome). */
 interface Alternative { transcript: string }
@@ -48,6 +49,9 @@ export const useDictation = ({ onDone, onProblem }: Options) => {
     const [listening, setListening] = useState(false);
     const [heard, setHeard] = useState('');
     const [language, setLanguage] = useState<Language>('es');
+    const { language: pageLanguage } = useLanguage();
+    const page = useRef(pageLanguage);
+    page.current = pageLanguage;
     const active = useRef<Recognition | null>(null);
     const handlers = useRef({ onDone, onProblem });
     handlers.current = { onDone, onProblem };
@@ -83,7 +87,7 @@ export const useDictation = ({ onDone, onProblem }: Options) => {
             active.current = null;
             setListening(false);
             setHeard('');
-            if (latest.text) handlers.current.onDone(latest.text, latest.others);
+            if (latest.text) { rememberSpeech(page.current, lang); handlers.current.onDone(latest.text, latest.others); }
             else handlers.current.onProblem(problem ?? 'silence');
         };
         setLanguage(lang);

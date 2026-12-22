@@ -23,13 +23,14 @@ interface Candidate {
 const NAMES: Record<SpokenLanguage, string> = { es: 'Spanish (Mexico)', en: 'English', zh: 'Simplified Chinese' };
 const PHOTOS = 3;
 
-export const describeCandidate = (p: Candidate, n: number, now = Date.now()): string => {
+/** One line per listing; `words`: how much of its description fits, less when there are many to read. */
+export const describeCandidate = (p: Candidate, n: number, now = Date.now(), words = 180): string => {
     const titles = [...new Set([p.title_es, p.title_en, p.title].filter(Boolean))].slice(0, 2).join(' / ');
     const months = p.created_at ? Math.floor((now - Date.parse(p.created_at)) / (30 * 86_400_000)) : 0;
     return [
         `${n}. ${titles}`, `${p.price} ${p.currency ?? 'MXN'}`, p.condition === 'new' ? 'new' : p.condition === 'used' ? 'used' : '', p.town || p.city || '',
         p.delivery_type === 'both' || p.delivery_type === 'shipping' ? 'can ship' : 'in person only', months >= 2 ? `listed ${months} months ago` : '',
-        (p.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 180),
+        (p.description ?? '').replace(/\s+/g, ' ').trim().slice(0, words),
     ].filter(Boolean).join(' | ');
 };
 
@@ -68,7 +69,7 @@ best: number of the one to look at first; null if none of them really is what th
 not: numbers of the listings that are not what they want: accessories, spare parts and things that only mention it (a phone holder for bikes is not a bike), unless they asked for one.
 why: in ${NAMES[language]}, one or two short sentences to them about the best one, at most 30 words: how it meets what they asked for, and one honest thing worth checking if the listing leaves it open. Only facts from the listing${photos.length ? ' or visible in its photo' : ''}. No numbers of listings, no shop prices, no empty praise, no emoji.
 ${photos.length ? `The photos show listings ${photos.map(p => p.n).join(', ')}, in that order.\n` : ''}
-${candidates.map((p, i) => describeCandidate(p, i + 1)).join('\n')}`;
+${candidates.map((p, i) => describeCandidate(p, i + 1, Date.now(), candidates.length > 8 ? 110 : 180)).join('\n')}`;
 
     const raw = await withTimeout(generateJson<unknown>({
         contents: { parts: [...photos.map(p => p.photo), { text }] },

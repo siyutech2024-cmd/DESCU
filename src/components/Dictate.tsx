@@ -2,6 +2,7 @@ import { Mic, Square } from 'lucide-react';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { notify } from '@/lib/toast';
+import { speechLanguage } from '@/lib/speechLanguage';
 import { useDictation, type DictationProblem } from '@/lib/useDictation';
 
 /** Why nothing was written down, and what to do about it. */
@@ -25,7 +26,7 @@ export function Dictate({ onText }: { onText: (text: string) => void }) {
         <button
             type="button"
             className={'grid h-11 min-w-11 place-items-center rounded-full ' + (voice.listening ? 'bg-brand-600 text-white' : 'text-gray-700 hover:bg-gray-100')}
-            onClick={() => (voice.listening ? voice.finish() : voice.listen(language))}
+            onClick={() => (voice.listening ? voice.finish() : voice.listen(speechLanguage(language)))}
             aria-pressed={voice.listening}
             aria-label={voice.listening ? c('Terminar', 'Finish', '说完了') : c('Dictar', 'Dictate', '语音输入')}
         >
