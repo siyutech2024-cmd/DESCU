@@ -134,6 +134,7 @@ see() {
 press_named() {
   local at
   at="$(named "$1" | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')"
+  [ -n "$at" ] || return 1
   # shellcheck disable=SC2086
   set -- $at
   phone shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
@@ -150,6 +151,8 @@ picture() {
 back() { phone shell input keyevent KEYCODE_BACK; sleep 1; }
 open_app() { phone shell am start -W -n "$APP/.MainActivity" >>"$OUT/start.txt" 2>&1; }
 in_front() { phone shell dumpsys activity activities | grep -m1 -E 'ResumedActivity' | sed -E 's/.* ([a-z0-9_.]+)\/.*/\1/'; }
+# comes_back SECONDS: wait until DESCU is in front again.
+comes_back() { for _ in $(seq 1 "$1"); do [ "$(in_front)" = "$APP" ] && return 0; sleep 1; done; echo "  等了 $1 秒，DESCU 没有回到前面"; return 1; }
 internet() {
   if [ "$1" = on ]; then
     phone shell cmd connectivity airplane-mode disable >/dev/null 2>&1
@@ -196,6 +199,7 @@ if tap 'Hablar|Talk|语音输入'; then
 fi
 
 if tap "$HOME_FIELD"; then
+  for _ in $(seq 1 25); do phone shell dumpsys input_method | grep -q 'mInputShown=true' && break; sleep 1; done
   picture 06-keyboard 3
   phone shell input text 'bici'
   phone shell input keyevent KEYCODE_ENTER
@@ -206,7 +210,7 @@ if tap "$HOME_FIELD"; then
 fi
 
 if tap 'MX.[0-9,]+'; then
-  see 'Comprar|Buy|购买|买下' 20
+  see 'Comprar|Buy|购买' 20
   picture 09-listing 3
   back; see "$HOME_FIELD" 15
 fi
@@ -218,29 +222,38 @@ if tap 'Usar una foto|Use a photo|用照片'; then
 fi
 
 if tap 'Vender|Sell|卖闲置'; then
-  if tap 'Tomar foto|Camera|拍照' 15; then
-    see "$ALLOW" 15; picture 11-may-I-use-the-camera
-    press_named "$ALLOW"
-    picture 12-camera 12
-    echo "camera in front: $(in_front)" >>"$OUT/start.txt"
-    back; [ "$(in_front)" = "$APP" ] || back
-  fi
-  picture 13-sell
-  back; see "$HOME_FIELD" 10
+  see 'Tomar foto|Camera|拍照' 15
+  picture 11-sell
+  press_named 'Tomar foto|Camera|拍照'
+  see "$ALLOW" 15; picture 12-may-I-use-the-camera
+  press_named "$ALLOW"
+  # The phone's own camera: take the photo and accept it.
+  see 'Shutter|Obturador|快门' 60
+  picture 13-camera 5
+  press_named 'Shutter|Obturador|快门'
+  see 'Done|Listo|完成' 40 && press_named 'Done|Listo|完成'
+  comes_back 30
+  picture 14-photo-taken 10
+  back; see "$HOME_FIELD" 20
+  picture 15-back-closes-sell 3
 fi
 
 if tap 'Entrar|Login|登录'; then
   see '.*Google.*' 10
-  picture 14-sign-in
+  picture 16-sign-in
   press_named '.*Google.*'
-  picture 15-google 15
+  picture 17-google 15
   echo "sign-in in front: $(in_front)" >>"$OUT/start.txt"
-  for _ in 1 2 3; do [ "$(in_front)" = "$APP" ] && break; back; done
+  # What Google sends back in the end, with a key that is not real: the app comes back and stays as it was.
+  phone shell "am start -a android.intent.action.VIEW -d 'com.venya.marketplace://#access_token=x&refresh_token=x'" >>"$OUT/start.txt" 2>&1
+  comes_back 15
+  echo "after the sign-in link, in front: $(in_front)" >>"$OUT/start.txt"
+  picture 18-sign-in-link 4
 fi
 
 open_app
 for n in 1 2 3 4; do
-  back
+  back; sleep 2
   [ "$(in_front)" = "$APP" ] || { echo "left the app after $n x back" >>"$OUT/start.txt"; break; }
 done
 
@@ -248,13 +261,13 @@ internet off
 phone shell am force-stop "$APP"
 open_app
 see '.*sin internet.*|.*offline.*|没有网络了。' 40
-picture 16-no-internet
+picture 19-no-internet
 back
 echo "back without internet, in front: $(in_front)" >>"$OUT/start.txt"
 open_app
 internet on
 see "$HOME_FIELD" 120
-picture 17-internet-again
+picture 20-internet-again
 
 phone logcat -d -v time >"$OUT/log.txt" 2>&1
 grep -E 'FATAL EXCEPTION|ANR in|Displayed com.venya' "$OUT/log.txt" | cut -c1-200 | head -12
