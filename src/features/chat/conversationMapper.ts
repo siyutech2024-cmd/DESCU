@@ -38,6 +38,8 @@ export interface ApiConversation {
     buyerInfo?: PartyInfo;
     last_message?: ApiLastMessage | null;
     unread_count?: number | null;
+    /** When this person deleted the chat on their side; earlier messages are not sent. */
+    cleared_at?: string | null;
     orderId?: string | null;
     orderStatus?: string | null;
 }
@@ -95,6 +97,7 @@ export const mapApiConversation = (c: ApiConversation, currentUserId: string, la
         lastMessage,
         lastMessageTime: (lastMessage && lastMessage.createdAt) || parseTime(c.updated_at) || 0,
         unreadCount: Math.max(0, Number(c.unread_count) || 0),
+        cleared: !!c.cleared_at || undefined,
         buyerId,
         sellerId,
         orderId: c.orderId || undefined,

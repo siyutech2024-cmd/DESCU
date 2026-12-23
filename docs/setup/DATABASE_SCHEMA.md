@@ -129,6 +129,8 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 
 > 这三个 id 是文本。早期测试留下的行里有 `mock-270`、`user-5` 这样的假编号。把它们直接放进 `.in('id', …)`，整个查询会报错，所以一律先经过 `api/_lib/lib/uuid.ts` 的 `uuidsOf`。旧数据不删。
 
+> 删除对话是单方面的。`deleted_by` 里每人一条 `用户id@时间`：这个人看不到该时间之前的消息，对话也从他的列表消失，直到有更新的消息。双方都删了、又没有订单或举报要用到，才会真正清除。没有时间的旧条目来自第一版，不起作用。`deleted_at` 只由后台设置。规则在 `api/_lib/domain/chatDeletion.ts`
+
 **`messages`**：id uuid、conversation_id uuid、sender_id text、text text、content text、message_type varchar、is_read bool、is_pinned bool、pinned_until、timestamp、created_at、deleted_at
 
 **`price_negotiations`** 报价：id、conversation_id、message_id、product_id、buyer_id、seller_id、proposed_by uuid、original_price、offered_price、counter_price numeric、status varchar、response_message、buyer_note、seller_note text、created_at、updated_at、expires_at、responded_at（**12-14 新增**）

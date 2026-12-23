@@ -167,7 +167,7 @@ export const subscribeToConversations = (
     };
 };
 
-// 用户软删除对话（后端保留记录）
+// 删除对话：只从自己这边删除，对方保留
 export const deleteConversation = async (
     conversationId: string,
     userId: string

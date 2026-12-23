@@ -527,6 +527,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
           />
         )}
 
+        {conversation.cleared && !hasMoreMessages && !failed && (
+          <p className="py-1.5 text-center text-[13px] text-gray-500">{c('Borraste los mensajes anteriores de tu lado.', 'You deleted the earlier messages on your side.', '之前的消息已从你这边删除。')}</p>
+        )}
+
         {messages.map((msg, index) => {
           const isMe = msg.sender_id === currentUser.id;
           const prev = messages[index - 1];

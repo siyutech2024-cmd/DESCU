@@ -113,6 +113,8 @@ export interface Conversation {
   lastMessage?: ConversationLastMessage | null;
   /** Messages from the other party that the current user has not read yet. */
   unreadCount?: number;
+  /** The person deleted this chat before; only what was written later is shown. */
+  cleared?: boolean;
   orderId?: string;
   orderStatus?: string;
 }

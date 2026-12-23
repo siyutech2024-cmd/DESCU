@@ -18,7 +18,7 @@ Recopilamos los siguientes tipos de información:
 • **Ubicación**: tu conexión nos dice en qué ciudad estás; con eso mostramos distancias aproximadas. Para medirlas desde donde estás o acordar un punto de encuentro, pedimos acceso a tu ubicación; puedes decir que no y escribir la zona. La zona elegida se guarda en tu dispositivo, no exacta.
 • **Cámara y fotos**: cuando publicas un artículo, pedimos acceso a tu cámara y a tus fotos para tomar o subir imágenes.
 • **Voz**: si tocas el micrófono para buscar o dictar, el servicio de voz de tu teléfono o navegador convierte lo que dices en texto. Nosotros solo recibimos el texto, nunca el audio.
-• **Mensajes**: guardamos los mensajes y las fotos que envías en el chat.
+• **Mensajes**: guardamos los mensajes y las fotos que envías en el chat. Si eliminas un chat, desaparece solo de tu lado; la otra persona lo conserva.
 • **Compras y ventas**: guardamos tus pedidos y, si hay envío, el nombre, teléfono y dirección de entrega. Los pagos con tarjeta los procesa Stripe: nosotros no vemos ni guardamos el número de tu tarjeta.
 • **Datos bancarios**: si vendes y cobras en línea, guardamos la cuenta donde quieres recibir tu dinero.
 • **Identificación**: si pides la verificación, revisamos las fotos de tu identificación y una selfie, y las borramos 30 días después.
@@ -100,7 +100,7 @@ We collect the following types of information:
 • **Location Information**: Your connection tells us which city you are in; we use it to show approximate distances. To measure them from where you are or agree on a meeting point, we request access to your location; you can refuse and type the area instead. The chosen area is kept on your device, not exactly.
 • **Camera and Photos**: When you post products, we request access to your camera and photo library to take or upload product images.
 • **Voice**: If you tap the microphone to search or dictate, your phone's or browser's speech service turns what you say into text. We only receive the text, never the audio.
-• **Messages**: We store the messages and photos you send in the chat.
+• **Messages**: We store the messages and photos you send in the chat. If you delete a chat, it disappears only on your side; the other person keeps it.
 • **Purchases and Sales**: We store your orders and, for shipped items, the name, phone number and delivery address. Card payments are processed by Stripe: we never see or store your card number.
 • **Bank Details**: If you sell and get paid online, we store the account where you want to receive your money.
 • **Identification**: If you ask to be verified, we review the photos of your ID and a selfie, and delete them 30 days later.
@@ -182,7 +182,7 @@ You can control cookie usage through your browser settings.`
 • **位置信息**：我们会根据您的网络判断您所在的城市，用来显示大致距离。要从您所在的位置计算距离或约定见面地点时，我们会请求访问您的位置；您可以拒绝，改为手动填写区域。选定的区域只在您的设备上保存大概位置。
 • **相机和照片**：当您发布商品时，我们会请求访问您的相机和照片库以拍摄或上传商品图片。
 • **语音**：当您点击麦克风搜索或口述时，由您手机或浏览器的语音服务把话转成文字。我们只收到文字，不会收到录音。
-• **消息**：我们保存您在聊天中发送的消息和照片。
+• **消息**：我们保存您在聊天中发送的消息和照片。您删除对话时，只会从您这边消失，对方会保留。
 • **买卖订单**：我们保存您的订单；需要邮寄时，还包括收件人姓名、电话和地址。银行卡付款由 Stripe 处理，我们看不到也不保存您的卡号。
 • **银行资料**：如果您在线收款，我们保存您用来收款的账户。
 • **身份证件**：如果您申请实名认证，我们会审核证件照片和自拍，并在 30 天后删除。

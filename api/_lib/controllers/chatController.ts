@@ -2,6 +2,7 @@ import { supabase } from '../db/supabase.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { isBlockedBetween } from '../services/moderationService.js';
 import { answerMessageLater } from '../services/sellerAssistantService.js';
+import { clearedAt, isAfter, withCleared } from '../domain/chatDeletion.js';
 import { imagePrefixesFromEnv, validateMessagePayload } from '../domain/chatMessages.js';
 import { asyncHandler, badRequest, forbidden, notFound, parseBody, parseParams, parseQuery } from '../lib/http.js';
 import { isUuid, uuidsOf } from '../lib/uuid.js';
@@ -28,6 +29,8 @@ interface ConversationRow {
     user1_id: string;
     user2_id: string;
     updated_at: string;
+    /** Who deleted it on their side, see domain/chatDeletion. Never sent to the app: it concerns the other person too. */
+    deleted_by?: string[] | null;
     [key: string]: unknown;
 }
 
@@ -39,6 +42,8 @@ interface LastMessage {
     is_read: boolean;
 }
 
+const forApp = ({ deleted_by: _by, deleted_at: _at, ...conversation }: ConversationRow) => conversation;
+
 export const isParticipant = (conversation: Pick<ConversationRow, 'user1_id' | 'user2_id'>, userId: string): boolean =>
     conversation.user1_id === userId || conversation.user2_id === userId;
 
@@ -46,7 +51,7 @@ export const isParticipant = (conversation: Pick<ConversationRow, 'user1_id' | '
 const loadOwnConversation = async (conversationId: string, userId: string): Promise<ConversationRow> => {
     const { data, error } = await supabase
         .from('conversations')
-        .select('id, product_id, user1_id, user2_id, updated_at')
+        .select('id, product_id, user1_id, user2_id, updated_at, deleted_by')
         .eq('id', conversationId)
         .maybeSingle();
 
@@ -87,7 +92,7 @@ export const createConversation = asyncHandler<AuthenticatedRequest>(async (req,
         .limit(1)
         .maybeSingle();
     if (existingError) throw existingError;
-    if (existing) return res.json(existing);
+    if (existing) return res.json(forApp(existing));
 
     const { data, error } = await supabase
         .from('conversations')
@@ -96,7 +101,7 @@ export const createConversation = asyncHandler<AuthenticatedRequest>(async (req,
         .single();
     if (error) throw error;
 
-    res.status(201).json(data);
+    res.status(201).json(forApp(data));
 });
 
 interface LastMessageRow {
@@ -129,9 +134,13 @@ const loadLastMessages = async (conversationIds: string[]): Promise<{ data: Last
 /** Rows from the first test version have people who never existed ("user-5"): nobody can answer there. */
 const betweenRealPeople = (c: Pick<ConversationRow, 'user1_id' | 'user2_id'>) => isUuid(c.user1_id) && isUuid(c.user2_id);
 
-/** What the app shows of each conversation: the thing, both people, the last message, what is unread and the order. */
+/**
+ * What the app shows of each conversation: the thing, both people, the last message, what is unread and the order.
+ * For someone who deleted it, only what came later counts.
+ */
 const describeConversations = async (rows: ConversationRow[], userId: string) => {
     if (rows.length === 0) return [];
+    const cleared = new Map(rows.map(c => [c.id, clearedAt(c.deleted_by, userId)]));
 
     // Batch the lookups: one query for products, one for users (was 3 queries per conversation).
     const productIds = uuidsOf(rows.map(c => c.product_id));
@@ -145,7 +154,7 @@ const describeConversations = async (rows: ConversationRow[], userId: string) =>
         loadLastMessages(conversationIds),
         // Unread = sent by the other party and not yet read.
         supabase.from('messages')
-            .select('conversation_id')
+            .select('conversation_id, created_at')
             .in('conversation_id', conversationIds)
             .eq('is_read', false)
             .neq('sender_id', userId)
@@ -173,7 +182,7 @@ const describeConversations = async (rows: ConversationRow[], userId: string) =>
 
     const lastMessageByConversation = new Map<string, LastMessage>();
     for (const m of recentMessages ?? []) {
-        if (!lastMessageByConversation.has(m.conversation_id)) {
+        if (!lastMessageByConversation.has(m.conversation_id) && isAfter(m.created_at, cleared.get(m.conversation_id))) {
             lastMessageByConversation.set(m.conversation_id, {
                 text: m.text ?? '',
                 sender_id: m.sender_id,
@@ -186,6 +195,7 @@ const describeConversations = async (rows: ConversationRow[], userId: string) =>
 
     const unreadByConversation = new Map<string, number>();
     for (const m of unreadRows ?? []) {
+        if (!isAfter(m.created_at, cleared.get(m.conversation_id))) continue;
         unreadByConversation.set(m.conversation_id, (unreadByConversation.get(m.conversation_id) ?? 0) + 1);
     }
 
@@ -214,7 +224,8 @@ const describeConversations = async (rows: ConversationRow[], userId: string) =>
         const order = orderByProductBuyer.get(`${conversation.product_id}:${buyerId}`) ?? null;
 
         return {
-            ...conversation,
+            ...forApp(conversation),
+            cleared_at: cleared.get(conversation.id) ?? null,
             productTitle: product?.title || null, // the client shows a localized placeholder
             productTitles: product ? { title_es: product.title_es ?? null, title_en: product.title_en ?? null, title_zh: product.title_zh ?? null } : null,
             productImage: product?.images?.[0] || '',
@@ -243,10 +254,13 @@ export const getUserConversations = asyncHandler<AuthenticatedRequest>(async (re
         .limit(200);
     if (error) throw error;
 
-    res.json(await describeConversations(((data ?? []) as ConversationRow[]).filter(betweenRealPeople), userId));
+    const conversations = await describeConversations(((data ?? []) as ConversationRow[]).filter(betweenRealPeople), userId);
+    // A chat this person deleted stays away until something new is written in it.
+    res.json(conversations.filter(c => !c.cleared_at || c.last_message));
 });
 
-// 获取单个对话（仅参与者）：从通知、下单页或链接直接打开时用，不必等整张列表
+// 获取单个对话（仅参与者）：从通知、下单页或链接直接打开时用，不必等整张列表。
+// 自己删过的对话也能打开（再次联系同一个卖家时会用到），只是没有删除之前的消息
 export const getConversation = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const userId = req.user!.id;
     const { conversationId } = parseParams(ConversationIdParamSchema, req.params);
@@ -323,6 +337,8 @@ export const getMessages = asyncHandler<AuthenticatedRequest>(async (req, res) =
         .order('created_at', { ascending: !descending })
         .order('id', { ascending: !descending });
     if (before) query = query.lt('created_at', before);
+    const cleared = clearedAt(conversation.deleted_by, userId);
+    if (cleared) query = query.gt('created_at', cleared);
     query = before ? query.limit(limit) : query.range(offset, offset + limit - 1);
 
     const { data, error } = await query;
@@ -337,28 +353,60 @@ export const markMessagesAsRead = asyncHandler<AuthenticatedRequest>(async (req,
     const { conversationId } = parseParams(ConversationIdParamSchema, req.params);
     const conversation = await loadOwnConversation(conversationId, userId);
 
-    const { error } = await supabase
+    let query = supabase
         .from('messages')
         .update({ is_read: true })
         .eq('conversation_id', conversation.id)
         .neq('sender_id', userId)
         .eq('is_read', false);
+    // What was deleted unread was not read.
+    const cleared = clearedAt(conversation.deleted_by, userId);
+    if (cleared) query = query.gt('created_at', cleared);
+    const { error } = await query;
     if (error) throw error;
 
     res.json({ success: true });
 });
 
-// 删除对话及其消息（仅参与者）
+/** An order or a report may still need the messages, even when both people deleted the chat. */
+const neededBySupport = async (c: ConversationRow): Promise<boolean> => {
+    const [orders, reports] = await Promise.all([
+        supabase.from('orders').select('id', { count: 'exact', head: true }).eq('product_id', c.product_id).in('buyer_id', [c.user1_id, c.user2_id]),
+        supabase.from('reports').select('id', { count: 'exact', head: true }).eq('target_type', 'conversation').eq('target_id', c.id),
+    ]);
+    return !!orders.error || !!reports.error || (orders.count ?? 0) > 0 || (reports.count ?? 0) > 0;
+};
+
+// 删除对话（仅参与者）：只从自己这边删除，对方保留。双方都删了、又没有订单或举报要用到，才真正清除
 export const deleteConversation = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const userId = req.user!.id;
     const { conversationId } = parseParams(ConversationIdParamSchema, req.params);
     const conversation = await loadOwnConversation(conversationId, userId);
 
-    const { error: msgError } = await supabase.from('messages').delete().eq('conversation_id', conversation.id);
-    if (msgError) throw msgError;
+    const { data: newest, error: newestError } = await supabase
+        .from('messages').select('created_at').eq('conversation_id', conversation.id)
+        .order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (newestError) throw newestError;
 
-    const { error: convError } = await supabase.from('conversations').delete().eq('id', conversation.id);
-    if (convError) throw convError;
+    const otherId = conversation.user1_id === userId ? conversation.user2_id : conversation.user1_id;
+    const otherCleared = clearedAt(conversation.deleted_by, otherId);
+    const goneForOther = !!otherCleared && !(newest && isAfter(newest.created_at, otherCleared));
+
+    if (goneForOther && !(await neededBySupport(conversation))) {
+        const { error: msgError } = await supabase.from('messages').delete().eq('conversation_id', conversation.id);
+        if (msgError) throw msgError;
+        const { error: convError } = await supabase.from('conversations').delete().eq('id', conversation.id);
+        if (convError) throw convError;
+        return res.json({ success: true });
+    }
+
+    // The clocks of the server and the database differ a little: never earlier than the last message.
+    const now = new Date().toISOString();
+    const at = newest && Date.parse(newest.created_at) >= Date.parse(now) ? newest.created_at : now;
+    const { error } = await supabase.from('conversations')
+        .update({ deleted_by: withCleared(conversation.deleted_by, userId, at) })
+        .eq('id', conversation.id);
+    if (error) throw error;
 
     res.json({ success: true });
 });

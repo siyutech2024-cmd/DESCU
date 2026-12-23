@@ -1,9 +1,10 @@
-import { calls, fakeSupabase, postgres, resetDb } from './helpers/fakeSupabase';
+import { calls, db, fakeSupabase, postgres, resetDb } from './helpers/fakeSupabase';
 
 jest.mock('../db/supabase', () => ({ supabase: { ...jest.requireActual('./helpers/fakeSupabase').fakeSupabase, rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'missing' } }) } }));
 jest.mock('../services/sellerAssistantService', () => ({ answerMessageLater: jest.fn() }));
 
-import { getConversation, getUserConversations } from '../controllers/chatController';
+import { createConversation, deleteConversation, getConversation, getMessages, getUserConversations, markMessagesAsRead } from '../controllers/chatController';
+import { clearedAt, withCleared } from '../domain/chatDeletion';
 import { getAdminConversations } from '../controllers/adminMessageController';
 import { errorMiddleware } from '../lib/http';
 
@@ -69,6 +70,83 @@ describe('one conversation by its address', () => {
         expect((await one(MOCK)).status).toBe(404);
         expect((await one(THEIRS)).status).toBe(403);
         expect((await one('mock-1')).status).toBe(400);
+    });
+});
+
+describe('deleting a conversation', () => {
+    const as = (id: string) => ({ user: { id } });
+    const remove = (who: string) => run(deleteConversation, { ...as(who), params: { conversationId: REAL } });
+    const listOf = async (who: string) => (await run(getUserConversations, { ...as(who), params: { userId: who } })).body as any[];
+    const messagesOf = async (who: string) => (await run(getMessages, { ...as(who), params: { conversationId: REAL } })).body.map((m: any) => m.text);
+    const write = (from: string, text: string) => db.messages.push({ id: `m-${text}`, conversation_id: REAL, sender_id: from, text, created_at: new Date(Date.now() + 5000).toISOString(), is_read: false });
+    beforeEach(() => { postgres.strict = false; db.reports = []; });
+
+    it('takes it away from one person only; the other one keeps everything', async () => {
+        expect(await remove(ME)).toEqual({ status: 200, body: { success: true } });
+        expect((await listOf(ME)).map(c => c.id)).toEqual([NO_THING]);
+        expect(await messagesOf(ME)).toEqual([]);
+        expect((await listOf(ANA)).find(c => c.id === REAL)).toMatchObject({ last_message: { text: 'Hola' }, cleared_at: null });
+        expect(await messagesOf(ANA)).toEqual(['Hola']);
+    });
+    it('does not tell the other person', async () => {
+        await remove(ME);
+        const hers = await run(getConversation, { ...as(ANA), params: { conversationId: REAL } });
+        const again = await run(createConversation, { ...as(ANA), body: { product_id: LAMP, user1_id: ANA, user2_id: ME } });
+        for (const body of [hers.body, again.body, ...(await listOf(ANA))]) expect(JSON.stringify(body)).not.toMatch(/deleted_|@/);
+    });
+    it('comes back with what is new, and only that', async () => {
+        await remove(ME);
+        write(ANA, '¿Sigues ahí?');
+        expect((await listOf(ME))[0]).toMatchObject({ id: REAL, unread_count: 1, last_message: { text: '¿Sigues ahí?' } });
+        expect(await messagesOf(ME)).toEqual(['¿Sigues ahí?']);
+        expect(await messagesOf(ANA)).toEqual(['Hola', '¿Sigues ahí?']);
+    });
+    it('can still be opened by its address, so writing to the same seller again works', async () => {
+        await remove(ME);
+        const { body: found } = await run(createConversation, { ...as(ME), body: { product_id: LAMP, user1_id: ME, user2_id: ANA } });
+        expect(found.id).toBe(REAL);
+        const { status, body } = await run(getConversation, { ...as(ME), params: { conversationId: REAL } });
+        expect(status).toBe(200);
+        expect(body).toMatchObject({ productTitle: 'Lámpara', last_message: null, unread_count: 0 });
+        expect(Date.parse(body.cleared_at)).toBeGreaterThan(0);
+    });
+    it('does not mark as read what was deleted unread', async () => {
+        await remove(ME);
+        write(ANA, 'nuevo');
+        await run(markMessagesAsRead, { ...as(ME), params: { conversationId: REAL } });
+        expect(db.messages.map(m => m.is_read)).toEqual([false, true]);
+    });
+    it('is erased once nobody can see it, unless an order or a report needs it', async () => {
+        await remove(ME); await remove(ANA);
+        expect(db.conversations.some(c => c.id === REAL)).toBe(false);
+        expect(db.messages).toEqual([]);
+    });
+    it.each([
+        ['orders', { product_id: LAMP, buyer_id: ME, seller_id: ANA }],
+        ['reports', { target_type: 'conversation', target_id: REAL }],
+    ])('is kept for support when there is something in %s', async (table, row) => {
+        db[table] = [{ id: 'x1', ...row }];
+        await remove(ME); await remove(ANA);
+        expect(db.messages).toHaveLength(1);
+        expect((await listOf(ME)).concat(await listOf(ANA)).map(c => c.id)).not.toContain(REAL);
+    });
+    it('is not erased when it came back for the first person', async () => {
+        await remove(ME);
+        write(ANA, 'nuevo');
+        db.messages[db.messages.length - 1].created_at = new Date(Date.now() + 1).toISOString();
+        await new Promise(r => setTimeout(r, 5));
+        await remove(ANA);
+        expect(await messagesOf(ME)).toEqual(['nuevo']);
+        expect((await listOf(ANA)).map(c => c.id)).not.toContain(REAL);
+    });
+    it('is nobody else’s to delete', async () => {
+        expect((await remove(STRANGER)).status).toBe(403);
+        expect(db.conversations).toHaveLength(4);
+    });
+    it('pays no attention to marks from the first version, which had no time', () => {
+        expect(clearedAt([ME], ME)).toBeNull();
+        expect(clearedAt(null, ME)).toBeNull();
+        expect(withCleared([ME, `${ANA}@2026-01-01T00:00:00Z`], ME, '2026-12-22T20:00:00Z')).toEqual([`${ANA}@2026-01-01T00:00:00Z`, `${ME}@2026-12-22T20:00:00Z`]);
     });
 });
 

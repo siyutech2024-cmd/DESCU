@@ -142,7 +142,7 @@ export const zh: TranslationTable = {
   'chat.delete': '删除',
   'chat.hide_conversation': '隐藏对话',
   'chat.delete_conversation': '删除对话',
-  'chat.delete_confirm': '确定删除此对话？此操作不可撤销。',
+  'chat.delete_confirm': '只从你这边删除，对方会保留。对方再发消息时，对话会带着新消息回来。',
   'chat.view_product': '点击查看详情',
   'chat.report_user': '举报用户',
   'chat.block_user': '屏蔽用户',

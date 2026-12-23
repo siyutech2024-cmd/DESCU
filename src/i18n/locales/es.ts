@@ -142,7 +142,7 @@ export const es: TranslationTable = {
   'chat.delete': 'Eliminar',
   'chat.hide_conversation': 'Ocultar chat',
   'chat.delete_conversation': 'Eliminar chat',
-  'chat.delete_confirm': '¿Eliminar este chat? Esta acción no se puede deshacer.',
+  'chat.delete_confirm': 'Se borra solo de tu lado; la otra persona lo conserva. Si te vuelve a escribir, el chat regresa con lo nuevo.',
   'chat.view_product': 'Toca para ver detalles',
   'chat.report_user': 'Reportar usuario',
   'chat.block_user': 'Bloquear usuario',

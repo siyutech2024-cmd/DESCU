@@ -72,7 +72,10 @@ export class FakeQuery {
     or(expr: string) {
         // supports "col.is.null,col.eq.false,col.neq.value,col.lt.2026-01-01T00:00:00.000Z"
         // (the value may itself contain dots, so only the first two are separators)
-        const alts = expr.split(',').map(part => {
+        // and groups of them: "and(col.eq.value,col.eq.value),and(…)"
+        const one = (part: string): ((r: Row) => boolean) => {
+            const group = /^and\((.*)\)$/.exec(part);
+            if (group) { const all = group[1].split(',').map(one); return (r: Row) => all.every(f => f(r)); }
             const [col, op, ...rest] = part.split('.');
             const val = rest.join('.');
             if (op === 'eq' || op === 'neq') this.check(col, [val]);
@@ -81,7 +84,8 @@ export class FakeQuery {
             if (op === 'lt') return (r: Row) => r[col] != null && String(r[col]) < val;
             if (op === 'gt') return (r: Row) => r[col] != null && String(r[col]) > val;
             return (r: Row) => String(r[col]) === val;
-        });
+        };
+        const alts = (expr.match(/and\([^)]*\)|[^,]+/g) ?? []).map(one);
         this.filters.push(r => alts.some(f => f(r)));
         return this;
     }
