@@ -38,5 +38,9 @@ export type WholesaleInput = z.infer<typeof WholesaleInputSchema>;
 /** Columns a customer may see. floor_price and note_zh are internal and never leave the admin API. */
 export const PUBLIC_COLUMNS = ['id', 'code', 'title_es', 'title_zh', 'description_es', 'category', 'shops', 'images', 'tiers', 'step', 'box_units', 'box_weight_kg', 'in_stock'] as const;
 
+/** The warehouse goods leave from: its own column, or "WH-11" in the internal note. Customers see the number, never the supplier. */
+export const depotOf = (row: { depot?: unknown; note_zh?: unknown }): string | null =>
+    (typeof row.depot === 'string' && row.depot) || /\bWH-0*(\d{1,3})\b/.exec(String(row.note_zh ?? ''))?.[1] || null;
+
 export const publicWholesale = (row: Record<string, unknown>): Record<string, unknown> =>
-    Object.fromEntries(PUBLIC_COLUMNS.map(c => [c, row[c] ?? null]));
+    ({ ...Object.fromEntries(PUBLIC_COLUMNS.map(c => [c, row[c] ?? null])), depot: depotOf(row) });

@@ -393,6 +393,22 @@ export const adminApi = {
         return apiRequest<{ products: AdminTypes.WholesaleProduct[] }>('/api/admin/mayoreo/import', { method: 'POST', body: JSON.stringify({ products }) });
     },
 
+    getWholesaleOrders: async () => {
+        return apiRequest<{ ready: boolean; orders: AdminTypes.WholesaleOrder[] }>('/api/admin/mayoreo/orders');
+    },
+    countNewWholesaleOrders: async () => {
+        return apiRequest<{ count: number }>('/api/admin/mayoreo/orders?count=new');
+    },
+    placeWholesaleOrder: async (order: { number: string; list: string; shop: string | null; city: string }) => {
+        return apiRequest<AdminTypes.WholesaleOrder>('/api/admin/mayoreo/orders', { method: 'POST', body: JSON.stringify(order) });
+    },
+    updateWholesaleOrder: async (id: string, change: AdminTypes.WholesaleOrderChange) => {
+        return apiRequest<AdminTypes.WholesaleOrder>(`/api/admin/mayoreo/orders/${id}`, { method: 'PATCH', body: JSON.stringify(change) });
+    },
+    deleteWholesaleOrder: async (id: string) => {
+        return apiRequest<{ success: boolean }>(`/api/admin/mayoreo/orders/${id}`, { method: 'DELETE' });
+    },
+
     deleteWholesale: async (id: string) => {
         return apiRequest(`/api/admin/mayoreo/products/${id}`, { method: 'DELETE' });
     },

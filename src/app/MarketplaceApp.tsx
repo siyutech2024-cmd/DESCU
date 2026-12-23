@@ -233,7 +233,7 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/orders" element={<OrdersPage user={user} />} />
                         <Route path="/user/:id" element={<UserProfilePage currentUserId={user?.id} />} />
                         <Route path="/notifications" element={<NotificationsPage />} />
-                        <Route path="/mayoreo" element={<WholesalePage />} />
+                        <Route path="/mayoreo" element={<WholesalePage town={region === 'MX' ? geo.place?.area ?? geo.rough?.city ?? undefined : undefined} />} />
                         <Route path="/mayoreo/:code" element={<WholesaleProductPage />} />
                         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
                         <Route path="/eliminar-cuenta" element={<DeleteAccountPage />} />

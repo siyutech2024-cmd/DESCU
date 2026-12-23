@@ -7,6 +7,8 @@ import type { AdminRequest } from '../middleware/adminAuth.js';
 import { isMissingTable } from '../services/sellerAssistantService.js';
 import { allRows, readCatalogue } from '../services/wholesaleCatalogue.js';
 import { SHOP_TYPES, WHOLESALE_CATEGORIES, WholesaleInputSchema } from '../domain/wholesale.js';
+import { kindsOf } from '../domain/wholesaleKinds.js';
+import { minimum, unitPrice } from '../domain/wholesaleOrder.js';
 
 const TABLE = 'wholesale_products';
 const notReady = () => new HttpError(503, 'Wholesale tables are not installed (database/migrations/2026-12-22_ai_marketplace.sql)');
@@ -16,6 +18,16 @@ export const listWholesale = asyncHandler<Request>(async (_req, res) => {
     const products = await readCatalogue();
     res.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
     res.json({ products });
+});
+
+/** GET /api/mayoreo/front — how much there is and a few pictures, for the way in from the home page. */
+export const wholesaleFront = asyncHandler<Request>(async (_req, res) => {
+    const there = (await readCatalogue()).filter(p => p.in_stock && p.tiers.length > 0);
+    // One of each motif, or of each category, so it does not look like six times the same.
+    const seen = new Set<string>();
+    const pictures = there.filter(p => { const kind = `${p.category}:${kindsOf(p.title_es)[0] ?? ''}`; if (!p.images[0] || seen.has(kind)) return false; seen.add(kind); return true; }).map(p => p.images[0]).slice(0, 6);
+    res.set('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
+    res.json({ products: there.length, from: there.length > 0 ? Math.min(...there.map(p => unitPrice(p, minimum(p)))) : null, pictures });
 });
 
 const IdParam = z.object({ id: z.guid() });

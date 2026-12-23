@@ -32,6 +32,7 @@ export const TopBar: React.FC<TopBarProps> = ({ user, onLogin, onSell, onMenu, w
                 <Link to="/" aria-label="DESCU" className="group -ml-1 mr-auto flex min-h-11 items-center gap-2 rounded-xl px-1 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                     <DescuLogo wordmark="responsive" />
                 </Link>
+                <Link to="/mayoreo" className={buttonClass('ghost', 'sm', 'mr-1 !hidden md:!inline-flex')}>{c('Mayoreo', 'Wholesale', '批发')}</Link>
                 <Button variant="secondary" size="sm" onClick={onSell} className="mr-1">{t('nav.sell')}</Button>
                 {user ? (
                     <Link

@@ -12,8 +12,8 @@ import { uploadProductImage } from '@/services/supabase';
 import { SHOPS, shopName, wholesaleCategoryName } from '@/features/mayoreo/shops';
 import { EMPTY_FORM, checkForm, formOf, inputOf, type WholesaleForm } from '../utils/wholesaleForm';
 import { WholesaleImport } from '../components/WholesaleImport';
-import { WholesaleOrderLines } from '../components/WholesaleOrderLines';
-import { readList } from '../../../api/_lib/domain/wholesaleOrder';
+import { readPasted } from '../../../api/_lib/domain/wholesaleOrders';
+import { useNavigate } from 'react-router-dom';
 import { WHOLESALE_CATEGORIES } from '../../../api/_lib/domain/shops';
 
 const MAX_PHOTOS = 6;
@@ -260,6 +260,7 @@ const PAGE = 50;
 
 /** 批发商品: what shops see at /mayoreo, managed from a phone. */
 export const WholesaleProducts: React.FC = () => {
+    const navigate = useNavigate();
     const [products, setProducts] = useState<WholesaleProduct[]>([]);
     const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading');
     const [editing, setEditing] = useState<WholesaleProduct | 'new' | null>(null);
@@ -288,8 +289,9 @@ export const WholesaleProducts: React.FC = () => {
         const has = SHOWS.find(s => s.id === show)!.has;
         return products.filter(p => has(p) && (!q || `${p.title_zh} ${p.title_es} ${p.code} ${p.note_zh ?? ''}`.toLowerCase().includes(q)));
     }, [products, query, show]);
-    // A list a customer sent (the link, or only its codes) opens as a buying list.
-    const asked = useMemo(() => readList(/lista=([\w.-]+)/.exec(query)?.[1] ?? query), [query]);
+    // A customer's message or link belongs to the orders.
+    const pasted = useMemo(() => readPasted(query), [query]);
+    const isOrder = !!pasted.number || pasted.list.includes('.');
     const putAll = useCallback((list: WholesaleProduct[]) => setProducts(now => {
         const next = new Map(list.map(p => [p.id, p]));
         const kept = now.map(p => { const n = next.get(p.id); next.delete(p.id); return n ?? p; });
@@ -346,8 +348,13 @@ export const WholesaleProducts: React.FC = () => {
                 <div className="mt-4 rounded-3xl bg-white p-2"><EmptyState title="还没有批发商品" hint="拍张照片，用中文说说是什么，AI 会写好西语。填上价格就能卖。" action={<Button onClick={() => setEditing('new')}>上第一件</Button>} /></div>
             ) : (
                 <>
-                    {products.length > 8 && <input type="search" value={query} onChange={e => { setQuery(e.target.value); setPages(1); }} placeholder="搜索名称、编号，或粘贴客户的清单链接" aria-label="搜索名称、编号，或粘贴客户的清单链接" className={`${inputClass} mt-3`} />}
-                    {asked.length > 0 ? <WholesaleOrderLines items={asked} products={products} /> : <>
+                    {products.length > 8 && <input type="search" value={query} onChange={e => { setQuery(e.target.value); setPages(1); }} placeholder="搜索名称、编号、货号" aria-label="搜索名称、编号、货号" className={`${inputClass} mt-3`} />}
+                    {isOrder ? (
+                        <div className="mt-3 rounded-3xl bg-white p-4">
+                            <p className="text-[15px] leading-[22px]">这是客户的订单，请到批发订单里处理。</p>
+                            <Button className="mt-3" onClick={() => navigate('/admin/mayoreo-orders', { state: { find: query } })}>打开订单</Button>
+                        </div>
+                    ) : <>
                     {products.length > 8 && (
                         <div className="mt-3 flex flex-wrap gap-2">
                             {SHOWS.map(s => <ChoiceChip key={s.id} selected={show === s.id} onClick={() => { setShow(s.id); setPages(1); }}>{s.name} <span className="tabular-nums">{products.filter(s.has).length}</span></ChoiceChip>)}
@@ -377,11 +384,11 @@ export const WholesaleProducts: React.FC = () => {
                                 <span className="flex w-16 flex-shrink-0 flex-col items-center gap-1"><Switch on={p.in_stock} onChange={on => stock(p, on)} label="有货" /><span className="text-center text-[12px] leading-4 text-gray-500">{p.in_stock ? '有货' : '缺货'}</span></span>
                             </li>
                         ))}
-                        {shown.length === 0 && <li className="py-8 text-center text-[15px] text-gray-500">没有找到</li>}
+                        {shown.length === 0 && <li className="py-8 text-center text-[15px] leading-[22px] text-gray-500">{/^\S{25,}$/.test(query.trim()) ? '这段文字不是商品名，也不是清单链接。客户的订单会自动出现在批发订单里。' : '没有找到'}</li>}
                     </ul>
                     {shown.length > pages * PAGE && <Button variant="secondary" className="mt-4" onClick={() => setPages(n => n + 1)}>{`再看 ${Math.min(PAGE, shown.length - pages * PAGE)} 款`}</Button>}
                     </>}
-                    <p className="mt-3 text-[13px] text-gray-500">点商品可以修改。订单会直接发到你的 WhatsApp。</p>
+                    <p className="mt-3 text-[13px] text-gray-500">点商品可以修改。客户的订单在批发订单里。</p>
                 </>
             )}
             <a href="https://wa.me/525545854886" target="_blank" rel="noreferrer" className={buttonClass('ghost', 'sm', 'mt-2 !px-0')}>打开 WhatsApp</a>

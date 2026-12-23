@@ -1,4 +1,4 @@
-import { EVERYTHING, designs, kindChoices, narrow, sizeChoices, sizeLabel, sizesOf } from '../catalogue';
+import { EVERYTHING, designName, designs, kindChoices, narrow, sizeChoices, sizeLabel, sizesOf } from '../catalogue';
 import type { WholesaleProduct } from '../order';
 
 const bag = (code: string, size: string, design: string, price: number, over: Partial<WholesaleProduct> = {}): WholesaleProduct => ({
@@ -33,7 +33,11 @@ test('one card per design, its sizes from the cheapest up; what is sold out goes
     expect(sizeLabel(goods[0], 'es')).toBe('18 × 23 × 10 cm');
 });
 test('only motifs and sizes that several designs have are offered', () => {
-    expect(kindChoices(goods, 'es')).toEqual([{ id: 'flores', name: 'Flores', say: 'con flores', count: 3 }]);
-    expect(sizeChoices(goods, 'zh')).toEqual([{ id: 'chica', name: '小号', say: '小号', count: 3 }]);
+    expect(kindChoices(goods, 'es')).toEqual([{ id: 'flores', name: 'Flores', count: 3, picture: null }]);
+    expect(sizeChoices(goods, 'zh')).toEqual([{ id: 'chica', name: '小号', count: 3, picture: null }]);
+    const pictured = goods.map(p => ({ ...p, images: [`${p.code}.jpg`] }));
+    expect(kindChoices([bag('M-0008', 'chica', 'Cumpleaños con flores', 9, { images: ['cake.jpg'] }), ...pictured], 'es')[0].picture).toBe('M-0004.jpg'); // flowers are what it is about
+    expect(designName(goods[0], 'es')).toBe('Unicornios');
+    expect(designName(goods[6], 'es')).toBe('Cable USB tipo C de 1 m');
     expect(kindChoices([goods[6]], 'es')).toEqual([]);
 });

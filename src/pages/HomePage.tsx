@@ -11,6 +11,7 @@ import type { Criteria } from '@/features/discovery/intent';
 import type { SellSeed } from '@/features/composer/Composer';
 import type { ShopType } from '@/features/mayoreo/shops';
 import { WishSentence } from '@/features/home/WishSentence';
+import { WholesaleEntrance } from '@/features/home/WholesaleEntrance';
 import { FeedSentence } from '@/features/home/FeedSentence';
 import { MeasuredFrom } from '@/features/location/MeasuredFrom';
 import { TaskList } from '@/features/home/TaskList';
@@ -76,6 +77,8 @@ export const HomePage: React.FC<HomePageProps> = ({
             ) : (
                 <WishSentence products={products} onBuy={onBuy} onSell={onSell} onStock={onStock} />
             )}
+
+            {!landing && <WholesaleEntrance className="mt-7 md:mt-10" />}
 
             {tasks.length > 0 && <div className="mt-8 md:mt-12"><TaskList tasks={tasks} /></div>}
 

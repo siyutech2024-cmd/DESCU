@@ -16,6 +16,7 @@ import {
     Banknote,
     BadgeCheck,
     Boxes,
+    ClipboardList,
     Flag
 } from 'lucide-react';
 import { AdminLanguageSwitch } from '../i18n';
@@ -37,9 +38,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     const [pendingReviewsCount, setPendingReviewsCount] = useState<number>(0);
     const [pendingVerifications, setPendingVerifications] = useState<number>(0);
     const [openReports, setOpenReports] = useState<number>(0);
+    const [newWholesale, setNewWholesale] = useState<number>(0);
 
     const isActive = (path: string) => {
-        return location.pathname.startsWith(`/admin/${path}`);
+        return location.pathname === `/admin/${path}` || location.pathname.startsWith(`/admin/${path}/`);
     };
 
     // 获取待审核商品数量
@@ -74,7 +76,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             } catch { /* shown on its own page */ }
         };
 
-        const refresh = () => { fetchPendingCount(); fetchPendingVerifications(); fetchOpenReports(); };
+        const fetchNewWholesale = async () => {
+            try {
+                const res = await adminApi.countNewWholesaleOrders();
+                setNewWholesale(res.data?.count ?? 0);
+            } catch { /* shown on its own page */ }
+        };
+
+        const refresh = () => { fetchPendingCount(); fetchPendingVerifications(); fetchOpenReports(); fetchNewWholesale(); };
         refresh();
         const interval = setInterval(refresh, 60000); // 每分钟刷新
         return () => clearInterval(interval);
@@ -134,6 +143,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         {
             section: '批发',
             items: [
+                {
+                    path: 'mayoreo-orders',
+                    icon: ClipboardList,
+                    label: '批发订单',
+                    color: 'text-pink-600',
+                    badge: newWholesale > 0 ? String(newWholesale) : undefined
+                },
                 {
                     path: 'mayoreo',
                     icon: Boxes,

@@ -26,6 +26,8 @@ const TEXT_IDS = new Set([
     'conversations.product_id', 'conversations.user1_id', 'conversations.user2_id', 'messages.sender_id', 'reports.reporter_id', 'reports.target_id',
     'admin_users.id', 'admin_logs.admin_id', 'admin_logs.target_id', 'stripe_events.event_id', 'orders.payout_id', 'orders.payment_intent_id',
 ]);
+/** Columns that may hold a value only once. */
+const UNIQUE: Record<string, string> = { stripe_events: 'event_id', wholesale_orders: 'number' };
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 export class FakeQuery {
@@ -108,10 +110,8 @@ export class FakeQuery {
         const rows = db[this.table];
         const match = (r: Row) => this.filters.every(f => f(r));
         if (this.op === 'insert') {
-            if (this.table === 'stripe_events') {
-                const dup = this.payload.some((p: Row) => rows.some(r => r.event_id === p.event_id));
-                if (dup) return { data: null, error: { code: '23505', message: 'duplicate key' } };
-            }
+            const unique = UNIQUE[this.table];
+            if (unique && this.payload.some((p: Row) => rows.some(r => r[unique] === p[unique]))) return { data: null, error: { code: '23505', message: 'duplicate key' } };
             rows.push(...this.payload);
             return { data: this.payload, error: null };
         }

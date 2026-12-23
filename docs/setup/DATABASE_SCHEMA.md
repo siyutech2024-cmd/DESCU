@@ -13,6 +13,7 @@
 
 | 脚本 | 新增内容 |
 | --- | --- |
+| `2026-12-22_wholesale_orders.sql` | 表 `wholesale_orders`（批发订单） |
 | `2026-12-22_search_any.sql` | 函数 `search_any`：一次按多个词、多种语言搜索，商品本身排在“只是提到它”的前面。网站搜索和 ChatGPT 接口都用它 |
 | `2026-12-22_ai_marketplace.sql` | 表 `listing_assistants`（卖家助手）、`listing_insights`（商品问答缓存）、`wholesale_products`（批发商品）；序列 `wholesale_code_seq`；函数 `bump_product_views` |
 | `2026-12-14_marketplace.sql` | 表 `saved_searches`；`products.condition`、`products.listed_at`；`orders.meetup_proposal`；`price_negotiations.responded_at`；函数 `search_catalog`、`match_saved_searches`；触发器 `stamp_listing` |
@@ -24,7 +25,7 @@
 | `2026-09-04_week1.sql` | 表 `stripe_events`、`blocks`；`reports.description`；函数 `conversation_last_messages` |
 | `2026-09-03_security_hardening.sql` | 权限和 RLS 加固；触发器 `products_guard_seller_updates` |
 
-以上对象在 2026-12-22 都已确认存在于生产库。ChatGPT 插件 1.1.0 和 1.2.0 **都没有新增任何表、字段或函数**，批发清单写在链接里，不存数据库。
+以上对象在 2026-12-22 都已确认存在于生产库。ChatGPT 插件 1.1.0 和 1.2.0 **都没有新增任何表、字段或函数**：接口只读，批发清单写在链接里。客户在 descu.ai 上点“用 WhatsApp 下单”时，网站才把清单记进 `wholesale_orders`。
 
 ## ChatGPT 接口用到的表
 
@@ -91,6 +92,10 @@
 | in_stock | bool | 是否有货 |
 | status | text | active 展示、hidden 隐藏 |
 | created_by, created_at, updated_at | uuid, timestamptz | 谁在什么时候建的 |
+
+**`wholesale_orders`** 批发订单（**12-22 新增**）：客户点“用 WhatsApp 下单”时自动记一条，订单号和他发来的消息里的一样。id uuid、number text 唯一（如 `1222-7K3Q`：墨西哥日期加四位字符，由客户手机生成）、status text（new 新订单、confirmed 等付款、paid 待发货、shipped 已发货、done 完成、cancelled 取消、replaced 客户改单）、shop text、city text、language text、items jsonb（编号、名称、件数、单价、小计、仓库号；缺货的带 `missing`）、total numeric（下单时的商品总价，服务器按当天价格计算）、shipping numeric（人工填的运费）、customer text、tracking text、note text、replaced_by text、history jsonb、created_at、updated_at。只有服务端和后台能读写
+
+> 运费按仓库算：每个仓库至少一个包裹，每个包裹 300 比索，最重 25 公斤、40 × 40 × 60 cm，按实际运费收。仓库号来自内部备注里的 `WH-11`，对顾客只显示数字，不显示供应商。规则在 `api/_lib/domain/wholesaleOrder.ts` 的 `byDepot`、`leastParcels`
 
 ## 订单和收款
 

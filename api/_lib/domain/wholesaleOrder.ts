@@ -17,16 +17,20 @@ export interface WholesaleProduct {
     box_units: number | null;
     box_weight_kg: number | null;
     in_stock: boolean;
+    /** The warehouse it leaves from, a bare number. */
+    depot?: string | null;
 }
-/** Pieces by product id. */
+/** Pieces by product id, in the order the products were added. */
 export type Order = Record<string, number>;
 /** One line of a list as a link carries it. */
 export interface ListItem { code: string; pieces: number }
 
 /** Products in a proposal: enough variety for a small shop, still read at a glance. */
 export const MAX_LINES = 12;
-/** Products in one list, by link or by ChatGPT. */
+/** Products ChatGPT may price in one go. */
 export const MAX_ITEMS = 40;
+/** Products in one list. Its link stays short enough for every browser and for a WhatsApp message. */
+export const MAX_LIST = 200;
 
 export const minimum = (p: WholesaleProduct): number => p.tiers[0]?.min ?? 1;
 export const stepOf = (p: WholesaleProduct): number => Math.max(1, p.step || 1);
@@ -53,10 +57,10 @@ export const writeList = (items: ListItem[]): string => items.map(i => `${i.code
 
 export const readList = (text: unknown): ListItem[] => {
     const items = new Map<string, ListItem>();
-    for (const part of typeof text === 'string' ? text.slice(0, 2000).split('_') : []) {
+    for (const part of typeof text === 'string' ? text.slice(0, 5000).split('_') : []) {
         const m = /^([A-Za-z]{1,3}-\d{1,8})\.(\d{1,6})$/.exec(part.trim());
         const code = m?.[1].toUpperCase();
-        if (code && Number(m![2]) > 0 && !items.has(code) && items.size < MAX_ITEMS) items.set(code, { code, pieces: Number(m![2]) });
+        if (code && Number(m![2]) > 0 && !items.has(code) && items.size < MAX_LIST) items.set(code, { code, pieces: Number(m![2]) });
     }
     return [...items.values()];
 };
@@ -73,26 +77,64 @@ export const orderFromList = (products: WholesaleProduct[], items: ListItem[]): 
     return { order, missing };
 };
 
-/** The link part of an order, in the order of the catalogue. */
+/** The products of an order, first added first. */
+export const linesOf = (products: WholesaleProduct[], order: Order): WholesaleProduct[] => {
+    const byId = new Map(products.map(p => [p.id, p]));
+    return Object.keys(order).filter(id => order[id] > 0).map(id => byId.get(id)).filter((p): p is WholesaleProduct => !!p);
+};
+
+/** The link part of an order. */
 export const listOf = (products: WholesaleProduct[], order: Order): string =>
-    writeList(products.filter(p => order[p.id]).map(p => ({ code: p.code, pieces: order[p.id] })));
+    writeList(linesOf(products, order).map(p => ({ code: p.code, pieces: order[p.id] })));
 
 export const orderTotal = (products: WholesaleProduct[], order: Order): number =>
     Math.round(products.reduce((sum, p) => sum + (order[p.id] ? lineTotal(p, order[p.id]) : 0), 0) * 100) / 100;
 
-/** Shipping of a wholesale order; the real amount is confirmed before anybody pays. */
-export const WHOLESALE_SHIPPING = { fromMxn: 300, parcelKg: 25 } as const;
+/** One parcel: what it costs and what fits in it. The customer pays what shipping really costs; it is confirmed first. */
+export const WHOLESALE_SHIPPING = { parcelMxn: 300, parcelKg: 25, parcelCm: '40\u00a0×\u00a040\u00a0×\u00a060' } as const;
+
+/** The goods of an order by warehouse, in the order they were added. Goods of two warehouses never share a parcel. */
+export const byDepot = (products: WholesaleProduct[]): { depot: string; products: WholesaleProduct[] }[] => {
+    const all = new Map<string, WholesaleProduct[]>();
+    for (const p of products) {
+        const list = all.get(p.depot ?? '');
+        if (list) list.push(p); else all.set(p.depot ?? '', [p]);
+    }
+    return [...all].map(([depot, list]) => ({ depot, products: list }));
+};
+
+/** Parcels an order takes at least: one per warehouse, more where the weights we know do not fit. */
+export const leastParcels = (products: WholesaleProduct[], order: Order): number =>
+    byDepot(linesOf(products, order)).reduce((sum, d) => {
+        const kg = d.products.reduce((w, p) => w + (p.box_units && p.box_weight_kg ? (order[p.id] / p.box_units) * p.box_weight_kg : 0), 0);
+        return sum + Math.max(1, Math.ceil(kg / WHOLESALE_SHIPPING.parcelKg));
+    }, 0);
+export const leastShipping = (products: WholesaleProduct[], order: Order): number => leastParcels(products, order) * WHOLESALE_SHIPPING.parcelMxn;
+
+/** A small order does not pay for many parcels: one warehouse for every so many pesos. */
+const PESOS_PER_DEPOT = 5000;
+
+const suits = (p: WholesaleProduct, shop: string) => p.shops.length === 0 || p.shops.includes(shop);
+/** Whether there is anything for this kind of shop; without it a proposal takes from everything there is. */
+export const sellsTo = (products: WholesaleProduct[], shop: string): boolean => products.some(p => p.in_stock && p.tiers.length > 0 && suits(p, shop));
+
+/** How many products a proposal has on the page: more money, more variety. */
+export const linesFor = (budget: number): number => Math.min(2 * MAX_LINES, Math.max(MAX_LINES, Math.round(budget / 420)));
 
 /**
  * A first order for a shop and a budget: as many different products as fit at their minimum (the
  * cheapest to start with first, mixing categories, then sizes and motifs), then one more step for
  * whichever has least money in it, for as long as the budget allows.
  */
-export const buildOrder = (products: WholesaleProduct[], shop: string, budget: number): Order => {
+export const buildOrder = (products: WholesaleProduct[], shop: string, budget: number, most = MAX_LINES): Order => {
     const available = products.filter(p => p.in_stock && p.tiers.length > 0);
-    const forShop = available.filter(p => p.shops.length === 0 || p.shops.includes(shop));
+    const suited = available.filter(p => suits(p, shop));
+    // The warehouses with most to choose from, only as many as the budget is worth.
+    const depots = byDepot(suited.length > 0 ? suited : available).sort((a, b) => b.products.length - a.products.length)
+        .slice(0, Math.max(1, Math.floor(budget / PESOS_PER_DEPOT)));
+    const forShop = depots.flatMap(d => d.products);
     const entry = (p: WholesaleProduct) => lineTotal(p, minimum(p));
-    const queue = [...(forShop.length > 0 ? forShop : available)].sort((a, b) => entry(a) - entry(b));
+    const queue = [...forShop].sort((a, b) => entry(a) - entry(b));
 
     const order: Order = {};
     let spent = 0;
@@ -108,7 +150,7 @@ export const buildOrder = (products: WholesaleProduct[], shop: string, budget: n
     const rank = new Map(KINDS.map((k, i) => [`motif:${k.id}`, i]));
     const place = (p: WholesaleProduct) => rank.get(traits.get(p.id)!.motif) ?? KINDS.length;
     queue.sort((a, b) => place(a) - place(b));
-    while (queue.length > 0 && Object.keys(order).length < MAX_LINES) {
+    while (queue.length > 0 && Object.keys(order).length < most) {
         const affordable = queue.filter(p => spent + entry(p) <= budget);
         if (affordable.length === 0) break;
         const fewest = Math.min(...affordable.map(repeats));
@@ -119,7 +161,7 @@ export const buildOrder = (products: WholesaleProduct[], shop: string, budget: n
         for (const t of Object.values(traits.get(pick.id)!)) used.set(t, (used.get(t) ?? 0) + 1);
     }
 
-    const chosen = products.filter(p => order[p.id]);
+    const chosen = linesOf(products, order);
     for (let guard = 0; guard < 2000; guard++) {
         const next = chosen
             .map(p => ({ p, now: lineTotal(p, order[p.id]), then: lineTotal(p, order[p.id] + stepOf(p)) }))

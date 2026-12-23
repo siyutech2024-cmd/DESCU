@@ -88,7 +88,7 @@ ${desc ? `\nDescription: ${desc.substring(0, 300)}` : ''}
 
 # Wholesale (Mayoreo): new goods for small shops in Mexico
 > DESCU sells these itself, in quantity. Put a list together at ${BASE_URL}${WHOLESALE_PATH}, send it on WhatsApp; stock, designs, shipping and total are confirmed there before paying. No account needed.
-> Prices are per piece in MXN at the smallest order. Shipping is extra: from $${WHOLESALE_SHIPPING.fromMxn} MXN per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg.
+> Prices are per piece in MXN at the smallest order. Shipping is extra: $${WHOLESALE_SHIPPING.parcelMxn} MXN per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg and ${WHOLESALE_SHIPPING.parcelCm} cm, at least one parcel per warehouse; the customer pays the real cost.
 
 ${wholesale.map(p => `- ${p.title_es} — $${unitPrice(p, minimum(p))} MXN each, from ${minimum(p)} pieces${p.in_stock ? '' : ' (out of stock)'} — ${BASE_URL}${wholesalePath(p.code)}`).join('\n')}
 `;

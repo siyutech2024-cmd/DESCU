@@ -41,7 +41,7 @@ test('the message lists codes, prices and total', () => {
 });
 test('a list travels in a link and comes back the same', () => {
     const list = [product('0001'), product('0002', { in_stock: false }), product('0003', { tiers: [{ min: 20, price: 5 }], step: 20 })];
-    expect(listOf(list, { '0003': 40, '0001': 24 })).toBe('M-0001.24_M-0003.40');
+    expect(listOf(list, { '0003': 40, '0001': 24 })).toBe('M-0003.40_M-0001.24'); // first added first
     expect(listLink(list, { '0001': 24 })).toBe('https://descu.ai/mayoreo?lista=M-0001.24');
     expect(readList('M-0001.24_M-0003.40')).toEqual([{ code: 'M-0001', pieces: 24 }, { code: 'M-0003', pieces: 40 }]);
     // Quantities are raised to what can be ordered; what is sold out or unknown is counted, not guessed.
@@ -50,7 +50,7 @@ test('a list travels in a link and comes back the same', () => {
 test('nonsense in the link is ignored', () => {
     for (const bad of [null, undefined, '', 'hola', 'M-0001', 'M-0001.0', 'M-0001.-5', '<script>.5', 'M-0001.1e9', ['M-0001.5']]) expect(readList(bad)).toEqual([]);
     expect(readList('M-0001.5_M-0001.9')).toEqual([{ code: 'M-0001', pieces: 5 }]);
-    expect(readList(Array.from({ length: 90 }, (_, i) => `M-${i + 1}.5`).join('_'))).toHaveLength(40);
+    expect(readList(Array.from({ length: 250 }, (_, i) => `M-${i + 1}.5`).join('_'))).toHaveLength(200);
 });
 test('a long order names fifteen lines and leaves the rest to the link', () => {
     const list = Array.from({ length: 20 }, (_, i) => product(String(i + 1).padStart(4, '0')));

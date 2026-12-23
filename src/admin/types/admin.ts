@@ -1,4 +1,5 @@
 import type { PriceTier, ShopType, WholesaleCategory } from '../../../api/_lib/domain/shops';
+import type { OrderLine, OrderStatus } from '../../../api/_lib/domain/wholesaleOrders';
 // 管理员后台类型定义
 
 export interface AdminUser {
@@ -220,4 +221,10 @@ export interface UserReport {
     product: { id: string; title: string; image: string | null; status: string; times: number } | null;
 }
 export interface WholesaleProduct extends WholesaleInput { id: string; code: string; created_at: string }
+export interface WholesaleOrder {
+    id: string; number: string; status: OrderStatus; shop: ShopType | null; city: string; language: 'es' | 'en' | 'zh';
+    items: OrderLine[]; total: number; shipping: number | null; customer: string; tracking: string; note: string;
+    replaced_by: string | null; history: { status: OrderStatus; at: string }[]; created_at: string; updated_at: string;
+}
+export interface WholesaleOrderChange { status?: Exclude<OrderStatus, 'replaced'>; shipping?: number | null; customer?: string; tracking?: string; note?: string; missing?: string[] }
 export type WholesaleSuggestion = Pick<WholesaleInput, 'title_es' | 'title_zh' | 'description_es' | 'category' | 'shops'>;

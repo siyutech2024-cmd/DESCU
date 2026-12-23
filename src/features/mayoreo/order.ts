@@ -1,9 +1,9 @@
-import { lineTotal, listOf, minimum, orderTotal, stepOf, unitPrice, type Order, type WholesaleProduct } from '../../../api/_lib/domain/wholesaleOrder';
+import { byDepot, lineTotal, linesOf, listOf, minimum, orderTotal, stepOf, unitPrice, type Order, type WholesaleProduct } from '../../../api/_lib/domain/wholesaleOrder';
 import { BASE_URL, WHOLESALE_PATH, wholesalePath } from '../../../api/_lib/seo/site';
 
 export { wholesalePath };
 
-export { WHOLESALE_SHIPPING, buildOrder, lineTotal, listOf, minimum, nextTier, orderFromList, orderTotal, readList, stepOf, unitPrice } from '../../../api/_lib/domain/wholesaleOrder';
+export { MAX_LIST, WHOLESALE_SHIPPING, buildOrder, byDepot, leastParcels, leastShipping, lineTotal, linesFor, linesOf, listOf, minimum, nextTier, orderFromList, orderTotal, orderable, readList, sellsTo, stepOf, unitPrice } from '../../../api/_lib/domain/wholesaleOrder';
 export type { Order, WholesaleProduct } from '../../../api/_lib/domain/wholesaleOrder';
 
 export const WHATSAPP = '525545854886';
@@ -28,15 +28,17 @@ const LINES_IN_MESSAGE = 15;
  * The order as the message a customer sends; always in Spanish, the language of the sales team's chat.
  * The lines keep what was asked for at which price; the link shows the same list with photos.
  */
-export const orderMessage = ({ products, order, shop, shopId, city, money }: {
-    products: WholesaleProduct[]; order: Order; shop: string; shopId?: string; city: string; money: (n: number) => string;
+export const orderMessage = ({ products, order, shop, shopId, city, number, money }: {
+    products: WholesaleProduct[]; order: Order; shop: string; shopId?: string; city: string; /** Under which the same list is recorded. */ number?: string; money: (n: number) => string;
 }): string => {
-    const lines = products.filter(p => order[p.id]).map(p => `• ${order[p.id]} × ${p.title_es} (${p.code}) a ${money(unitPrice(p, order[p.id]))} = ${money(lineTotal(p, order[p.id]))}`);
-    const more = lines.length - LINES_IN_MESSAGE;
+    const lines = linesOf(products, order).map(p => `• ${order[p.id]} × ${p.title_es} (${p.code}) a ${money(unitPrice(p, order[p.id]))} = ${money(lineTotal(p, order[p.id]))}`);
+    const more = lines.length - LINES_IN_MESSAGE, depots = byDepot(linesOf(products, order)).length;
     return [
         `Hola, DESCU Mayoreo. Quiero este pedido para mi ${shop}${city ? ` en ${city}` : ''}:`,
+        ...(number ? [`Pedido ${number}`] : []),
         ...(more > 0 ? [...lines.slice(0, LINES_IN_MESSAGE), `… y ${more} ${more === 1 ? 'producto' : 'productos'} más en la lista`] : lines),
-        `Total: ${money(orderTotal(products, order))}`,
+        `Total: ${money(orderTotal(products, order))}, sin envío`,
+        ...(depots > 1 ? [`Sale de ${depots} bodegas`] : []),
         `Ver la lista: ${listLink(products, order, shopId)}`,
         '¿Me confirman existencia y costo de envío?',
     ].join('\n');

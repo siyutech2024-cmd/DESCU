@@ -430,21 +430,21 @@ function wholesalePage(products: WholesaleProduct[], lang: SeoLang): string {
 
 /** Questions a shop asks before ordering; only what the catalogue says. */
 function wholesaleFaq(p: WholesaleProduct, lang: SeoLang): { q: string; a: string }[] {
-    const name = wholesaleName(p, lang), min = minimum(p), each = formatPrice(unitPrice(p, min)), total = formatPrice(lineTotal(p, min)), ship = formatPrice(WHOLESALE_SHIPPING.fromMxn), kg = WHOLESALE_SHIPPING.parcelKg;
+    const name = wholesaleName(p, lang), min = minimum(p), each = formatPrice(unitPrice(p, min)), total = formatPrice(lineTotal(p, min)), ship = formatPrice(WHOLESALE_SHIPPING.parcelMxn), kg = WHOLESALE_SHIPPING.parcelKg, size = `${WHOLESALE_SHIPPING.parcelCm} cm`;
     if (lang === 'en') return [
         { q: `What is the wholesale price of ${name}?`, a: `${each} each. The smallest order is ${min} pieces, ${total}.` },
         { q: 'How do I order and pay?', a: 'Put your list together at descu.ai/mayoreo and send it on WhatsApp. DESCU confirms stock, designs, shipping and total there, and only then you pay. You need no account.' },
-        { q: 'How much is shipping?', a: `It is charged separately: from ${ship} per parcel of up to ${kg} kg within Mexico. The exact amount is confirmed before you pay.` },
+        { q: 'How much is shipping?', a: `It is charged separately: ${ship} per parcel of up to ${kg} kg and ${size} within Mexico. Each warehouse sends at least one parcel. You pay the real cost, confirmed before you pay.` },
     ];
     if (lang === 'zh') return [
         { q: `${name}的批发价是多少？`, a: `每件 ${each}，${min} 件起订，共 ${total}。` },
         { q: '怎么下单和付款？', a: '在 descu.ai/mayoreo 配好清单，用 WhatsApp 发给我们。DESCU 先确认库存、花色、运费和总价，之后才付款。不需要注册账号。' },
-        { q: '运费多少？', a: `运费另算：墨西哥境内每个包裹（最重 ${kg} 公斤）${ship} 起，付款前会确认具体金额。` },
+        { q: '运费多少？', a: `运费另算：墨西哥境内每个包裹 ${ship}，最重 ${kg} 公斤、${size}。每个仓库至少一个包裹，按实际运费付款，付款前会确认。` },
     ];
     return [
         { q: `¿Cuál es el precio de mayoreo de ${name}?`, a: `${each} por pieza. El pedido mínimo es de ${min} piezas, ${total}.` },
         { q: '¿Cómo hago el pedido y cómo se paga?', a: 'Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp. DESCU te confirma existencia, diseños, envío y total, y hasta entonces pagas. No necesitas cuenta.' },
-        { q: '¿Cuánto cuesta el envío?', a: `Se cobra aparte: desde ${ship} por paquete de hasta ${kg} kg dentro de México. El costo exacto se confirma antes de que pagues.` },
+        { q: '¿Cuánto cuesta el envío?', a: `Se cobra aparte: ${ship} por paquete de hasta ${kg} kg y ${size} dentro de México. Cada bodega manda al menos un paquete. Pagas el costo real, que se confirma antes.` },
     ];
 }
 
@@ -484,7 +484,7 @@ function wholesaleProductPage(p: WholesaleProduct, related: WholesaleProduct[], 
         [ui.minimumOrder, `${min} ${ui.pieces} (${formatPrice(total)})`],
         ...(stepOf(p) > 1 ? [[ui.stepUp, `${stepOf(p)} ${ui.pieces}`] as [string, string]] : []),
         ...(p.box_units ? [[ui.box, `${p.box_units} ${ui.pieces}`] as [string, string]] : []),
-        [ui.shippingName, `${ui.from} ${formatPrice(WHOLESALE_SHIPPING.fromMxn)} (≤ ${WHOLESALE_SHIPPING.parcelKg} kg)`],
+        [ui.shippingName, `${formatPrice(WHOLESALE_SHIPPING.parcelMxn)} (≤ ${WHOLESALE_SHIPPING.parcelKg} kg, ${WHOLESALE_SHIPPING.parcelCm} cm)`],
         [ui.codeName, p.code],
     ];
     const body = `

@@ -4,7 +4,7 @@ import { failure, readOnlyTool, success, type ReadOnlyTool, type ToolResult } fr
 import { fold, hasContact, isBarred } from '../domain/pluginGoods.js';
 import { SHOP_TYPES, WHOLESALE_CATEGORIES } from '../domain/shops.js';
 import {
-    MAX_ITEMS, MAX_LINES, WHOLESALE_SHIPPING, buildOrder, lineTotal, listOf, minimum, nextTier, orderFromList, orderTotal, orderable, stepOf, unitPrice, type Order, type WholesaleProduct,
+    MAX_ITEMS, MAX_LINES, WHOLESALE_SHIPPING, buildOrder, leastParcels, leastShipping, lineTotal, linesOf, listOf, minimum, nextTier, orderFromList, orderTotal, orderable, stepOf, unitPrice, type Order, type WholesaleProduct,
 } from '../domain/wholesaleOrder.js';
 import { readCatalogue } from './wholesaleCatalogue.js';
 
@@ -88,7 +88,8 @@ export const assortmentOutput = z.strictObject({
     total: money,
     remaining: money,
     shipping_included: z.literal(false),
-    shipping_from: money.describe(`Lowest shipping charge, per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg; the real amount is confirmed before payment`),
+    shipping_from: money.describe(`Least shipping for this list: ${WHOLESALE_SHIPPING.parcelMxn} MXN per parcel, at least one parcel per warehouse. The customer pays the real cost, confirmed before payment`),
+    parcels_at_least: z.number().int(),
     smallest_order: lineOutput.nullable().describe('When the budget reaches no minimum: the order that needs least money'),
     list_url: z.string().nullable().describe('Opens exactly these products and quantities on descu.ai, where the shop can change them and ask for the order'),
 });
@@ -99,11 +100,12 @@ export const listOutput = z.strictObject({
     raised: z.array(z.strictObject({ code: z.string(), asked: z.number().int(), quantity: z.number().int() })).describe('Quantities raised to the minimum or step of the product'),
     not_available: z.array(z.string()).describe('Codes that are unknown or out of stock and were left out'),
     shipping_included: z.literal(false),
-    shipping_from: money.describe(`Lowest shipping charge, per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg; the real amount is confirmed before payment`),
+    shipping_from: money.describe(`Least shipping for this list: ${WHOLESALE_SHIPPING.parcelMxn} MXN per parcel, at least one parcel per warehouse. The customer pays the real cost, confirmed before payment`),
+    parcels_at_least: z.number().int(),
     list_url: z.string().describe('Opens exactly this list on descu.ai, where the shop can change it and ask for the order'),
 });
 
-const LIMITS = `Shipping is extra, from ${WHOLESALE_SHIPPING.fromMxn} MXN per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg; stock, designs and total are confirmed on WhatsApp before the shop pays. Read-only: it cannot reserve, order, pay or contact anybody.`;
+const LIMITS = `Shipping is extra: ${WHOLESALE_SHIPPING.parcelMxn} MXN per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg and ${WHOLESALE_SHIPPING.parcelCm} cm, at least one parcel per warehouse; stock, designs and total are confirmed on WhatsApp before the shop pays. Read-only: it cannot reserve, order, pay or contact anybody.`;
 const tools: ReadOnlyTool[] = [
     readOnlyTool({
         name: 'search_wholesale', title: 'Search DESCU wholesale',
@@ -203,7 +205,7 @@ const compare = (products: WholesaleProduct[], codes: string[], quantity?: numbe
 
 const assortment = (products: WholesaleProduct[], shop: string, budget: number) => {
     const order = buildOrder(products, shop, budget);
-    const chosen = products.filter(p => order[p.id]);
+    const chosen = linesOf(products, order);
     const total = orderTotal(products, order);
     const stock = products.filter(p => p.in_stock);
     const suited = stock.filter(p => suits(p, shop));
@@ -211,7 +213,7 @@ const assortment = (products: WholesaleProduct[], shop: string, budget: number) 
     return {
         currency: 'MXN' as const, shop_type: shop, matched_shop: suited.length > 0, budget,
         lines: chosen.map(p => line(p, order[p.id])), total, remaining: Math.round((budget - total) * 100) / 100,
-        shipping_included: false as const, shipping_from: WHOLESALE_SHIPPING.fromMxn,
+        shipping_included: false as const, shipping_from: leastShipping(products, order), parcels_at_least: leastParcels(products, order),
         smallest_order: chosen.length === 0 && first ? line(first, minimum(first)) : null,
         list_url: chosen.length > 0 ? listUrl(products, order, shop) : null,
     };
@@ -219,13 +221,13 @@ const assortment = (products: WholesaleProduct[], shop: string, budget: number) 
 
 const price = (products: WholesaleProduct[], asked: Map<string, number>, shop?: string) => {
     const { order, missing } = orderFromList(products, [...asked].map(([c, n]) => ({ code: c, pieces: n })));
-    const chosen = products.filter(p => order[p.id]);
+    const chosen = linesOf(products, order);
     return {
         currency: 'MXN' as const,
         lines: chosen.map(p => line(p, order[p.id])), total: orderTotal(products, order),
         raised: chosen.map(p => ({ code: p.code, asked: asked.get(p.code.toUpperCase())!, quantity: order[p.id] })).filter(r => r.quantity !== r.asked),
         not_available: missing,
-        shipping_included: false as const, shipping_from: WHOLESALE_SHIPPING.fromMxn,
+        shipping_included: false as const, shipping_from: leastShipping(products, order), parcels_at_least: leastParcels(products, order),
         list_url: listUrl(products, order, shop),
     };
 };

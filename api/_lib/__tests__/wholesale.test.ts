@@ -12,7 +12,7 @@ import { cleanAnswers, fingerprint } from '../services/listingInsightsService';
 import { importWholesale, toggleManyWholesale } from '../controllers/wholesaleController';
 import { allRows } from '../services/wholesaleCatalogue';
 import { designOf, kindsOf, measuresOf, sizeOf } from '../domain/wholesaleKinds';
-import { buildOrder, orderTotal, type WholesaleProduct } from '../domain/wholesaleOrder';
+import { buildOrder, byDepot, leastParcels, leastShipping, linesOf, orderTotal, type WholesaleProduct } from '../domain/wholesaleOrder';
 
 describe('wholesale products', () => {
     const base = { title_es: 'Cable USB-C de 1 m', tiers: [{ min: 200, price: 12 }, { min: 50, price: 14 }] };
@@ -94,6 +94,38 @@ describe('what a product name says', () => {
         expect(new Set(chosen.map(p => kindsOf(p.title_es)[0])).size).toBe(6);
         expect(orderTotal(goods, order)).toBeLessThanOrEqual(5000);
         expect(orderTotal(goods, order)).toBeGreaterThan(4800);
+    });
+});
+
+describe('parcels by warehouse', () => {
+    const p = (n: number, depot: string | null, over: Partial<WholesaleProduct> = {}): WholesaleProduct => ({
+        id: `p${n}`, code: `M-${n}`, title_es: `Producto ${n}`, title_zh: '', description_es: '', category: 'hogar', shops: [], images: [], tiers: [{ min: 10, price: 20 }], step: 10, box_units: 100, box_weight_kg: null, in_stock: true, depot, ...over,
+    });
+    it('customers see the number of the warehouse, not whose it is', () => {
+        const shown = publicWholesale({ id: '1', code: 'M-0001', note_zh: 'WH-11 | interno', tiers: [] });
+        expect(shown.depot).toBe('11');
+        expect(JSON.stringify(shown)).not.toContain('interno');
+        expect(publicWholesale({ id: '1', depot: '7', note_zh: 'WH-11' }).depot).toBe('7');
+        expect(publicWholesale({ id: '1', note_zh: 'WH-04' }).depot).toBe('4');
+        expect(publicWholesale({ id: '1' }).depot).toBeNull();
+    });
+    it('every warehouse sends at least one parcel, more when the weight we know does not fit', () => {
+        const goods = [p(1, '1'), p(2, '2'), p(3, '1'), p(4, '3', { box_weight_kg: 20 })];
+        expect(byDepot(goods).map(d => [d.depot, d.products.length])).toEqual([['1', 2], ['2', 1], ['3', 1]]);
+        expect(leastParcels(goods, { p1: 10, p3: 10 })).toBe(1);
+        expect(leastParcels(goods, { p1: 10, p2: 10 })).toBe(2);
+        expect(leastShipping(goods, { p1: 10, p2: 10 })).toBe(600);
+        expect(leastParcels(goods, { p4: 100 })).toBe(1);
+        expect(leastParcels(goods, { p4: 300 })).toBe(3); // 60 kg
+        expect(leastParcels(goods, {})).toBe(0);
+    });
+    it('a proposal does not spend a small budget on many parcels', () => {
+        const goods = Array.from({ length: 60 }, (_, i) => p(i, String(i % 6)));
+        const from = (budget: number, most?: number) => new Set(linesOf(goods, buildOrder(goods, 'papeleria', budget, most)).map(x => x.depot)).size;
+        expect(from(2000)).toBe(1);
+        expect(from(5000)).toBe(1);
+        expect(from(10000, 24)).toBe(2);
+        expect(from(20000, 24)).toBeLessThanOrEqual(4);
     });
 });
 

@@ -8,11 +8,11 @@ import { useRegion } from '@/contexts/RegionContext';
 import { useBackNavigation } from '@/lib/useBackNavigation';
 import { Button, EmptyState, IconButton } from '@/components/ui/primitives';
 import { ShareSheet } from '@/features/products/components/ShareSheet';
-import { lineTotal, minimum, wholesalePath, type WholesaleProduct } from '@/features/mayoreo/order';
+import { lineTotal, minimum, orderable, wholesalePath, type WholesaleProduct } from '@/features/mayoreo/order';
 import { designOf, nameOf, narrow, sizesOf, EVERYTHING } from '@/features/mayoreo/catalogue';
-import { addToSavedList } from '@/features/mayoreo/savedList';
+import { addToSavedList, savedList } from '@/features/mayoreo/savedList';
 import { useWholesaleCatalogue } from '@/features/mayoreo/useWholesaleCatalogue';
-import { ProductFacts, ProductPhotos } from '@/features/mayoreo/ProductFacts';
+import { ProductFacts, ProductPhotos, SizeChips } from '@/features/mayoreo/ProductFacts';
 import { ProductPicture } from '@/features/mayoreo/ProductPicture';
 import { Stepper } from '@/features/mayoreo/Stepper';
 import { kindsOf } from '../../api/_lib/domain/wholesaleKinds';
@@ -59,19 +59,22 @@ export const WholesaleProductPage: React.FC = () => {
                 <IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton>
                 {isLoading ? <div className="mt-4 aspect-square max-w-md animate-pulse rounded-3xl bg-gray-100" role="status" aria-label={t('common.loading')} />
                     : isError ? <EmptyState title={c('No pude cargar este producto.', "I couldn't load this product.", '这件商品没加载出来。')} action={<Button onClick={() => refetch()}>{c('Reintentar', 'Retry', '重试')}</Button>} />
-                        : <EmptyState title={c('Este producto ya no está en el catálogo.', 'This product is no longer in the catalogue.', '这件商品已经不在目录里了。')} action={<Button onClick={() => navigate('/mayoreo')}>{c('Ver el catálogo', 'See the catalogue', '看目录')}</Button>} />}
+                        : <EmptyState title={c('Este producto ya no está en el catálogo.', 'This product is no longer in the catalogue.', '这件商品已经不在目录里了。')} action={<Button onClick={() => navigate('/mayoreo', { state: { view: 'catalogue' } })}>{c('Ver el catálogo', 'See the catalogue', '看目录')}</Button>} />}
             </main>
         );
     }
 
-    const pieces = asked?.id === product.id ? asked.pieces : minimum(product);
+    const catalogue = () => navigate('/mayoreo', { state: { view: 'catalogue' } });
+    const already = savedList().items.find(i => i.code === product.code.toUpperCase())?.pieces ?? 0;
+    const pieces = asked?.id === product.id ? asked.pieces : already ? orderable(product, already) : minimum(product);
+    const cost = money(lineTotal(product, pieces));
     const add = () => navigate(`/mayoreo?lista=${addToSavedList(product.code, pieces)}`);
     const actions = product.in_stock ? (
         <div className="flex items-center gap-3">
-            <Stepper product={product} pieces={pieces} name={name} onChange={n => setAsked({ id: product.id, pieces: Math.max(minimum(product), n) })} />
-            <Button size="lg" className="min-w-0 flex-1" onClick={add}>{c(`Agregar · ${money(lineTotal(product, pieces))}`, `Add · ${money(lineTotal(product, pieces))}`, `加入清单 · ${money(lineTotal(product, pieces))}`)}</Button>
+            <Stepper fixed product={product} pieces={pieces} name={name} onChange={n => setAsked({ id: product.id, pieces: Math.max(minimum(product), n) })} />
+            <Button size="lg" className="min-w-0 flex-1 !px-4" onClick={add}>{already ? c(`Guardar · ${cost}`, `Save · ${cost}`, `保存 · ${cost}`) : c(`Agregar · ${cost}`, `Add · ${cost}`, `加入清单 · ${cost}`)}</Button>
         </div>
-    ) : <Button size="lg" block onClick={() => navigate('/mayoreo')}>{c('Ver el catálogo', 'See the catalogue', '看目录')}</Button>;
+    ) : <Button size="lg" block onClick={catalogue}>{c('Ver el catálogo', 'See the catalogue', '看目录')}</Button>;
 
     return (
         <main className="mx-auto w-full min-w-0 max-w-5xl px-4 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] pt-1 md:px-6 md:pb-10 md:pt-8">
@@ -84,7 +87,9 @@ export const WholesaleProductPage: React.FC = () => {
                 <div className="mt-5 min-w-0 md:mt-0">
                     <p className="text-[32px] font-bold leading-none tracking-[-0.02em]">{each} <span className="text-base font-medium tracking-normal text-gray-500">{c('c/u', 'each', '/件')}</span></p>
                     <h1 className="mt-2 break-words text-xl font-semibold leading-[26px]">{name}</h1>
-                    <ProductFacts product={product} sizes={sizesOf(products, product)} onSize={p => navigate(wholesalePath(p.code), { replace: true })} />
+                    {already > 0 && <p className="mt-1.5 text-[13px] font-semibold text-brand-700">{c(`Ya tienes ${already} en tu lista`, `You already have ${already} on your list`, `清单里已经有 ${already} 件`)}</p>}
+                    <SizeChips product={product} sizes={sizesOf(products, product)} onSize={p => navigate(wholesalePath(p.code), { replace: true })} />
+                    <ProductFacts product={product} />
                     <div className="mt-6 hidden md:block">{actions}</div>
                     <p className="mt-4 text-[13px] leading-[19px] text-gray-500">{c('Junta tu lista y mándala por WhatsApp. Te confirmamos existencia, envío y total antes de que pagues.', 'Put your list together and send it on WhatsApp. We confirm stock, shipping and total before you pay.', '选好之后用 WhatsApp 把清单发给我们。确认库存、运费和总价后再付款。')}</p>
                 </div>

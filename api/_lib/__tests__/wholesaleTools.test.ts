@@ -143,9 +143,9 @@ describe('price_wholesale_list', () => {
     const price = async (args: object) => listOutput.parse((await call('price_wholesale_list', args)).structuredContent);
     test('prices what was chosen and gives a link to exactly that', async () => {
         const r = await price({ shop_type: 'papeleria', items: [{ code: 'm-0003', quantity: 100 }, { code: 'M-0001', quantity: 30 }] });
-        expect(r.lines.map(l => [l.code, l.quantity, l.unit_price, l.line_total])).toEqual([['M-0001', 36, 18, 648], ['M-0003', 100, 11, 1100]]);
+        expect(r.lines.map(l => [l.code, l.quantity, l.unit_price, l.line_total])).toEqual([['M-0003', 100, 11, 1100], ['M-0001', 36, 18, 648]]);
         expect(r).toMatchObject({ currency: 'MXN', total: 1748, raised: [{ code: 'M-0001', asked: 30, quantity: 36 }], not_available: [], shipping_included: false });
-        expect(r.list_url).toBe('https://descu.ai/mayoreo?tienda=papeleria&lista=M-0001.36_M-0003.100');
+        expect(r.list_url).toBe('https://descu.ai/mayoreo?tienda=papeleria&lista=M-0003.100_M-0001.36');
     });
     test('the page shows the same total for that link', async () => {
         const goods = wholesaleGoods();

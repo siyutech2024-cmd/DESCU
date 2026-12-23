@@ -36,6 +36,8 @@ const EXPECTED_ROUTES = [
     'GET /api/mayoreo/products', 'GET /api/admin/mayoreo/products', 'POST /api/admin/mayoreo/products', 'POST /api/admin/mayoreo/suggest',
     'POST /api/admin/mayoreo/import', 'PATCH /api/admin/mayoreo/products',
     'PUT /api/admin/mayoreo/products/:id', 'PATCH /api/admin/mayoreo/products/:id', 'DELETE /api/admin/mayoreo/products/:id',
+    'GET /api/mayoreo/front', 'POST /api/mayoreo/orders', 'GET /api/admin/mayoreo/orders', 'POST /api/admin/mayoreo/orders',
+    'PATCH /api/admin/mayoreo/orders/:id', 'DELETE /api/admin/mayoreo/orders/:id',
     'POST /api/analyze', 'GET /api/products', 'POST /api/products', 'GET /api/products/:id', 'PATCH /api/products/:id/status', 'PATCH /api/products/:id', 'DELETE /api/products/:id',
     'POST /api/conversations', 'GET /api/conversations/:conversationId', 'DELETE /api/conversations/:conversationId',
     'GET /api/users/:userId/conversations', 'POST /api/messages', 'GET /api/messages/:conversationId', 'PUT /api/messages/:conversationId/read',
