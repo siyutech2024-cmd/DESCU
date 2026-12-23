@@ -8,7 +8,7 @@
 | --- | --- |
 | 名称 | DESCU |
 | 一句话介绍 | Find goods for sale in Mexico |
-| 类目 | Other（官方清单里没有购物类目） |
+| 类目 | Business & Operations（商品对比、店铺选品与批发采购清单） |
 | 主题色 | #DB2777 |
 | Logo | 原有 DESCU Logo，512 × 512 |
 | 网站 | https://descu.ai/ |
