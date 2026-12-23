@@ -39,6 +39,12 @@ describe('when the wholesale tools exist', () => {
         expect(await names()).toEqual(['search_listings', 'get_listing']);
         for (const name of NAMES) expect((await rpc('tools/call', { name, arguments: {} })).error).toMatchObject({ code: -32602, message: 'Unknown tool' });
     });
+    test('assistants other than ChatGPT have them too (/api/mcp, as llms.txt says)', async () => {
+        const ask = async (method: string, params: object = {}): Promise<any> => handleMcpMessage({ jsonrpc: '2.0', id: 1, method, params });
+        expect((await ask('tools/list')).result.tools.map((t: any) => t.name)).toEqual(['search_listings', 'get_listing', ...NAMES]);
+        expect((await ask('initialize')).result.instructions).toContain('wholesale tools');
+        expect((await ask('tools/call', { name: 'search_wholesale', arguments: { q: 'cable usb', limit: 1 } })).result.structuredContent.results).toHaveLength(1);
+    });
     test('every tool is read-only, strict and says what it returns', async () => {
         for (const t of (await rpc('tools/list')).result.tools) {
             expect(t.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true });

@@ -75,8 +75,10 @@ export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res)
  * The seller's email and the internal review note never leave the API. What a seller needs from
  * the note, that they paused the listing themselves, is sent as `paused`.
  */
-const publicProduct = <T extends { seller_email?: unknown; review_note?: unknown; status?: unknown }>(row: T) => {
+const publicProduct = <T extends { seller_email?: unknown; review_note?: unknown; status?: unknown; latitude?: unknown; longitude?: unknown }>(row: T) => {
     const { seller_email: _email, review_note: _note, ...rest } = row;
+    // To about a kilometre, as new listings are stored: enough for a distance, too little to find a home.
+    for (const side of ['latitude', 'longitude'] as const) if (typeof rest[side] === 'number') (rest as Record<string, unknown>)[side] = Math.round((rest[side] as number) * 100) / 100;
     return isPausedBySeller(row as { status?: string; review_note?: string }) ? { ...rest, paused: true } : rest;
 };
 

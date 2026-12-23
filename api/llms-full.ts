@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { normalizeCategory } from './_lib/domain/categories.js';
+import { conditionOf } from './_lib/domain/condition.js';
 import { categoryById, groupById } from './_lib/domain/wholesaleGroups.js';
 import { measuresOf } from './_lib/domain/wholesaleKinds.js';
 import { WHOLESALE_SHIPPING, minimum, unitPrice, type WholesaleProduct } from './_lib/domain/wholesaleOrder.js';
@@ -86,10 +87,10 @@ const listing = (p: any) => {
         ...(p.title_en ? [`Title (EN): ${oneLine(p.title_en)}`] : []), ...(p.title_zh ? [`Title (ZH): ${oneLine(p.title_zh)}`] : []),
         `- Price: $${Number(p.price || 0).toLocaleString('en-US')} ${p.currency || 'MXN'}`,
         `- Category: ${categoryLabel(p.category, 'en')} (${normalizeCategory(p.category)})${p.subcategory ? ` > ${p.subcategory}` : ''}`,
-        `- Condition: ${p.condition || 'used'}`,
+        `- Condition: ${conditionOf(p) ?? 'the seller did not say'}`,
         `- Location: ${place ? `${place}, México` : 'México'}`,
         `- Listed: ${String(p.created_at).slice(0, 10)}`,
-        `- Delivery: ${p.delivery_type === 'meetup' ? 'Local pickup' : p.delivery_type === 'shipping' ? 'Shipping' : 'Local pickup or shipping'}`,
+        `- Delivery: ${p.delivery_type === 'meetup' ? 'in person only' : p.delivery_type === 'shipping' ? 'shipped within Mexico, flat MX$50' : p.delivery_type === 'both' ? 'in person, or shipped within Mexico for a flat MX$50' : 'to agree with the seller'}`,
         `- URL: ${BASE_URL}/product/${p.id}`,
         ...(p.images?.[0] ? [`- Image: ${p.images[0]}`] : []),
         ...(p.description_es || p.description || p.description_en ? [`Description: ${truncate(oneLine(p.description_es || p.description || p.description_en), 300)}`] : []),

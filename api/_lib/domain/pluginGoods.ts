@@ -61,6 +61,7 @@ const BARRED = oneOf(`
     explosiv\\w*, pirotecni\\w*, fuegos artificiales, espias?, (?:camaras?|microfonos?|lentes?|grabadoras?) (?:\\w+ )?(?:ocult|camuflad|disimulad)[ao]s?, mini ?camaras?, rastreador(?:es)?
     alcoholic\\w*, licor(?:es)?, tequila, mezcal, cerveza, vino, whisky, vodka, tabaco, cigar\\w*, encendedor(?:es)?, vape\\w*, vapeador(?:es)?, nicotina, hookah, narguile, apuestas?, casino
     medicament\\w*, farmac\\w*, suplementos?, cbd, thc, cannabis, marihuana, presion arterial, glucosa, fetal, nebulizador(?:es)?, nasal(?:es)?, verrugas?, frecuencia cardiaca, oxigeno, monitor de respiracion, con receta, jeringas?, pupilentes?, lentes de contacto
+    louis vuitton, gucci, chanel, balenciaga, versace, burberry, fendi, michael kors, marc jacobs, bimba y lola, rolex, cartier, (?:logo|logotipo|monograma|estampado) (?:de )?lv
     calidad aaa, triple a, copias?, tipo original, no originales?, (?:cadenas?|collar(?:es)?|pendientes|aretes?|anillos?|pulseras?|dijes?) (?:\\w+ ){0,3}(?:de|con) (?:oro|plata|diamantes?)
     (?:libro|producto|archivo|formato|version|codigo|cuenta|licencia)s? digital(?:es)?, descarga(?:ble|bles|r)?, e-?books?, pdf, downloads?, software, suscripcion(?:es)?, cuentas? de streaming, gift cards?, tarjetas? de regalo, membresias?
     se renta, en renta, rento, alquiler, cachorr[ao]s? (?:de raza|en venta), en adopcion
@@ -73,7 +74,7 @@ const BARRED = oneOf(`
  */
 const BARRED_TITLE = oneOf(`
     servicios?, services?, renta, vitaminas?, pastillas?, capsulas?, sueros?, serum, locion, blanquead\\w*, aclara\\w*, cicatri\\w*, migranas?, dolor(?:es)?, adelgaz\\w*, reductor\\w*, respiracion, licencia
-    louis vuitton, gucci, chanel, dior, prada, hermes, rolex, cartier, balenciaga, versace, burberry, fendi, michael kors, bimba y lola, nike, adidas, jordan, yeezy, supreme, north face, ray ?ban, oakley, pandora, swarovski, airpods, labubu, doubleshock
+    dior, prada, hermes, nike, adidas, jordan, yeezy, supreme, north face, ray ?ban, oakley, pandora, swarovski, airpods, labubu, doubleshock
     olaplex, clinique, cerave, roche.posay, the ordinary, garnier, eucerin, loreal, maybelline, lancome, estee lauder, kiehls?, fenty, rare beauty, dyson, victorias? secret, carolina herrera, paco rabanne, cartas (?:\\w+ )?pokemon, dragon ball
 `);
 

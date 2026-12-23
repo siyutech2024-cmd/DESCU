@@ -15,7 +15,7 @@ Last updated: 2026-12-23. Facts below are maintained by the DESCU team and mirro
 - Search: people say what they want in a sentence, by voice or with a photo (item, price limit, distance, shipping) and can be notified when something matching is listed. On a listing they can ask a question; answers come only from what the listing says, otherwise it goes to the seller.
 - Seller's assistant (optional, per listing): answers questions and makes counter-offers above a private minimum the seller sets. It introduces itself as an assistant and never closes a deal; the seller does.
 - Wholesale (Mayoreo): DESCU also sells new goods in quantity to small shops in Mexico at https://descu.ai/mayoreo: gift bags and wrapping today, more categories (party, stationery, toys, beauty, home, phones, pets…) as stock arrives; https://descu.ai/llms-mayoreo.txt always has the current list with prices. A shop picks by category, or says its type, city and budget and gets a proposed order. It sends the list on WhatsApp (+52 55 4585 4886); stock, designs, shipping and total are confirmed there before it pays. Most products start at 12 pieces. Shipping is extra: MX$300 per parcel of up to 25 kg and 40 × 40 × 60 cm, at least one parcel per warehouse; the customer pays the real cost. No account needed.
-- Delivery: in-person meetup (free) or home shipping at a flat MX$50 paid by the buyer (shipping requires online payment).
+- Delivery: every listing says how it changes hands. Most are handed over in person (free); some sellers ship within Mexico for a flat MX$50 paid by the buyer, with online payment. Do not offer shipping for a listing that does not say so.
 - Trust: sellers can verify their identity (official ID + selfie reviewed by the DESCU team) and show a verified badge; reviews are only possible after a completed deal.
 - Promotion: sellers can pay to feature a listing at the top of the feed for 1, 3 or 7 days (shown as "Destacado").
 - Protection: money is released to the seller only after the buyer confirms receipt; either side can open a dispute before that and the DESCU team resolves it. Buyers can cancel an unpaid online order; either party can cancel an unfinished cash order.
@@ -34,7 +34,7 @@ Last updated: 2026-12-23. Facts below are maintained by the DESCU team and mirro
   - category ∈ electronics | vehicles | realestate | furniture | clothing | sports | books | services | other | all
   - city ∈ mexico (whole country) | ciudad-de-mexico | guadalajara | monterrey | puebla | tijuana | leon | cancun | merida | queretaro | toluca | aguascalientes | chihuahua | morelia | saltillo | hermosillo
   - example: https://descu.ai/buy/electronics/in/ciudad-de-mexico
-- Product pages: https://descu.ai/product/{id} — title, description, price (MXN), photos, category, condition (new/used), city, seller name, FAQ; Product/Offer JSON-LD included.
+- Product pages: https://descu.ai/product/{id} — title, description, price (MXN), photos, category, condition (new or used, when the seller says so), how it is delivered, city, seller name, FAQ; Product/Offer JSON-LD included.
 - Privacy policy: https://descu.ai/privacy-policy
 - Delete an account (what is deleted, what is kept): https://descu.ai/eliminar-cuenta
 
@@ -52,7 +52,7 @@ Last updated: 2026-12-23. Facts below are maintained by the DESCU team and mirro
 - One listing: https://descu.ai/api/agent/listings/{id}
 - OpenAPI 3.1: https://descu.ai/api/openapi.json
 - Wholesale search: https://descu.ai/api/mayoreo/shelf?q=bolsa%20flores (params: q, slug = category or group, size, depot, sort=cheap, page); one product with its sizes and similar ones: https://descu.ai/api/mayoreo/products/{code}
-- MCP server (streamable HTTP, stateless, no auth): POST https://descu.ai/api/mcp — read-only tools: search_listings, get_listing, search_wholesale, compare_wholesale, suggest_assortment, price_wholesale_list
+- MCP server for any assistant (streamable HTTP, stateless, no auth): POST https://descu.ai/api/mcp — read-only tools: search_listings, get_listing, search_wholesale, compare_wholesale, suggest_assortment, price_wholesale_list
 - Buying, chatting and payments happen in the app: send people to the listing URL. Wholesale: send them to the product, category or list URL; they order on WhatsApp.
 
 ## How a sale works

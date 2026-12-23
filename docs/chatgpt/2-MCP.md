@@ -82,7 +82,7 @@
 ```
 
 - 带 `near_city` 时，每件商品多一个 `approx_distance_km`，取整到公里。
-- `condition` 为 `null` 表示卖家没有填写成色。
+- `condition` 是卖家说的成色：填了就用填的，没填就看介绍里有没有写全新或二手；都没有就是 `null`。
 - `has_more: true` 表示下一页还有。`partial: true` 只在结果极多、没有读完时出现。
 - `search_url` 是网站上的同款搜索，能看到全部商品。
 

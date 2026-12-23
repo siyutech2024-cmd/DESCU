@@ -33,6 +33,9 @@ const day = (iso: string) => iso.slice(0, 10);
 const newest = (days: string[]) => days.reduce((a, b) => (a > b ? a : b), '');
 /** When it went on sale: `updated_at` also moves when somebody only looks at a listing. */
 const since = (l: Listing) => day(l.listed_at ?? l.created_at);
+/** The day the pages of all listings changed what they say (listingText.ts), so that crawlers read them again. */
+const LISTING_PAGES = '2026-12-23';
+const pageOf = (l: Listing) => newest([since(l), LISTING_PAGES]);
 
 const urlset = (urls: Url[]) => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
@@ -100,12 +103,12 @@ export default async function handler(req: any, res: any) {
                 ({ name: `${name}-${i + 1}`, lastmod: newest(rows.slice(i * PART, (i + 1) * PART).map(changed)) }));
             xml = index([
                 { name: 'paginas', lastmod: newest([...all.map(since), ...goods.active.map(goods.changed), STATIC_LASTMOD]) },
-                ...parts('articulos', all, since), ...parts('mayoreo', goods.active, goods.changed),
+                ...parts('articulos', all, pageOf), ...parts('mayoreo', goods.active, goods.changed),
             ]);
         } else {
             const [, name, nth] = asked, from = (Number(nth ?? 1) - 1) * PART, cut = <T>(rows: T[]) => rows.slice(Math.max(0, from), Math.max(0, from + PART));
             const urls = name === 'paginas' ? pages(...await Promise.all([listings(), wholesale()]))
-                : name === 'articulos' ? cut(await listings()).map(l => ({ path: `/product/${l.id}`, lastmod: since(l), image: l.images?.[0] }))
+                : name === 'articulos' ? cut(await listings()).map(l => ({ path: `/product/${l.id}`, lastmod: pageOf(l), image: l.images?.[0] }))
                     : await wholesale().then(g => cut(g.active).map(r => ({ path: wholesalePath(r.code), lastmod: g.changed(r), image: r.images?.[0] })));
             if (urls.length === 0) return res.status(404).send('Not found');
             xml = urlset(urls);

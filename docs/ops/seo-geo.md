@@ -16,15 +16,21 @@ plain-text catalogue and the feeds as soon as it is on sale. The SPA mirrors the
 `vercel.json` sends crawler user agents to the function; the list of agents is the same in every rule (a test checks it).
 Beware of words that in-app browsers of real people use as well: `[Pinterest/iOS]` is a person, `Pinterest/0.2` is not.
 
-Texts: `api/_lib/seo/site.ts` (facts, fees, how it works), `wholesaleText.ts` (titles, descriptions, questions of
+Texts: `api/_lib/seo/site.ts` (facts, fees, how it works), `listingText.ts` (title, description, questions and structured
+data of a second-hand listing, the same for people and crawlers), `wholesaleText.ts` (titles, descriptions, questions of
 wholesale, written from today's goods), `wholesaleSchema.ts` and `schema.ts` (structured data). Names of categories that
 need their surroundings to be understood are written out in `FULL` in `wholesaleText.ts`.
+
+A listing page says only what the listing says. How it changes hands comes from `delivery_type`; new or used from
+`condition`, else from plain words of the seller (`api/_lib/domain/condition.ts`), else it is left out. Never fill in
+"used" or "ships": assistants repeat it. The category in structured data stays Spanish in every language, because Google
+refuses one without Latin letters. Coordinates leave the server rounded to about a kilometre.
 
 ## Files for machines
 
 | Address | Source | Notes |
 | --- | --- | --- |
-| `/sitemap.xml` → `/sitemap-paginas.xml`, `/sitemap-articulos-{n}.xml`, `/sitemap-mayoreo-{n}.xml` | `api/sitemap.ts` | An index and parts of 2,000 pages. `lastmod` is the day something really changed; raise `STATIC_LASTMOD` when a template changes. |
+| `/sitemap.xml` → `/sitemap-paginas.xml`, `/sitemap-articulos-{n}.xml`, `/sitemap-mayoreo-{n}.xml` | `api/sitemap.ts` | An index and parts of 2,000 pages. `lastmod` is the day something really changed; raise `STATIC_LASTMOD` when a template changes, `LISTING_PAGES` when the texts of all listings do. |
 | `/llms.txt`, `/robots.txt` | `public/` | Fixed files. `llms.txt` holds the quotable facts: keep in step with `site.ts`. |
 | `/llms-full.txt`, `/llms-mayoreo.txt`, `/llms-mayoreo-{slug}.txt` | `api/llms-full.ts` | Plain-text catalogue: second-hand, wholesale categories, every product of one category. |
 | `/rss.xml`, `/rss-mayoreo.xml`, `/rss-mayoreo-{slug}.xml` | `api/rss.ts` | What is new. Pinterest makes a pin of every entry. |
@@ -53,4 +59,4 @@ is ours are pasted in the back office, kept in `system_settings.site_verificatio
 - A city: append to `SEO_CITIES` in `cities.ts` with its `patterns` (lowercase, `_` for accented letters, metro municipalities).
 - A wholesale group: add it in `api/_lib/domain/wholesaleGroups.ts`. Its id is its address and is never changed or reused.
 
-Tests: `seo.prerender.test.ts`, `seo.wholesale.test.ts`, `wholesaleGroups.test.ts`, `wholesaleShelf.test.ts`, `wholesaleCatalogue.test.ts`.
+Tests: `seo.prerender.test.ts`, `listingText.test.ts`, `seo.wholesale.test.ts`, `wholesaleGroups.test.ts`, `wholesaleShelf.test.ts`, `wholesaleCatalogue.test.ts`.

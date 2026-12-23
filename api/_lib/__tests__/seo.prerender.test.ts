@@ -1,7 +1,7 @@
 process.env.SUPABASE_URL = 'https://test.supabase.co';
 process.env.SUPABASE_ANON_KEY = 'test-key';
 
-import { db, resetDb, type Row } from './helpers/fakeSupabase';
+import { db, fakeSupabase as fake, resetDb, type Row } from './helpers/fakeSupabase';
 import { wholesaleGoods } from './helpers/wholesaleGoods';
 
 // api/prerender.ts creates its own client; hand it the in-memory fake.
@@ -10,6 +10,8 @@ jest.mock('@supabase/supabase-js', () => ({ createClient: () => require('./helpe
 import prerender from '../../prerender';
 import { SEO_CITIES, findCity, productInCity } from '../seo/cities';
 import { categoryFromSlug, categoryLabel, howItWorksContent, SITE_FACTS } from '../seo/site';
+
+const fakeSupabase = fake as any;
 
 const product = (o: Partial<Row>): Row => ({
     id: 'p-1', title: 'iPhone 12', title_es: 'iPhone 12', price: 5000, currency: 'MXN', images: ['https://img/1.jpg'],
@@ -162,11 +164,44 @@ describe('prerender', () => {
         expect(body).toContain('<link rel="canonical" href="https://descu.ai/product/cdmx-1" />');
     });
 
+    it('product page: only what the listing says about condition, delivery and place', async () => {
+        db.products.push(
+            product({ id: 'meet-1', title: 'Mochila roja', title_es: 'Mochila roja', condition: null, description: 'Nueva, en su empaque.', delivery_type: 'meetup', latitude: 19.5412345, longitude: -99.1987654 }),
+            product({ id: 'send-1', title: 'Taza', title_es: 'Taza', condition: null, description: 'De cerámica.', delivery_type: 'shipping', city: 'Unknown', town: null, location_display_name: null }),
+        );
+        const meet = await run('/product/meet-1');
+        const thing = jsonLdOf(meet.body)['@graph'].find((n: any) => n['@type'] === 'Product');
+        expect(thing).toMatchObject({ itemCondition: 'https://schema.org/NewCondition', category: 'Electrónica', offers: { availableAtOrFrom: { geo: { latitude: 19.54, longitude: -99.2 } } } });
+        expect(thing.offers.shippingDetails).toBeUndefined();
+        expect(meet.body).toContain('<dt>Condición</dt><dd>Nuevo</dd>');
+        expect(meet.body).toContain('Este vendedor no hace envíos.');
+        expect(meet.body).toContain('<title>Mochila roja, $5,000 MXN en Ciudad de México | DESCU</title>');
+        expect(meet.body).not.toMatch(/envío a domicilio|19\.541|99\.198/);
+        const send = await run('/product/send-1', 'zh');
+        const sent = jsonLdOf(send.body)['@graph'].find((n: any) => n['@type'] === 'Product');
+        // Google refuses a category without Latin letters.
+        expect(sent).toMatchObject({ category: 'Electrónica', offers: { shippingDetails: { shippingRate: { value: SITE_FACTS.shippingFeeMxn, currency: 'MXN' } } } });
+        expect(sent.itemCondition).toBeUndefined();
+        expect(send.body).not.toMatch(/Unknown|成色|付现/);
+    });
+
+    it('product page: the same kind of thing comes first among the similar ones', async () => {
+        const calls: any[] = [];
+        fakeSupabase.rpc = async (name: string, args: any) => { calls.push([name, args.p_terms]); return { data: [db.products.find(p => p.id === 'cdmx-1'), db.products.find(p => p.id === 'gdl-1')] }; };
+        const { body } = await run('/product/cdmx-1');
+        delete fakeSupabase.rpc;
+        expect(calls).toEqual([['search_any', ['iPhone']]]);
+        const similar = body.slice(body.indexOf('Artículos similares'));
+        expect(similar.indexOf('/product/gdl-1')).toBeLessThan(similar.indexOf('/product/cdmx-2'));
+        expect(similar).not.toContain('/product/cdmx-1"');
+    });
+
     it('sold products stay indexable as SoldOut; unreviewed and deleted ones are 404', async () => {
         const sold = await run('/product/sold-1');
         expect(sold.status).toBe(200);
         expect(sold.body).toContain('https://schema.org/SoldOut');
         expect(sold.body).toContain('content="index, follow');
+        expect(jsonLdOf(sold.body)['@graph'].find((n: any) => n['@type'] === 'FAQPage').mainEntity.map((q: any) => q.acceptedAnswer.text)).toEqual(['No, ya se vendió. Se anunció en $5,000 MXN.']);
         // Not yet reviewed: never public, not even as noindex.
         expect((await run('/product/pending-1')).status).toBe(404);
         expect((await run('/product/gone-1')).status).toBe(404);

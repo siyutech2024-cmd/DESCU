@@ -1,12 +1,10 @@
 import React from 'react';
-import { localTitle } from '@/lib/localTitle';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import type { MeasurePoint, Product, User } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
-import { useRegion } from '@/contexts/RegionContext';
 import { ApiError } from '@/lib/api/client';
 import { queryKeys } from '@/lib/queryClient';
 import { useBackNavigation } from '@/lib/useBackNavigation';
@@ -14,6 +12,8 @@ import { Button, EmptyState } from '@/components/ui/primitives';
 import { getProduct } from '@/features/products/productsApi';
 import { mapApiProduct, type ApiProduct } from '@/features/products/productMapper';
 import { ProductDetails } from '@/features/products/components/ProductDetails';
+import { conditionOf } from '../../api/_lib/domain/condition';
+import { listingHead, listingSchema } from '../../api/_lib/seo/listingText';
 
 interface ProductPageProps {
     origin: MeasurePoint | null;
@@ -42,7 +42,6 @@ export const ProductPage: React.FC<ProductPageProps> = ({ origin, locate, onCont
     const goBack = useBackNavigation('/');
     const c = useCopy();
     const { language, t } = useLanguage();
-    const { formatCurrency } = useRegion();
     const listed = useListedProduct(id);
 
     const { data: row, isLoading, error, refetch } = useQuery({
@@ -56,17 +55,9 @@ export const ProductPage: React.FC<ProductPageProps> = ({ origin, locate, onCont
     const missing = !isLoading && !product;
     const gone = missing && (!error || (error instanceof ApiError && [400, 404, 410].includes(error.status)));
 
-    const name = localTitle(product, language);
-    const price = product ? formatCurrency(product.price, product.currency || 'MXN') : '';
-    const about = product ? (product[`description_${language}`] || product.description || '').slice(0, 120) : '';
-
-    useSEO({
-        title: product ? `${name} - ${price} | DESCU` : 'DESCU',
-        description: product ? c(`${name} por ${price} en DESCU. ${about} Compra artículos de segunda mano cerca de ti en México.`, `${name} for ${price} on DESCU. ${about} Buy second-hand items near you in Mexico.`, `${name}，${price}。${about} 在 DESCU 买身边的二手好物。`) : undefined,
-        image: product?.images[0],
-        product,
-        noindex: gone,
-    });
+    // The words and structured data the crawlers' page has as well (api/prerender.ts).
+    const facts = React.useMemo(() => (row && row.id === id ? { head: listingHead(row, language), schema: listingSchema(row, language), offer: { price: row.price, currency: row.currency, condition: conditionOf(row) } } : null), [row, id, language]);
+    useSEO({ title: facts?.head.title ?? 'DESCU', description: facts?.head.desc, image: product?.images[0], product: facts?.offer, schema: facts?.schema, noindex: gone });
 
     if (product) {
         return <ProductDetails key={product.id} product={product} locate={origin && !origin.rough ? undefined : locate} onBack={goBack} onContactSeller={onContactSeller} onRequireLogin={onRequireLogin} user={user} />;

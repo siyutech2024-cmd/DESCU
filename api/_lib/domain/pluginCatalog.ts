@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { supabase } from '../db/supabase.js';
 import { BASE_URL } from '../seo/site.js';
 import { normalizeCategory } from './categories.js';
+import { conditionOf } from './condition.js';
 import { failure, readOnlyTool, success } from './mcpTool.js';
 import { fold, hasContact, isEverydayGood } from './pluginGoods.js';
 
@@ -46,7 +47,7 @@ const listing = z.strictObject({
     category: z.string(),
     city: z.string().nullable(),
     delivery: z.enum(['meetup', 'shipping', 'both']).nullable(),
-    condition: z.enum(['new', 'like_new', 'good', 'fair', 'used']).nullable().describe('null: the seller did not say'),
+    condition: z.enum(['new', 'like_new', 'good', 'fair', 'used']).nullable().describe('As the seller says; null: the seller did not say'),
     approx_distance_km: z.number().nullable().optional().describe('Whole kilometers from the center of near_city'),
 });
 export const searchOutput = z.strictObject({
@@ -117,7 +118,7 @@ function item(row: Row, center?: Center): z.infer<typeof listing> | null {
         category,
         city,
         delivery: ['meetup', 'shipping', 'both'].includes(row.delivery_type) ? row.delivery_type : null,
-        condition: ['new', 'like_new', 'good', 'fair', 'used'].includes(row.condition) ? row.condition : null,
+        condition: ['new', 'like_new', 'good', 'fair', 'used'].includes(row.condition) ? row.condition : conditionOf(row),
         ...(center ? { approx_distance_km: distance(row, center) } : {}),
     };
 }

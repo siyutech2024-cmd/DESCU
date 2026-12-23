@@ -4,12 +4,15 @@ import { SHOP_TYPES } from './_lib/domain/shops.js';
 import { propose } from './_lib/domain/wholesaleShelf.js';
 import { readAll } from './_lib/services/wholesaleCatalogue.js';
 import { CANONICAL_CATEGORIES, categoryVariants, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
+import { conditionOf } from './_lib/domain/condition.js';
+import { headWord } from './_lib/domain/headWord.js';
 import { ALL_MEXICO_SLUG, SEO_CITIES, findCity, productInCity, type SeoCity } from './_lib/seo/cities.js';
 import {
     BASE_URL, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_FACTS, SITE_TEXT, WHOLESALE_PATH, categoryFromSlug, categoryLabel, categorySlug,
     howItWorksContent, htmlLangFor, landingPath, parseSeoLang, type SeoLang,
 } from './_lib/seo/site.js';
-import { UI, escapeHtml, formatPrice, shell, truncate, withLang } from './_lib/seo/html.js';
+import { UI, escapeHtml, formatPrice, shell, withLang } from './_lib/seo/html.js';
+import { listingCity, listingFaq, listingHead, listingSchema, listingWord, type ListingFacts } from './_lib/seo/listingText.js';
 import { breadcrumbSchema, faqSchema, organizationSchema, websiteSchema } from './_lib/seo/schema.js';
 import { VERIFICATION_KEY, verificationTags } from './_lib/seo/verification.js';
 import { wholesaleCategoryPage, wholesaleHomePage, wholesaleListPage, wholesaleProductPage, wholesaleTeaser } from './_lib/seo/wholesalePages.js';
@@ -36,36 +39,19 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
 
 const LISTING_COLUMNS = 'id, title, title_es, title_en, title_zh, price, currency, images, category, subcategory, city, town, location_display_name, created_at, updated_at';
 
-interface Listing {
-    id: string;
-    title?: string | null; title_es?: string | null; title_en?: string | null; title_zh?: string | null;
-    description?: string | null; description_es?: string | null; description_en?: string | null; description_zh?: string | null;
-    price?: number | null; currency?: string | null; images?: string[] | null;
-    category?: string | null; subcategory?: string | null;
-    city?: string | null; town?: string | null; district?: string | null; location_display_name?: string | null;
-    latitude?: number | null; longitude?: number | null;
-    created_at?: string | null; updated_at?: string | null;
-    status?: string | null; deleted_at?: string | null; condition?: string | null; delivery_type?: string | null;
-    seller_name?: string | null;
-}
+type Listing = ListingFacts & { district?: string | null; created_at?: string | null; updated_at?: string | null; deleted_at?: string | null };
 
 // ---------- helpers ----------
 
-function localized(p: Listing, field: 'title' | 'description', lang: SeoLang): string {
-    const row = p as unknown as Record<string, string | null | undefined>;
-    return row[`${field}_${lang}`] || row[`${field}_es`] || row[field] || row[`${field}_en`] || row[`${field}_zh`] || '';
-}
-
 const cityName = (city: SeoCity, lang: SeoLang) => (lang === 'en' ? city.nameEn : lang === 'zh' ? city.nameZh : city.name);
 const countryName = (lang: SeoLang) => (lang === 'en' ? 'Mexico' : lang === 'zh' ? '墨西哥' : 'México');
-const productCity = (p: Listing) => p.city || p.town || '';
 
 // ---------- shared fragments ----------
 
 function listingCard(p: Listing, lang: SeoLang): string {
-    const title = localized(p, 'title', lang) || 'Producto';
+    const title = listingWord(p, 'title', lang) || 'Producto';
     const image = p.images?.[0];
-    const city = productCity(p);
+    const city = listingCity(p);
     return `<li class="card">
         ${image ? `<a href="${withLang(`/product/${p.id}`, lang)}"><img src="${escapeHtml(image)}" alt="${escapeHtml(title)}" loading="lazy" width="400" height="400" /></a>` : ''}
         <div class="b">
@@ -87,7 +73,7 @@ function itemList(name: string, items: Listing[], lang: SeoLang) {
             '@type': 'ListItem',
             position: idx + 1,
             url: `${BASE_URL}/product/${p.id}`,
-            name: localized(p, 'title', lang) || 'Producto',
+            name: listingWord(p, 'title', lang) || 'Producto',
             image: p.images?.[0] || OG_IMAGE,
         })),
     };
@@ -114,6 +100,25 @@ async function fetchActive(supabase: SupabaseClient, opts: { category?: Canonica
     const { data, error } = await q;
     if (error) throw error;
     return (data || []) as Listing[];
+}
+
+const RELATED = 8;
+/** The same kind of thing first, found by the word that names it; filled up with what is new in the category. */
+async function similarTo(supabase: SupabaseClient, p: Listing): Promise<Listing[]> {
+    const alike = async (): Promise<Listing[]> => {
+        const thing = headWord(p.title_es || p.title || '');
+        if (!thing) return [];
+        try {
+            const { data } = await supabase.rpc('search_any', {
+                p_terms: [thing], p_categories: null, p_country: 'MX', p_lat: null, p_lng: null, p_radius_km: null, p_min_price: null, p_max_price: null, p_delivery: null, p_sort: 'relevance', p_limit: RELATED + 1, p_offset: 0,
+            });
+            return (data ?? []) as Listing[];
+        } catch {
+            return [];
+        }
+    };
+    const found = (await Promise.all([alike(), fetchActive(supabase, { category: normalizeCategory(p.category), limit: RELATED, exclude: p.id })])).flat();
+    return [...new Map(found.filter(x => x.id !== p.id && (x.status ?? 'active') === 'active').map(x => [x.id, x])).values()].slice(0, RELATED);
 }
 
 // ---------- pages ----------
@@ -258,115 +263,33 @@ function landingPage(products: Listing[], category: CanonicalCategory | null, ci
     });
 }
 
-function productFaq(p: Listing, lang: SeoLang) {
-    const title = localized(p, 'title', lang) || 'Producto';
-    const priceStr = formatPrice(Number(p.price) || 0, p.currency || 'MXN');
-    const city = productCity(p) || countryName(lang);
-    const cat = categoryLabel(p.category, lang).toLowerCase();
-    const faqs: Record<SeoLang, { q: string; a: string }[]> = {
-        es: [
-            { q: `¿Cuánto cuesta ${title}?`, a: `${title} está a la venta en DESCU por ${priceStr}. Es un artículo de segunda mano de la categoría ${cat}. Si pagas en línea se añade una comisión de servicio del ${SITE_FACTS.platformFeePercent}%; en efectivo no hay comisión.` },
-            { q: `¿Cómo compro ${title} en DESCU?`, a: `Escribe al vendedor por el chat de DESCU, acuerda entrega en persona o envío ($${SITE_FACTS.shippingFeeMxn} MXN fijos) y paga con tarjeta con custodia, o en efectivo al recibirlo. En pagos en línea el dinero se libera al vendedor solo cuando confirmas la recepción.` },
-            { q: `¿Dónde se entrega este artículo?`, a: `El artículo se encuentra en ${city}, México. Puedes recogerlo en persona coordinando el punto de encuentro por chat, o pedir envío a domicilio.` },
-        ],
-        en: [
-            { q: `How much is ${title}?`, a: `${title} is listed on DESCU for ${priceStr}. It is a pre-owned item in the ${cat} category. Paying online adds a ${SITE_FACTS.platformFeePercent}% service fee; cash payments carry no fee.` },
-            { q: `How do I buy ${title} on DESCU?`, a: `Message the seller in the DESCU chat, agree on an in-person handoff or shipping (flat MX$${SITE_FACTS.shippingFeeMxn}) and pay by card with escrow, or in cash on receipt. For online payments the money is released to the seller only after you confirm receipt.` },
-            { q: `Where is this item located?`, a: `The item is in ${city}, Mexico. Pick it up in person by arranging a meeting point in the chat, or request home delivery.` },
-        ],
-        zh: [
-            { q: `${title}多少钱？`, a: `${title}在 DESCU 上的售价为 ${priceStr}，属于${cat}类二手商品。在线支付需另付 ${SITE_FACTS.platformFeePercent}% 服务费，现金交易不收费。` },
-            { q: `如何在 DESCU 购买${title}？`, a: `通过 DESCU 聊天联系卖家，约定当面交易或配送（固定 ${SITE_FACTS.shippingFeeMxn} 比索），可用银行卡担保支付，或收货时付现。在线支付的款项在你确认收货后才释放给卖家。` },
-            { q: `这个商品在哪里交易？`, a: `商品位于墨西哥${city}。可在聊天中约定见面地点当面取货，或选择送货上门。` },
-        ],
-    };
-    return faqs[lang];
-}
-
 function productPage(p: Listing, related: Listing[], lang: SeoLang): string {
     const ui = UI[lang];
-    const title = localized(p, 'title', lang) || 'Producto';
-    const description = localized(p, 'description', lang) || SITE_TEXT[lang].shortDesc;
-    const price = Number(p.price) || 0;
-    const currency = p.currency || 'MXN';
-    const priceStr = formatPrice(price, currency);
-    const category = normalizeCategory(p.category);
-    const catLabel = categoryLabel(category, lang);
+    const title = listingWord(p, 'title', lang) || 'DESCU', description = listingWord(p, 'description', lang), city = listingCity(p), said = conditionOf(p);
+    const category = normalizeCategory(p.category), catLabel = categoryLabel(category, lang);
     const images = (p.images || []).filter(Boolean);
-    const mainImage = images[0] || OG_IMAGE;
-    const path = `/product/${p.id}`;
-    const url = `${BASE_URL}${path}`;
-    const city = productCity(p);
-    const status = p.status || 'active';
-    const isSold = status === 'sold';
-    const isActive = status === 'active';
+    const currency = p.currency || 'MXN', price = Number(p.price) || 0, status = p.status || 'active';
     const sellerName = p.seller_name || (lang === 'en' ? 'DESCU seller' : lang === 'zh' ? 'DESCU 卖家' : 'Vendedor DESCU');
-    const conditionSchema = p.condition === 'new' ? 'https://schema.org/NewCondition' : 'https://schema.org/UsedCondition';
-    const availability = isSold ? 'https://schema.org/SoldOut' : isActive ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock';
-    const faq = productFaq(p, lang);
-    const shortDesc = truncate(description.replace(/\s+/g, ' ').trim(), 150);
-    const metaDesc = `${priceStr} · ${shortDesc}`;
-    const statusTag = isSold ? ` [${ui.sold}]` : !isActive ? ` [${ui.unavailable}]` : '';
-
-    const crumbs = [
-        { name: ui.home, path: '/' },
-        { name: catLabel, path: landingPath(category, ALL_MEXICO_SLUG) },
-        { name: title, path },
-    ];
-    const schema = {
-        '@context': 'https://schema.org',
-        '@graph': [
-            breadcrumbSchema(crumbs),
-            {
-                '@type': 'Product',
-                '@id': `${url}#product`,
-                name: title,
-                image: images.length > 0 ? images : [OG_IMAGE],
-                description: shortDesc,
-                sku: p.id,
-                category: catLabel,
-                itemCondition: conditionSchema,
-                inLanguage: htmlLangFor(lang),
-                ...(p.subcategory ? { additionalProperty: [{ '@type': 'PropertyValue', name: 'subcategory', value: p.subcategory }] } : {}),
-                offers: {
-                    '@type': 'Offer',
-                    url,
-                    priceCurrency: currency,
-                    price,
-                    availability,
-                    itemCondition: conditionSchema,
-                    seller: { '@type': 'Person', name: sellerName },
-                    areaServed: { '@type': 'Country', name: 'Mexico' },
-                    ...(city ? {
-                        availableAtOrFrom: {
-                            '@type': 'Place',
-                            name: p.location_display_name || city,
-                            address: { '@type': 'PostalAddress', addressLocality: city, ...(p.town && p.town !== city ? { addressRegion: p.town } : {}), addressCountry: 'MX' },
-                            ...(p.latitude && p.longitude ? { geo: { '@type': 'GeoCoordinates', latitude: p.latitude, longitude: p.longitude } } : {}),
-                        },
-                    } : {}),
-                },
-            },
-            faqSchema(faq),
-        ],
-    };
-
+    const head = listingHead(p, lang), faq = listingFaq(p, lang), schema = listingSchema(p, lang);
+    const path = `/product/${p.id}`;
+    const statusTag = status === 'sold' ? ` [${ui.sold}]` : status !== 'active' ? ` [${ui.unavailable}]` : '';
     const published = p.created_at ? new Date(p.created_at).toLocaleDateString(htmlLangFor(lang), { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+    const fact = (name: string, html: string) => `<dt>${name}</dt><dd>${html}</dd>`;
     const body = `
         <article>
-            ${images.length > 0 ? `<div class="hero"><img src="${escapeHtml(mainImage)}" alt="${escapeHtml(title)}" width="800" height="520" /></div>` : ''}
+            ${images.length > 0 ? `<div class="hero"><img src="${escapeHtml(images[0])}" alt="${escapeHtml(title)}" width="800" height="520" /></div>` : ''}
             <h1>${escapeHtml(title)}${statusTag}</h1>
-            <p class="price">${priceStr}</p>
+            <p class="price">${formatPrice(price, currency)}</p>
             <dl>
-                <dt>${ui.category}</dt><dd><a href="${withLang(landingPath(category, ALL_MEXICO_SLUG), lang)}">${escapeHtml(catLabel)}</a>${p.subcategory ? ` › ${escapeHtml(p.subcategory)}` : ''}</dd>
-                <dt>${ui.condition}</dt><dd>${p.condition === 'new' ? ui.new : ui.used}</dd>
-                <dt>${ui.seller}</dt><dd>${escapeHtml(sellerName)}</dd>
-                ${city ? `<dt>${ui.location}</dt><dd>${escapeHtml(city)}, ${countryName(lang)}</dd>` : ''}
-                <dt>${ui.payment}</dt><dd>${ui.paymentDesc}</dd>
-                ${published ? `<dt>${ui.publishedOn}</dt><dd><time datetime="${escapeHtml(p.created_at || '')}">${escapeHtml(published)}</time></dd>` : ''}
+                ${fact(ui.category, `<a href="${withLang(landingPath(category, ALL_MEXICO_SLUG), lang)}">${escapeHtml(catLabel)}</a>${p.subcategory ? ` › ${escapeHtml(p.subcategory)}` : ''}`)}
+                ${said ? fact(ui.condition, ui[said]) : ''}
+                ${p.delivery_type && ui[p.delivery_type] ? fact(ui.delivery, ui[p.delivery_type]) : ''}
+                ${city ? fact(ui.location, `${escapeHtml(city)}, ${countryName(lang)}`) : ''}
+                ${fact(ui.seller, escapeHtml(sellerName))}
+                ${fact(ui.payment, p.delivery_type === 'shipping' ? ui.paymentCard : ui.paymentDesc)}
+                ${published ? fact(ui.publishedOn, `<time datetime="${escapeHtml(p.created_at || '')}">${escapeHtml(published)}</time>`) : ''}
             </dl>
-            <h2>${ui.desc}</h2>
-            <p>${escapeHtml(description).replace(/\n/g, '<br />')}</p>
+            ${description ? `<h2>${ui.desc}</h2>\n            <p>${escapeHtml(description).replace(/\n/g, '<br />')}</p>` : ''}
             ${images.length > 1 ? `<ul class="grid">${images.slice(1, 5).map(img => `<li class="card"><img src="${escapeHtml(img)}" alt="${escapeHtml(title)}" loading="lazy" width="400" height="400" /></li>`).join('')}</ul>` : ''}
             <section class="faq">
                 <h2>${ui.faq}</h2>
@@ -380,16 +303,17 @@ function productPage(p: Listing, related: Listing[], lang: SeoLang): string {
     const extraHead = `
     <meta property="product:price:amount" content="${price}" />
     <meta property="product:price:currency" content="${escapeHtml(currency)}" />
-    <meta property="product:condition" content="${p.condition === 'new' ? 'new' : 'used'}" />
-    <meta property="product:availability" content="${isSold ? 'out of stock' : isActive ? 'in stock' : 'out of stock'}" />
+    ${said ? `<meta property="product:condition" content="${said}" />` : ''}
+    <meta property="product:availability" content="${status === 'active' ? 'in stock' : 'out of stock'}" />
     ${city ? `<meta name="geo.placename" content="${escapeHtml(city)}" />` : ''}
     ${p.latitude && p.longitude ? `<meta name="geo.position" content="${p.latitude};${p.longitude}" />` : ''}`;
 
     return shell({
-        lang, path, title: `${title} | ${priceStr} - DESCU`, description: metaDesc, ogType: 'product', ogImage: mainImage,
+        lang, path, title: head.title, description: head.desc, ogType: 'product', ogImage: images[0] || OG_IMAGE,
         // sold items stay indexable (SoldOut) — they still rank and link on; unreviewed / inactive ones do not
-        robots: isActive || isSold ? undefined : 'noindex, follow',
-        schema, body, breadcrumbs: crumbs, extraHead,
+        robots: ['active', 'sold'].includes(status) ? undefined : 'noindex, follow',
+        schema: { '@context': 'https://schema.org', '@graph': schema }, body, extraHead,
+        breadcrumbs: [{ name: ui.home, path: '/' }, { name: catLabel, path: landingPath(category, ALL_MEXICO_SLUG) }, { name: title, path }],
     });
 }
 
@@ -499,7 +423,9 @@ export default async function handler(req: any, res: any) {
         // Only approved (or sold) listings are public; anything still in review is a 404 for crawlers too.
         if (!product || product.deleted_at || !['active', 'sold'].includes(product.status)) return res.status(404).send(notFoundPage(lang));
 
-        const related = await fetchActive(supabase, { category: normalizeCategory(product.category), limit: 6, exclude: product.id });
+        // A place to about a kilometre, as new listings are stored.
+        for (const side of ['latitude', 'longitude'] as const) if (typeof product[side] === 'number') product[side] = Math.round(product[side] * 100) / 100;
+        const related = await similarTo(supabase, product as Listing);
         res.setHeader('Cache-Control', CACHE_LONG);
         return res.status(200).send(productPage(product as Listing, related, lang));
     } catch (err) {

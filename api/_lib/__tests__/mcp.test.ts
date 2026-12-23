@@ -25,7 +25,8 @@ describe('MCP endpoint (stateless)', () => {
 
     it('maps listings to public fields only', () => {
         const l = toAgentListing({ id: 'abc', title: 'Bici', price: '1200', images: ['i.jpg'], city: 'Unknown', location_name: 'CDMX', seller_email: 'x@y.z', seller_id: 'u1' });
-        expect(l).toMatchObject({ url: 'https://descu.ai/product/abc', price: 1200, currency: 'MXN', city: 'CDMX', image: 'i.jpg' });
+        expect(l).toMatchObject({ url: 'https://descu.ai/product/abc', price: 1200, currency: 'MXN', city: 'CDMX', image: 'i.jpg', condition: null });
+        expect(toAgentListing({ id: 'abc', title: 'Bici nueva', price: 1 }).condition).toBe('new');
         expect(JSON.stringify(l)).not.toMatch(/x@y\.z|u1/);
     });
 });

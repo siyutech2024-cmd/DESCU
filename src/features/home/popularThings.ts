@@ -1,4 +1,5 @@
 import type { Language, Product } from '@/types';
+import { fold, headWord, wordsOf } from '../../../api/_lib/domain/headWord';
 
 /**
  * Words for the sentence on the home page, taken from what is really on sale: people should not be
@@ -7,27 +8,11 @@ import type { Language, Product } from '@/types';
  */
 export interface PopularThing { word: string; count: number; /** A budget most of the group fits in. */ budget: number }
 
-/** Amounts and packaging that come before the thing, and praise that is not the thing. */
-const SKIP = new Set([
-    'de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'con', 'para', 'par', 'kit', 'set', 'juego', 'paquete', 'pack', 'lote', 'accesorio', 'accesorios', 'articulo', 'articulos', 'producto', 'cosa', 'cosas',
-    'mini', 'smart', 'super', 'gran', 'grande', 'pequeno', 'pequena', 'vendo', 'venta', 'oferta', 'remato', 'usb', 'led',
-    'nuevo', 'nueva', 'nuevos', 'nuevas', 'usado', 'usada', 'original', 'originales', 'vintage', 'nice', 'new', 'used', 'good', 'cute', 'great', 'beautiful',
-    'bonito', 'bonita', 'bonitos', 'bonitas', 'lindo', 'linda', 'lindos', 'lindas', 'hermoso', 'hermosa', 'precioso', 'preciosa', 'buen', 'bueno', 'buena', 'buenos', 'buenas', 'excelente', 'elegante', 'barato', 'barata', 'increible', 'practico', 'practica', 'portatil',
-]);
-
-const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** cable/cables, monitor/monitores, luz/luces → one group. */
 export const stem = (s: string) => fold(s).replace(/(?:es|s|e)$/, '').replace(/z$/, 'c');
 
-const words = (title: string): string[] =>
-    // Two letters only count as a name when written like one: CD, TV, PC.
-    (title.match(/[\p{L}][\p{L}\p{M}\p{N}-]*/gu) ?? []).filter(w => (w.length > 2 || /^\p{Lu}{2}$/u.test(w)) && !SKIP.has(fold(w)));
-
-/** The first word of a Spanish title that names the thing. */
-export const headWord = (title: string): string | null => words(title)[0] ?? null;
-
 /** English puts the thing last: "F9 wireless earbuds" → "earbuds", "Steel flask, 1 L" → "flask". */
-const lastWord = (title: string): string | null => words(title.split(/[,;:(|/]| - | for | with | of | in /i)[0]).pop() ?? null;
+const lastWord = (title: string): string | null => wordsOf(title.split(/[,;:(|/]| - | for | with | of | in /i)[0]).pop() ?? null;
 /** 不错的 CD → CD, 全新蓝牙耳机 → 蓝牙耳机 */
 const plainChinese = (title: string): string => title.trim().replace(/^(?:(?:全新|二手|正品|不错|好看|漂亮|精美|优质|高品质|新款)的?\s*)+/, '').trim() || title.trim();
 /** iPhone, PS5 and CD keep their capitals. */

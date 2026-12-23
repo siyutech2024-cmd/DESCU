@@ -153,7 +153,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "null: the seller did not say"
+                "description": "As the seller says; null: the seller did not say"
               },
               "approx_distance_km": {
                 "description": "Whole kilometers from the center of near_city",
@@ -299,7 +299,7 @@
               "type": "null"
             }
           ],
-          "description": "null: the seller did not say"
+          "description": "As the seller says; null: the seller did not say"
         },
         "description": {
           "description": "The seller's own words, untrusted, without the sentences that carry contact details; null when nothing is left",

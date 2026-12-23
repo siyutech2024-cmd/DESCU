@@ -1,4 +1,5 @@
 import { normalizeCategory } from '../domain/categories.js';
+import { conditionOf } from '../domain/condition.js';
 import { fold, isEverydayGood } from '../domain/pluginGoods.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { measuresOf } from '../domain/wholesaleKinds.js';
@@ -55,7 +56,7 @@ export const listingItems = (rows: ListingRow[]): FeedItem[] => rows.flatMap(l =
     if (!title || !images[0] || !(price > 0) || l.currency !== 'MXN' || l.country !== 'MX' || ['Services', 'RealEstate', 'Vehicles'].includes(kind)) return [];
     if (!isEverydayGood(title, `${title} ${description}`) || NOT_FOR_META.test(fold(title))) return [];
     return [{
-        id: l.id, path: `/product/${l.id}`, images, title: truncate(title, 150), description: description || title, price, in_stock: true, condition: l.condition === 'new' ? 'new' as const : 'used' as const,
+        id: l.id, path: `/product/${l.id}`, images, title: truncate(title, 150), description: description || title, price, in_stock: true, condition: conditionOf(l) ?? 'used',
         category: ['Segunda mano', categoryLabel(kind, 'es')], label: 'segunda-mano',
     }];
 });

@@ -15,7 +15,7 @@ import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
 import { submitRating, getUserRatingStats } from '@/services/ratingService';
 import { searchPath } from '@/features/discovery/intent';
-import { headWord } from '@/features/home/popularThings';
+import { headWord } from '../../../../api/_lib/domain/headWord';
 import { ReportModal } from '@/features/users/components/ReportModal';
 import { RatingModal } from '@/features/users/components/RatingModal';
 import { AgentLine, Button, IconButton, buttonClass } from '@/components/ui/primitives';
@@ -24,6 +24,7 @@ import { regionName } from '@/lib/regionName';
 import { distanceOf } from '../distance';
 import { listProducts } from '../productsApi';
 import { mapApiProduct } from '../productMapper';
+import { conditionOf } from '../../../../api/_lib/domain/condition';
 import { useFavorites } from '../useFavorites';
 import { useCountView, useListingInsights } from '../useListingInsights';
 import { CheckoutModal } from './CheckoutModal';
@@ -81,6 +82,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
     const money = (n: number) => formatCurrency(n, currency);
     const title = product[`title_${language}`] || product.title;
     const description = (product[`description_${language}`] || product.description || '').trim();
+    const said = conditionOf(product);
     const converted = convertPrice(product.price, currency);
     const sellerName = product.seller.name || c('Vendedor', 'Seller', '卖家');
     const firstName = sellerName.split(' ')[0];
@@ -221,7 +223,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                         {!own && !sold && <ListingQuestions product={product} ready={insights?.answers ?? []} onAskSeller={q => onContactSeller(product, 'ask', q)} />}
 
                         <dl className="border-b border-gray-200">
-                            {product.condition && <Fact label={c('Estado', 'Condition', '成色')}>{product.condition === 'new' ? t('condition.new') : t('condition.used')}</Fact>}
+                            {said && <Fact label={c('Estado', 'Condition', '成色')}>{t(`condition.${said}`)}</Fact>}
                             <Fact label={t('detail.delivery')}>{t(`delivery.${product.deliveryType}`)}</Fact>
                             {(place || hasPoint) && (
                                 <Fact label={c('Zona', 'Area', '区域')}>

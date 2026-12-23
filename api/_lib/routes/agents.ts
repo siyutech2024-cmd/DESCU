@@ -4,6 +4,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { supabase } from '../db/supabase.js';
 import { categoryVariants } from '../domain/categories.js';
+import { conditionOf } from '../domain/condition.js';
 import { BASE_URL } from '../seo/site.js';
 
 /**
@@ -52,7 +53,7 @@ export type SearchArgs = z.infer<typeof SearchArgs>;
 
 export interface AgentListing {
     id: string; url: string; title: string; price: number; currency: string; category: string | null;
-    city: string | null; image: string | null; delivery: string | null; seller: string | null;
+    city: string | null; image: string | null; condition: 'new' | 'used' | null; delivery: string | null; seller: string | null;
     seller_verified: boolean; promoted: boolean; distance_km?: number | null; posted_at: string | null;
 }
 
@@ -65,6 +66,7 @@ export const toAgentListing = (p: Record<string, any>): AgentListing => ({
     category: p.category ?? null,
     city: p.city && p.city !== 'Unknown' ? p.city : p.location_name || null,
     image: Array.isArray(p.images) ? p.images[0] ?? null : null,
+    condition: conditionOf(p),
     delivery: p.delivery_type ?? null,
     seller: p.seller_name ?? null,
     seller_verified: !!p.seller_verified,
@@ -169,12 +171,12 @@ export const handleMcpMessage = async (msg: RpcReq, plugin = false): Promise<obj
                 protocolVersion: MCP_PROTOCOLS.find(v => v === msg.params?.protocolVersion) ?? DEFAULT_PROTOCOL,
                 capabilities: { tools: { listChanged: false } },
                 serverInfo: { name: 'descu', title: 'DESCU marketplace', version: SERVER_VERSION },
-                instructions: plugin ? PLUGIN_INSTRUCTIONS + ((await listWholesaleTools()).length > 0 ? WHOLESALE_INSTRUCTIONS : '') : 'Read-only search over second-hand listings on DESCU (Mexico). Link users to the listing URL to buy or chat with the seller.',
+                instructions: (plugin ? PLUGIN_INSTRUCTIONS : 'Read-only search over second-hand listings on DESCU (Mexico). Link users to the listing URL to buy or chat with the seller.') + ((await listWholesaleTools()).length > 0 ? WHOLESALE_INSTRUCTIONS : ''),
             });
         case 'ping':
             return reply({});
         case 'tools/list':
-            return reply({ tools: plugin ? [...pluginTools, ...await listWholesaleTools()] : [SEARCH_TOOL, GET_TOOL] });
+            return reply({ tools: [...(plugin ? pluginTools : [SEARCH_TOOL, GET_TOOL]), ...await listWholesaleTools()] });
         case 'tools/call': {
             const name = msg.params?.name;
             const args = msg.params?.arguments ?? {};
@@ -197,7 +199,8 @@ export const handleMcpMessage = async (msg: RpcReq, plugin = false): Promise<obj
                     if (!listing) return reply({ isError: true, content: [{ type: 'text', text: 'Listing not found or no longer available.' }] });
                     return reply({ content: [{ type: 'text', text: JSON.stringify(listing) }], structuredContent: listing });
                 }
-                return fail(-32602, `Unknown tool: ${name}`);
+                const wholesale = await callWholesaleTool(name, args);
+                return wholesale ? reply(wholesale) : fail(-32602, `Unknown tool: ${name}`);
             } catch (err) {
                 // The tool's name and the reason, never what the person searched for.
                 console.error('[mcp] tool failed:', name, (err as Error).message);
@@ -236,7 +239,7 @@ agentsRouter.get('/api/openapi.json', (_req, res) => {
     res.set('Cache-Control', 'public, s-maxage=86400');
     res.json({
         openapi: '3.1.0',
-        info: { title: 'DESCU public listings API', version: SERVER_VERSION, description: 'Read-only search over live second-hand listings on DESCU (Mexico). No key required. MCP endpoint: POST https://descu.ai/api/mcp' },
+        info: { title: 'DESCU public listings API', version: SERVER_VERSION, description: 'Read-only search over live second-hand listings on DESCU (Mexico). No key required. MCP endpoint, with the wholesale catalogue as well: POST https://descu.ai/api/mcp' },
         servers: [{ url: BASE_URL }],
         paths: {
             '/api/agent/search': {
@@ -261,7 +264,7 @@ agentsRouter.get('/api/openapi.json', (_req, res) => {
                     properties: {
                         id: { type: 'string' }, url: { type: 'string', format: 'uri' }, title: { type: 'string' }, description: { type: 'string' },
                         price: { type: 'number' }, currency: { type: 'string' }, category: { type: 'string' }, city: { type: 'string' },
-                        image: { type: 'string', format: 'uri' }, delivery: { type: 'string' }, seller: { type: 'string' },
+                        image: { type: 'string', format: 'uri' }, condition: { type: ['string', 'null'], enum: ['new', 'used', null], description: 'As the seller says; null: the seller did not say' }, delivery: { type: 'string' }, seller: { type: 'string' },
                         seller_verified: { type: 'boolean' }, promoted: { type: 'boolean' }, distance_km: { type: 'number' }, posted_at: { type: 'string', format: 'date-time' },
                     },
                 },

@@ -146,8 +146,10 @@ describe('sitemap', () => {
     it('names its parts with the day something changed in them', async () => {
         const { body } = await ask(sitemap);
         expect(paths(body)).toEqual(['/sitemap-paginas.xml', '/sitemap-articulos-1.xml', '/sitemap-mayoreo-1.xml']);
-        expect(body).toContain('<loc>https://descu.ai/sitemap-articulos-1.xml</loc><lastmod>2026-08-02</lastmod>'); // when it went on sale, not when somebody last looked at it
+        expect(body).toContain('<loc>https://descu.ai/sitemap-articulos-1.xml</loc><lastmod>2026-12-23</lastmod>'); // the day all listing pages changed what they say
         expect(body).toContain('<loc>https://descu.ai/sitemap-mayoreo-1.xml</loc><lastmod>2026-12-12</lastmod>');
+        db.products.push(listing('p-2', { listed_at: '2027-01-05T10:00:00Z', updated_at: '2027-02-01T10:00:00Z' }));
+        expect((await ask(sitemap)).body).toContain('sitemap-articulos-1.xml</loc><lastmod>2027-01-05</lastmod>'); // when it went on sale, not when somebody last looked at it
     });
     it('has the fixed pages, the places and the wholesale categories that have goods', async () => {
         const all = paths((await ask(sitemap, { part: 'paginas' })).body);
