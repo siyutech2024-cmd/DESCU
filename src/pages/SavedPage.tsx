@@ -8,6 +8,7 @@ import { useLanguage, useLocale } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
 import { useAuth } from '@/features/auth';
 import { api } from '@/lib/api/client';
+import { isSettled, persistent } from '@/lib/queryClient';
 import { notify } from '@/lib/toast';
 import { useBackNavigation } from '@/lib/useBackNavigation';
 import { REGION_CONFIG, useRegion } from '@/contexts/RegionContext';
@@ -19,6 +20,7 @@ import { ProductCard } from '@/features/products/components/ProductCard';
 import { SaveSearch, type Alert } from '@/features/discovery/SaveSearch';
 import type { Criteria } from '@/features/discovery/intent';
 import type { PlaceValue } from '@/features/location/mapLinks';
+import { LoadFailed } from '@/components/LoadFailed';
 import { SignedOutPlaceholder } from '@/components/SignedOutPlaceholder';
 import { Button, EmptyState, IconButton, Segmented } from '@/components/ui/primitives';
 
@@ -36,7 +38,7 @@ export default function SavedPage({ origin, onOpen }: {
     const goBack = useBackNavigation('/');
     const { user } = useAuth();
     const { setRegion, formatCurrency } = useRegion();
-    const { favorites, toggleFavorite, isLoading } = useFavorites();
+    const { favorites, toggleFavorite, isLoading, failed, isFetching, refetch } = useFavorites();
     const [view, setView] = useState<'items' | 'alerts'>('items');
     const [watching, setWatching] = useState<Product | null>(null);
     const [limit, setLimit] = useState(PAGE);
@@ -47,7 +49,7 @@ export default function SavedPage({ origin, onOpen }: {
         queries: ids.map(id => ({
             queryKey: ['savedItem', user?.id, id, language],
             enabled: view === 'items',
-            retry: false,
+            retry: persistent.retry,
             queryFn: () => getProduct(id, language),
             select: (row: ApiProduct) => mapApiProduct(row, origin),
         })),
@@ -137,6 +139,8 @@ export default function SavedPage({ origin, onOpen }: {
                 )
             ) : isLoading ? (
                 <div className="mt-6 grid animate-pulse grid-cols-2 gap-3 md:grid-cols-4" role="status" aria-label={t('common.loading')}>{[0, 1, 2, 3].map(i => <div key={i} className="aspect-square rounded-[20px] bg-gray-100" />)}</div>
+            ) : failed ? (
+                <LoadFailed title={c('No pude cargar lo que guardaste.', "I couldn't load what you saved.", '收藏没加载出来。')} retry={refetch} busy={isFetching} />
             ) : favorites.size === 0 ? (
                 <EmptyState title={c('Todavía no guardas nada.', "You haven't saved anything yet.", '还没有收藏。')} hint={c('Toca el corazón de un artículo para tenerlo aquí.', 'Tap the heart on an item to keep it here.', '点商品上的爱心就会收藏到这里。')} action={<Button onClick={() => navigate('/')}>{c('Ver artículos', 'See items', '去逛逛')}</Button>} />
             ) : (
@@ -149,6 +153,11 @@ export default function SavedPage({ origin, onOpen }: {
                             </div>
                         ) : q.isLoading ? (
                             <div key={ids[i]} className="aspect-square animate-pulse rounded-[20px] bg-gray-100" />
+                        ) : !isSettled(q.error) ? (
+                            <div key={ids[i]} className="flex aspect-square flex-col items-start justify-between rounded-[20px] bg-gray-100 p-3.5">
+                                <p className="text-sm font-medium">{c('No pude cargarlo.', "I couldn't load it.", '没加载出来。')}</p>
+                                <Button size="sm" variant="secondary" onClick={() => void q.refetch()}>{c('Reintentar', 'Retry', '重试')}</Button>
+                            </div>
                         ) : (
                             <div key={ids[i]} className="flex aspect-square flex-col items-start justify-between rounded-[20px] bg-gray-100 p-3.5">
                                 <p className="text-sm font-medium">{c('Este artículo ya no está.', 'This item is gone.', '这件商品已下架。')}</p>

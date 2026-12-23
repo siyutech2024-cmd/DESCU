@@ -2,10 +2,12 @@ import { useCallback, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Product } from '@/types';
 import { useLanguage } from '@/i18n';
-import { queryKeys } from '@/lib/queryClient';
+import { hasFailed, persistent, queryKeys } from '@/lib/queryClient';
 import { notify } from '@/lib/toast';
 import { getFavorites, toggleFavorite } from '@/services/favoriteService';
 import { useAuth } from '@/features/auth';
+
+const put = (ids: string[], id: string, saved: boolean) => saved ? [...ids.filter(x => x !== id), id] : ids.filter(x => x !== id);
 
 /** The signed-in user's favourite product ids with optimistic toggling. */
 export const useFavorites = () => {
@@ -19,6 +21,7 @@ export const useFavorites = () => {
         queryKey,
         enabled: !!userId,
         queryFn: () => getFavorites(userId),
+        ...persistent,
     });
 
     const favorites = useMemo(() => new Set(query.data ?? []), [query.data]);
@@ -27,17 +30,19 @@ export const useFavorites = () => {
         mutationFn: (productId: string) => toggleFavorite(userId, productId),
         onMutate: async (productId) => {
             await queryClient.cancelQueries({ queryKey });
-            const previous = queryClient.getQueryData<string[]>(queryKey) ?? [];
-            const wasFavorite = previous.includes(productId);
-            queryClient.setQueryData<string[]>(queryKey, wasFavorite ? previous.filter(id => id !== productId) : [...previous, productId]);
-            return { previous, wasFavorite };
+            // Not loaded yet: nothing to change on screen, the server's answer decides.
+            const previous = queryClient.getQueryData<string[]>(queryKey);
+            if (previous) queryClient.setQueryData<string[]>(queryKey, put(previous, productId, !previous.includes(productId)));
+            return { previous };
         },
-        onSuccess: (_result, _productId, context) => {
-            notify.success(context?.wasFavorite ? t('toast.favorite_removed') : t('toast.favorite_added'));
+        onSuccess: (saved, productId, context) => {
+            if (context?.previous) queryClient.setQueryData<string[]>(queryKey, ids => ids && put(ids, productId, saved));
+            else void queryClient.invalidateQueries({ queryKey });
+            notify.success(saved ? t('toast.favorite_added') : t('toast.favorite_removed'));
         },
         onError: (error, _productId, context) => {
             console.error('[favorites] toggle failed:', error);
-            if (context) queryClient.setQueryData(queryKey, context.previous);
+            if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
             notify.error(t('toast.favorite_update_failed'));
         },
     });
@@ -53,5 +58,5 @@ export const useFavorites = () => {
         [user, openLoginModal, mutation]
     );
 
-    return { favorites, toggleFavorite: toggle, isLoading: query.isLoading };
+    return { favorites, toggleFavorite: toggle, isLoading: !!userId && query.isPending && !hasFailed(query), failed: hasFailed(query), isFetching: query.isFetching, refetch: query.refetch };
 };

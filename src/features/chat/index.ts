@@ -1,4 +1,4 @@
-export { useConversations } from './useConversations';
+export { useConversation, useConversations } from './useConversations';
 export { mapApiConversation } from './conversationMapper';
 export type { ApiConversation } from './conversationMapper';
 

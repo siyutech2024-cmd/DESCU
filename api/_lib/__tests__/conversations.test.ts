@@ -77,6 +77,8 @@ describe('the back office list', () => {
         const { status, body } = await run(getAdminConversations, { query: { include_deleted: 'true' } });
         expect(status).toBe(200);
         expect(body.conversations).toHaveLength(4);
-        expect(body.conversations.find((c: any) => c.id === MOCK)).toMatchObject({ product_title: 'Unknown' });
+        const of = (id: string) => body.conversations.find((c: any) => c.id === id);
+        expect(of(REAL)).toMatchObject({ product_title: 'Lámpara', buyer_name: 'Linda', seller_name: 'Ana' });
+        expect(of(MOCK)).toMatchObject({ product_title: null, buyer_name: 'Linda', seller_name: 'user-5' });
     });
 });

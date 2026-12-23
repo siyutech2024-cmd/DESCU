@@ -19,15 +19,13 @@ export const createOrGetConversation = async (
     }
 };
 
-// 获取用户所有对话
-export const getUserConversations = async (userId: string): Promise<any[]> => {
-    try {
-        return await api.get<any[]>(`/api/users/${userId}/conversations`, { auth: 'required' });
-    } catch (error) {
-        console.error('Error fetching conversations:', error);
-        return [];
-    }
-};
+// 获取用户所有对话。失败时抛出错误：空列表只表示“确实没有”。
+export const getUserConversations = (userId: string): Promise<any[]> =>
+    api.get<any[]>(`/api/users/${userId}/conversations`, { auth: 'required' });
+
+// 按 id 获取一个对话。404 表示已删除，403 表示不是自己的。
+export const getConversation = (conversationId: string): Promise<any> =>
+    api.get<any>(`/api/conversations/${encodeURIComponent(conversationId)}`, { auth: 'required' });
 
 // 发送消息
 export const sendMessage = async (
@@ -79,7 +77,7 @@ export interface GetMessagesOptions {
 }
 
 /**
- * 获取对话消息
+ * 获取对话消息。失败时抛出错误，不返回空数组。
  *
  * Accepts either the new options object `{ limit, order, before }` or the legacy
  * positional `(limit, offset)` arguments.
@@ -99,12 +97,7 @@ export const getMessages = async (
     } else {
         params.offset = opts.offset ?? 0;
     }
-    try {
-        return await api.get<any[]>(`/api/messages/${conversationId}`, { params, auth: 'required' });
-    } catch (error) {
-        console.error('Error fetching messages:', error);
-        return [];
-    }
+    return api.get<any[]>(`/api/messages/${conversationId}`, { params, auth: 'required' });
 };
 
 // 标记消息为已读

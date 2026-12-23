@@ -186,8 +186,8 @@ export const MessageMonitor: React.FC = () => {
                                         </button>
                                     </div>
                                     <div className="text-xs text-gray-500 space-y-1">
-                                        <div>买家: {conv.buyer_email?.split('@')[0]}</div>
-                                        <div>卖家: {conv.seller_email?.split('@')[0]}</div>
+                                        <div>买家: {conv.buyer_name}</div>
+                                        <div>卖家: {conv.seller_name}</div>
                                         <div>{new Date(conv.created_at).toLocaleDateString('zh-CN')}</div>
                                     </div>
                                 </div>

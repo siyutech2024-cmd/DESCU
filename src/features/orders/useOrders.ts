@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Order } from '@/types';
 import { api } from '@/lib/api/client';
-import { queryKeys } from '@/lib/queryClient';
+import { hasFailed, persistent, queryKeys } from '@/lib/queryClient';
 import { useAuth } from '@/features/auth';
 import { useLanguage } from '@/i18n';
 import { localTitle } from '@/lib/localTitle';
@@ -19,7 +19,8 @@ export const useOrders = () => {
     const query = useQuery({
         queryKey: queryKeys.orders(userId),
         enabled: !!userId,
-        refetchInterval: ORDERS_POLL_MS,
+        retry: persistent.retry,
+        refetchInterval: query => persistent.refetchInterval(query) || ORDERS_POLL_MS,
         refetchIntervalInBackground: false,
         queryFn: async () => {
             const data = await api.get<{ orders?: Order[] }>('/api/orders', { params: { limit: 200 }, auth: 'required' });
@@ -40,5 +41,5 @@ export const useOrders = () => {
         [orders, userId]
     );
 
-    return { orders, pendingOrderCount, actionRequiredCount, isLoading: query.isLoading, refetch: query.refetch };
+    return { orders, pendingOrderCount, actionRequiredCount, isLoading: !!userId && query.isPending && !hasFailed(query), failed: hasFailed(query), isFetching: query.isFetching, refetch: query.refetch };
 };

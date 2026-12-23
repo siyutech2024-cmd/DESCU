@@ -83,10 +83,11 @@ export interface AdminConversation {
     created_at: string;
     deleted_at: string | null;
     message_count?: number;
-    product_title?: string;
+    /** null: the listing no longer exists. */
+    product_title?: string | null;
     product_image?: string;
-    buyer_email?: string;
-    seller_email?: string;
+    buyer_name?: string;
+    seller_name?: string;
 }
 
 export interface AdminMessage {

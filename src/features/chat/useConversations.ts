@@ -5,12 +5,13 @@ import type { Conversation, Product } from '@/types';
 import { useLanguage } from '@/i18n';
 import { supabase } from '@/services/supabase';
 import {
+    getConversation,
     getUserConversations,
     subscribeToConversations,
     createOrGetConversation,
     sendMessage as sendMessageApi,
 } from '@/services/chatService';
-import { queryKeys } from '@/lib/queryClient';
+import { hasFailed, isSettled, persistent, queryKeys } from '@/lib/queryClient';
 import { ApiError } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
 import { useAuth } from '@/features/auth';
@@ -37,6 +38,9 @@ export const useConversations = () => {
             const rows = (await getUserConversations(userId)) as ApiConversation[];
             return rows.map(row => mapApiConversation(row, userId, language));
         },
+        ...persistent,
+        // Phones come back after hours: what they show then should be true.
+        refetchOnWindowFocus: true,
     });
 
     // Names of things follow the language of the page.
@@ -159,5 +163,25 @@ export const useConversations = () => {
         [user, invalidate, t]
     );
 
-    return { conversations, unreadCount, isLoading: query.isLoading, contactSeller, sendMessage, refresh: invalidate };
+    return { conversations, unreadCount, isLoading: !!userId && query.isPending && !hasFailed(query), failed: hasFailed(query), isFetching: query.isFetching, contactSeller, sendMessage, refresh: invalidate };
+};
+
+/**
+ * The conversation an address points to. It comes from the list when it is there; otherwise the server is
+ * asked for it by itself, so a notice, a new order or a brand-new chat opens without waiting for the list.
+ * Only the server's own "no" makes it `missing`; a request that fails is `failed` and tried again.
+ */
+export const useConversation = (id: string | undefined, conversations: Conversation[]) => {
+    const { user } = useAuth();
+    const { language } = useLanguage();
+    const userId = user?.id ?? '';
+    const listed = id ? conversations.find(c => c.id === id) : undefined;
+    const query = useQuery({
+        queryKey: [...queryKeys.conversations(userId), id ?? '', language],
+        enabled: !!userId && !!id && !listed,
+        queryFn: async () => mapApiConversation((await getConversation(id!)) as ApiConversation, userId, language),
+        ...persistent,
+    });
+    const missing = !listed && isSettled(query.error);
+    return { conversation: listed ?? (missing ? undefined : query.data), missing, failed: !listed && !missing && hasFailed(query), isFetching: query.isFetching, retry: query.refetch };
 };

@@ -1,4 +1,5 @@
 import OrderList from '@/features/orders/components/OrderList';
+import { LoadFailed } from '@/components/LoadFailed';
 import { ConfirmSheet, Sheet } from '@/components/ui/Sheet';
 import { meetingOptions, offeredAmount } from '../suggestions';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
@@ -129,6 +130,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
   const { assistants } = useAssistants(currentUser.id);
   const [product, setProduct] = useState<ReturnType<typeof mapApiProduct> | null>(null);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  /** The messages have not arrived even once and the last attempt went wrong. */
+  const [failed, setFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const loaded = useRef(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -165,18 +170,30 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
 
   /** Fetch the newest page and merge it (keeps pages already loaded via "load earlier"). */
   const reloadLatest = useCallback(async () => {
-    const page = (await getMessages(conversation.id, { limit: MESSAGE_LIMIT, order: 'desc' })) as ChatMessageRow[];
-    const newestFirst = page ?? [];
+    let newestFirst: ChatMessageRow[];
+    try {
+      newestFirst = ((await getMessages(conversation.id, { limit: MESSAGE_LIMIT, order: 'desc' })) as ChatMessageRow[]) ?? [];
+    } catch (error) {
+      if (!loaded.current) setFailed(true);
+      throw error;
+    }
+    loaded.current = true;
+    setFailed(false);
     setMessages((prev) => mergeMessages([...newestFirst].reverse(), prev));
     setHasMoreMessages((prev) => prev || newestFirst.length >= MESSAGE_LIMIT);
     return newestFirst;
   }, [conversation.id]);
 
+  /** Marks what the other person wrote as read, if there is anything new in it. */
+  const readNew = useCallback((page: ChatMessageRow[]) => {
+    if (page.some((m) => m.sender_id !== currentUser.id && !m.is_read)) markRead();
+  }, [currentUser.id, markRead]);
+
   useEffect(() => {
     let cancelled = false;
     reloadLatest()
       .then((page) => {
-        if (!cancelled && page.length > 0) markRead();
+        if (!cancelled) readNew(page);
       })
       .catch((err) => console.error('Error loading messages:', err));
 
@@ -193,20 +210,20 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
       cancelled = true;
       unsubscribe();
     };
-  }, [conversation.id, currentUser.id, reloadLatest, markRead]);
+  }, [conversation.id, currentUser.id, reloadLatest, markRead, readNew]);
 
   // Phones drop the live connection while the app sleeps: catch up on return, and now and then.
   useEffect(() => {
     const catchUp = () => {
-      if (document.visibilityState === 'visible') reloadLatest().catch(() => undefined);
+      if (document.visibilityState === 'visible') reloadLatest().then(readNew).catch(() => undefined);
     };
-    const timer = setInterval(catchUp, 15_000);
+    const timer = setInterval(catchUp, failed ? 5_000 : 15_000);
     document.addEventListener('visibilitychange', catchUp);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', catchUp);
     };
-  }, [reloadLatest]);
+  }, [reloadLatest, readNew, failed]);
 
   useEffect(() => {
     if (!conversation.productId) return;
@@ -495,6 +512,19 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
               {t('chat.load_earlier')}
             </Button>
           </div>
+        )}
+
+        {failed && (
+          <LoadFailed
+            className="!py-2"
+            title={c('No pude cargar los mensajes.', "I couldn't load the messages.", '消息没加载出来。')}
+            busy={retrying}
+            retry={async () => {
+              setRetrying(true);
+              await reloadLatest().then(readNew).catch(() => undefined);
+              setRetrying(false);
+            }}
+          />
         )}
 
         {messages.map((msg, index) => {

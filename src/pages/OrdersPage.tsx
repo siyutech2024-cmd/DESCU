@@ -19,7 +19,7 @@ export const OrdersPage: React.FC<{ user: User | null }> = ({ user }) => {
     const { t } = useLanguage();
     const goBack = useBackNavigation('/');
     const [params, setParams] = useSearchParams();
-    const { orders } = useOrders();
+    const { orders, isLoading, failed } = useOrders();
     useSEO({ title: `${t('orders.title')} | DESCU`, noindex: true });
 
     const waiting = useMemo(() => {
@@ -40,6 +40,7 @@ export const OrdersPage: React.FC<{ user: User | null }> = ({ user }) => {
             <IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton>
             <h1 className="mt-1 text-[27px] font-semibold leading-9 tracking-[-0.015em] md:text-[34px] md:leading-[44px]">
                 {focus ? (role === 'seller' ? c('Tu venta.', 'Your sale.', '你卖出的订单。') : c('Tu compra.', 'Your purchase.', '你买的订单。'))
+                    : isLoading || failed ? t('orders.title')
                     : total === 0 ? c('Nada pendiente de tu parte.', 'Nothing pending on your side.', '没有等你处理的订单。')
                     : total === 1 ? c('Un pedido te espera.', 'One order is waiting for you.', '有 1 个订单等你处理。')
                     : c(`${total} pedidos te esperan.`, `${total} orders are waiting for you.`, `有 ${total} 个订单等你处理。`)}

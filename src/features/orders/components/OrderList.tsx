@@ -13,6 +13,7 @@ import { OrderStatusCard } from './OrderStatusCard';
 import { DisputeModal } from './DisputeModal';
 import { ShipmentModal } from './ShipmentModal';
 import { PayOrderSheet } from './PayOrderSheet';
+import { LoadFailed } from '@/components/LoadFailed';
 import { ConfirmSheet } from '@/components/ui/Sheet';
 import { Button, EmptyState } from '@/components/ui/primitives';
 import type { Order } from '@/types';
@@ -29,7 +30,7 @@ const OrderList: React.FC<OrderListProps> = ({ role, currentUser, focusId }) => 
     const { t } = useLanguage();
     const c = useCopy();
     // Single source of truth: the shared, polled orders query (no second fetch here).
-    const { orders: allOrders, isLoading } = useOrders();
+    const { orders: allOrders, isLoading, failed, isFetching, refetch } = useOrders();
 
     const orders = useMemo(
         () => waitingFirst(allOrders.filter(o => (!focusId || o.id===focusId) && (role === 'seller' ? o.seller_id === currentUser.id : o.buyer_id === currentUser.id)), currentUser.id),
@@ -98,6 +99,7 @@ const OrderList: React.FC<OrderListProps> = ({ role, currentUser, focusId }) => 
     };
 
     if (isLoading) return <div className="animate-pulse space-y-3" role="status" aria-label={t('orders.loading')}>{[0, 1].map(i => <div key={i} className="h-36 rounded-[28px] bg-gray-100" />)}</div>;
+    if (failed) return <LoadFailed className="!pt-4" title={c('No pude cargar tus pedidos.', "I couldn't load your orders.", '订单没加载出来。')} retry={refetch} busy={isFetching} />;
 
     return (
         <div className="space-y-3">

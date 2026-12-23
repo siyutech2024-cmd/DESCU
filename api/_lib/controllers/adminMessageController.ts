@@ -51,11 +51,15 @@ export const getAdminConversations = asyncHandler<AdminRequest>(async (req, res)
     if (error) throw error;
 
     const rows = data || [];
-    // One query for every product on the page; message counts are cheap HEAD requests run in parallel.
+    // One query for every product and one for the people; message counts are cheap HEAD requests run in parallel.
     const productIds = uuidsOf(rows.map(c => c.product_id));
-    const [productsRes, counts] = await Promise.all([
+    const userIds = uuidsOf(rows.flatMap(c => [c.user1_id, c.user2_id]));
+    const [productsRes, usersRes, counts] = await Promise.all([
         productIds.length
-            ? supabase.from('products').select('id, title, images').in('id', productIds)
+            ? supabase.from('products').select('id, title, images, seller_id').in('id', productIds)
+            : Promise.resolve({ data: [] as any[], error: null }),
+        userIds.length
+            ? supabase.from('users').select('id, name').in('id', userIds)
             : Promise.resolve({ data: [] as any[], error: null }),
         Promise.all(rows.map(c =>
             supabase.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', c.id).is('deleted_at', null)
@@ -63,15 +67,20 @@ export const getAdminConversations = asyncHandler<AdminRequest>(async (req, res)
         )),
     ]);
     if (productsRes.error) throw productsRes.error;
+    if (usersRes.error) throw usersRes.error;
     const productById = new Map((productsRes.data || []).map((p: any) => [p.id, p]));
+    const nameOf = (id: string) => (usersRes.data || []).find((u: any) => u.id === id)?.name || String(id ?? '').slice(0, 8);
 
     const conversationsWithStats = rows.map((conversation, i) => {
         const product = productById.get(conversation.product_id);
+        const sellerFirst = product?.seller_id === conversation.user1_id;
         return {
             ...conversation,
             message_count: counts[i],
-            product_title: product?.title || 'Unknown',
-            product_image: product?.images?.[0] || ''
+            product_title: product?.title ?? null,
+            product_image: product?.images?.[0] || '',
+            buyer_name: nameOf(sellerFirst ? conversation.user2_id : conversation.user1_id),
+            seller_name: nameOf(sellerFirst ? conversation.user1_id : conversation.user2_id),
         };
     });
 

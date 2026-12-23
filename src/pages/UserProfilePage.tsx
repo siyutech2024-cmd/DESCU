@@ -7,18 +7,19 @@ import { useLanguage, useLocale } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
 import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
-import { queryKeys } from '@/lib/queryClient';
+import { hasFailed, isSettled, persistent, queryKeys } from '@/lib/queryClient';
 import { useAuth } from '@/features/auth';
 import { avatarFor } from '@/features/auth/authService';
 import { useBackNavigation } from '@/lib/useBackNavigation';
 import { useScrollMemory } from '@/lib/useScrollMemory';
-import { getUserRatingStats, submitRating, EMPTY_RATING_STATS } from '@/services/ratingService';
+import { getUserRatingStats, submitRating } from '@/services/ratingService';
 import { RatingModal } from '@/features/users/components/RatingModal';
 import { ReportModal } from '@/features/users/components/ReportModal';
 import { useFavorites } from '@/features/products/useFavorites';
 import { listProducts } from '@/features/products/productsApi';
 import { mapApiProduct } from '@/features/products/productMapper';
 import { Feed, FeedSkeleton } from '@/features/products/components/Feed';
+import { LoadFailed } from '@/components/LoadFailed';
 import { Button, EmptyState, IconButton } from '@/components/ui/primitives';
 
 /** Public profile as served by `GET /api/users/:userId`. */
@@ -38,8 +39,8 @@ export const UserProfilePage: React.FC<{ currentUserId?: string }> = ({ currentU
     const [rating, setRating] = React.useState(false);
     const [reporting, setReporting] = React.useState(false);
 
-    const person = useQuery({ queryKey: queryKeys.publicUser(id), queryFn: () => api.get<{ user?: PublicUser | null }>(`/api/users/${encodeURIComponent(id)}`).then(d => d?.user ?? null), enabled: !!id });
-    const { data: stats = EMPTY_RATING_STATS, refetch: refetchStats } = useQuery({ queryKey: queryKeys.ratings(id), queryFn: () => getUserRatingStats(id), enabled: !!id });
+    const person = useQuery({ queryKey: queryKeys.publicUser(id), queryFn: () => api.get<{ user?: PublicUser | null }>(`/api/users/${encodeURIComponent(id)}`).then(d => d?.user ?? null), enabled: !!id, ...persistent });
+    const { data: stats, refetch: refetchStats } = useQuery({ queryKey: queryKeys.ratings(id), queryFn: () => getUserRatingStats(id), enabled: !!id });
     const { data: trust } = useQuery({ queryKey: ['trust', id], queryFn: () => api.get<Trust>(`/api/users/${id}/credit`), enabled: !!id, staleTime: 60_000 });
     // Reviews only after a completed deal between the two (the server enforces the same rule).
     const { data: canRate = false } = useQuery({
@@ -52,6 +53,7 @@ export const UserProfilePage: React.FC<{ currentUserId?: string }> = ({ currentU
         queryKey: [...queryKeys.products.bySeller(id), 'all', language],
         queryFn: ({ signal }) => listProducts({ language, page: 1, limit: 100, sellerId: id }, signal).then(rows => rows.map(r => mapApiProduct(r, null))),
         enabled: !!id,
+        ...persistent,
     });
     const remember = useScrollMemory('user' + id, !listings.isLoading);
     const [shown, setShown] = React.useState(20);
@@ -59,10 +61,12 @@ export const UserProfilePage: React.FC<{ currentUserId?: string }> = ({ currentU
     const name = person.data?.name || c('Vendedor', 'Seller', '卖家');
     useSEO({ title: `${name} | DESCU`, noindex: true });
 
-    if (!person.isLoading && !person.data) {
+    if (hasFailed(person) || (!person.isLoading && !person.data)) {
         return (
             <main className="mx-auto w-full max-w-6xl px-4 pt-6 md:px-6">
-                <EmptyState title={t('profile.user_not_found')} action={<Button onClick={() => navigate('/')}>{t('product.not_found_back')}</Button>} />
+                {hasFailed(person) && !isSettled(person.error)
+                    ? <LoadFailed title={c('No pude cargar este perfil.', "I couldn't load this profile.", '这个主页没加载出来。')} retry={person.refetch} busy={person.isFetching} />
+                    : <EmptyState title={t('profile.user_not_found')} action={<Button onClick={() => navigate('/')}>{t('product.not_found_back')}</Button>} />}
             </main>
         );
     }
@@ -95,14 +99,16 @@ export const UserProfilePage: React.FC<{ currentUserId?: string }> = ({ currentU
                 <div className="min-w-0 flex-1">
                     <h1 className="break-words text-[27px] font-semibold leading-9 tracking-[-0.015em]">{person.isLoading ? '…' : name}</h1>
                     <p className="text-sm leading-5 text-gray-600">
-                        {stats.total_reviews > 0 && <Star size={14} className="mr-1 inline -translate-y-px fill-amber-500 text-amber-500" aria-hidden="true" />}
-                        {[stats.total_reviews > 0 ? `${Number(stats.average_rating).toFixed(1)} (${stats.total_reviews})` : t('rating.no_reviews'), facts].filter(Boolean).join(' · ')}
+                        {!!stats && stats.total_reviews > 0 && <Star size={14} className="mr-1 inline -translate-y-px fill-amber-500 text-amber-500" aria-hidden="true" />}
+                        {[!stats ? '' : stats.total_reviews > 0 ? `${Number(stats.average_rating).toFixed(1)} (${stats.total_reviews})` : t('rating.no_reviews'), facts].filter(Boolean).join(' · ')}
                     </p>
                     {canRate && <Button size="sm" variant="secondary" className="mt-2" onClick={() => setRating(true)}>{c('Calificar', 'Rate', '评价')}</Button>}
                 </div>
             </section>
             <h2 className="mb-4 mt-8 text-base font-bold md:text-xl">{products.length > 0 ? c(`Tiene ${products.length} en venta`, `${products.length} on sale`, `在卖 ${products.length} 件`) : ''}</h2>
-            {listings.isLoading ? <FeedSkeleton /> : products.length === 0 ? (
+            {hasFailed(listings) ? (
+                <LoadFailed className="!pt-0" title={c('No pude cargar sus anuncios.', "I couldn't load the listings.", '商品没加载出来。')} retry={listings.refetch} busy={listings.isFetching} />
+            ) : listings.isLoading ? <FeedSkeleton /> : products.length === 0 ? (
                 <EmptyState className="!pt-0" title={c('Ahora no vende nada.', 'Nothing on sale right now.', '现在没有在卖的。')} action={<Button onClick={() => navigate('/')}>{c('Ver otros artículos', 'See other items', '看看别的')}</Button>} />
             ) : (
                 <Feed products={products.slice(0, shown)} favorites={favorites} onToggleFavorite={currentUserId === id ? undefined : toggleFavorite} onOpen={p => { remember(); navigate('/product/' + p.id); }} hasMore={products.length > shown} onLoadMore={() => setShown(n => n + 20)} />

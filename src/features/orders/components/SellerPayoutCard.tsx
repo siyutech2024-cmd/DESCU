@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api/client';
-import { queryKeys } from '@/lib/queryClient';
+import { hasFailed, persistent, queryKeys } from '@/lib/queryClient';
 import { useLanguage, useLocale } from '@/i18n';
 import { notify } from '@/lib/toast';
 import { useCopy } from '@/i18n/useCopy';
 import { useRegion } from '@/contexts/RegionContext';
 import { getOptimizedImageUrl } from '@/services/imageOptimizer';
+import { LoadFailed } from '@/components/LoadFailed';
 import { Button, Chip, Field, inputClass, type ChipTone } from '@/components/ui/primitives';
 
 interface SellerPayoutCardProps {
@@ -43,17 +44,17 @@ interface PayoutData {
     summary: PayoutSummary;
 }
 
+const EMPTY_FORM = { clabe: '', bankName: '', holderName: '' };
 const EMPTY_PAYOUTS: PayoutData = { payouts: [], summary: { totalEarned: 0, pending: 0, completed: 0 } };
 
 const fetchPayouts = async (): Promise<PayoutData> => {
-    try {
-        const data = await api.get<{ payouts?: PayoutItem[]; summary?: PayoutSummary }>('/api/users/payouts', { auth: 'required' });
-        return { payouts: data?.payouts || [], summary: data?.summary || EMPTY_PAYOUTS.summary };
-    } catch (err) {
-        // Old code ignored non-2xx responses (and skipped the call without a session); keep that quiet
-        if (err instanceof ApiError) return EMPTY_PAYOUTS;
-        throw err;
-    }
+    const data = await api.get<{ payouts?: PayoutItem[]; summary?: PayoutSummary }>('/api/users/payouts', { auth: 'required' });
+    return { payouts: data?.payouts || [], summary: data?.summary || EMPTY_PAYOUTS.summary };
+};
+
+const fetchBank = async (): Promise<BankInfo | null> => {
+    const { bankInfo } = await api.get<{ bankInfo: { bank_clabe: string; bank_name: string | null; bank_holder_name: string | null } | null }>('/api/users/bank-info', { auth: 'required' });
+    return bankInfo?.bank_clabe ? { bank_clabe: bankInfo.bank_clabe, bank_name: bankInfo.bank_name || '', bank_holder_name: bankInfo.bank_holder_name || '' } : null;
 };
 
 export const SellerPayoutCard: React.FC<SellerPayoutCardProps> = ({ userId }) => {
@@ -61,50 +62,20 @@ export const SellerPayoutCard: React.FC<SellerPayoutCardProps> = ({ userId }) =>
     const c = useCopy();
     const { formatCurrency } = useRegion();
     const locale = useLocale();
-    const { data: payoutData = EMPTY_PAYOUTS, isLoading: payoutsLoading } = useQuery({
-        queryKey: queryKeys.payouts(userId),
-        queryFn: fetchPayouts,
-        enabled: !!userId,
-    });
-    const { payouts, summary } = payoutData;
-    const [bankInfo, setBankInfo] = useState<BankInfo | null>(null);
-    const [bankLoading, setBankLoading] = useState(true);
+    const client = useQueryClient();
+    const history = useQuery({ queryKey: queryKeys.payouts(userId), queryFn: fetchPayouts, enabled: !!userId, ...persistent });
+    const { payouts, summary } = history.data ?? EMPTY_PAYOUTS;
+    const bankKey = ['bank-info', userId];
+    const bank = useQuery({ queryKey: bankKey, queryFn: fetchBank, enabled: !!userId, ...persistent });
+    const bankInfo = bank.data ?? null;
     const [showAll, setShowAll] = useState(false);
     const [editingBank, setEditingBank] = useState(false);
-    const [bankForm, setBankForm] = useState({ clabe: '', bankName: '', holderName: '' });
+    const [bankForm, setBankForm] = useState(EMPTY_FORM);
     const [saving, setSaving] = useState(false);
-    const loading = payoutsLoading || bankLoading;
-
-    useEffect(() => {
-        let cancelled = false;
-        // Fetch bank info (may fail if sellers table doesn't exist yet)
-        const fetchBankInfo = async () => {
-            try {
-                const { bankInfo: seller } = await api.get<{ bankInfo: { bank_clabe: string; bank_name: string | null; bank_holder_name: string | null } | null }>('/api/users/bank-info', { auth: 'required' });
-
-                if (!cancelled && seller?.bank_clabe) {
-                    setBankInfo({
-                        bank_clabe: seller.bank_clabe,
-                        bank_name: seller.bank_name || '',
-                        bank_holder_name: seller.bank_holder_name || ''
-                    });
-                    setBankForm({
-                        clabe: seller.bank_clabe,
-                        bankName: seller.bank_name || '',
-                        holderName: seller.bank_holder_name || ''
-                    });
-                }
-            } catch {
-                // no bank info yet / endpoint unavailable — the form starts empty
-            } finally {
-                if (!cancelled) setBankLoading(false);
-            }
-        };
-        fetchBankInfo();
-        return () => {
-            cancelled = true;
-        };
-    }, [userId]);
+    const edit = () => {
+        setBankForm(bankInfo ? { clabe: bankInfo.bank_clabe, bankName: bankInfo.bank_name, holderName: bankInfo.bank_holder_name } : EMPTY_FORM);
+        setEditingBank(true);
+    };
 
     const handleSaveBank = async () => {
         if (!bankForm.clabe || bankForm.clabe.length !== 18) {
@@ -124,11 +95,7 @@ export const SellerPayoutCard: React.FC<SellerPayoutCardProps> = ({ userId }) =>
                 holderName: bankForm.holderName,
             }, { auth: 'required' });
 
-            setBankInfo({
-                bank_clabe: bankForm.clabe,
-                bank_name: bankForm.bankName,
-                bank_holder_name: bankForm.holderName
-            });
+            client.setQueryData<BankInfo>(bankKey, { bank_clabe: bankForm.clabe, bank_name: bankForm.bankName, bank_holder_name: bankForm.holderName });
             setEditingBank(false);
         } catch (err) {
             console.error('Save bank info error:', err);
@@ -145,7 +112,9 @@ export const SellerPayoutCard: React.FC<SellerPayoutCardProps> = ({ userId }) =>
         processing: { tone: 'info', text: t('payout.status_processing') },
     };
 
-    if (loading) return <div className="h-32 animate-pulse rounded-3xl bg-gray-100" role="status" aria-label={t('common.loading')} />;
+    // An account that could not be read must not look like "you have none yet".
+    if (hasFailed(bank) || hasFailed(history)) return <LoadFailed className="!py-2" title={c('No pude cargar tus cobros.', "I couldn't load your payouts.", '收款信息没加载出来。')} retry={() => Promise.all([bank.refetch(), history.refetch()])} busy={bank.isFetching || history.isFetching} />;
+    if (bank.isLoading || history.isLoading) return <div className="h-32 animate-pulse rounded-3xl bg-gray-100" role="status" aria-label={t('common.loading')} />;
 
     const shown = showAll ? payouts : payouts.slice(0, 3);
     const missing = 18 - bankForm.clabe.length;
@@ -166,7 +135,7 @@ export const SellerPayoutCard: React.FC<SellerPayoutCardProps> = ({ userId }) =>
                         <p className="truncate text-[15px] font-semibold">{bankInfo.bank_name || c('Banco', 'Bank', '银行')} · {bankInfo.bank_clabe.slice(-4)}</p>
                         <p className="truncate text-[13px] text-gray-500">{bankInfo.bank_holder_name}</p>
                     </div>
-                    <Button size="sm" variant="secondary" onClick={() => setEditingBank(true)}>{t('payout.edit')}</Button>
+                    <Button size="sm" variant="secondary" onClick={edit}>{t('payout.edit')}</Button>
                 </div>
             ) : editingBank ? (
                 <form className="space-y-4 rounded-3xl border border-gray-200 p-4" onSubmit={e => { e.preventDefault(); void handleSaveBank(); }}>
@@ -183,10 +152,7 @@ export const SellerPayoutCard: React.FC<SellerPayoutCardProps> = ({ userId }) =>
                         <Button
                             variant="secondary"
                             className="flex-1"
-                            onClick={() => {
-                                setEditingBank(false);
-                                setBankForm({ clabe: bankInfo?.bank_clabe ?? '', bankName: bankInfo?.bank_name ?? '', holderName: bankInfo?.bank_holder_name ?? '' });
-                            }}
+                            onClick={() => setEditingBank(false)}
                         >
                             {t('payout.cancel')}
                         </Button>
@@ -196,7 +162,7 @@ export const SellerPayoutCard: React.FC<SellerPayoutCardProps> = ({ userId }) =>
             ) : (
                 <div className="rounded-3xl bg-gray-100 p-4">
                     <p className="text-[15px] leading-[22px]">{c('Las ventas en efectivo las cobras en mano. Para recibir los pagos en línea necesitamos tu CLABE.', 'Cash sales are paid to you in person. To receive online payments we need your CLABE.', '现金交易当面收款。要收线上付款，需要填写你的 CLABE。')}</p>
-                    <Button size="sm" className="mt-3" onClick={() => setEditingBank(true)}>{c('Agregar mi cuenta', 'Add my account', '添加收款账户')}</Button>
+                    <Button size="sm" className="mt-3" onClick={edit}>{c('Agregar mi cuenta', 'Add my account', '添加收款账户')}</Button>
                 </div>
             )}
 

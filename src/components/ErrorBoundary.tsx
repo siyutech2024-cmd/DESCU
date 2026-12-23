@@ -44,7 +44,11 @@ export class ErrorBoundary extends Component<Props, State> {
         // fails to import. React swallows that rejection (no unhandledrejection event), so the
         // reload guard in main.tsx never sees it — handle it here: reload once to pick up the
         // new build instead of showing a dead "Something went wrong" screen.
-        if (isStaleChunkError(error) && !recentlyReloaded()) {
+        if (!isStaleChunkError(error)) return;
+        if (navigator.onLine === false) {
+            // Without a connection a reload would replace the app with the browser's error page: wait for it.
+            window.addEventListener('online', () => window.location.reload(), { once: true });
+        } else if (!recentlyReloaded()) {
             sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
             window.location.reload();
         }

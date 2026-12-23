@@ -210,7 +210,7 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/product/:id" element={<ProductPage origin={origin} locate={openPlace} onContactSeller={chat.contactSeller} onRequireLogin={openLoginModal} user={user} />} />
                         <Route path="/ventas" element={<SalesPage user={user} conversations={chat.conversations} onSell={() => startSelling()} />} />
                         <Route path="/profile" element={<ProfilePage user={user} onUpdateUser={updateUser} onVerifyUser={markVerified} />} />
-                        <Route path="/chat/:id?" element={<ChatPage conversations={chat.conversations} loading={chat.isLoading} user={user} />} />
+                        <Route path="/chat/:id?" element={<ChatPage chat={chat} user={user} />} />
                         <Route
                             path="/saved"
                             element={

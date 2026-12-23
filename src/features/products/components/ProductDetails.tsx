@@ -13,7 +13,7 @@ import { timeAgo } from '@/lib/timeAgo';
 import { queryKeys } from '@/lib/queryClient';
 import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
-import { submitRating, getUserRatingStats, EMPTY_RATING_STATS } from '@/services/ratingService';
+import { submitRating, getUserRatingStats } from '@/services/ratingService';
 import { searchPath } from '@/features/discovery/intent';
 import { headWord } from '@/features/home/popularThings';
 import { ReportModal } from '@/features/users/components/ReportModal';
@@ -85,7 +85,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
     const { data: insights } = useListingInsights(product.id, language, !sold);
     useCountView(product.id, own || sold);
 
-    const { data: stats = EMPTY_RATING_STATS } = useQuery({ queryKey: queryKeys.ratings(sellerId), queryFn: () => getUserRatingStats(sellerId), enabled: !!sellerId });
+    const { data: stats } = useQuery({ queryKey: queryKeys.ratings(sellerId), queryFn: () => getUserRatingStats(sellerId), enabled: !!sellerId });
     const { data: sales = 0 } = useQuery({
         queryKey: ['trust', sellerId, 'sales'],
         queryFn: () => api.get<{ completedSales?: number }>(`/api/users/${sellerId}/credit`).then(d => d.completedSales ?? 0),
@@ -239,7 +239,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                                     <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-gray-500 [&>*+*]:before:mr-1.5 [&>*+*]:before:content-['·']">
                                         {product.seller.isVerified && <span>{c('Identidad verificada', 'Verified identity', '已实名')}</span>}
                                         {sales > 0 && <span>{sales === 1 ? c('1 venta', '1 sale', '1 笔成交') : c(`${sales} ventas`, `${sales} sales`, `${sales} 笔成交`)}</span>}
-                                        {stats.total_reviews > 0
+                                        {!stats ? null : stats.total_reviews > 0
                                             ? <span className="inline-flex items-center gap-1"><Star size={12} className="fill-amber-500 text-amber-500" aria-hidden="true" />{Number(stats.average_rating).toFixed(1)} ({stats.total_reviews})</span>
                                             : <span>{t('rating.no_reviews')}</span>}
                                     </span>

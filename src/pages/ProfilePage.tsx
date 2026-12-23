@@ -13,7 +13,7 @@ import { queryKeys } from '@/lib/queryClient';
 import { useBackNavigation } from '@/lib/useBackNavigation';
 import { compressImage } from '@/services/utils';
 import { uploadAvatarImage } from '@/services/supabase';
-import { getUserRatingStats, EMPTY_RATING_STATS } from '@/services/ratingService';
+import { getUserRatingStats } from '@/services/ratingService';
 import { VerifySheet, useVerification } from '@/features/growth';
 import { SellerPayoutCard } from '@/features/orders/components/SellerPayoutCard';
 import { SignedOutPlaceholder } from '@/components/SignedOutPlaceholder';
@@ -45,7 +45,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, onUpdateUser, on
 
     const { data: verification } = useVerification(!!user);
     const { data: trust } = useQuery({ queryKey: ['trust', user?.id], queryFn: () => api.get<Trust>(`/api/users/${user!.id}/credit`), enabled: !!user, staleTime: 60_000 });
-    const { data: stats = EMPTY_RATING_STATS } = useQuery({ queryKey: queryKeys.ratings(user?.id ?? ''), queryFn: () => getUserRatingStats(user!.id), enabled: !!user });
+    const { data: stats } = useQuery({ queryKey: queryKeys.ratings(user?.id ?? ''), queryFn: () => getUserRatingStats(user!.id), enabled: !!user });
 
     // Back from Stripe after connecting a bank account.
     useEffect(() => {
@@ -83,9 +83,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, onUpdateUser, on
     };
 
     const facts = [
-        { label: t('trust.sales'), value: String(trust?.completedSales ?? 0) },
-        { label: t('trust.purchases'), value: String(trust?.completedPurchases ?? 0) },
-        { label: c('Reseñas', 'Reviews', '评价'), value: stats.total_reviews > 0 ? `${Number(stats.average_rating).toFixed(1)} (${stats.total_reviews})` : '0' },
+        { label: t('trust.sales'), value: trust ? String(trust.completedSales ?? 0) : '–' },
+        { label: t('trust.purchases'), value: trust ? String(trust.completedPurchases ?? 0) : '–' },
+        { label: c('Reseñas', 'Reviews', '评价'), value: !stats ? '–' : stats.total_reviews > 0 ? `${Number(stats.average_rating).toFixed(1)} (${stats.total_reviews})` : '0' },
     ];
     const arrow = <ChevronRight size={18} className="flex-shrink-0 text-gray-400" />;
 
