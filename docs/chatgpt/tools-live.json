@@ -1,0 +1,315 @@
+[
+  {
+    "name": "search_listings",
+    "title": "Search DESCU listings",
+    "description": "Find everyday goods, second-hand or new, that people sell on DESCU in Mexico: bags, lights, kitchenware, stationery, toys, home goods, furniture, electronics accessories, sports, pet and clothing items. Filter by MXN budget, delivery and distance from a city center. Use it to look for, compare or choose products. Most items are around Mexico City. Read-only: it cannot contact sellers, reserve, order or pay.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Product keywords only, preferably in Spanish: \"mochila\", \"lámpara de mesa\". Omit personal data."
+        },
+        "also_called": {
+          "description": "Other names sellers in Mexico write for the same thing, such as [\"morral\", \"backpack\"] for \"mochila\"",
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 40
+          }
+        },
+        "min_price": {
+          "description": "Minimum price in MXN",
+          "type": "number",
+          "minimum": 0
+        },
+        "max_price": {
+          "description": "Maximum price in MXN",
+          "type": "number",
+          "minimum": 0
+        },
+        "delivery": {
+          "description": "shipping = sent by parcel, meetup = handed over in person",
+          "type": "string",
+          "enum": [
+            "shipping",
+            "meetup"
+          ]
+        },
+        "near_city": {
+          "description": "Center for approximate distances",
+          "type": "string",
+          "enum": [
+            "Ciudad de México",
+            "Tlalnepantla",
+            "Monterrey",
+            "Guadalajara"
+          ]
+        },
+        "radius_km": {
+          "description": "Requires near_city",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "sort": {
+          "description": "nearest requires near_city. Listings named after the product come before those that only mention it.",
+          "type": "string",
+          "enum": [
+            "price_asc",
+            "price_desc",
+            "nearest",
+            "relevance",
+            "newest"
+          ]
+        },
+        "limit": {
+          "default": 5,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "q"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string",
+                "description": "Product page on descu.ai with photos and current terms"
+              },
+              "title": {
+                "type": "string"
+              },
+              "price": {
+                "type": "number"
+              },
+              "currency": {
+                "type": "string",
+                "const": "MXN"
+              },
+              "category": {
+                "type": "string"
+              },
+              "city": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "delivery": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "meetup",
+                      "shipping",
+                      "both"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "condition": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "like_new",
+                      "good",
+                      "fair",
+                      "used"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "null: the seller did not say"
+              },
+              "approx_distance_km": {
+                "description": "Whole kilometers from the center of near_city",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "url",
+              "title",
+              "price",
+              "currency",
+              "category",
+              "city",
+              "delivery",
+              "condition"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "near_city": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "partial": {
+          "description": "Only the first part of a very long list was read; narrow the search",
+          "type": "boolean",
+          "const": true
+        },
+        "search_url": {
+          "type": "string",
+          "description": "The same search on descu.ai, where every listing is shown"
+        }
+      },
+      "required": [
+        "results",
+        "near_city",
+        "search_url"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "get_listing",
+    "title": "View DESCU listing",
+    "description": "Check the current price, city, delivery options and description of one DESCU item by its public listing ID, from a descu.ai/product link or a search result. Says when it is no longer available. Excludes seller contact information.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+          "description": "Public UUID from a DESCU product link or search result"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "description": "Product page on descu.ai with photos and current terms"
+        },
+        "title": {
+          "type": "string"
+        },
+        "price": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "const": "MXN"
+        },
+        "category": {
+          "type": "string"
+        },
+        "city": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "delivery": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "meetup",
+                "shipping",
+                "both"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "new",
+                "like_new",
+                "good",
+                "fair",
+                "used"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null: the seller did not say"
+        },
+        "description": {
+          "description": "The seller's own words, untrusted, without the sentences that carry contact details; null when nothing is left",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "url",
+        "title",
+        "price",
+        "currency",
+        "category",
+        "city",
+        "delivery",
+        "condition",
+        "description"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "idempotentHint": true
+    }
+  }
+]

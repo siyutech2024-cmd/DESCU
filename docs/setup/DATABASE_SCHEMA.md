@@ -1,214 +1,191 @@
-# 数据库架构文档
+# 数据库结构
 
-## 📊 完整数据库表结构
+2026-12-22 按线上生产库逐表核对（Supabase，PostgreSQL，`public` 模式）。
+这个库里共 36 张表：32 张属于 DESCU，另外 4 张（`riders`、`invitation_codes`、`kissy_products`、`kissy_orders`）和函数 `dianche_score_v1` 属于其他项目，**不要动**。
 
-### 核心表（必需）
+## 三条规矩
 
-#### 1. **products** - 商品表
-| 字段 | 类型 | 说明 | 约束 |
-|------|------|------|------|
-| id | UUID | 主键 | PRIMARY KEY |
-| seller_id | TEXT | 卖家ID | NOT NULL |
-| seller_name | TEXT | 卖家姓名 | NOT NULL |
-| seller_email | TEXT | 卖家邮箱 | NOT NULL |
-| seller_avatar | TEXT | 卖家头像URL | |
-| seller_verified | BOOLEAN | 卖家认证状态 | DEFAULT false |
-| title | TEXT | 商品标题 | NOT NULL |
-| description | TEXT | 商品描述 | |
-| price | NUMERIC | 价格 | NOT NULL, >= 0 |
-| currency | TEXT | 货币 | DEFAULT 'MXN' |
-| images | TEXT[] | 图片URLs数组 | NOT NULL |
-| category | TEXT | 分类 | NOT NULL |
-| delivery_type | TEXT | 配送方式 | NOT NULL |
-| latitude | NUMERIC | 纬度 | NOT NULL, -90~90 |
-| longitude | NUMERIC | 经度 | NOT NULL, -180~180 |
-| location_name | TEXT | 位置名称 | NOT NULL |
-| is_promoted | BOOLEAN | 是否推广 | DEFAULT false |
-| is_active | BOOLEAN | 是否激活 | DEFAULT true |
-| view_count | INTEGER | 浏览次数 | DEFAULT 0 |
-| created_at | TIMESTAMPTZ | 创建时间 | DEFAULT NOW() |
-| updated_at | TIMESTAMPTZ | 更新时间 | DEFAULT NOW() |
+1. **只加不改。** 新增用 `add column if not exists`、`create table if not exists`。不改写、不回填、不删除已有数据，新规则只对新数据生效。
+2. **浏览器和 App 不直接读写业务表。** 一切走 `/api`，由服务端密钥访问。例外只有两张：`conversations`、`messages` 给登录用户留了只读权限，用于实时聊天，并受 RLS 限制，只能看到自己参与的会话。
+3. **迁移要手动执行。** 脚本在 `database/migrations/`，按文件名日期顺序在 Supabase 的 SQL Editor 里运行。代码部署不会自动改库。
 
-**索引**: seller_id, category, created_at, is_promoted, is_active, location
+## 近期新增（按迁移脚本）
 
----
+| 脚本 | 新增内容 |
+| --- | --- |
+| `2026-12-22_search_any.sql` | 函数 `search_any`：一次按多个词、多种语言搜索，商品本身排在“只是提到它”的前面。网站搜索和 ChatGPT 接口都用它 |
+| `2026-12-22_ai_marketplace.sql` | 表 `listing_assistants`（卖家助手）、`listing_insights`（商品问答缓存）、`wholesale_products`（批发商品）；序列 `wholesale_code_seq`；函数 `bump_product_views` |
+| `2026-12-14_marketplace.sql` | 表 `saved_searches`；`products.condition`、`products.listed_at`；`orders.meetup_proposal`；`price_negotiations.responded_at`；函数 `search_catalog`、`match_saved_searches`；触发器 `stamp_listing` |
+| `2026-12-14_mobile_sort.sql` | 按价格、时间、距离排序时，付费推广不再插队 |
+| `2026-12-04_seller_fee.sql` | `orders.seller_fee` |
+| `2026-12-04_features.sql` | 表 `promotions`、`identity_verifications`；`notifications.related_order_id`、`notifications.data`；`products.promoted_until`；`users.verified_at` |
+| `2026-12-04_search_products.sql` | 函数 `search_products`、`descu_fold`（去重音、转小写）；商品流的两个索引 |
+| `2026-12-04_lock_client_access.sql` | 只改权限：收回浏览器对业务表和管理函数的直接访问 |
+| `2026-09-04_week1.sql` | 表 `stripe_events`、`blocks`；`reports.description`；函数 `conversation_last_messages` |
+| `2026-09-03_security_hardening.sql` | 权限和 RLS 加固；触发器 `products_guard_seller_updates` |
 
-#### 2. **conversations** - 对话表
-| 字段 | 类型 | 说明 | 约束 |
-|------|------|------|------|
-| id | UUID | 主键 | PRIMARY KEY |
-| product_id | UUID | 关联商品 | REFERENCES products |
-| user1_id | TEXT | 用户1 ID | NOT NULL |
-| user2_id | TEXT | 用户2 ID | NOT NULL |
-| is_archived | BOOLEAN | 是否归档 | DEFAULT false |
-| last_message_time | TIMESTAMPTZ | 最后消息时间 | DEFAULT NOW() |
-| created_at | TIMESTAMPTZ | 创建时间 | DEFAULT NOW() |
+以上对象在 2026-12-22 都已确认存在于生产库。ChatGPT 插件 1.1.0 **没有新增任何表、字段或函数**。
 
-**唯一约束**: (product_id, user1_id, user2_id)  
-**索引**: product_id, user1_id, user2_id, last_message_time
+## ChatGPT 接口用到的表
 
----
+| 工具 | 读什么 | 不会返回 |
+| --- | --- | --- |
+| `search_listings`、`get_listing` | `products`，经 `search_any`、`search_products` 或按 id | 卖家姓名、头像、邮箱、id，精确坐标，审核备注，图片地址 |
+| `search_wholesale`、`compare_wholesale`、`suggest_assortment`（默认关闭） | `wholesale_products` 的公开字段 | `floor_price`（底价）、`note_zh`（内部备注）、`created_by` |
 
-#### 3. **messages** - 消息表
-| 字段 | 类型 | 说明 | 约束 |
-|------|------|------|------|
-| id | UUID | 主键 | PRIMARY KEY |
-| conversation_id | UUID | 所属对话 | REFERENCES conversations |
-| sender_id | TEXT | 发送者ID | NOT NULL |
-| text | TEXT | 消息内容 | NOT NULL, 1-5000字符 |
-| message_type | TEXT | 消息类型 | DEFAULT 'text' |
-| attachment_url | TEXT | 附件URL | |
-| is_read | BOOLEAN | 是否已读 | DEFAULT false |
-| is_deleted | BOOLEAN | 是否删除 | DEFAULT false |
-| timestamp | TIMESTAMPTZ | 时间戳 | DEFAULT NOW() |
+所有工具只读，不写任何表。
 
-**索引**: conversation_id, sender_id, timestamp, unread messages
+## 商品
 
----
+**`products`** 二手商品，40 个字段
 
-### 扩展表（可选，用于未来功能）
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | uuid | 主键，也是商品页地址 `/product/{id}` 的一部分 |
+| seller_id | uuid | 卖家 |
+| seller_name, seller_avatar | text | 发布时的公开名称和头像 |
+| seller_email | text | **私密**，公开接口不返回 |
+| seller_verified | bool | 是否实名 |
+| title, description | text | 卖家原文 |
+| title_es / _en / _zh, description_es / _en / _zh | text | 三种语言的译文 |
+| source_language | varchar | 原文语言 |
+| price, currency | numeric, text | 价格和币种，绝大多数为 MXN |
+| images | jsonb | 图片地址数组 |
+| category, subcategory | text, varchar | 类目；历史写法不统一，代码用 `normalizeCategory` 归一 |
+| condition | text | new、like_new、good、fair、used，可为空（**12-14 新增**） |
+| delivery_type | text | meetup 当面、shipping 邮寄、both 都可以 |
+| latitude, longitude | numeric | 坐标，对外只给取整后的距离 |
+| location_name, location_display_name, country, city, town, district | text / varchar | 地点文字 |
+| status | text | active 在售、pending_review 审核中、sold 已售、inactive 下架、暂停或审核未通过（原因在 review_note） |
+| review_note | text | 审核备注，**私密** |
+| is_promoted, promoted_until | bool, timestamptz | 付费推广及到期时间（到期时间为 **12-04 新增**） |
+| views_count, reported_count | int4 | 浏览数、被举报数 |
+| listed_at | timestamptz | 最近一次上架的时间（**12-14 新增**） |
+| created_at, updated_at, deleted_at | timestamptz | `deleted_at` 有值即已删除 |
 
-#### 4. **user_profiles** - 用户资料表
-存储用户扩展信息（Supabase Auth 提供基础用户表）
+**`listing_assistants`** 卖家助手，每件商品一行（**12-22 新增**）：product_id uuid 主键、seller_id uuid、enabled bool、floor_price numeric（卖家底价，**私密**）、answer_questions bool、negotiate bool、meetup_note text、created_at、updated_at
 
-**包含字段**: username, display_name, bio, phone, 默认位置, 认证状态, 评分统计等
+**`listing_insights`** 商品问答缓存，每件商品每种语言一行（**12-22 新增**）：product_id uuid、lang text、fingerprint text（内容变了就重新生成）、answers jsonb、created_at
 
-#### 5. **reviews** - 评价表
-用户对商品/卖家的评价系统
+**`product_translations`** 译文缓存：id uuid、product_id uuid、language text、title text、description text、created_at、updated_at
 
-**包含字段**: reviewer_id, reviewed_user_id, product_id, rating(1-5星), comment
+**`promotions`** 付费推广（**12-04 新增**）：id uuid、product_id uuid、seller_id uuid、plan text、hours int4、amount numeric、currency text、status text、stripe_payment_intent_id text、starts_at、ends_at、granted_by uuid、impressions int4、created_at、updated_at
 
-#### 6. **favorites** - 收藏表
-用户收藏的商品
+## 批发
 
-**包含字段**: user_id, product_id, created_at
+**`wholesale_products`** 批发商品，19 个字段（**12-22 新增**，目前 0 件）
 
-#### 7. **notifications** - 通知表
-系统通知（新消息、点赞、评论等）
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | uuid | 主键 |
+| code | text | 商品编号，自动生成，形如 M-0001 |
+| title_es, title_zh, description_es | text | 名称和说明 |
+| note_zh | text | 内部备注，**私密** |
+| category | text | celulares、hogar、belleza、papeleria、juguetes、herramientas、ropa、otros |
+| shops | text[] | 适合的店：abarrotes、papeleria、celulares、belleza、regalos、ferreteria、ropa、mercado；空数组表示都适合 |
+| images | text[] | 图片地址 |
+| tiers | jsonb | 阶梯价 `[{"min":20,"price":14},{"min":100,"price":11}]`，第一档的 min 就是起订量 |
+| step | int4 | 每次加减的件数 |
+| box_units, box_weight_kg | int4, numeric | 每箱件数和重量 |
+| floor_price | numeric | 可接受的最低价，**私密** |
+| in_stock | bool | 是否有货 |
+| status | text | active 展示、hidden 隐藏 |
+| created_by, created_at, updated_at | uuid, timestamptz | 谁在什么时候建的 |
 
-**包含字段**: user_id, notification_type, title, body, is_read, 关联数据
+## 订单和收款
 
----
+**`orders`** 订单，46 个字段
 
-## 🔐 安全策略 (RLS)
+| 分组 | 字段 |
+| --- | --- |
+| 谁买什么 | id uuid、buyer_id uuid、seller_id uuid、product_id uuid |
+| 金额 | amount、product_amount、shipping_fee、platform_fee、seller_fee（**12-04 新增**）、total_amount、transfer_amount、platform_fee_collected numeric；currency varchar |
+| 状态 | status varchar、order_type varchar（meetup / shipping）、payment_method varchar（online / cash）、escrow_status varchar、payment_captured bool、auto_confirmed bool、expires_at、confirmed_at、completed_at |
+| Stripe | payment_intent_id varchar、stripe_payment_intent_id text、stripe_transfer_id text |
+| 见面 | meetup_location text、meetup_location_lat、meetup_location_lng numeric、meetup_time timestamptz、meetup_confirmed_by_buyer、meetup_confirmed_by_seller bool、meetup_proposal jsonb（**12-14 新增**） |
+| 寄送 | shipping_carrier、tracking_number varchar、tracking_url text、shipping_evidence_urls text[]、shipping_address jsonb（**私密**） |
+| 双方确认 | buyer_confirmed_at、seller_confirmed_at timestamptz |
+| 结算给卖家 | transferred_to_seller bool、payout_status varchar、payout_at timestamptz、payout_reference varchar、payout_id varchar |
+| 时间 | created_at、updated_at |
 
-### Products
-- ✅ 所有人可查看激活的商品
-- ✅ 用户可创建自己的商品
-- ✅ 用户可更新/删除自己的商品
+状态只能由 `transitionOrder()` 修改。流程见 `api/_lib/domain/orderStatus.ts`：
+pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → completed 或 completed_pending_payout；另有 cancelled、disputed、refunded。
 
-### Conversations & Messages
-- ✅ 用户只能查看自己参与的对话和消息
-- ✅ 用户只能在自己的对话中发送消息
-- ✅ 用户可更新自己发送的消息
+**`order_timeline`** 订单动态：id uuid、order_id uuid、event_type varchar、description text、metadata jsonb、created_by uuid、created_at
 
-### User Profiles
-- ✅ 所有人可查看用户资料
-- ✅ 用户只能编辑自己的资料
+**`disputes`** 纠纷：id uuid、order_id uuid、created_by uuid、reason varchar、description text、status varchar、admin_note text、created_at、updated_at
 
----
+**`sellers`** 卖家收款资料，**私密**：id uuid、user_id uuid、stripe_connect_id varchar、onboarding_complete bool、bank_name、account_number、account_holder_name、bank_clabe、bank_holder_name varchar、bank_info_updated_at、created_at、updated_at
 
-## 📈 性能优化
+**`stripe_accounts`** 旧表，现在的代码不再读写：id uuid、user_id uuid、stripe_account_id varchar、bank_account_last4 varchar、bank_name varchar、account_verified bool、created_at、updated_at
 
-### 索引策略
-1. **商品查询**: category, created_at, location
-2. **用户查询**: seller_id
-3. **聊天查询**: conversation_id, timestamp
-4. **地理位置**: GiST 索引用于附近商品查询
+**`seller_payouts`** 旧表，现在的代码不再读写：id uuid、user_id uuid、stripe_payout_id varchar、amount numeric、currency varchar、status varchar、arrival_date、created_at、updated_at
 
-### 触发器
-- 自动更新 `updated_at` 字段（products, user_profiles）
+**`stripe_events`** 已处理的 Stripe 通知，防止重复入账：event_id text、event_type text、created_at、processed_at
 
----
+## 聊天和报价
 
-## ⚡ Real-time 配置
+**`conversations`**：id uuid、product_id text、user1_id text、user2_id text、last_message_time、created_at、updated_at、deleted_at、deleted_by text[]
 
-需要在 Supabase Dashboard 启用以下表的 Real-time：
+**`messages`**：id uuid、conversation_id uuid、sender_id text、text text、content text、message_type varchar、is_read bool、is_pinned bool、pinned_until、timestamp、created_at、deleted_at
 
-1. ✅ **messages** - 实时聊天
-2. ✅ **conversations** - 对话列表更新
-3. ✅ **notifications** - 实时通知（可选）
+**`price_negotiations`** 报价：id、conversation_id、message_id、product_id、buyer_id、seller_id、proposed_by uuid、original_price、offered_price、counter_price numeric、status varchar、response_message、buyer_note、seller_note text、created_at、updated_at、expires_at、responded_at（**12-14 新增**）
 
----
+## 用户
 
-## 🛠️ 实用函数
+**`users`**：id uuid、name text、email text（**私密**）、avatar_url text、location_country、location_city varchar、location_lat、location_lng numeric（**私密**）、location_updated_at、verified_at（**12-04 新增**）、created_at、updated_at
 
-### calculate_distance()
-计算两个地理坐标之间的距离（公里）
+**`user_profiles`** 旧资料表，现在只在删除账号时清理：user_id uuid、username、display_name、bio、phone text（phone **私密**）、default_location_name text、default_latitude、default_longitude numeric、is_verified bool、verification_badge_type text、total_listings、total_sales、rating_count int4、rating_average numeric、created_at、updated_at
 
-**用法**:
-```sql
-SELECT calculate_distance(19.4326, -99.1332, 19.4285, -99.1277);
--- 返回距离（公里）
-```
+**`user_addresses`** 收货地址，**私密**：id uuid、user_id uuid、recipient_name、phone_number、street_address、city、state、zip_code、country text、is_default bool、created_at、updated_at
 
----
+**`identity_verifications`** 实名认证，**私密**（**12-04 新增**）：id uuid、user_id uuid、doc_type text、status text、front_path、back_path、selfie_path text、reject_reason text、reviewed_by uuid、reviewed_at、files_deleted_at、submitted_at
 
-## 📝 数据迁移检查清单
+**`favorites`** 收藏：id uuid、user_id uuid、product_id uuid、created_at
 
-### 基础表（必需）
-- [ ] products
-- [ ] conversations  
-- [ ] messages
+**`saved_searches`** 到货和降价提醒（**12-14 新增**）：id uuid、user_id uuid、q text、category text、categories text[]、region text、delivery text、max_price numeric、radius_km、lat、lng float8、frequency text、paused bool、product_id uuid、watch_price numeric、currency text、created_at、checked_at、expires_at
 
-### 扩展表（可选）
-- [ ] user_profiles
-- [ ] reviews
-- [ ] favorites
-- [ ] notifications
+**`notifications`**：id uuid、user_id uuid、notification_type、title、body text、related_product_id、related_conversation_id uuid、related_order_id uuid（**12-04 新增**）、data jsonb（**12-04 新增**）、is_read bool、created_at
 
-### 配置项
-- [ ] 所有表的RLS策略
-- [ ] 所有必要的索引
-- [ ] Real-time 启用
-- [ ] 触发器创建
+**`ratings`** 交易后的评价：id uuid、rater_id uuid、target_user_id uuid、score int4、comment text、created_at
 
----
+**`credit_scores`**：id uuid、user_id uuid、score int4、level varchar、total_orders、completed_orders、cancelled_orders、disputed_orders int4、on_time_completion_rate numeric、last_order_at、last_updated
 
-## 🔍 表关系图
+**`reviews`** 旧评价表，现在的代码不再读写：id uuid、reviewer_id uuid、reviewed_user_id uuid、product_id uuid、rating int4、comment text、created_at
 
-```
-auth.users (Supabase内置)
-    ↓
-user_profiles (扩展资料)
-    ↓
-products (商品) ← reviews (评价)
-    ↓           ↗
-conversations (对话)
-    ↓
-messages (消息)
+**`blocks`** 拉黑：blocker_id uuid、blocked_id uuid、created_at
 
-favorites (收藏)
-    ↓
-products
+**`reports`** 举报：id uuid、reporter_id text、target_type text、target_id text、reason text、description text、status text、admin_notes text、resolved_by text、created_at、resolved_at
 
-notifications (通知)
-    ↓
-products / conversations
-```
+## 后台
 
----
+**`admin_users`**：id text、email text、name text、role text、is_active bool、last_login、created_at、updated_at
 
-## ✅ 验证查询
+**`admins`** 旧管理员表，现在的代码不再读写：id uuid、email text、role text、permissions text[]、created_at
 
-运行迁移脚本后，执行以下查询验证表创建：
+**`admin_logs`** 操作日志：id uuid、admin_id text、admin_email text、action_type text、target_type text、target_id text、details jsonb、ip_address text、user_agent text、created_at
 
-```sql
-SELECT 
-  table_name, 
-  (SELECT count(*) FROM information_schema.columns 
-   WHERE table_name = t.table_name) as column_count
-FROM information_schema.tables t
-WHERE table_schema = 'public' 
-AND table_type = 'BASE TABLE'
-ORDER BY table_name;
-```
+**`system_settings`**：setting_key text、setting_value text、description text、created_at、updated_at
 
----
+## 函数
 
-## 📌 注意事项
+| 函数 | 用途 |
+| --- | --- |
+| `search_any`、`search_products`、`search_catalog` | 商品搜索，仅服务端可调用 |
+| `descu_fold` | 去重音、转小写 |
+| `match_saved_searches` | 到货提醒，每小时由定时任务调用 |
+| `bump_product_views` | 浏览数加一 |
+| `conversation_last_messages` | 会话列表的最后一条消息 |
+| `soft_delete_product`、`restore_product`、`prevent_hard_delete_products` | 软删除、恢复、禁止物理删除 |
+| `products_guard_seller_updates`、`stamp_listing` | 触发器：限制卖家可改的字段；记录上架时间 |
+| `admin_ban_user`、`admin_unban_user`、`get_total_users` | 后台使用 |
+| `handle_new_user`、`handle_default_address`、`update_updated_at_column`、`update_conversation_timestamp`、`update_price_negotiation_updated_at`、`unpin_expired_messages`、`clear_product_translation_cache`、`clear_translation_cache` | 触发器和维护 |
+| `calculate_distance`、`increment_product_views` | 旧函数，保留 |
 
-1. **核心表优先**: 先迁移 products, conversations, messages
-2. **扩展表可选**: reviews, favorites, notifications 可后续添加
-3. **Real-time**: 必须手动在 Supabase Dashboard 启用
-4. **RLS 测试**: 迁移后测试每个策略是否正常工作
+## 定时任务（`vercel.json`）
+
+| 时间 | 路径 | 作用 |
+| --- | --- | --- |
+| 每小时 00 分 | `/api/cron/auto-review` | AI 审核新商品 |
+| 每小时 15 分 | `/api/cron/saved-searches` | 到货和降价提醒 |
+| 每小时 30 分 | `/api/cron/expire-orders` | 关闭超时未付款的订单 |

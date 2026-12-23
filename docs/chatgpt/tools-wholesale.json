@@ -1,0 +1,678 @@
+[
+  {
+    "name": "search_wholesale",
+    "title": "Search DESCU wholesale",
+    "description": "Find goods that DESCU sells in quantity to small shops in Mexico, with price tiers in MXN, minimum order and quantity step. Use it for stocking a shop or reselling, not for one second-hand item. Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "q": {
+          "description": "Product words, best in Spanish (\"cable usb c\", \"cuaderno\"), or a product code such as M-0001. No personal data.",
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "celulares",
+            "hogar",
+            "belleza",
+            "papeleria",
+            "juguetes",
+            "herramientas",
+            "ropa",
+            "otros"
+          ]
+        },
+        "shop_type": {
+          "description": "Kind of shop that will resell the goods",
+          "type": "string",
+          "enum": [
+            "abarrotes",
+            "papeleria",
+            "celulares",
+            "belleza",
+            "regalos",
+            "ferreteria",
+            "ropa",
+            "mercado"
+          ]
+        },
+        "quantity": {
+          "description": "Pieces wanted of each product. Prices are quoted for this quantity, raised to the minimum and step of the product. Without it, for the minimum order.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "max_unit_price": {
+          "description": "Highest price per piece in MXN at that quantity",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "limit": {
+          "default": 5,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "const": "MXN"
+        },
+        "requested_quantity": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "total_matches": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "category": {
+                "type": "string"
+              },
+              "shop_types": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Shops it suits; empty means any"
+              },
+              "url": {
+                "type": "string"
+              },
+              "in_stock": {
+                "type": "boolean"
+              },
+              "min_quantity": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "quantity_step": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "price_tiers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "min_quantity": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "unit_price": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "min_quantity",
+                    "unit_price"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "box_units": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "box_weight_kg": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "quote": {
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Quantity that can be ordered"
+                  },
+                  "unit_price": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "total": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "next_tier": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "min_quantity": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "unit_price": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "min_quantity",
+                          "unit_price"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The next cheaper price per piece and the quantity it needs"
+                  }
+                },
+                "required": [
+                  "quantity",
+                  "unit_price",
+                  "total",
+                  "next_tier"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "code",
+              "title",
+              "description",
+              "category",
+              "shop_types",
+              "url",
+              "in_stock",
+              "min_quantity",
+              "quantity_step",
+              "price_tiers",
+              "box_units",
+              "box_weight_kg",
+              "quote"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "currency",
+        "requested_quantity",
+        "total_matches",
+        "results"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "compare_wholesale",
+    "title": "Compare DESCU wholesale products",
+    "description": "Put 2 to 5 DESCU wholesale products side by side at the same quantity: price per piece, total, minimum, pack size. Needs product codes from search_wholesale. Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "codes": {
+          "minItems": 2,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{1,3}-\\d{1,8}$"
+          },
+          "description": "Product codes from search_wholesale, such as [\"M-0001\", \"M-0002\"]"
+        },
+        "quantity": {
+          "description": "Pieces wanted of each product; without it, the minimum order of each",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "codes"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "const": "MXN"
+        },
+        "requested_quantity": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "products": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "category": {
+                "type": "string"
+              },
+              "shop_types": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Shops it suits; empty means any"
+              },
+              "url": {
+                "type": "string"
+              },
+              "in_stock": {
+                "type": "boolean"
+              },
+              "min_quantity": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "quantity_step": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "price_tiers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "min_quantity": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "unit_price": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "min_quantity",
+                    "unit_price"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "box_units": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "box_weight_kg": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "quote": {
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Quantity that can be ordered"
+                  },
+                  "unit_price": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "total": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "next_tier": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "min_quantity": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "unit_price": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "min_quantity",
+                          "unit_price"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The next cheaper price per piece and the quantity it needs"
+                  }
+                },
+                "required": [
+                  "quantity",
+                  "unit_price",
+                  "total",
+                  "next_tier"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "code",
+              "title",
+              "description",
+              "category",
+              "shop_types",
+              "url",
+              "in_stock",
+              "min_quantity",
+              "quantity_step",
+              "price_tiers",
+              "box_units",
+              "box_weight_kg",
+              "quote"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "lowest_unit_price": {
+          "description": "Code of the product that is cheapest per piece",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lowest_total": {
+          "description": "Code of the product that needs least money",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "not_found": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "currency",
+        "requested_quantity",
+        "products",
+        "lowest_unit_price",
+        "lowest_total",
+        "not_found"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "suggest_assortment",
+    "title": "Suggest a wholesale assortment",
+    "description": "Propose a mixed first order for one kind of shop within a budget in MXN: up to 8 in-stock products at quantities that can be ordered, with line totals, sum and what is left. A calculation, not advice about what will sell. Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "shop_type": {
+          "type": "string",
+          "enum": [
+            "abarrotes",
+            "papeleria",
+            "celulares",
+            "belleza",
+            "regalos",
+            "ferreteria",
+            "ropa",
+            "mercado"
+          ],
+          "description": "Kind of shop: abarrotes = corner shop, papeleria = stationery, celulares = phone shop, belleza = beauty, regalos = gifts, ferreteria = hardware, ropa = clothes, mercado = market stall"
+        },
+        "budget_mxn": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 10000000,
+          "description": "Most to spend on goods, in MXN, shipping not included"
+        }
+      },
+      "required": [
+        "shop_type",
+        "budget_mxn"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "const": "MXN"
+        },
+        "shop_type": {
+          "type": "string"
+        },
+        "matched_shop": {
+          "type": "boolean",
+          "description": "false: nothing in stock is marked for this shop, so the proposal uses the whole catalog"
+        },
+        "budget": {
+          "type": "number",
+          "minimum": 0
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "unit_price": {
+                "type": "number",
+                "minimum": 0
+              },
+              "line_total": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "code",
+              "title",
+              "url",
+              "quantity",
+              "unit_price",
+              "line_total"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "total": {
+          "type": "number",
+          "minimum": 0
+        },
+        "remaining": {
+          "type": "number",
+          "minimum": 0
+        },
+        "shipping_included": {
+          "type": "boolean",
+          "const": false
+        },
+        "smallest_order": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "unit_price": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "line_total": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "code",
+                "title",
+                "url",
+                "quantity",
+                "unit_price",
+                "line_total"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the budget reaches no minimum: the order that needs least money"
+        },
+        "order_url": {
+          "type": "string",
+          "description": "Page on descu.ai with this proposal, where the shop can change it and ask for the order"
+        }
+      },
+      "required": [
+        "currency",
+        "shop_type",
+        "matched_shop",
+        "budget",
+        "lines",
+        "total",
+        "remaining",
+        "shipping_included",
+        "smallest_order",
+        "order_url"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "idempotentHint": true
+    }
+  }
+]

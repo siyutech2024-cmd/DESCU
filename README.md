@@ -71,6 +71,8 @@ settings; locally put them in `.env`.
 | Architecture & conventions | `docs/ARCHITECTURE.md` |
 | First-time setup, Google OAuth, admin account | `docs/setup/` |
 | Database schema & migrations | `docs/setup/DATABASE_SCHEMA.md`, `database/` |
+| ChatGPT plugin: handoff, interface, listing | `docs/chatgpt/`, `plugins/descu/`, `scripts/package-descu-plugin.py` |
+| Change log | `CHANGELOG.md` |
 | Android build, signing, Play Store | `docs/android/` |
 | Admin back-office guide | `docs/setup/ADMIN_GUIDE.md` |
 

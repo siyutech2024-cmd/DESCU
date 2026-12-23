@@ -23,7 +23,7 @@
 
 ### 1.2 执行数据库迁移
 1. 进入 `SQL Editor`。
-2. 运行 `DATABASE_SCHEMA.md` 中的建表语句（如果尚未执行）。
+2. 按日期顺序运行 `database/migrations/` 里的脚本（如果尚未执行）；现有结构见 `setup/DATABASE_SCHEMA.md`。
 3. 运行 `server/admin-migration.sql` 以创建管理员相关表和视图。
 
 ### 1.3 配置 Google Auth

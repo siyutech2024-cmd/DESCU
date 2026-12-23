@@ -126,6 +126,7 @@ def check_manifest(m, tools):
     need(isinstance(review.get("commerce"), bool), "commerce: true or false")
     text(review.get("commerce_description"), "commerce_description", 4000)
     text(publication.get("release_notes"), "release_notes", 4000)
+    need(all(re.fullmatch(r"[A-Z]{2}", c) for c in publication.get("countries", [])), "countries: two capital letters each, or [] for everywhere")
     for locale, t in publication.get("translations", {}).items():
         need(re.fullmatch(r"[a-z]{2}-[A-Z]{2}", locale), f"translations: {locale} is not like es-MX")
         text(t.get("subtitle"), f"{locale}.subtitle", 30, True)

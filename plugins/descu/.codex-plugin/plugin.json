@@ -98,6 +98,7 @@
         "commerce_description": "The plugin helps people find and compare physical goods that are for sale in Mexico. It is read-only: it does not take orders, reserve items or process payments. Links open the product page on descu.ai, where the purchase is completed. Paid promotions, digital goods, services and prohibited categories are left out."
       },
       "publication": {
+        "countries": [],
         "release_notes": "Search and compare goods for sale in Mexico, read what the seller says, check a DESCU link and get a selection within a budget. Read-only.",
         "translations": {
           "es-MX": {
