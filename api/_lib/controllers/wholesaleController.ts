@@ -5,11 +5,10 @@ import { HttpError, asyncHandler, notFound, parseBody, parseParams } from '../li
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { isMissingTable } from '../services/sellerAssistantService.js';
-import { readCatalogue } from '../services/wholesaleCatalogue.js';
+import { allRows, readCatalogue } from '../services/wholesaleCatalogue.js';
 import { SHOP_TYPES, WHOLESALE_CATEGORIES, WholesaleInputSchema } from '../domain/wholesale.js';
 
 const TABLE = 'wholesale_products';
-const MAX_PRODUCTS = 500;
 const notReady = () => new HttpError(503, 'Wholesale tables are not installed (database/migrations/2026-12-22_ai_marketplace.sql)');
 
 /** GET /api/mayoreo/products — the public catalogue. An empty list is a normal answer. */
@@ -22,10 +21,10 @@ export const listWholesale = asyncHandler<Request>(async (_req, res) => {
 const IdParam = z.object({ id: z.guid() });
 
 export const adminListWholesale = asyncHandler<AdminRequest>(async (_req, res) => {
-    const { data, error } = await supabase.from(TABLE).select('*').order('created_at', { ascending: false }).limit(MAX_PRODUCTS);
+    const { rows, error } = await allRows((from, to) => supabase.from(TABLE).select('*').order('created_at', { ascending: false }).order('code').range(from, to));
     if (isMissingTable(error)) return res.json({ ready: false, products: [] });
     if (error) throw error;
-    res.json({ ready: true, products: data ?? [] });
+    res.json({ ready: true, products: rows });
 });
 
 export const createWholesale = asyncHandler<AdminRequest>(async (req, res) => {
@@ -34,6 +33,15 @@ export const createWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     if (isMissingTable(error)) throw notReady();
     if (error) throw error;
     res.status(201).json(data);
+});
+
+/** POST /api/admin/mayoreo/import — up to fifty products in one step: all of them or none. */
+export const importWholesale = asyncHandler<AdminRequest>(async (req, res) => {
+    const { products } = parseBody(z.object({ products: z.array(WholesaleInputSchema).min(1).max(50) }), req.body);
+    const { data, error } = await supabase.from(TABLE).insert(products.map(p => ({ ...p, created_by: req.admin!.id }))).select();
+    if (isMissingTable(error)) throw notReady();
+    if (error) throw error;
+    res.status(201).json({ products: data ?? [] });
 });
 
 export const updateWholesale = asyncHandler<AdminRequest>(async (req, res) => {
@@ -46,11 +54,22 @@ export const updateWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     res.json(data);
 });
 
+const Switches = { in_stock: z.boolean().optional(), status: z.enum(['active', 'hidden']).optional() };
+const changesSomething = (v: { in_stock?: boolean; status?: string }) => v.in_stock !== undefined || v.status !== undefined;
+
+/** PATCH /api/admin/mayoreo/products — the same switches for many products at once. */
+export const toggleManyWholesale = asyncHandler<AdminRequest>(async (req, res) => {
+    const { ids, ...change } = parseBody(z.object({ ids: z.array(z.guid()).min(1).max(200), ...Switches }).refine(changesSomething, 'Nothing to change'), req.body);
+    const { data, error } = await supabase.from(TABLE).update({ ...change, updated_at: new Date().toISOString() }).in('id', ids).select('id');
+    if (isMissingTable(error)) throw notReady();
+    if (error) throw error;
+    res.json({ changed: (data ?? []).length });
+});
+
 /** PATCH — the switches used from the list: in stock / shown. */
 export const toggleWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     const { id } = parseParams(IdParam, req.params);
-    const change = parseBody(z.object({ in_stock: z.boolean().optional(), status: z.enum(['active', 'hidden']).optional() })
-        .refine(v => v.in_stock !== undefined || v.status !== undefined, 'Nothing to change'), req.body);
+    const change = parseBody(z.object(Switches).refine(changesSomething, 'Nothing to change'), req.body);
     const { data, error } = await supabase.from(TABLE).update({ ...change, updated_at: new Date().toISOString() }).eq('id', id).select().maybeSingle();
     if (isMissingTable(error)) throw notReady();
     if (error) throw error;

@@ -9,6 +9,10 @@ import { WholesaleInputSchema, publicWholesale } from '../domain/wholesale';
 import { isPausedBySeller, noteBeforePause, pausedNote } from '../domain/sellerPause';
 import { updateOwnProductStatus } from '../controllers/productController';
 import { cleanAnswers, fingerprint } from '../services/listingInsightsService';
+import { importWholesale, toggleManyWholesale } from '../controllers/wholesaleController';
+import { allRows } from '../services/wholesaleCatalogue';
+import { designOf, kindsOf, measuresOf, sizeOf } from '../domain/wholesaleKinds';
+import { buildOrder, orderTotal, type WholesaleProduct } from '../domain/wholesaleOrder';
 
 describe('wholesale products', () => {
     const base = { title_es: 'Cable USB-C de 1 m', tiers: [{ min: 200, price: 12 }, { min: 50, price: 14 }] };
@@ -27,6 +31,69 @@ describe('wholesale products', () => {
         expect(shown).not.toHaveProperty('floor_price');
         expect(shown).not.toHaveProperty('note_zh');
         expect(shown.code).toBe('M-0001');
+    });
+});
+
+describe('many wholesale products at once', () => {
+    const admin = { id: '99999999-9999-4999-8999-999999999999' };
+    const send = async (handler: any, body: unknown) => {
+        const out: { status: number; body: any } = { status: 200, body: null };
+        const res: any = { status: (n: number) => { out.status = n; return res; }, json: (b: unknown) => { out.body = b; return res; } };
+        await new Promise<void>((done, fail) => { res.json = (b: unknown) => { out.body = b; done(); return res; }; handler({ body, admin, params: {} }, res, (e: any) => (e ? fail(e) : done())); });
+        return out;
+    };
+    const product = (n: number) => ({ title_es: `Bolsa ${n}`, note_zh: `DS-${n}`, tiers: [{ min: 12, price: 9 }], step: 12 });
+
+    it('imports a batch whole or not at all', async () => {
+        resetDb({ wholesale_products: [] });
+        const done = await send(importWholesale, { products: [product(1), product(2)] });
+        expect(done.status).toBe(201);
+        expect(db.wholesale_products.map(p => [p.title_es, p.status, p.created_by])).toEqual([['Bolsa 1', 'active', admin.id], ['Bolsa 2', 'active', admin.id]]);
+        await expect(send(importWholesale, { products: [product(3), { ...product(4), tiers: [] }] })).rejects.toMatchObject({ status: 400 });
+        await expect(send(importWholesale, { products: Array.from({ length: 51 }, (_, i) => product(i)) })).rejects.toMatchObject({ status: 400 });
+        expect(db.wholesale_products).toHaveLength(2);
+    });
+    it('switches many at once, and only what was asked', async () => {
+        const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
+        resetDb({ wholesale_products: ids.map(id => ({ id, in_stock: true, status: 'active' })) });
+        expect((await send(toggleManyWholesale, { ids: ids.slice(0, 2), status: 'hidden' })).body).toEqual({ changed: 2 });
+        expect(db.wholesale_products.map(p => [p.status, p.in_stock])).toEqual([['hidden', true], ['hidden', true], ['active', true]]);
+        await expect(send(toggleManyWholesale, { ids })).rejects.toMatchObject({ status: 400 });
+    });
+    it('reads a catalogue longer than one answer of the database', async () => {
+        const table = Array.from({ length: 2300 }, (_, i) => i);
+        const asked: number[] = [];
+        const { rows } = await allRows<number>(async (from, to) => { asked.push(from); return { data: table.slice(from, to + 1), error: null }; });
+        expect(rows).toEqual(table);
+        expect(asked).toEqual([0, 1000, 2000]);
+        expect(await allRows(async () => ({ data: null, error: { code: '42P01' } }))).toEqual({ rows: [], error: { code: '42P01' } });
+    });
+});
+
+describe('what a product name says', () => {
+    const name = 'Bolsa de regalo chica · Cumpleaños con animales y pastel · 18 × 23 × 10 cm';
+    it('motif, size, design and measures', () => {
+        expect(kindsOf(name)).toEqual(['cumple', 'ninos']);
+        expect(sizeOf(name)).toBe('chica');
+        expect(designOf(name)).toBe('Cumpleaños con animales y pastel');
+        expect(measuresOf(name)).toBe('18 × 23 × 10 cm');
+        // The design may say "grande": only the first part of the name is about the size.
+        expect(sizeOf('Bolsa de regalo mediana · Moño grande dorado · 26 × 32 × 12 cm')).toBe('mediana');
+        expect([kindsOf('Cable USB tipo C'), sizeOf('Cable USB tipo C'), designOf('Cable USB tipo C'), measuresOf('Cable USB tipo C')]).toEqual([[], null, null, null]);
+    });
+    it('a proposal mixes sizes and motifs instead of taking the cheapest twelve', () => {
+        const sizes: [string, number][] = [['chica', 9], ['mediana', 12], ['grande', 15]];
+        const goods = ['Cumpleaños', 'Bebé', 'Flores', 'Corazones', 'Lisa', 'Metálica'].flatMap(motif => sizes.map(([size, price]) => ({
+            id: `${motif}-${size}`, code: 'M-1', title_es: `Bolsa de regalo ${size} · ${motif} · 1 × 1 × 1 cm`, title_zh: '', description_es: '', category: 'papeleria', shops: [], images: [],
+            tiers: [{ min: 12, price }], step: 12, box_units: null, box_weight_kg: null, in_stock: true,
+        } as WholesaleProduct)));
+        const order = buildOrder(goods, 'papeleria', 5000);
+        const chosen = goods.filter(p => order[p.id]);
+        expect(chosen).toHaveLength(12);
+        for (const [size] of sizes) expect(chosen.filter(p => sizeOf(p.title_es) === size)).toHaveLength(4);
+        expect(new Set(chosen.map(p => kindsOf(p.title_es)[0])).size).toBe(6);
+        expect(orderTotal(goods, order)).toBeLessThanOrEqual(5000);
+        expect(orderTotal(goods, order)).toBeGreaterThan(4800);
     });
 });
 

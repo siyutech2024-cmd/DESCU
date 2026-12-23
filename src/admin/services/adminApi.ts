@@ -385,6 +385,14 @@ export const adminApi = {
         });
     },
 
+    switchManyWholesale: async (ids: string[], change: { in_stock?: boolean; status?: 'active' | 'hidden' }) => {
+        return apiRequest<{ changed: number }>('/api/admin/mayoreo/products', { method: 'PATCH', body: JSON.stringify({ ids, ...change }) });
+    },
+
+    importWholesale: async (products: AdminTypes.WholesaleInput[]) => {
+        return apiRequest<{ products: AdminTypes.WholesaleProduct[] }>('/api/admin/mayoreo/import', { method: 'POST', body: JSON.stringify({ products }) });
+    },
+
     deleteWholesale: async (id: string) => {
         return apiRequest(`/api/admin/mayoreo/products/${id}`, { method: 'DELETE' });
     },

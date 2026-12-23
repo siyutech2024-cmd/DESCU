@@ -229,6 +229,37 @@ describe('wholesale page', () => {
     });
 });
 
+describe('a wholesale product', () => {
+    beforeEach(() => { db.wholesale_products = wholesaleGoods().map(p => ({ ...p, images: [`https://img/${p.code}.jpg`] })); });
+    const schemaOf = (html: string) => JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1])['@graph'];
+
+    it('has a page of its own with the price of the smallest order', async () => {
+        const { status, body } = await run('/mayoreo/M-0001');
+        expect(status).toBe(200);
+        expect(body).toContain('<link rel="canonical" href="https://descu.ai/mayoreo/M-0001" />');
+        expect(body).toContain('content="index, follow');
+        expect(body).toContain('$18 MXN c/u');
+        const product = schemaOf(body).find((x: any) => x['@type'] === 'Product');
+        expect(product).toMatchObject({ sku: 'M-0001', offers: { price: 432, priceCurrency: 'MXN', availability: 'https://schema.org/InStock', eligibleQuantity: { minValue: 24 } } });
+        expect(body).toContain('href="https://descu.ai/mayoreo?lista=M-0001.24"');
+        expect(body).toContain('href="https://descu.ai/mayoreo/M-0007"'); // another one of its kind
+        expect(body).not.toMatch(/floor_price|note_zh|proveedor/);
+        expect((await run('/mayoreo/m-0001', 'zh')).body).toContain('起订');
+    });
+    it('says when it is out of stock, and is gone when hidden or unknown', async () => {
+        const out = db.wholesale_products.find(p => !p.in_stock)!;
+        const { body } = await run(`/mayoreo/${out.code}`);
+        expect(schemaOf(body).find((x: any) => x['@type'] === 'Product').offers.availability).toBe('https://schema.org/OutOfStock');
+        db.wholesale_products[0].status = 'hidden';
+        for (const path of ['/mayoreo/M-0001', '/mayoreo/M-9999', '/mayoreo/algo']) expect((await run(path)).status).toBe(404);
+    });
+    it('is linked from the wholesale page, however long the catalogue is', async () => {
+        db.wholesale_products = Array.from({ length: 70 }, (_, i) => ({ ...wholesaleGoods()[0], id: `x${i}`, code: `M-${String(i + 1).padStart(4, '0')}` }));
+        const { body } = await run('/mayoreo');
+        for (const n of ['0001', '0048', '0049', '0070']) expect(body).toContain(`https://descu.ai/mayoreo/M-${n}`);
+    });
+});
+
 describe('sitemap', () => {
     it('lists static pages, non-empty landing pages and active products with real lastmod', async () => {
         let body = '';
@@ -246,5 +277,11 @@ describe('sitemap', () => {
         expect(body).not.toContain('gone-1');
         expect(body).toContain('<lastmod>2026-08-02</lastmod>'); // product updated_at
         expect(body).toContain('<image:loc>https://img/1.jpg</image:loc>');
+        expect(body).not.toContain('/mayoreo/');
+        db.wholesale_products = [{ code: 'M-0001', title_es: 'Bolsa', images: ['https://img/b.jpg'], status: 'active', created_at: '2026-12-01T00:00:00Z' }, { code: 'M-0002', status: 'hidden' }];
+        await sitemap({}, res);
+        expect(body).toContain('<loc>https://descu.ai/mayoreo/M-0001</loc>');
+        expect(body).toContain('<image:loc>https://img/b.jpg</image:loc>');
+        expect(body).not.toContain('M-0002');
     });
 });

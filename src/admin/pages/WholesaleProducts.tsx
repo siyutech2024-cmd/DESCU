@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Camera, ExternalLink, Images, Plus, X } from 'lucide-react';
+import { Camera, ExternalLink, FileUp, Images, Plus, X } from 'lucide-react';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import { getAdminLang } from '../i18n';
 import type { WholesaleInput, WholesaleProduct } from '../types/admin';
@@ -11,6 +11,9 @@ import { compressImage, getFullDataUrl } from '@/services/utils';
 import { uploadProductImage } from '@/services/supabase';
 import { SHOPS, shopName, wholesaleCategoryName } from '@/features/mayoreo/shops';
 import { EMPTY_FORM, checkForm, formOf, inputOf, type WholesaleForm } from '../utils/wholesaleForm';
+import { WholesaleImport } from '../components/WholesaleImport';
+import { WholesaleOrderLines } from '../components/WholesaleOrderLines';
+import { readList } from '../../../api/_lib/domain/wholesaleOrder';
 import { WHOLESALE_CATEGORIES } from '../../../api/_lib/domain/shops';
 
 const MAX_PHOTOS = 6;
@@ -241,12 +244,31 @@ const Editor: React.FC<{ product: WholesaleProduct | null; onClose: () => void; 
     );
 };
 
+type Show = 'all' | 'active' | 'hidden' | 'out';
+const SHOWS: { id: Show; name: string; has: (p: WholesaleProduct) => boolean }[] = [
+    { id: 'all', name: '全部', has: () => true },
+    { id: 'active', name: '顾客能看到', has: p => p.status === 'active' },
+    { id: 'hidden', name: '藏着的', has: p => p.status === 'hidden' },
+    { id: 'out', name: '缺货', has: p => !p.in_stock },
+];
+type Change = { in_stock?: boolean; status?: 'active' | 'hidden' };
+const CHANGES: { name: string; change: Change }[] = [
+    { name: '都显示', change: { status: 'active' } }, { name: '都藏起来', change: { status: 'hidden' } },
+    { name: '都有货', change: { in_stock: true } }, { name: '都缺货', change: { in_stock: false } },
+];
+const PAGE = 50;
+
 /** 批发商品: what shops see at /mayoreo, managed from a phone. */
 export const WholesaleProducts: React.FC = () => {
     const [products, setProducts] = useState<WholesaleProduct[]>([]);
     const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading');
     const [editing, setEditing] = useState<WholesaleProduct | 'new' | null>(null);
     const [query, setQuery] = useState('');
+    const [show, setShow] = useState<Show>('all');
+    const [pages, setPages] = useState(1);
+    const [importing, setImporting] = useState(false);
+    const [asking, setAsking] = useState<(typeof CHANGES)[number] | null>(null);
+    const [changing, setChanging] = useState(false);
 
     const load = useCallback(async () => {
         setState('loading');
@@ -263,9 +285,34 @@ export const WholesaleProducts: React.FC = () => {
 
     const shown = useMemo(() => {
         const q = query.trim().toLowerCase();
-        return q ? products.filter(p => `${p.title_zh} ${p.title_es} ${p.code}`.toLowerCase().includes(q)) : products;
-    }, [products, query]);
-    const put = (p: WholesaleProduct) => setProducts(list => (list.some(x => x.id === p.id) ? list.map(x => (x.id === p.id ? p : x)) : [p, ...list]));
+        const has = SHOWS.find(s => s.id === show)!.has;
+        return products.filter(p => has(p) && (!q || `${p.title_zh} ${p.title_es} ${p.code} ${p.note_zh ?? ''}`.toLowerCase().includes(q)));
+    }, [products, query, show]);
+    // A list a customer sent (the link, or only its codes) opens as a buying list.
+    const asked = useMemo(() => readList(/lista=([\w.-]+)/.exec(query)?.[1] ?? query), [query]);
+    const putAll = useCallback((list: WholesaleProduct[]) => setProducts(now => {
+        const next = new Map(list.map(p => [p.id, p]));
+        const kept = now.map(p => { const n = next.get(p.id); next.delete(p.id); return n ?? p; });
+        return [...next.values(), ...kept];
+    }), []);
+    const put = (p: WholesaleProduct) => putAll([p]);
+    const changeAll = async () => {
+        if (!asking) return;
+        setChanging(true);
+        const ids = shown.map(p => p.id);
+        try {
+            for (let i = 0; i < ids.length; i += 200) await adminApi.switchManyWholesale(ids.slice(i, i + 200), asking.change);
+            const changed = new Set(ids);
+            setProducts(list => list.map(p => (changed.has(p.id) ? { ...p, ...asking.change } : p)));
+            toast.success('已经改好，顾客一分钟内能看到');
+        } catch (err) {
+            toast.error(getAdminErrorMessage(err, '操作失败'));
+            void load();
+        } finally {
+            setChanging(false);
+            setAsking(null);
+        }
+    };
     const stock = async (p: WholesaleProduct, in_stock: boolean) => {
         put({ ...p, in_stock });
         try {
@@ -283,7 +330,10 @@ export const WholesaleProducts: React.FC = () => {
                     <h1 className="text-2xl font-bold text-gray-900">批发商品</h1>
                     <a href="/mayoreo" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand-700">看顾客看到的页面<ExternalLink size={14} aria-hidden="true" /></a>
                 </div>
-                <Button icon={<Plus size={18} />} disabled={state !== 'ready'} onClick={() => setEditing('new')}>上新</Button>
+                <div className="flex gap-2.5">
+                    <Button variant="secondary" icon={<FileUp size={18} />} disabled={state !== 'ready'} onClick={() => setImporting(true)}>批量导入</Button>
+                    <Button icon={<Plus size={18} />} disabled={state !== 'ready'} onClick={() => setEditing('new')}>上新</Button>
+                </div>
             </div>
 
             {state === 'loading' ? (
@@ -296,12 +346,24 @@ export const WholesaleProducts: React.FC = () => {
                 <div className="mt-4 rounded-3xl bg-white p-2"><EmptyState title="还没有批发商品" hint="拍张照片，用中文说说是什么，AI 会写好西语。填上价格就能卖。" action={<Button onClick={() => setEditing('new')}>上第一件</Button>} /></div>
             ) : (
                 <>
-                    {products.length > 8 && <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索名称或编号" aria-label="搜索名称或编号" className={`${inputClass} mt-3`} />}
-                    <ul className="mt-4 divide-y divide-gray-200 rounded-3xl bg-white px-4">
-                        {shown.map(p => (
+                    {products.length > 8 && <input type="search" value={query} onChange={e => { setQuery(e.target.value); setPages(1); }} placeholder="搜索名称、编号，或粘贴客户的清单链接" aria-label="搜索名称、编号，或粘贴客户的清单链接" className={`${inputClass} mt-3`} />}
+                    {asked.length > 0 ? <WholesaleOrderLines items={asked} products={products} /> : <>
+                    {products.length > 8 && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            {SHOWS.map(s => <ChoiceChip key={s.id} selected={show === s.id} onClick={() => { setShow(s.id); setPages(1); }}>{s.name} <span className="tabular-nums">{products.filter(s.has).length}</span></ChoiceChip>)}
+                        </div>
+                    )}
+                    {products.length > 8 && shown.length > 0 && (
+                        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                            <span className="text-gray-500">这 {shown.length} 款一起：</span>
+                            {CHANGES.map(x => <button key={x.name} type="button" className="min-h-11 font-bold text-brand-700" onClick={() => setAsking(x)}>{x.name}</button>)}
+                        </div>
+                    )}
+                    <ul className="mt-2 divide-y divide-gray-200 rounded-3xl bg-white px-4">
+                        {shown.slice(0, pages * PAGE).map(p => (
                             <li key={p.id} className="flex items-center gap-3 py-3.5">
                                 <button type="button" onClick={() => setEditing(p)} className="flex min-w-0 flex-1 items-center gap-3.5 rounded-2xl text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
-                                    {p.images[0] ? <img src={getOptimizedImageUrl(p.images[0], 'thumbnail')} alt="" className={`h-[72px] w-[72px] flex-shrink-0 rounded-2xl bg-gray-100 object-cover ${p.in_stock && p.status === 'active' ? '' : 'opacity-50'}`} /> : <span className="h-[72px] w-[72px] flex-shrink-0 rounded-2xl bg-gray-100" />}
+                                    {p.images[0] ? <img src={getOptimizedImageUrl(p.images[0], 'thumbnail')} alt="" loading="lazy" className={`h-[72px] w-[72px] flex-shrink-0 rounded-2xl bg-gray-100 object-cover ${p.in_stock && p.status === 'active' ? '' : 'opacity-50'}`} /> : <span className="h-[72px] w-[72px] flex-shrink-0 rounded-2xl bg-gray-100" />}
                                     <span className="min-w-0 flex-1">
                                         <span data-no-translate className="block truncate text-[15px] font-bold">{p.title_zh || p.title_es}</span>
                                         <span data-no-translate className="block truncate text-[13px] text-gray-500">{p.title_es} · {p.code}</span>
@@ -317,11 +379,15 @@ export const WholesaleProducts: React.FC = () => {
                         ))}
                         {shown.length === 0 && <li className="py-8 text-center text-[15px] text-gray-500">没有找到</li>}
                     </ul>
+                    {shown.length > pages * PAGE && <Button variant="secondary" className="mt-4" onClick={() => setPages(n => n + 1)}>{`再看 ${Math.min(PAGE, shown.length - pages * PAGE)} 款`}</Button>}
+                    </>}
                     <p className="mt-3 text-[13px] text-gray-500">点商品可以修改。订单会直接发到你的 WhatsApp。</p>
                 </>
             )}
             <a href="https://wa.me/525545854886" target="_blank" rel="noreferrer" className={buttonClass('ghost', 'sm', 'mt-2 !px-0')}>打开 WhatsApp</a>
 
+            {importing && <WholesaleImport products={products} onClose={() => setImporting(false)} onSaved={putAll} />}
+            <ConfirmSheet open={!!asking} onClose={() => setAsking(null)} onConfirm={changeAll} busy={changing} title={asking ? `${shown.length} 款${asking.name}？` : ''} description="只改下面列出来的这些商品，之后随时可以改回来。" confirmLabel="确认" cancelLabel="取消" />
             {editing && (
                 <Editor
                     product={editing === 'new' ? null : editing}

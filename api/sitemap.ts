@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { CANONICAL_CATEGORIES, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
 import { ALL_MEXICO_SLUG, SEO_CITIES, productInCity } from './_lib/seo/cities.js';
-import { BASE_URL, HOW_IT_WORKS_PATH, WHOLESALE_PATH, categorySlug } from './_lib/seo/site.js';
+import { BASE_URL, HOW_IT_WORKS_PATH, WHOLESALE_PATH, categorySlug, wholesalePath } from './_lib/seo/site.js';
+import { allRows } from './_lib/services/wholesaleCatalogue.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -45,22 +46,33 @@ interface Row {
     category: string | null; city: string | null; town: string | null; location_display_name: string | null;
 }
 
+interface WholesaleRow { code: string; title_es: string | null; images: string[] | null; created_at: string | null; updated_at: string | null }
+
+const imageEntry = (image: string | undefined, title: string) => (image ? `
+    <image:image>
+      <image:loc>${escapeXml(image)}</image:loc>${title ? `
+      <image:title>${escapeXml(title)}</image:title>` : ''}
+    </image:image>` : '');
+
 export default async function handler(req: any, res: any) {
     try {
         if (!supabaseUrl || !supabaseKey) throw new Error('Supabase not configured');
         const supabase = createClient(supabaseUrl, supabaseKey);
         const today = new Date().toISOString().split('T')[0];
 
-        const { data, error } = await supabase
+        const { rows: products, error } = await allRows<Row>((from, to) => supabase
             .from('products')
             .select('id, created_at, updated_at, images, title, title_es, title_en, category, city, town, location_display_name')
             .eq('status', 'active')
             .is('deleted_at', null)
-            .order('created_at', { ascending: false })
-            .limit(5000);
+            .order('created_at', { ascending: false }).order('id')
+            .range(from, to));
         if (error) throw error;
-        const products = (data || []) as Row[];
         const newest = day(products[0]?.created_at, today);
+        // Without the table there is simply no wholesale yet; the rest of the map stays.
+        const { rows: wholesale } = await allRows<WholesaleRow>((from, to) => supabase
+            .from('wholesale_products').select('code, title_es, images, created_at, updated_at').eq('status', 'active')
+            .order('created_at', { ascending: false }).order('code').range(from, to));
 
         let xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -69,7 +81,7 @@ export default async function handler(req: any, res: any) {
 
         xml += urlEntry('/', newest, 'daily', '1.0', alternates('/'));
         xml += urlEntry(HOW_IT_WORKS_PATH, STATIC_LASTMOD, 'monthly', '0.8', alternates(HOW_IT_WORKS_PATH));
-        xml += urlEntry(WHOLESALE_PATH, STATIC_LASTMOD, 'weekly', '0.8', alternates(WHOLESALE_PATH));
+        xml += urlEntry(WHOLESALE_PATH, day(wholesale[0]?.created_at, STATIC_LASTMOD), 'daily', '0.8', alternates(WHOLESALE_PATH));
         xml += urlEntry('/privacy-policy', STATIC_LASTMOD, 'yearly', '0.2');
 
         // Landing pages: category × (all Mexico + cities), only where there is at least one listing.
@@ -98,14 +110,13 @@ export default async function handler(req: any, res: any) {
         // Products
         for (const p of products) {
             const path = `/product/${p.id}`;
-            const image = p.images?.[0];
-            const title = p.title_es || p.title_en || p.title || '';
-            const imageXml = image ? `
-    <image:image>
-      <image:loc>${escapeXml(image)}</image:loc>${title ? `
-      <image:title>${escapeXml(title)}</image:title>` : ''}
-    </image:image>` : '';
-            xml += urlEntry(path, day(p.updated_at || p.created_at, today), 'weekly', '0.9', alternates(path) + imageXml);
+            xml += urlEntry(path, day(p.updated_at || p.created_at, today), 'weekly', '0.9', alternates(path) + imageEntry(p.images?.[0], p.title_es || p.title_en || p.title || ''));
+        }
+
+        // Wholesale products
+        for (const p of wholesale) {
+            const path = wholesalePath(p.code);
+            xml += urlEntry(path, day(p.updated_at || p.created_at, today), 'weekly', '0.7', alternates(path) + imageEntry(p.images?.[0], p.title_es || ''));
         }
 
         xml += `

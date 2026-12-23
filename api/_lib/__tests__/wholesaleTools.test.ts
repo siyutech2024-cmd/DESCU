@@ -55,7 +55,7 @@ describe('search_wholesale', () => {
         const r = await find({ q: 'cables usb', quantity: 90 });
         expect(r).toMatchObject({ currency: 'MXN', requested_quantity: 90, total_matches: 2 });
         expect(r.results.map(p => [p.code, p.quote.quantity, p.quote.unit_price, p.quote.total])).toEqual([['M-0003', 100, 11, 1100], ['M-0004', 100, 15.5, 1550]]);
-        expect(r.results[0].url).toBe('https://descu.ai/mayoreo?producto=M-0003');
+        expect(r.results[0].url).toBe('https://descu.ai/mayoreo/M-0003');
     });
     test('without a quantity it quotes the minimum order and the next price', async () => {
         const [p] = (await find({ q: 'libreta' })).results;
@@ -114,7 +114,8 @@ describe('suggest_assortment', () => {
         expect(orderFromList(goods, readList(link.searchParams.get('lista')))).toEqual({ order: page, missing: [] });
         expect(r.total).toBeLessThanOrEqual(5000);
         expect(r.total + r.remaining).toBe(5000);
-        expect(r.lines.length).toBe(8);
+        expect(r.lines.length).toBe(9); // everything in stock that suits the shop
+        expect(r.shipping_from).toBe(300);
         expect(Math.round(r.lines.reduce((sum, l) => sum + l.line_total, 0) * 100) / 100).toBe(r.total);
         for (const l of r.lines) {
             const p = goods.find(g => g.code === l.code)!;

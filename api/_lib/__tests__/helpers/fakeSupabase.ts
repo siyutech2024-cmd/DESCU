@@ -33,7 +33,7 @@ export class FakeQuery {
     private op: 'select' | 'insert' | 'update' | 'delete' = 'select';
     private payload: any;
     private wantSelect = false;
-    private sort: { col: string; ascending: boolean } | null = null;
+    private sort: { col: string; ascending: boolean }[] = [];
     private slice: { from: number; to: number } | null = null;
     constructor(private table: string) { db[table] ??= []; }
     private countOnly = false;
@@ -85,7 +85,7 @@ export class FakeQuery {
         this.filters.push(r => alts.some(f => f(r)));
         return this;
     }
-    order(col: string, opts?: { ascending?: boolean }) { this.sort = { col, ascending: opts?.ascending ?? true }; return this; }
+    order(col: string, opts?: { ascending?: boolean }) { this.sort.push({ col, ascending: opts?.ascending ?? true }); return this; }
     limit(n: number) { this.slice = { from: 0, to: n - 1 }; return this; }
     range(from: number, to: number) { this.slice = { from, to }; return this; }
     maybeSingle() { return this.then(res => ({ ...res, data: res.data?.[0] ?? null })); }
@@ -122,13 +122,14 @@ export class FakeQuery {
             return { data: this.wantSelect ? hit : null, error: null };
         }
         let out = rows.filter(match);
-        if (this.sort) {
-            const { col, ascending } = this.sort;
+        if (this.sort.length > 0) {
             out = [...out].sort((a, b) => {
-                const av = a[col] ?? '';
-                const bv = b[col] ?? '';
-                if (av === bv) return 0;
-                return (av < bv ? -1 : 1) * (ascending ? 1 : -1);
+                for (const { col, ascending } of this.sort) {
+                    const av = a[col] ?? '';
+                    const bv = b[col] ?? '';
+                    if (av !== bv) return (av < bv ? -1 : 1) * (ascending ? 1 : -1);
+                }
+                return 0;
             });
         }
         if (this.countOnly) return { data: null, count: out.length, error: null };

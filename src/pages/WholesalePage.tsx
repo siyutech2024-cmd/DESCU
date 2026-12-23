@@ -1,43 +1,41 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Minus, Plus } from 'lucide-react';
+import { ArrowLeft, Search, Share2 } from 'lucide-react';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
 import { useRegion } from '@/contexts/RegionContext';
-import { api } from '@/lib/api/client';
 import { useBackNavigation } from '@/lib/useBackNavigation';
-import { getOptimizedImageUrl } from '@/services/imageOptimizer';
 import { parseAmount } from '@/features/discovery/intent';
-import { Choices, Sentence } from '@/components/ui/Sentence';
+import { Choices, Sentence, type SentenceWord } from '@/components/ui/Sentence';
 import { Sheet } from '@/components/ui/Sheet';
-import { AgentLine, Button, ChoiceChip, IconButton, buttonClass } from '@/components/ui/primitives';
+import { AgentLine, Button, IconButton, buttonClass, inputClass } from '@/components/ui/primitives';
+import { ShareSheet } from '@/features/products/components/ShareSheet';
 import { SHOPS, isShop, shopName, wholesaleCategoryName, type ShopType } from '@/features/mayoreo/shops';
 import {
-    WHATSAPP, buildOrder, changePieces, lineTotal, listOf, minimum, nextTier, orderFromList, orderMessage, orderTotal, readList, unitPrice, whatsappLink,
+    WHATSAPP, WHOLESALE_SHIPPING, buildOrder, lineTotal, listOf, listPath, minimum, nextTier, orderFromList, orderMessage, orderTotal, readList, unitPrice, whatsappLink, wholesalePath,
     type Order, type WholesaleProduct,
 } from '@/features/mayoreo/order';
+import { EVERYTHING, designs, kindChoices, nameOf, narrow, sizeChoices, sizesOf, type Choice, type Narrowing } from '@/features/mayoreo/catalogue';
+import { saveList, savedList } from '@/features/mayoreo/savedList';
+import { useWholesaleCatalogue } from '@/features/mayoreo/useWholesaleCatalogue';
+import { ProductFacts, ProductPhotos } from '@/features/mayoreo/ProductFacts';
+import { ProductPicture } from '@/features/mayoreo/ProductPicture';
+import { Stepper } from '@/features/mayoreo/Stepper';
 import { SITE_TEXT } from '../../api/_lib/seo/site';
 
 const BUDGETS = [2000, 5000, 10000, 20000];
 const PHONE = `+${WHATSAPP.slice(0, 2)} ${WHATSAPP.slice(2, 4)} ${WHATSAPP.slice(4, 8)} ${WHATSAPP.slice(8)}`;
 
-const Stepper: React.FC<{ product: WholesaleProduct; pieces: number; name: string; onChange: (n: number) => void }> = ({ product, pieces, name, onChange }) => {
-    const c = useCopy();
-    const button = 'grid h-11 w-11 place-items-center rounded-full text-gray-900 transition-colors hover:bg-gray-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200';
-    return (
-        <span className="inline-flex items-center rounded-full bg-gray-100">
-            <button type="button" className={button} onClick={() => onChange(changePieces(product, pieces, -1))} aria-label={c(`Menos ${name}`, `Fewer ${name}`, `减少 ${name}`)}><Minus size={18} /></button>
-            <span className="min-w-[34px] text-center text-[15px] font-bold" aria-live="polite">{pieces}</span>
-            <button type="button" className={button} onClick={() => onChange(changePieces(product, pieces, 1))} aria-label={c(`Más ${name}`, `More ${name}`, `增加 ${name}`)}><Plus size={18} /></button>
-        </span>
-    );
-};
+/** Cards shown at a time. */
+const PAGE = 24;
+/** A catalogue this small needs no search. */
+const SMALL = 12;
 
 /**
  * /mayoreo: say what shop, where and how much; get an order to send by WhatsApp. No account needed.
- * The address carries the list (?lista=M-0003.40_M-0007.12), so a link opens it on any phone.
+ * The address carries the list (?lista=M-0003.40_M-0007.12), so a link opens it on any phone; the list
+ * somebody is working on is also kept on their device.
  */
 export const WholesalePage: React.FC = () => {
     const c = useCopy();
@@ -51,25 +49,26 @@ export const WholesalePage: React.FC = () => {
     const askedBudget = Number(params.get('monto'));
     // A list that came with the link, until the catalogue is here to read it with.
     const given = useRef(readList(params.get('lista')));
+    // Coming back without asking for anything new: the list from last time.
+    const before = useRef(given.current.length > 0 || askedShop || params.has('monto') ? null : savedList());
+    if (before.current && before.current.items.length > 0) given.current = before.current.items;
+    const lastShop = before.current?.shop ?? null;
     /** The page shows a finished list, not a proposal for a budget: the sentence says so, and the shop is only who it is for. */
     const [listed, setListed] = useState(given.current.length > 0);
-    const [shop, setShop] = useState<ShopType | null>(isShop(askedShop) ? askedShop : listed ? null : 'papeleria');
+    const [shop, setShop] = useState<ShopType | null>(isShop(askedShop) ? askedShop : isShop(lastShop) ? lastShop : listed ? null : 'papeleria');
     const [budget, setBudget] = useState(askedBudget >= 100 && askedBudget <= 1e7 ? askedBudget : BUDGETS[1]);
     const [city, setCity] = useState('');
     const [order, setOrder] = useState<Order>({});
     const opening = useRef(listed);
     const [gone, setGone] = useState(0);
     const [mine, setMine] = useState(listed);
-    const [category, setCategory] = useState('all');
+    const [by, setBy] = useState<Narrowing>(EVERYTHING);
+    const [shown, setShown] = useState(PAGE);
     const [open, setOpen] = useState<WholesaleProduct | null>(null);
-    const catalogue = useRef<HTMLElement>(null);
+    /** What the share sheet is about: the list, or one product. */
+    const [sharing, setSharing] = useState<{ path: string; text: string } | null>(null);
 
-    const { data, isLoading, isError, refetch } = useQuery({
-        queryKey: ['mayoreo'],
-        queryFn: ({ signal }) => api.get<{ products: WholesaleProduct[] }>('/api/mayoreo/products', { signal }).then(d => (Array.isArray(d?.products) ? d.products : [])),
-        staleTime: 60_000,
-    });
-    const products = useMemo(() => data ?? [], [data]);
+    const { products, isLoading, isError, refetch } = useWholesaleCatalogue();
     const seo = SITE_TEXT[language].wholesale;
     useSEO({ title: seo.title, description: seo.desc });
 
@@ -101,6 +100,10 @@ export const WholesalePage: React.FC = () => {
     // What was chosen by hand stays in the address: reloading keeps it, copying the address shares it.
     const list = mine ? listOf(products, order) : '';
     useEffect(() => {
+        if (products.length === 0 || opening.current) return;
+        saveList(list, shop);
+    }, [list, shop, products.length]);
+    useEffect(() => {
         if (products.length === 0 || (list === '' && !params.has('lista'))) return;
         if (opening.current) { opening.current = false; return; }
         setParams(p => { const next = new URLSearchParams(p); if (list) { if (shop) next.set('tienda', shop); next.set('lista', list); } else next.delete('lista'); return next; }, { replace: true });
@@ -110,11 +113,16 @@ export const WholesalePage: React.FC = () => {
     const propose = () => { setMine(false); setListed(false); setGone(0); setShop(s => s ?? 'papeleria'); };
     const setPieces = (p: WholesaleProduct, n: number) => { setMine(true); setOrder(o => { const next = { ...o }; if (n > 0) next[p.id] = n; else delete next[p.id]; return next; }); };
 
-    const nameOf = (p: WholesaleProduct) => (language === 'zh' && p.title_zh) || p.title_es;
+    const name = (p: WholesaleProduct) => nameOf(p, language);
     const lines = products.filter(p => order[p.id]);
     const total = orderTotal(products, order);
-    const others = products.filter(p => !order[p.id] && (category === 'all' || p.category === category));
-    const categories = [...new Set(products.map(p => p.category))];
+    const looking = useDeferredValue(by);
+    const others = useMemo(() => designs(narrow(products.filter(p => !order[p.id]), looking)), [products, order, looking]);
+    const categories = useMemo(() => [...new Set(products.map(p => p.category))], [products]);
+    const kinds = useMemo(() => kindChoices(products, language), [products, language]);
+    const sizes = useMemo(() => sizeChoices(products, language), [products, language]);
+    const look = (change: Partial<Narrowing>) => { setBy(now => ({ ...now, ...change })); setShown(PAGE); };
+    const narrowed = JSON.stringify(by) !== JSON.stringify(EVERYTHING);
     const shopEs = shop ? shopName(shop, 'es') : 'tienda';
     const empty = !isLoading && !isError && products.length === 0;
     const message = lines.length > 0
@@ -146,9 +154,17 @@ export const WholesalePage: React.FC = () => {
         },
     };
 
-    const picture = (p: WholesaleProduct, className: string) => p.images[0]
-        ? <img src={getOptimizedImageUrl(p.images[0], 'thumbnail')} alt="" loading="lazy" className={`${className} bg-gray-100 object-cover`} />
-        : <span className={`${className} bg-gray-100`} aria-hidden="true" />;
+    const choice = (key: 'kind' | 'size' | 'category', label: string, any: string, list: Choice[]): SentenceWord => ({
+        text: list.find(k => k.id === by[key])?.say ?? any,
+        label,
+        panel: close => <Choices<string> options={[{ value: 'all', label: c('Todo', 'All', '全部') }, ...list.map(k => ({ value: k.id, label: k.name }))]} value={by[key]} onPick={v => { look({ [key]: v }); close(); }} />,
+    });
+    const shelf = {
+        kind: choice('kind', c('Motivo', 'Motif', '图案'), c('de todo', 'of everything', '全部图案'), kinds),
+        size: choice('size', c('Tamaño', 'Size', '尺寸'), c('cualquier tamaño', 'any size', '不限尺寸'), sizes),
+        category: choice('category', c('Categoría', 'Category', '分类'), c('todas las categorías', 'every category', '全部分类'), categories.map(id => ({ id, name: wholesaleCategoryName(id, language), say: wholesaleCategoryName(id, language).toLowerCase(), count: 0 }))),
+    };
+
     const steps = [
         c('Mandas tu lista por WhatsApp.', 'Send your list on WhatsApp.', '用 WhatsApp 把清单发过来。'),
         c('Te confirmamos existencia, envío y total.', 'We confirm stock, shipping and total.', '我们确认库存、运费和总价。'),
@@ -193,13 +209,13 @@ export const WholesalePage: React.FC = () => {
                                 const next = nextTier(p, pieces);
                                 return (
                                     <li key={p.id} className="flex gap-3.5 border-t border-gray-200 py-4">
-                                        <button type="button" onClick={() => setOpen(p)} aria-label={nameOf(p)} className="h-[76px] flex-shrink-0 rounded-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">{picture(p, 'block h-[76px] w-[76px] rounded-2xl')}</button>
+                                        <button type="button" onClick={() => setOpen(p)} aria-label={name(p)} className="h-[76px] flex-shrink-0 rounded-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"><ProductPicture product={p} className="block h-[76px] w-[76px] rounded-2xl" /></button>
                                         <div className="min-w-0 flex-1">
-                                            <p className="line-clamp-2 text-[15px] font-semibold leading-5">{nameOf(p)}</p>
+                                            <p className="line-clamp-2 text-[15px] font-semibold leading-5">{name(p)}</p>
                                             <p className="mt-0.5 text-[13px] text-gray-500">{money(unitPrice(p, pieces))} {c('c/u', 'each', '/件')} · {c('mín.', 'min.', '起订')} {minimum(p)}</p>
                                             {next && <p className="mt-0.5 text-[13px] font-semibold text-brand-700">{c(`${next.missing} más y sale a ${money(next.price)}`, `${next.missing} more and it is ${money(next.price)}`, `再加 ${next.missing} 件，单价 ${money(next.price)}`)}</p>}
                                             <div className="mt-2 flex items-center justify-between gap-2">
-                                                <Stepper product={p} pieces={pieces} name={nameOf(p)} onChange={n => setPieces(p, n)} />
+                                                <Stepper product={p} pieces={pieces} name={name(p)} onChange={n => setPieces(p, n)} />
                                                 <span className="text-base font-bold">{money(lineTotal(p, pieces))}</span>
                                             </div>
                                         </div>
@@ -207,25 +223,54 @@ export const WholesalePage: React.FC = () => {
                                 );
                             })}
                         </ul>
-                        {mine && <button type="button" className="mt-1 min-h-11 text-sm font-bold text-brand-700" onClick={propose}>{c('Volver a armarlo por mí', 'Build it for me again', '重新帮我配货')}</button>}
+                        {lines.length > 0 && <p className="mt-3 text-[13px] leading-[19px] text-gray-500">{c(`El envío va aparte: desde ${money(WHOLESALE_SHIPPING.fromMxn)} por paquete de hasta ${WHOLESALE_SHIPPING.parcelKg} kg. Te confirmamos el costo antes de que pagues.`, `Shipping is extra: from ${money(WHOLESALE_SHIPPING.fromMxn)} per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg. We confirm the cost before you pay.`, `运费另算：每个包裹（最重 ${WHOLESALE_SHIPPING.parcelKg} 公斤）${money(WHOLESALE_SHIPPING.fromMxn)} 起，付款前会告诉你具体金额。`)}</p>}
+                        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
+                            {lines.length > 0 && <Button size="sm" variant="secondary" icon={<Share2 size={16} />} onClick={() => setSharing({ path: listPath(products, order, shop ?? undefined), text: c(`Lista de mayoreo: ${lines.length} ${lines.length === 1 ? 'producto' : 'productos'}, ${money(total)}`, `Wholesale list: ${lines.length} ${lines.length === 1 ? 'product' : 'products'}, ${money(total)}`, `批发清单：${lines.length} 种商品，${money(total)}`) })}>{c('Compartir la lista', 'Share the list', '分享清单')}</Button>}
+                            {mine && <button type="button" className="min-h-11 text-sm font-bold text-brand-700" onClick={propose}>{c('Volver a armarlo por mí', 'Build it for me again', '重新帮我配货')}</button>}
+                        </div>
                     </section>
-                    {(others.length > 0 || category !== 'all') && (
-                        <section ref={catalogue} className="mt-9">
-                            <h2 className="text-base font-bold">{c('Agrega más', 'Add more', '再加点别的')}</h2>
-                            {categories.length > 1 && <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">{['all', ...categories].map(id => <ChoiceChip key={id} selected={category === id} onClick={() => setCategory(id)} className="flex-shrink-0">{id === 'all' ? c('Todo', 'All', '全部') : wholesaleCategoryName(id, language)}</ChoiceChip>)}</div>}
-                            <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4 md:gap-x-5">
-                                {others.map(p => (
-                                    <li key={p.id} className="min-w-0">
-                                        <button type="button" onClick={() => setOpen(p)} className="block w-full rounded-[20px] text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
-                                            {picture(p, `block aspect-square w-full rounded-[20px] ${p.in_stock ? '' : 'opacity-50 grayscale'}`)}
-                                            <span className="mt-2 block text-base font-bold">{money(p.tiers[0].price)} <span className="text-[13px] font-medium text-gray-500">{c('c/u', 'each', '/件')}</span></span>
-                                            <span className="line-clamp-2 text-sm leading-[19px]">{nameOf(p)}</span>
-                                            <span className="block text-[13px] text-gray-500">{p.in_stock ? c(`Desde ${minimum(p)} piezas`, `From ${minimum(p)} pieces`, `${minimum(p)} 件起`) : c('Agotado', 'Out of stock', '缺货')}</span>
-                                        </button>
-                                        {p.in_stock && <Button size="sm" variant="subtle" block className="mt-2" onClick={() => setPieces(p, minimum(p))}>{c('Agregar', 'Add', '加入')}</Button>}
-                                    </li>
-                                ))}
-                            </ul>
+                    {(others.length > 0 || narrowed) && (
+                        <section className="mt-10">
+                            {kinds.length > 0 || sizes.length > 0 || categories.length > 1 ? (
+                                <Sentence
+                                    as="h2"
+                                    size="sm"
+                                    words={shelf}
+                                    render={w => {
+                                        const cat = categories.length > 1, kind = kinds.length > 0, size = sizes.length > 0;
+                                        if (language === 'zh') return <>再加点{cat && <>{w('category')}里的</>}{kind ? w('kind') : '别的'}{size && <>，{w('size')}</>}。</>;
+                                        if (language === 'en') return <>Add more{kind && <> {w('kind')}</>}{size && <>, {w('size')}</>}{cat && <>, from {w('category')}</>}.</>;
+                                        return <>Agrega más{kind && <> {w('kind')}</>}{size && <>, {w('size')}</>}{cat && <>, en {w('category')}</>}.</>;
+                                    }}
+                                />
+                            ) : <h2 className="text-base font-bold">{c('Agrega más', 'Add more', '再加点别的')}</h2>}
+                            {products.length > SMALL && (
+                                <label className="relative mt-3 block">
+                                    <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+                                    <input type="search" enterKeyHint="search" maxLength={60} value={by.text} onChange={e => look({ text: e.target.value })} placeholder={c('Busca en el catálogo', 'Search the catalogue', '在目录里搜索')} aria-label={c('Busca en el catálogo', 'Search the catalogue', '在目录里搜索')} className={`${inputClass} !rounded-full !pl-11`} />
+                                </label>
+                            )}
+                            {others.length === 0 ? (
+                                <div className="mt-5">
+                                    <p className="text-[15px] leading-[22px]">{c('No tengo nada así en el catálogo.', 'There is nothing like that in the catalogue.', '目录里没有这样的商品。')}</p>
+                                    <Button size="sm" variant="secondary" className="mt-3" onClick={() => look(EVERYTHING)}>{c('Ver todo', 'See everything', '看全部')}</Button>
+                                </div>
+                            ) : (
+                                <ul className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4 md:gap-x-5">
+                                    {others.slice(0, shown).map(({ key, products: [p, ...more] }) => (
+                                        <li key={key} className="flex min-w-0 flex-col">
+                                            <button type="button" onClick={() => setOpen(p)} className="block w-full rounded-[20px] text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+                                                <ProductPicture product={p} className={`block aspect-square w-full rounded-[20px] ${p.in_stock ? '' : 'opacity-50 grayscale'}`} />
+                                                <span className="mt-2 block text-base font-bold">{more.length > 0 && <span className="text-[13px] font-medium text-gray-500">{c('desde ', 'from ', '')}</span>}{money(p.tiers[0].price)} <span className="text-[13px] font-medium text-gray-500">{more.length > 0 ? c('c/u', 'each', '/件起') : c('c/u', 'each', '/件')}</span></span>
+                                                <span className="line-clamp-2 text-sm leading-[19px]">{name(p)}</span>
+                                                <span className="block text-[13px] text-gray-500">{!p.in_stock ? c('Agotado', 'Out of stock', '缺货') : [c(`Desde ${minimum(p)} piezas`, `From ${minimum(p)} pieces`, `${minimum(p)} 件起`), more.length > 0 ? c(`${more.length + 1} tamaños`, `${more.length + 1} sizes`, `${more.length + 1} 种尺寸`) : ''].filter(Boolean).join(' · ')}</span>
+                                            </button>
+                                            {p.in_stock && <Button size="sm" variant="subtle" block className="mt-auto translate-y-2" onClick={() => (more.length > 0 ? setOpen(p) : setPieces(p, minimum(p)))}>{more.length > 0 ? c('Elegir tamaño', 'Choose a size', '选尺寸') : c('Agregar', 'Add', '加入')}</Button>}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            {others.length > shown && <Button variant="secondary" className="mt-9" onClick={() => setShown(n => n + PAGE)}>{c(`Ver más (${others.length - shown})`, `Show more (${others.length - shown})`, `再看 ${others.length - shown} 款`)}</Button>}
                         </section>
                     )}
                 </>
@@ -251,25 +296,22 @@ export const WholesalePage: React.FC = () => {
                 </div>
             </div>
 
-            <Sheet open={!!open} onClose={() => setOpen(null)} variant="bottom" size="md" title={open ? nameOf(open) : ''} closeLabel={t('modal.close')}
+            <Sheet open={!!open} onClose={() => setOpen(null)} variant="bottom" size="md" title={open ? name(open) : ''} closeLabel={t('modal.close')}
                 footer={open && open.in_stock ? (
                     order[open.id]
-                        ? <div className="flex items-center justify-between gap-3"><Stepper product={open} pieces={order[open.id]} name={nameOf(open)} onChange={n => setPieces(open, n)} /><span className="text-lg font-bold">{money(lineTotal(open, order[open.id]))}</span></div>
+                        ? <div className="flex items-center justify-between gap-3"><Stepper product={open} pieces={order[open.id]} name={name(open)} onChange={n => setPieces(open, n)} /><span className="text-lg font-bold">{money(lineTotal(open, order[open.id]))}</span></div>
                         : <Button block size="lg" onClick={() => { setPieces(open, minimum(open)); setOpen(null); }}>{c(`Agregar ${minimum(open)} piezas`, `Add ${minimum(open)} pieces`, `加入 ${minimum(open)} 件`)}</Button>
                 ) : undefined}
             >
                 {open && (
                     <div className="pb-5">
-                        {open.images.length > 0 && <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-2 overflow-x-auto px-5">{open.images.map(src => <img key={src} src={getOptimizedImageUrl(src, 'medium')} alt="" className="h-64 w-full flex-shrink-0 snap-center rounded-3xl bg-gray-100 object-contain" />)}</div>}
-                        {open.description_es && <p className="mt-4 whitespace-pre-wrap text-[15px] leading-[23px]">{open.description_es}</p>}
-                        <table className="mt-4 w-full text-[15px]">
-                            <thead><tr className="text-left text-[13px] text-gray-500"><th className="pb-1.5 font-medium">{c('Piezas', 'Pieces', '数量')}</th><th className="pb-1.5 text-right font-medium">{c('Precio c/u', 'Price each', '单价')}</th></tr></thead>
-                            <tbody>{open.tiers.map((tier, i) => <tr key={tier.min} className="border-t border-gray-200"><td className="py-2.5">{open.tiers[i + 1] ? `${tier.min} – ${open.tiers[i + 1].min - 1}` : c(`${tier.min} o más`, `${tier.min} or more`, `${tier.min} 件以上`)}</td><td className="py-2.5 text-right font-bold">{money(tier.price)}</td></tr>)}</tbody>
-                        </table>
-                        <p className="mt-3 text-[13px] text-gray-500">{[open.code, open.box_units ? c(`Caja de ${open.box_units}`, `Box of ${open.box_units}`, `每箱 ${open.box_units} 件`) : '', open.box_weight_kg ? `${open.box_weight_kg} kg` : '', open.in_stock ? '' : c('Agotado', 'Out of stock', '缺货')].filter(Boolean).join(' · ')}</p>
+                        <ProductPhotos product={open} className="-mx-5 px-5" />
+                        <ProductFacts product={open} sizes={sizesOf(products, open)} onSize={setOpen} />
+                        <Button size="sm" variant="secondary" className="mt-4" icon={<Share2 size={16} />} onClick={() => setSharing({ path: wholesalePath(open.code), text: `${name(open)} · ${money(open.tiers[0].price)} ${c('c/u de mayoreo', 'each, wholesale', '/件（批发）')}` })}>{t('product.share')}</Button>
                     </div>
                 )}
             </Sheet>
+            <ShareSheet open={!!sharing} onClose={() => setSharing(null)} path={sharing?.path ?? ''} text={sharing?.text ?? ''} />
         </main>
     );
 };

@@ -1,4 +1,5 @@
 import type { PriceTier } from './shops.js';
+import { KINDS, kindsOf, sizeOf } from './wholesaleKinds.js';
 
 /** Order arithmetic of Mayoreo, shared by the web page and the ChatGPT tools so both quote the same. */
 
@@ -22,7 +23,8 @@ export type Order = Record<string, number>;
 /** One line of a list as a link carries it. */
 export interface ListItem { code: string; pieces: number }
 
-const MAX_LINES = 8;
+/** Products in a proposal: enough variety for a small shop, still read at a glance. */
+export const MAX_LINES = 12;
 /** Products in one list, by link or by ChatGPT. */
 export const MAX_ITEMS = 40;
 
@@ -78,10 +80,13 @@ export const listOf = (products: WholesaleProduct[], order: Order): string =>
 export const orderTotal = (products: WholesaleProduct[], order: Order): number =>
     Math.round(products.reduce((sum, p) => sum + (order[p.id] ? lineTotal(p, order[p.id]) : 0), 0) * 100) / 100;
 
+/** Shipping of a wholesale order; the real amount is confirmed before anybody pays. */
+export const WHOLESALE_SHIPPING = { fromMxn: 300, parcelKg: 25 } as const;
+
 /**
  * A first order for a shop and a budget: as many different products as fit at their minimum (the
- * cheapest to start with first, mixing categories), then one more step for whichever has least
- * money in it, for as long as the budget allows.
+ * cheapest to start with first, mixing categories, then sizes and motifs), then one more step for
+ * whichever has least money in it, for as long as the budget allows.
  */
 export const buildOrder = (products: WholesaleProduct[], shop: string, budget: number): Order => {
     const available = products.filter(p => p.in_stock && p.tiers.length > 0);
@@ -91,16 +96,27 @@ export const buildOrder = (products: WholesaleProduct[], shop: string, budget: n
 
     const order: Order = {};
     let spent = 0;
-    const used = new Map<string, number>();
+    // Very large and odd sizes wait until every everyday size is in twice.
+    const used = new Map<string, number>([['size:extra', 2], ['size:', 2]]);
+    const traits = new Map(queue.map(p => [p.id, { category: p.category, size: `size:${sizeOf(p.title_es) ?? ''}`, motif: `motif:${kindsOf(p.title_es)[0] ?? ''}` }]));
+    /** How much of the same is in the order already: the category weighs most, then size and motif alike. */
+    const repeats = (p: WholesaleProduct) => {
+        const t = traits.get(p.id)!;
+        return (used.get(t.category) ?? 0) * 1000 + (used.get(t.size) ?? 0) + (used.get(t.motif) ?? 0);
+    };
+    // Between equals the motif listed first goes first (birthdays before plain ones), then the cheaper one.
+    const rank = new Map(KINDS.map((k, i) => [`motif:${k.id}`, i]));
+    const place = (p: WholesaleProduct) => rank.get(traits.get(p.id)!.motif) ?? KINDS.length;
+    queue.sort((a, b) => place(a) - place(b));
     while (queue.length > 0 && Object.keys(order).length < MAX_LINES) {
         const affordable = queue.filter(p => spent + entry(p) <= budget);
         if (affordable.length === 0) break;
-        const fewest = Math.min(...affordable.map(p => used.get(p.category) ?? 0));
-        const pick = affordable.find(p => (used.get(p.category) ?? 0) === fewest)!;
+        const fewest = Math.min(...affordable.map(repeats));
+        const pick = affordable.find(p => repeats(p) === fewest)!;
         queue.splice(queue.indexOf(pick), 1);
         order[pick.id] = minimum(pick);
         spent += entry(pick);
-        used.set(pick.category, fewest + 1);
+        for (const t of Object.values(traits.get(pick.id)!)) used.set(t, (used.get(t) ?? 0) + 1);
     }
 
     const chosen = products.filter(p => order[p.id]);

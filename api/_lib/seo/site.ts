@@ -15,6 +15,8 @@ export const OG_IMAGE = `${BASE_URL}/og-image.png`;
 export const HOW_IT_WORKS_PATH = '/como-funciona';
 export const WHOLESALE_PATH = '/mayoreo';
 export const WHOLESALE_WHATSAPP = '525545854886';
+/** Every wholesale product has its own page. */
+export const wholesalePath = (code: string) => `${WHOLESALE_PATH}/${encodeURIComponent(code)}`;
 
 export const htmlLangFor = (lang: SeoLang) => (lang === 'zh' ? 'zh-CN' : lang === 'en' ? 'en' : 'es-MX');
 export const ogLocaleFor = (lang: SeoLang) => (lang === 'zh' ? 'zh_CN' : lang === 'en' ? 'en_US' : 'es_MX');

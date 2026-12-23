@@ -50,6 +50,17 @@
             "destination": "/api/prerender?path=/mayoreo"
         },
         {
+            "source": "/mayoreo/:code",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot).*"
+                }
+            ],
+            "destination": "/api/prerender?path=/mayoreo/:code"
+        },
+        {
             "source": "/buy/:category/in/:city",
             "has": [
                 {

@@ -1,7 +1,9 @@
 import { lineTotal, listOf, minimum, orderTotal, stepOf, unitPrice, type Order, type WholesaleProduct } from '../../../api/_lib/domain/wholesaleOrder';
-import { BASE_URL, WHOLESALE_PATH } from '../../../api/_lib/seo/site';
+import { BASE_URL, WHOLESALE_PATH, wholesalePath } from '../../../api/_lib/seo/site';
 
-export { buildOrder, lineTotal, listOf, minimum, nextTier, orderFromList, orderTotal, readList, stepOf, unitPrice } from '../../../api/_lib/domain/wholesaleOrder';
+export { wholesalePath };
+
+export { WHOLESALE_SHIPPING, buildOrder, lineTotal, listOf, minimum, nextTier, orderFromList, orderTotal, readList, stepOf, unitPrice } from '../../../api/_lib/domain/wholesaleOrder';
 export type { Order, WholesaleProduct } from '../../../api/_lib/domain/wholesaleOrder';
 
 export const WHATSAPP = '525545854886';
@@ -13,9 +15,11 @@ export const changePieces = (p: WholesaleProduct, pieces: number, direction: 1 |
     return less < minimum(p) ? 0 : less;
 };
 
-/** Opens this very list on any phone, with photos and today's prices. */
-export const listLink = (products: WholesaleProduct[], order: Order, shop?: string): string =>
-    `${BASE_URL}${WHOLESALE_PATH}?${shop ? `tienda=${shop}&` : ''}lista=${listOf(products, order)}`;
+/** The address of this very list, without the domain. */
+export const listPath = (products: WholesaleProduct[], order: Order, shop?: string): string =>
+    `${WHOLESALE_PATH}?${shop ? `tienda=${shop}&` : ''}lista=${listOf(products, order)}`;
+/** Opens it on any phone, with photos and today's prices. */
+export const listLink = (products: WholesaleProduct[], order: Order, shop?: string): string => `${BASE_URL}${listPath(products, order, shop)}`;
 
 /** A message with every line of a long list would not fit in a link to WhatsApp; the list link has them all. */
 const LINES_IN_MESSAGE = 15;

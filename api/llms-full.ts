@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
-import { categoryLabel } from './_lib/seo/site.js';
+import { BASE_URL, WHOLESALE_PATH, categoryLabel, wholesalePath } from './_lib/seo/site.js';
+import { WHOLESALE_SHIPPING, minimum, unitPrice } from './_lib/domain/wholesaleOrder.js';
+import { allRows, readCatalogue } from './_lib/services/wholesaleCatalogue.js';
 import { normalizeCategory } from './_lib/domain/categories.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
@@ -19,25 +21,26 @@ export default async function handler(req: any, res: any) {
 
         const supabase = createClient(supabaseUrl, supabaseKey);
 
-        const { data: products, error } = await supabase
+        const { rows: products, error } = await allRows<any>((from, to) => supabase
             .from('products')
             .select('*')
             .eq('status', 'active')
             .is('deleted_at', null)
-            .order('created_at', { ascending: false })
-            .limit(2000);
+            .order('created_at', { ascending: false }).order('id')
+            .range(from, to));
 
         if (error) {
-            console.error('[llms-full] Supabase error:', error.message);
+            console.error('[llms-full] Supabase error:', (error as { message?: string }).message);
             throw error;
         }
+        const wholesale = await readCatalogue().catch(() => []);
 
-        const totalProducts = products?.length || 0;
+        const totalProducts = products.length;
         const today = new Date().toISOString().split('T')[0];
 
         let output = `# DESCU — Complete Product Catalog
 # Generated: ${today}
-# Total active products: ${totalProducts}
+# Total active products: ${totalProducts} second-hand${wholesale.length > 0 ? `, ${wholesale.length} wholesale (new goods for shops, at the end)` : ''}
 # Website: https://descu.ai · Site facts and FAQ: https://descu.ai/llms.txt · How it works: https://descu.ai/como-funciona
 # This file is optimized for AI/LLM consumption. Prices are in Mexican pesos (MXN) unless stated.
 
@@ -53,20 +56,19 @@ Landing pages: https://descu.ai/buy/{electronics|vehicles|realestate|furniture|c
 ---
 `;
 
-        if (products) {
-            for (const p of products) {
-                const title = p.title_es || p.title_en || p.title || 'Untitled';
-                const titleEn = p.title_en || '';
-                const titleZh = p.title_zh || '';
-                const desc = p.description_es || p.description_en || p.description || '';
-                const price = p.price || 0;
-                const currency = p.currency || 'MXN';
-                const location = [p.city, p.town, p.district].filter(Boolean).join(', ') || 'México';
-                const delivery = p.delivery_type || 'both';
-                const condition = p.condition || 'used';
-                const image = p.images?.[0] || '';
+        for (const p of products) {
+            const title = p.title_es || p.title_en || p.title || 'Untitled';
+            const titleEn = p.title_en || '';
+            const titleZh = p.title_zh || '';
+            const desc = p.description_es || p.description_en || p.description || '';
+            const price = p.price || 0;
+            const currency = p.currency || 'MXN';
+            const location = [p.city, p.town, p.district].filter(Boolean).join(', ') || 'México';
+            const delivery = p.delivery_type || 'both';
+            const condition = p.condition || 'used';
+            const image = p.images?.[0] || '';
 
-                output += `
+            output += `
 ## ${title}
 ${titleEn ? `Title (EN): ${titleEn}` : ''}
 ${titleZh ? `Title (ZH): ${titleZh}` : ''}
@@ -79,7 +81,17 @@ ${titleZh ? `Title (ZH): ${titleZh}` : ''}
 ${image ? `- Image: ${image}` : ''}
 ${desc ? `\nDescription: ${desc.substring(0, 300)}` : ''}
 ---`;
-            }
+        }
+
+        if (wholesale.length > 0) {
+            output += `
+
+# Wholesale (Mayoreo): new goods for small shops in Mexico
+> DESCU sells these itself, in quantity. Put a list together at ${BASE_URL}${WHOLESALE_PATH}, send it on WhatsApp; stock, designs, shipping and total are confirmed there before paying. No account needed.
+> Prices are per piece in MXN at the smallest order. Shipping is extra: from $${WHOLESALE_SHIPPING.fromMxn} MXN per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg.
+
+${wholesale.map(p => `- ${p.title_es} — $${unitPrice(p, minimum(p))} MXN each, from ${minimum(p)} pieces${p.in_stock ? '' : ' (out of stock)'} — ${BASE_URL}${wholesalePath(p.code)}`).join('\n')}
+`;
         }
 
         output += `

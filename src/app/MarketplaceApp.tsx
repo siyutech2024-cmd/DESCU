@@ -41,6 +41,7 @@ const SavedPage = React.lazy(() => import('@/pages/SavedPage'));
 const UserProfilePage = React.lazy(() => import('@/pages/UserProfilePage').then(m => ({ default: m.UserProfilePage })));
 const NotificationsPage = React.lazy(() => import('@/pages/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
 const WholesalePage = React.lazy(() => import('@/pages/WholesalePage').then(m => ({ default: m.WholesalePage })));
+const WholesaleProductPage = React.lazy(() => import('@/pages/WholesaleProductPage').then(m => ({ default: m.WholesaleProductPage })));
 const HowItWorksPage = React.lazy(() => import('@/pages/HowItWorksPage').then(m => ({ default: m.HowItWorksPage })));
 const PrivacyPolicyPage = React.lazy(() => import('@/pages/PrivacyPolicyPage'));
 const DeleteAccountPage = React.lazy(() => import('@/pages/DeleteAccountPage').then(m => ({ default: m.DeleteAccountPage })));
@@ -233,6 +234,7 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/user/:id" element={<UserProfilePage currentUserId={user?.id} />} />
                         <Route path="/notifications" element={<NotificationsPage />} />
                         <Route path="/mayoreo" element={<WholesalePage />} />
+                        <Route path="/mayoreo/:code" element={<WholesaleProductPage />} />
                         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
                         <Route path="/eliminar-cuenta" element={<DeleteAccountPage />} />
                         <Route path="/delete-account" element={<Navigate to="/eliminar-cuenta" replace />} />
