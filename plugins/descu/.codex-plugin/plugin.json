@@ -35,8 +35,8 @@
     "termsOfServiceURL": "https://descu.ai/plugin/terms.html",
     "defaultPrompt": [
       "Find backpacks for up to 200 MXN on DESCU.",
-      "Compare the wireless headphones for sale on DESCU.",
-      "Show the lamps nearest to central Mexico City on DESCU."
+      "Compare the solar lamps for sale on DESCU.",
+      "Suggest a backpack and a pencil case on DESCU for 200 MXN."
     ],
     "brandColor": "#DB2777",
     "composerIcon": "./assets/logo.png",
@@ -61,9 +61,9 @@
             },
             {
               "description": "Compare several listings",
-              "prompt": "Compare the wireless headphones on DESCU by price and by what each seller says.",
+              "prompt": "Compare the solar lamps on DESCU by price and by what each seller says.",
               "tools_triggered": "search_listings, get_listing",
-              "expected_behavior": "Searches \"audífonos inalámbricos\", opens the best matches and compares price, city, delivery and the seller's description. Says when a seller gives no details instead of adding features. Links every listing."
+              "expected_behavior": "Searches \"lámpara solar\", opens the best matches and compares price, city, delivery and the seller's description. Says when a seller gives no details instead of adding features. Links every listing."
             },
             {
               "description": "Estimate distance from a city center",

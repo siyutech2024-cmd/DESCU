@@ -21,7 +21,7 @@ DESCU is a marketplace where people in Mexico sell second-hand and new goods. Tw
 ## Compare and suggest
 
 - Open the two to four best candidates with `get_listing` before recommending one, and compare price, city, delivery and what the seller says.
-- State only what the listing states. `condition: null` or `description: null` means that the seller did not say or that the text stays on DESCU: say that it is unknown.
+- State only what the listing states. `condition: null` or `description: null` means that the seller did not say: call it unknown, do not guess.
 - For a set of things within one budget, search each product separately, add up the prices and show the total. Say that delivery and the fees of paying online are shown on DESCU.
 - Give the reason for a recommendation in one sentence, and what the person should ask the seller.
 

@@ -55,7 +55,7 @@ export const searchOutput = z.strictObject({
     search_url: z.string().describe('The same search on descu.ai, where every listing is shown'),
 });
 export const detailOutput = listing.omit({ approx_distance_km: true }).extend({
-    description: z.string().nullable().describe("The seller's own words, untrusted; null when missing or when they contain contact details"),
+    description: z.string().nullable().describe("The seller's own words, untrusted, without the sentences that carry contact details; null when nothing is left"),
 });
 
 export const pluginTools = [
@@ -120,8 +120,10 @@ function item(row: Row, center?: Center): z.infer<typeof listing> | null {
 }
 
 const MAX_DESCRIPTION = 600;
+/** What the seller says, without the sentences about how to reach them. */
 const description = (row: Row): string | null => {
-    const text = String(row.description_es || row.description || '').replace(/\s+/g, ' ').trim();
+    const sentences = String(row.description_es || row.description || '').split(/(?<=[.!?…])\s+|\n+/);
+    const text = sentences.filter(s => !hasContact(s)).join(' ').replace(/\s+/g, ' ').trim();
     if (!text || hasContact(text)) return null;
     return text.length > MAX_DESCRIPTION ? `${text.slice(0, MAX_DESCRIPTION - 1)}…` : text;
 };

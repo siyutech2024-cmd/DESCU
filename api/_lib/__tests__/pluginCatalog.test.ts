@@ -127,13 +127,17 @@ test('direct IDs use the same eligibility checks and suppress upstream errors', 
     expect(JSON.stringify(await call('get_listing', { id }))).not.toContain('private details');
     quiet.mockRestore();
 });
-test('a description with contact details stays on DESCU, the listing itself may be shown', async () => {
-    for (const text of ['Mándame un WhatsApp o llámame', 'Llama al 55 1234 5678', 'test@example.com', 'Entrega en calle Morelos 23']) {
+test('sentences with contact details stay on DESCU, the rest of the description is shown', async () => {
+    for (const text of ['Mándame un WhatsApp o llámame.', 'Llama al 55 1234 5678', 'Escribe a test@example.com', 'Entrega en calle Morelos 23']) {
         row({ ...item, description: text });
+        expect((await call('get_listing', { id })).result.structuredContent).toMatchObject({ id, description: null });
+        row({ ...item, description: `Tiene dos bolsas. ${text}\n¡Casi nueva!` });
         const r = await call('get_listing', { id });
-        expect(r.result.structuredContent).toMatchObject({ id, description: null });
+        expect(r.result.structuredContent.description).toBe('Tiene dos bolsas. ¡Casi nueva!');
         expect(JSON.stringify(r)).not.toContain(text);
     }
+    row({ ...item, description: 'Dos bolsas. Marca 55 1234. 5678' });
+    expect((await call('get_listing', { id })).result.structuredContent.description).toBeNull();
     expect(hasContact('Soporte de teléfono para bicicleta. Incluye instrucciones, 22 x 18 x 30 cm.')).toBe(false);
 });
 test.each(['Audífonos inalámbricos F9', 'Bicicleta de montaña', 'Lámpara de calle con sensor', 'Soporte de teléfono para bicicleta', 'Set de Rotuladores de Alcohol Touch', 'Reloj digital de pared', 'Mochila táctica negra', 'Muñeca Bebé Rosa', 'Monitor LED 24 pulgadas'])(
