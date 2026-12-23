@@ -367,8 +367,18 @@ export const adminApi = {
         return apiRequest(`/api/admin/user-reports/${id}`, { method: 'PATCH', body: JSON.stringify({ status, note }) });
     },
 
-    getWholesale: async () => {
-        return apiRequest<{ ready: boolean; products: AdminTypes.WholesaleProduct[] }>('/api/admin/mayoreo/products');
+    getWholesale: async (ask: AdminTypes.WholesaleAsk, page = 1) => {
+        const by = new URLSearchParams(Object.entries({ ...ask, page: String(page) }).filter(([, v]) => v !== undefined) as [string, string][]);
+        return apiRequest<AdminTypes.WholesaleStock>(`/api/admin/mayoreo/products?${by}`);
+    },
+    getWholesaleByCode: async (codes: string[]) => {
+        return apiRequest<{ ready: boolean; products: AdminTypes.WholesaleProduct[] }>(`/api/admin/mayoreo/products?codes=${encodeURIComponent(codes.join(','))}`);
+    },
+    findKnownWholesale: async (refs: string[]) => {
+        return apiRequest<{ found: AdminTypes.KnownWholesale[] }>('/api/admin/mayoreo/known', { method: 'POST', body: JSON.stringify({ refs }) });
+    },
+    sortWholesale: async () => {
+        return apiRequest<{ changed: number; left: number }>('/api/admin/mayoreo/sort', { method: 'POST', body: '{}' });
     },
 
     saveWholesale: async (id: string | null, input: AdminTypes.WholesaleInput) => {
@@ -378,19 +388,20 @@ export const adminApi = {
         });
     },
 
-    switchWholesale: async (id: string, change: { in_stock?: boolean; status?: 'active' | 'hidden' }) => {
+    switchWholesale: async (id: string, change: AdminTypes.WholesaleChange) => {
         return apiRequest<AdminTypes.WholesaleProduct>(`/api/admin/mayoreo/products/${id}`, {
             method: 'PATCH',
             body: JSON.stringify(change),
         });
     },
 
-    switchManyWholesale: async (ids: string[], change: { in_stock?: boolean; status?: 'active' | 'hidden' }) => {
-        return apiRequest<{ changed: number }>('/api/admin/mayoreo/products', { method: 'PATCH', body: JSON.stringify({ ids, ...change }) });
+    /** The same change for everything these filters show; `count` is how many that were on the screen. */
+    changeAllWholesale: async (where: AdminTypes.WholesaleAsk, count: number, change: AdminTypes.WholesaleChange) => {
+        return apiRequest<{ changed: number }>('/api/admin/mayoreo/products', { method: 'PATCH', body: JSON.stringify({ where, count, ...change }) });
     },
 
     importWholesale: async (products: AdminTypes.WholesaleInput[]) => {
-        return apiRequest<{ products: AdminTypes.WholesaleProduct[] }>('/api/admin/mayoreo/import', { method: 'POST', body: JSON.stringify({ products }) });
+        return apiRequest<{ products: AdminTypes.WholesaleProduct[]; known: string[] }>('/api/admin/mayoreo/import', { method: 'POST', body: JSON.stringify({ products }) });
     },
 
     getWholesaleOrders: async () => {

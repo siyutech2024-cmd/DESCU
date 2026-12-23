@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { noteSource } from './lib/cameFrom';
 import './index.css';
 
 /** 30 秒内最多刷新一次；断网时不刷新，否则页面会变成浏览器的报错页。 */
@@ -31,6 +32,8 @@ window.addEventListener('unhandledrejection', (e) => {
     reloadOnce();
   }
 });
+
+noteSource();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

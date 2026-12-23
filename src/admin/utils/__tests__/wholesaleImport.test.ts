@@ -1,8 +1,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { unzip } from '../unzip';
-import { inParallel, known, readImport } from '../wholesaleImport';
+import { inParallel, joinFiles, readImport } from '../wholesaleImport';
 import { WholesaleInputSchema } from '../../../../api/_lib/domain/wholesale';
-import type { WholesaleProduct } from '../../types/admin';
 
 const row = (id: string, form: object = {}) => ({ local_id: id, image_file: `图片/候选/${id}.jpg`, form: { title_es: `Bolsa ${id}`, tiers: [{ min: 12, price: 9 }], step: 12, category: 'papeleria', shops: ['regalos', 'x'], images: [], note_zh: `WH-11 | ${id} | 货号`, ...form } });
 
@@ -21,10 +20,23 @@ test('says which rows cannot be used and why', () => {
     expect(refused).toEqual([{ ref: 'A', why: '编号重复' }, { ref: 'B', why: '没有西语名称' }, { ref: 'C', why: '批发价不完整' }, { ref: 'D', why: '阶梯价不对' }, { ref: '第 6 条', why: '没有编号' }, { ref: '第 7 条', why: '格式不对' }]);
     for (const bad of ['{', '{}', '[]', '{"products":[]}']) expect(() => readImport(bad)).toThrow();
 });
-test('recognises what is in the catalogue already by its number, not by a part of it', () => {
-    const { items } = readImport(JSON.stringify([row('A-0087'), row('A-00878')]));
-    const found = known(items, [{ id: '1', note_zh: 'Bodega 1 | A-00878 | nota' } as WholesaleProduct]);
-    expect([...found].map(([ref, p]) => [ref, p.id])).toEqual([['A-00878', '1']]);
+test('files each product under its group and warehouse', () => {
+    const read = (form: object, raw: object = {}) => readImport(JSON.stringify([{ ...row('A', form), ...raw }])).items[0].input;
+    expect(read({ title_es: 'Globo metálico', depot: 'WH-07' })).toMatchObject({ grp: 'globos', depot: '7', ref: 'A' });
+    expect(read({ title_es: 'Sw071', supplier_category: '发饰' })).toMatchObject({ grp: 'para-el-cabello', depot: '11' }); // the warehouse is in the note
+    expect(read({ title_es: 'Sw071', note_zh: '' })).toMatchObject({ grp: null, depot: null });
+    expect(read({ title_es: 'Globo', grp: 'velas-de-pastel' })).toMatchObject({ grp: 'velas-de-pastel' });
+});
+test('leaves out what nobody may sell and hides what carries somebody else’s brand', () => {
+    const { items, refused } = readImport(JSON.stringify([row('A', { title_es: 'Vapeador desechable' }), row('B', { title_es: 'Mochila de Stitch' }), row('C')]));
+    expect(refused).toEqual([{ ref: 'A', why: expect.stringContaining('不能卖') }]);
+    expect(items.map(i => [i.ref, i.input.status, !!i.doubt])).toEqual([['B', 'hidden', true], ['C', 'active', false]]);
+});
+test('several files make one, and a later one corrects an earlier one', () => {
+    const file = (...rows: object[]) => readImport(JSON.stringify(rows));
+    const both = joinFiles(joinFiles(null, file(row('A'), row('B', { title_es: '' }))), file(row('B'), row('A', { title_es: 'Bolsa nueva' })));
+    expect(both.items.map(i => [i.ref, i.input.title_es])).toEqual([['A', 'Bolsa nueva'], ['B', 'Bolsa B']]);
+    expect(both.refused).toEqual([]);
 });
 test('works on a few at a time and can be stopped', async () => {
     let busy = 0, most = 0;

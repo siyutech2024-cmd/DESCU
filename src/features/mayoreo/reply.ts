@@ -1,9 +1,10 @@
 import type { WholesaleOrder, WholesaleProduct } from '@/admin/types/admin';
+import { amount } from '../../../api/_lib/domain/wholesaleOrder';
 import { goodsTotal, type OrderLine } from '../../../api/_lib/domain/wholesaleOrders';
 
 /** Texts for a wholesale order, to paste: the answer for the customer and the buying list for the supplier. */
 
-const pesos = (n: number) => `MX$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+const pesos = (n: number) => `MX$${amount(n)}`;
 const nameIn = (l: OrderLine, language: WholesaleOrder['language']) => (language === 'zh' && l.title_zh) || l.title_es;
 
 /** What the customer pays: the goods that are there, and shipping once it is known. */

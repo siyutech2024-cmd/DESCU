@@ -1,0 +1,292 @@
+process.env.SUPABASE_URL = 'https://test.supabase.co';
+process.env.SUPABASE_ANON_KEY = 'test-key';
+
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { db, resetDb } from './helpers/fakeSupabase';
+import { wholesaleGoods } from './helpers/wholesaleGoods';
+
+jest.mock('@supabase/supabase-js', () => ({ createClient: () => require('./helpers/fakeSupabase').fakeSupabase }));
+
+import feed from '../../feed';
+import llms from '../../llms-full';
+import prerender from '../../prerender';
+import rss from '../../rss';
+import sitemap from '../../sitemap';
+import { ALL_CATEGORIES } from '../domain/wholesaleGroups';
+import { sendText } from '../lib/bigAnswer';
+import { escapeXml } from '../seo/html';
+import { SEO_LANGS } from '../seo/site';
+import { readVerification, verificationTags } from '../seo/verification';
+import { categoryText, homeText, pesos, slugTitle } from '../seo/wholesaleText';
+
+/** Calls a function the way Vercel does. */
+const ask = async (handler: (req: any, res: any) => unknown, query: Record<string, unknown> = {}) => {
+    const out = { status: 200, body: '' as any, headers: {} as Record<string, string> };
+    const res: any = { setHeader: (k: string, v: string) => { out.headers[k.toLowerCase()] = v; }, status: (n: number) => { out.status = n; return res; }, send: (b: any) => { out.body = b; return res; } };
+    await handler({ query }, res);
+    return out;
+};
+const page = (path: string, more: Record<string, unknown> = {}) => ask(prerender, { path, ...more });
+const graph = (html: string): any[] => JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1])['@graph'];
+const node = (html: string, type: string) => graph(html).find(x => x['@type'] === type);
+const title = (html: string) => html.match(/<title>(.*?)<\/title>/)![1];
+
+const INTERNAL = /floor_price|note_zh|proveedor|created_by/;
+const bag = (n: number, name: string, price: number, over = {}) => ({
+    ...wholesaleGoods()[11], id: `bag-${n}`, code: `M-${String(100 + n).padStart(4, '0')}`, title_es: `Bolsa de regalo ${name}`, title_zh: `礼品袋 ${n}`, tiers: [{ min: 12, price }], step: 12,
+    images: [`https://img/${n}.jpg`], created_at: `2026-12-${String(10 + n).padStart(2, '0')}T00:00:00Z`, ...over,
+});
+const listing = (id: string, over = {}) => ({
+    id, title: 'Mochila escolar', title_es: 'Mochila escolar', title_en: 'School backpack', title_zh: '书包', description: 'Como nueva', price: 250, currency: 'MXN', country: 'MX', images: [`https://img/${id}.jpg`], category: 'Clothing', status: 'active',
+    deleted_at: null, city: 'Zapopan', town: null, location_display_name: 'Zapopan, Jalisco', condition: 'used', created_at: '2026-08-01T00:00:00Z', updated_at: '2026-12-20T00:00:00Z', listed_at: '2026-08-02T00:00:00Z', ...over,
+});
+beforeEach(() => resetDb({
+    products: [listing('p-1'), listing('sold-1', { status: 'sold' }), listing('gone-1', { deleted_at: '2026-08-05T00:00:00Z' }), listing('pending-1', { status: 'pending_review' })],
+    wholesale_products: [...wholesaleGoods().slice(0, 11).map(p => ({ ...p, images: [`https://img/${p.code}.jpg`] })), bag(1, 'chica · Unicornios · 18 × 23 × 10 cm', 9), bag(2, 'grande · Unicornios · 30 × 42 × 12 cm', 15), bag(3, 'chica · Rayas · 18 × 23 × 10 cm', 9, { status: 'hidden' })],
+}));
+
+describe('pages of wholesale categories', () => {
+    it('say what there is today, with prices, the way on and questions', async () => {
+        const { status, body, headers } = await page('/mayoreo/c/regalos');
+        expect(status).toBe(200);
+        expect(headers['cache-control']).toContain('s-maxage');
+        expect(title(body)).toBe('Bolsas y envolturas de regalo al mayoreo, desde $9 MXN | DESCU');
+        expect(body).toContain('<link rel="canonical" href="https://descu.ai/mayoreo/c/regalos" />');
+        expect(body).toContain('hreflang="zh" href="https://descu.ai/mayoreo/c/regalos?lang=zh"');
+        // Two sizes of one design are one style, both linked.
+        expect(body).toContain('>1 modelo<');
+        for (const code of ['M-0101', 'M-0102']) expect(body).toContain(`https://descu.ai/mayoreo/${code}"`);
+        expect(node(body, 'ItemList')).toMatchObject({ numberOfItems: 1, itemListElement: [{ position: 1, url: 'https://descu.ai/mayoreo/M-0101' }] });
+        expect(node(body, 'FAQPage').mainEntity.length).toBeGreaterThanOrEqual(3);
+        expect(node(body, 'BreadcrumbList').itemListElement.map((x: any) => x.name)).toEqual(['Inicio', 'Mayoreo', 'Bolsas y envolturas de regalo']);
+        expect(body).toContain('href="https://descu.ai/mayoreo/c/papeleria"');
+        expect(body).not.toMatch(INTERNAL);
+        expect(body).not.toContain('Rayas');
+    });
+    it('exist for a group, in three languages, and not for anything else', async () => {
+        expect(title((await page('/mayoreo/c/cables-y-cargadores')).body)).toContain('Cables y cargadores al mayoreo, desde $14 MXN');
+        expect(title((await page('/mayoreo/c/cables-y-cargadores', { lang: 'en' })).body)).toBe('Cables and chargers wholesale in Mexico, from $14 MXN | DESCU');
+        expect((await page('/mayoreo/c/cables-y-cargadores', { lang: 'zh' })).body).toContain('数据线充电器批发');
+        for (const path of ['/mayoreo/c/nada', '/mayoreo/c/', '/mayoreo/c/%3Cb%3E']) expect((await page(path)).status).toBe(404);
+        // A category waiting for goods stays reachable without being offered to search engines.
+        const empty = await page('/mayoreo/c/mascotas');
+        expect(empty.status).toBe(200);
+        expect(empty.body).toContain('content="noindex, follow"');
+    });
+    it('go on page after page, each reachable from the others', async () => {
+        db.wholesale_products = Array.from({ length: 60 }, (_, i) => bag(i, `chica · Diseño ${i} · 18 × 23 × 10 cm`, 9, { created_at: `2026-12-01T00:00:${String(i).padStart(2, '0')}Z` }));
+        const seen = new Set<string>();
+        for (const p of [1, 2, 3]) {
+            const { body } = await page('/mayoreo/c/bolsas-de-regalo', { p: String(p) });
+            node(body, 'ItemList').itemListElement.forEach((x: any) => seen.add(x.url));
+            expect(body).toContain(`<link rel="canonical" href="https://descu.ai/mayoreo/c/bolsas-de-regalo${p > 1 ? `?p=${p}` : ''}" />`);
+            expect(body).toContain('href="https://descu.ai/mayoreo/c/bolsas-de-regalo?p=3"');
+            if (p > 1) expect(title(body)).toContain(`(página ${p})`);
+        }
+        expect(seen.size).toBe(60);
+        expect((await page('/mayoreo/c/bolsas-de-regalo', { p: '4' })).status).toBe(404);
+        expect((await page('/mayoreo/c/bolsas-de-regalo', { p: '-2' })).status).toBe(404);
+    });
+    it('hang under the wholesale page and under the front page', async () => {
+        const home = (await page('/mayoreo')).body;
+        expect(title(home)).toBe('Productos al mayoreo para tiendas en México, desde $9 MXN | DESCU');
+        for (const slug of ['regalos', 'papeleria', 'electronica', 'cables-y-cargadores', 'cuadernos']) expect(home).toContain(`href="https://descu.ai/mayoreo/c/${slug}"`);
+        expect(node(home, 'Service').hasOfferCatalog.itemListElement.length).toBeGreaterThan(3);
+        const front = (await page('/')).body;
+        expect(front).toContain('href="https://descu.ai/mayoreo/c/regalos"');
+        db.wholesale_products = [];
+        expect((await page('/')).body).not.toContain('/mayoreo/c/');
+        // With one category the title says which.
+        expect(homeText([{ id: 'regalos', designs: 3 }], { designs: 3, from: 9, to: 15, least: 12 }, 'es').title).toBe('Bolsas y envolturas de regalo al mayoreo para tiendas en México, desde $9 MXN | DESCU');
+    });
+    it('every category and group has a name that stands alone in every language', () => {
+        for (const c of ALL_CATEGORIES) for (const id of new Set([c.id, ...c.groups.map(g => g.id)])) for (const lang of SEO_LANGS) {
+            expect(slugTitle(id, lang).length).toBeGreaterThan(1);
+            const t = categoryText(id, { designs: 5, from: 9, to: 9, least: 12 }, lang);
+            expect(`${t.title} ${t.desc} ${t.intro} ${t.faq.map(f => f.q + f.a).join(' ')}`).not.toMatch(/undefined|null|NaN|\$\{/);
+        }
+        expect([pesos(181.5), pesos(9), pesos(1250)]).toEqual(['$181.50 MXN', '$9 MXN', '$1,250 MXN']);
+    });
+});
+
+describe('a wholesale product', () => {
+    it('has a page of its own with the price of the smallest order', async () => {
+        const { status, body } = await page('/mayoreo/M-0001');
+        expect(status).toBe(200);
+        expect(body).toContain('<link rel="canonical" href="https://descu.ai/mayoreo/M-0001" />');
+        expect(body).toContain('content="index, follow');
+        expect(body).toContain('$18 MXN c/u');
+        expect(node(body, 'Product')).toMatchObject({
+            sku: 'M-0001', category: 'Cuadernos y libretas',
+            offers: { price: 432, priceCurrency: 'MXN', availability: 'https://schema.org/InStock', eligibleQuantity: { minValue: 24 }, priceSpecification: [{ price: 18 }, { price: 15 }], shippingDetails: { shippingRate: { value: 300 } } },
+        });
+        expect(body).toContain('href="https://descu.ai/mayoreo?lista=M-0001.24"');
+        expect(body).toContain('href="https://descu.ai/mayoreo/c/cuadernos"');
+        expect(body).not.toMatch(INTERNAL);
+        expect((await page('/mayoreo/m-0001', { lang: 'zh' })).body).toContain('起订');
+    });
+    it('names its other sizes and others of its kind', async () => {
+        db.wholesale_products.push(bag(4, 'chica · Flores · 18 × 23 × 10 cm', 9));
+        const { body } = await page('/mayoreo/M-0102');
+        const product = node(body, 'Product');
+        expect(product).toMatchObject({ size: '30 × 42 × 12 cm', isVariantOf: { '@type': 'ProductGroup', productGroupID: 'M-0101-G', name: 'Bolsas de regalo · Unicornios', hasVariant: [{ url: 'https://descu.ai/mayoreo/M-0101' }] } });
+        expect(body).toContain('href="https://descu.ai/mayoreo/M-0104"');
+    });
+    it('says when it is out of stock, and is gone when hidden or unknown', async () => {
+        const { body } = await page('/mayoreo/M-0006');
+        expect(node(body, 'Product').offers.availability).toBe('https://schema.org/OutOfStock');
+        for (const path of ['/mayoreo/M-0103', '/mayoreo/M-9999', '/mayoreo/algo']) expect((await page(path)).status).toBe(404);
+    });
+});
+
+describe('sitemap', () => {
+    const paths = (xml: string) => [...xml.matchAll(/<loc>https:\/\/descu\.ai([^<]*)<\/loc>/g)].map(m => m[1]);
+    it('names its parts with the day something changed in them', async () => {
+        const { body } = await ask(sitemap);
+        expect(paths(body)).toEqual(['/sitemap-paginas.xml', '/sitemap-articulos-1.xml', '/sitemap-mayoreo-1.xml']);
+        expect(body).toContain('<loc>https://descu.ai/sitemap-articulos-1.xml</loc><lastmod>2026-08-02</lastmod>'); // when it went on sale, not when somebody last looked at it
+        expect(body).toContain('<loc>https://descu.ai/sitemap-mayoreo-1.xml</loc><lastmod>2026-12-12</lastmod>');
+    });
+    it('has the fixed pages, the places and the wholesale categories that have goods', async () => {
+        const all = paths((await ask(sitemap, { part: 'paginas' })).body);
+        for (const path of ['/', '/como-funciona', '/mayoreo', '/buy/clothing/in/guadalajara', '/buy/clothing/in/mexico', '/buy/all/in/guadalajara', '/mayoreo/c/regalos', '/mayoreo/c/bolsas-de-regalo', '/mayoreo/c/cuadernos']) expect(all).toContain(path);
+        for (const path of ['/buy/books/in/mexico', '/buy/clothing/in/monterrey', '/mayoreo/c/mascotas']) expect(all).not.toContain(path);
+        expect(new Set(all).size).toBe(all.length);
+    });
+    it('has every listing and every wholesale product on sale, with picture and languages', async () => {
+        const listings = (await ask(sitemap, { part: 'articulos-1' })).body;
+        expect(paths(listings)).toEqual(['/product/p-1']);
+        expect(listings).toContain('<image:loc>https://img/p-1.jpg</image:loc>');
+        const goods = (await ask(sitemap, { part: 'mayoreo-1' })).body;
+        expect(paths(goods)).toHaveLength(13);
+        expect(goods).toContain('hreflang="en" href="https://descu.ai/mayoreo/M-0101?lang=en"');
+        expect(goods).not.toContain('M-0103');
+        for (const part of ['articulos-2', 'mayoreo-0', 'otra', '']) expect((await ask(sitemap, { part })).status).toBe(404);
+    });
+    it('splits thousands, so that no answer is too big, and new goods only touch the last part', async () => {
+        db.wholesale_products = Array.from({ length: 4100 }, (_, i) => bag(1, 'lisa', 9, { id: `x${i}`, code: `M-${i + 1000}`, created_at: new Date(Date.UTC(2026, 9, 1) + i * 60_000).toISOString() }));
+        expect(paths((await ask(sitemap)).body).filter(p => p.includes('mayoreo'))).toHaveLength(3);
+        const parts = await Promise.all([1, 2, 3].map(n => ask(sitemap, { part: `mayoreo-${n}` })));
+        expect(parts.map(p => paths(p.body).length)).toEqual([2000, 2000, 100]);
+        expect(Math.max(...parts.map(p => p.body.length))).toBeLessThan(4_000_000);
+        expect(paths(parts[2].body)[99]).toBe('/mayoreo/M-5099');
+    });
+});
+
+describe('feeds for other platforms', () => {
+    it('Google and Meta: price of the smallest order, sizes together, a link that says where it was', async () => {
+        const { status, body, headers } = await ask(feed, { file: 'meta-mayoreo.xml' });
+        expect(status).toBe(200);
+        expect(headers['content-type']).toContain('application/xml');
+        const item = body.split('<item>').find((x: string) => x.includes('<g:id>M-0102</g:id>'));
+        for (const part of ['<g:price>180.00 MXN</g:price>', '(12 piezas)</g:title>', '<g:availability>in stock</g:availability>', '<g:condition>new</g:condition>', '<g:item_group_id>M-0101-G</g:item_group_id>', '<g:unit_pricing_measure>12 ct</g:unit_pricing_measure>', 'https://descu.ai/mayoreo/M-0102?utm_source=facebook&amp;utm_medium=catalogo&amp;utm_campaign=bolsas-de-regalo', '<g:product_type>Mayoreo &gt; Bolsas y envolturas de regalo &gt; Bolsas de regalo</g:product_type>']) expect(item).toContain(part);
+        expect(body).toContain('<g:id>M-0006</g:id>');
+        expect(body.match(/<g:availability>out of stock/g)).toHaveLength(1);
+        expect(body).not.toContain('M-0103');
+        expect(body).not.toMatch(INTERNAL);
+    });
+    it('OpenAI: one product a line, as its specification asks', async () => {
+        const { body } = await ask(feed, { file: 'openai-mayoreo.jsonl' });
+        const items = body.trim().split('\n').map((l: string) => JSON.parse(l));
+        expect(items).toHaveLength(13);
+        for (const i of items) {
+            for (const field of ['item_id', 'title', 'description', 'url', 'brand', 'seller_name', 'image_url', 'availability', 'price', 'target_countries', 'store_country']) expect(i[field]).toBeTruthy();
+            expect(i.price).toMatch(/^\d+\.\d\d MXN$/);
+            expect(i.group_id).not.toBe(i.item_id);
+        }
+        expect(items.find((i: any) => i.item_id === 'M-0102')).toMatchObject({ group_id: 'M-0101-G', listing_has_variations: true, variant_dict: { Tamaño: '30 × 42 × 12 cm' } });
+    });
+    it('second-hand: only what every platform allows', async () => {
+        db.products.push(listing('p-2', { title_es: 'Navaja de bolsillo', title: 'Navaja' }), listing('p-3', { title_es: 'Mochila', currency: 'USD' }), listing('p-4', { images: [] }), listing('p-5', { category: 'Vehicles' }), listing('p-6', { description: 'Escríbeme al https://x.mx' }));
+        const { body } = await ask(feed, { file: 'google-usado.xml' });
+        expect([...body.matchAll(/<g:id>(.*?)<\/g:id>/g)].map(m => m[1])).toEqual(['p-1', 'p-6']);
+        expect(body).toContain('<g:condition>used</g:condition>');
+        for (const file of ['otro.xml', 'constructor', undefined]) expect((await ask(feed, { file })).status).toBe(404);
+    });
+    it('what is too big for one answer goes out compressed', () => {
+        const out = { headers: {} as Record<string, string>, body: null as any };
+        const res: any = { setHeader: (k: string, v: string) => { out.headers[k] = v; }, status: () => res, send: (b: any) => { out.body = b; } };
+        sendText(res, 'text/plain', 'hola');
+        expect(out).toEqual({ headers: { 'Content-Type': 'text/plain' }, body: 'hola' });
+        const long = 'bolsa '.repeat(900_000);
+        sendText(res, 'text/plain', long);
+        expect(out.headers['Content-Encoding']).toBe('gzip');
+        expect(gunzipSync(out.body).toString()).toBe(long);
+        expect(escapeXml('a\u0000b\u000b & <c> "d"')).toBe('ab &amp; &lt;c&gt; &quot;d&quot;');
+    });
+});
+
+describe('what is new, as RSS', () => {
+    it('second-hand and wholesale, and one feed for each wholesale category', async () => {
+        const used = (await ask(rss)).body;
+        expect(used).toContain('<link>https://descu.ai/product/p-1</link>');
+        expect(used).not.toContain('sold-1');
+        const goods = (await ask(rss, { de: 'mayoreo' })).body;
+        // One entry per design, newest first, and nothing that is sold out.
+        expect([...goods.matchAll(/<guid isPermaLink="true">https:\/\/descu\.ai\/mayoreo\/(.*?)<\/guid>/g)].map(m => m[1])).toEqual(['M-0101', 'M-0001', 'M-0002', 'M-0003', 'M-0004', 'M-0005', 'M-0007', 'M-0008', 'M-0009', 'M-0010', 'M-0011']);
+        expect(goods).toContain('<media:content url="https://img/1.jpg" medium="image" />');
+        const bags = (await ask(rss, { de: 'mayoreo-bolsas-de-regalo' })).body;
+        expect(bags.match(/<item>/g)).toHaveLength(1);
+        expect(bags).toContain('Hay 2 tamaños.');
+        for (const de of ['mayoreo-nada', 'otro']) expect((await ask(rss, { de })).status).toBe(404);
+    });
+});
+
+describe('plain text for assistants', () => {
+    it('second-hand with the wholesale categories', async () => {
+        const { body } = await ask(llms);
+        expect(body).toContain('## Mochila escolar\nTitle (EN): School backpack');
+        expect(body).toContain('https://descu.ai/mayoreo/c/bolsas-de-regalo');
+        expect(body).not.toMatch(/undefined|null|NaN/);
+        db.wholesale_products = [];
+        expect((await ask(llms)).body).not.toMatch(/wholesale/i);
+    });
+    it('every wholesale product is in the list of its category', async () => {
+        const over = (await ask(llms, { de: 'mayoreo' })).body as string;
+        const slugs = [...new Set([...over.matchAll(/^- .*llms-mayoreo-([a-z-]+)\.txt$/gm)].map(m => m[1]))];
+        const lists = await Promise.all(slugs.map(s => ask(llms, { de: `mayoreo-${s}` })));
+        const codes = lists.flatMap(l => [...l.body.matchAll(/https:\/\/descu\.ai\/mayoreo\/(M-\d+)/g)].map(m => m[1]));
+        expect([...codes].sort()).toEqual(db.wholesale_products.filter(p => p.status === 'active').map(p => p.code).sort());
+        expect(lists.map(l => l.body).join('')).toContain('- Bolsa de regalo chica · Unicornios, in 2 sizes:\n  - 18 × 23 × 10 cm: $9 MXN from 12 https://descu.ai/mayoreo/M-0101');
+        expect(over).not.toMatch(INTERNAL);
+        expect((await ask(llms, { de: 'mayoreo-nada' })).status).toBe(404);
+    });
+});
+
+describe('codes that prove the site is ours', () => {
+    const pinterest = '<meta name="p:domain_verify" content="0123456789abcdef0123456789abcdef"/>';
+    it('takes the tags platforms give and nothing else', () => {
+        expect(readVerification(`${pinterest}\n<meta content='abc-DEF_123=' name='facebook-domain-verification' />`)).toEqual([{ name: 'p:domain_verify', content: '0123456789abcdef0123456789abcdef' }, { name: 'facebook-domain-verification', content: 'abc-DEF_123=' }]);
+        for (const bad of ['', 'abcdef123456', '<meta name="robots" content="noindex">', '<meta name="x-verification" content="&quot;><script>">', '<meta http-equiv="refresh" content="verification">']) expect(verificationTags(bad)).toBe('');
+    });
+    it('stand on the front page once saved', async () => {
+        expect((await page('/')).body).not.toContain('domain_verify');
+        db.system_settings = [{ setting_key: 'site_verification', setting_value: `${pinterest}<meta name="robots" content="noindex">` }];
+        const { body } = await page('/');
+        expect(body).toContain('<meta name="p:domain_verify" content="0123456789abcdef0123456789abcdef" />');
+        expect(body).not.toContain('noindex');
+    });
+});
+
+describe('the rules that lead there (vercel.json)', () => {
+    const root = join(__dirname, '../../..');
+    const { rewrites, crons } = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8')) as { rewrites: { source: string; destination: string; has?: { value: string }[] }[]; crons: { path: string }[] };
+    const crawlers = rewrites.filter(r => r.has);
+    it('the same crawlers everywhere, and no person among them', () => {
+        expect(new Set(crawlers.map(r => r.has![0].value)).size).toBe(1);
+        const crawler = new RegExp(crawlers[0].has![0].value.replace('(?i)', ''), 'i');
+        for (const ua of ['Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'WhatsApp/2.23.20.0', 'facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; OAI-SearchBot/1.0)', 'Pinterest/0.2 (+https://www.pinterest.com/bot.html)', 'meta-webindexer/1.1', 'Mozilla/5.0 (compatible; TikTokSpider)', 'Mozilla/5.0 (compatible; bingbot/2.0)', 'Mozilla/5.0 (compatible; PerplexityBot/1.0)', 'ChatGPT-User/1.0']) expect(crawler.test(ua)).toBe(true);
+        for (const ua of ['Mozilla/5.0 (Linux; Android 14; SM-A146M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 [Pinterest/iOS]', 'Mozilla/5.0 (Linux; Android 13) [FBAN/EMA;FBLC/es_LA;FBAV/400.0]', 'Mozilla/5.0 (iPhone) Instagram 340.0', 'Mozilla/5.0 (Linux; Android 12) musical_ly_2022803040 BytedanceWebview/d8a21c6']) expect(crawler.test(ua)).toBe(false);
+    });
+    it('every page for crawlers is one the function knows, and every function is there', async () => {
+        expect(crawlers.map(r => r.source)).toEqual(['/', '/como-funciona', '/mayoreo', '/mayoreo/c/:slug', '/mayoreo/:code', '/buy/:category/in/:city', '/product/:id']);
+        for (const r of crawlers) expect(r.destination).toBe(`/api/prerender?path=${r.source}`);
+        for (const r of rewrites) {
+            const file = /^\/api\/([a-z-]+)/.exec(r.destination)?.[1];
+            if (file) expect(existsSync(join(root, 'api', `${file}.ts`))).toBe(true);
+        }
+        expect(crons.map(c => c.path)).toContain('/api/cron/announce');
+    });
+});

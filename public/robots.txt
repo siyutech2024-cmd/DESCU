@@ -1,6 +1,6 @@
 # DESCU — https://descu.ai
-# Public pages: /, /como-funciona, /mayoreo, /mayoreo/{code}, /buy/{category}/in/{city}, /product/{id}
-# Machine-readable: /sitemap.xml, /rss.xml, /llms.txt, /llms-full.txt, /api/openapi.json, MCP: POST /api/mcp
+# Public pages: /, /como-funciona, /mayoreo, /mayoreo/c/{category}, /mayoreo/{code}, /buy/{category}/in/{city}, /product/{id}
+# Machine-readable: /sitemap.xml, /rss.xml, /rss-mayoreo.xml, /llms.txt, /llms-full.txt, /llms-mayoreo.txt, /feeds/, /api/openapi.json, MCP: POST /api/mcp
 
 User-agent: *
 Allow: /
@@ -19,6 +19,7 @@ Disallow: /buscar
 # API endpoints (the crawlable feeds are rewritten to their public URLs above)
 Disallow: /api/
 Allow: /api/agent/
+Allow: /api/mayoreo/
 Allow: /api/openapi.json
 # Modal / state parameters that duplicate the page underneath
 Disallow: /*?sell=
@@ -72,7 +73,19 @@ Allow: /
 User-agent: Meta-ExternalFetcher
 Allow: /
 
+User-agent: Meta-WebIndexer
+Allow: /
+
 User-agent: MistralAI-User
+Allow: /
+
+User-agent: GrokBot
+Allow: /
+
+User-agent: DeepSeekBot
+Allow: /
+
+User-agent: Kimi-SearchBot
 Allow: /
 
 User-agent: Amazonbot
@@ -93,5 +106,5 @@ Allow: /
 Sitemap: https://descu.ai/sitemap.xml
 
 # LLM-friendly site description: https://descu.ai/llms.txt
-# Full product catalog (plain text): https://descu.ai/llms-full.txt
-# RSS feed of new listings: https://descu.ai/rss.xml
+# Catalogues in plain text: https://descu.ai/llms-full.txt (second-hand), https://descu.ai/llms-mayoreo.txt (wholesale)
+# RSS of what is new: https://descu.ai/rss.xml, https://descu.ai/rss-mayoreo.xml

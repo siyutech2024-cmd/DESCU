@@ -10,6 +10,9 @@
  * delete, eq, neq, in, is, or (`col.is.null,col.eq.value` alternatives), order, limit,
  * range, single, maybeSingle.
  */
+// Tests change rows directly: the wholesale catalogue is read anew every time (services/wholesaleCatalogue.ts).
+process.env.WHOLESALE_MEMORY_MS ??= '0';
+
 export type Row = Record<string, any>;
 
 export const db: Record<string, Row[]> = {};

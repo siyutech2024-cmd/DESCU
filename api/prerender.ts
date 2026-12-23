@@ -1,22 +1,28 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { WHOLESALE_SHIPPING, lineTotal, minimum, orderFromList, orderTotal, readList, stepOf, unitPrice, writeList, type Order, type WholesaleProduct } from './_lib/domain/wholesaleOrder.js';
-import { designOf, kindsOf } from './_lib/domain/wholesaleKinds.js';
-import { PUBLIC_COLUMNS } from './_lib/domain/wholesale.js';
-import { readCatalogue } from './_lib/services/wholesaleCatalogue.js';
+import { orderFromList, readList, type WholesaleProduct } from './_lib/domain/wholesaleOrder.js';
+import { SHOP_TYPES } from './_lib/domain/shops.js';
+import { propose } from './_lib/domain/wholesaleShelf.js';
+import { readAll } from './_lib/services/wholesaleCatalogue.js';
 import { CANONICAL_CATEGORIES, categoryVariants, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
 import { ALL_MEXICO_SLUG, SEO_CITIES, findCity, productInCity, type SeoCity } from './_lib/seo/cities.js';
 import {
-    BASE_URL, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_FACTS, SITE_TEXT, WHOLESALE_PATH, WHOLESALE_WHATSAPP, categoryFromSlug, categoryLabel, categorySlug,
-    howItWorksContent, htmlLangFor, landingPath, ogLocaleFor, parseSeoLang, wholesalePath, type SeoLang,
+    BASE_URL, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_FACTS, SITE_TEXT, WHOLESALE_PATH, categoryFromSlug, categoryLabel, categorySlug,
+    howItWorksContent, htmlLangFor, landingPath, parseSeoLang, type SeoLang,
 } from './_lib/seo/site.js';
+import { UI, escapeHtml, formatPrice, shell, truncate, withLang } from './_lib/seo/html.js';
+import { breadcrumbSchema, faqSchema, organizationSchema, websiteSchema } from './_lib/seo/schema.js';
+import { VERIFICATION_KEY, verificationTags } from './_lib/seo/verification.js';
+import { wholesaleCategoryPage, wholesaleHomePage, wholesaleListPage, wholesaleProductPage, wholesaleTeaser } from './_lib/seo/wholesalePages.js';
 
 /**
  * Bot-facing HTML for the SPA routes (vercel.json rewrites crawler user agents here).
  *
  *   /                          homepage: intro, categories, cities, latest items (ItemList)
  *   /como-funciona             how it works: HowTo ×2 + FAQPage
- *   /mayoreo                   wholesale for shops: how it works, products and their volume prices
+ *   /mayoreo                   wholesale for shops: how it works, every category, the newest products
  *   /mayoreo?lista=…           one shop's list, for the preview WhatsApp shows under the link (not indexed)
+ *   /mayoreo?tienda=…&monto=…  what a kind of shop gets for its money, for the preview of a post (not indexed)
+ *   /mayoreo/c/{slug}?p=2      one wholesale category or group, page by page (CollectionPage + ItemList + FAQ)
  *   /mayoreo/{code}            wholesale product (Product/Offer for the smallest order + FAQ + related)
  *   /buy/{category}/in/{city}  programmatic landing page (CollectionPage + ItemList)
  *   /product/{id}              product page (Product/Offer + FAQ + related items)
@@ -50,152 +56,9 @@ function localized(p: Listing, field: 'title' | 'description', lang: SeoLang): s
     return row[`${field}_${lang}`] || row[`${field}_es`] || row[field] || row[`${field}_en`] || row[`${field}_zh`] || '';
 }
 
-function escapeHtml(str: string): string {
-    if (!str) return '';
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
-}
-
-/** JSON-LD must not be able to close its own <script>. */
-const jsonLd = (obj: unknown) => JSON.stringify(obj).replace(/</g, '\\u003c');
-
-function formatPrice(price: number, currency = 'MXN'): string {
-    if (currency === 'MXN') return `$${price.toLocaleString('es-MX')} MXN`;
-    return `$${price.toLocaleString('en-US')} ${currency}`;
-}
-
-const truncate = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-
 const cityName = (city: SeoCity, lang: SeoLang) => (lang === 'en' ? city.nameEn : lang === 'zh' ? city.nameZh : city.name);
 const countryName = (lang: SeoLang) => (lang === 'en' ? 'Mexico' : lang === 'zh' ? '墨西哥' : 'México');
 const productCity = (p: Listing) => p.city || p.town || '';
-
-const withLang = (path: string, lang: SeoLang) => `${BASE_URL}${path}${lang === 'es' ? '' : `${path.includes('?') ? '&' : '?'}lang=${lang}`}`;
-
-const UI: Record<SeoLang, Record<string, string>> = {
-    es: {
-        home: 'Inicio', browse: 'Artículos recientes', categories: 'Categorías', cities: 'Ciudades', howItWorks: 'Cómo funciona', wholesale: 'Mayoreo', wholesaleItems: 'Productos de mayoreo', list: 'Lista de mayoreo', product: 'producto', products: 'productos', listNote: 'El envío se cotiza aparte.', openList: 'Abrir la lista', each: 'c/u', from: 'desde', pieces: 'piezas', soldOut: 'agotado', minimumOrder: 'Pedido mínimo', stepUp: 'Se agrega de', box: 'Caja', codeName: 'Código', shippingName: 'Envío', makeOrder: 'Armar un pedido', allWholesale: 'Todo el catálogo', packOf: 'paquete de',
-        category: 'Categoría', seller: 'Vendedor', condition: 'Condición', new: 'Nuevo', used: 'Usado', desc: 'Descripción',
-        location: 'Ubicación', payment: 'Pago', paymentDesc: 'Tarjeta con custodia (Stripe), o efectivo al entregar',
-        faq: 'Preguntas frecuentes', related: 'Artículos similares', moreIn: 'Más en', otherCities: 'en otras ciudades', otherCategories: 'Otras categorías en',
-        sold: 'Vendido', unavailable: 'No disponible', allItems: 'Todo', inAllMexico: 'en todo México', items: 'artículos', publishedOn: 'Publicado el', privacy: 'Privacidad',
-        noItems: 'Por ahora no hay artículos publicados aquí. Sé el primero en vender o explora otras ciudades.', viewAll: 'Ver todos los artículos', download: 'Descargar en Google Play',
-    },
-    en: {
-        home: 'Home', browse: 'Latest items', categories: 'Categories', cities: 'Cities', howItWorks: 'How it works', wholesale: 'Wholesale', wholesaleItems: 'Wholesale products', list: 'Wholesale list', product: 'product', products: 'products', listNote: 'Shipping is quoted separately.', openList: 'Open the list', each: 'each', from: 'from', pieces: 'pieces', soldOut: 'out of stock', minimumOrder: 'Smallest order', stepUp: 'Added in steps of', box: 'Box', codeName: 'Code', shippingName: 'Shipping', makeOrder: 'Put an order together', allWholesale: 'The whole catalogue', packOf: 'pack of',
-        category: 'Category', seller: 'Seller', condition: 'Condition', new: 'New', used: 'Used', desc: 'Description',
-        location: 'Location', payment: 'Payment', paymentDesc: 'Card held in escrow (Stripe), or cash at handoff',
-        faq: 'Frequently asked questions', related: 'Similar items', moreIn: 'More in', otherCities: 'in other cities', otherCategories: 'Other categories in',
-        sold: 'Sold', unavailable: 'Unavailable', allItems: 'All items', inAllMexico: 'across Mexico', items: 'items', publishedOn: 'Listed on', privacy: 'Privacy',
-        noItems: 'Nothing listed here yet. Be the first to sell, or browse other cities.', viewAll: 'Browse all items', download: 'Get it on Google Play',
-    },
-    zh: {
-        home: '首页', browse: '最新商品', categories: '分类', cities: '城市', howItWorks: '使用指南', wholesale: '批发', wholesaleItems: '批发商品', list: '批发清单', product: '种商品', products: '种商品', listNote: '运费另算。', openList: '打开清单', each: '每件', from: '满', pieces: '件', soldOut: '已售完', minimumOrder: '起订量', stepUp: '每次增加', box: '每箱', codeName: '编号', shippingName: '运费', makeOrder: '配一份订单', allWholesale: '全部批发商品', packOf: '一包',
-        category: '分类', seller: '卖家', condition: '成色', new: '全新', used: '二手', desc: '商品描述',
-        location: '位置', payment: '支付', paymentDesc: '银行卡担保支付（Stripe），或当面付现',
-        faq: '常见问题', related: '相似商品', moreIn: '更多', otherCities: '其他城市', otherCategories: '该城市的其他分类',
-        sold: '已售出', unavailable: '暂不可用', allItems: '全部商品', inAllMexico: '全墨西哥', items: '件商品', publishedOn: '发布于', privacy: '隐私政策',
-        noItems: '这里暂时还没有商品。成为第一个卖家，或浏览其他城市。', viewAll: '浏览全部商品', download: '在 Google Play 下载',
-    },
-};
-
-// ---------- page shell ----------
-
-interface Page {
-    lang: SeoLang;
-    path: string;                 // canonical path (no query)
-    title: string;
-    description: string;
-    robots?: string;              // default index,follow
-    ogType?: string;
-    ogImage?: string;
-    ogUrl?: string;               // default: canonical
-    extraHead?: string;
-    schema: unknown;              // JSON-LD @graph root
-    body: string;                 // <main> content
-    breadcrumbs?: { name: string; path: string }[];
-}
-
-function shell(p: Page): string {
-    const lang = p.lang;
-    const ui = UI[lang];
-    const canonical = withLang(p.path, lang);
-    const indexable = !p.robots || p.robots.startsWith('index');
-    const alternates = indexable ? `
-    <link rel="alternate" hreflang="es-MX" href="${BASE_URL}${p.path}" />
-    <link rel="alternate" hreflang="en" href="${withLang(p.path, 'en')}" />
-    <link rel="alternate" hreflang="zh" href="${withLang(p.path, 'zh')}" />
-    <link rel="alternate" hreflang="x-default" href="${BASE_URL}${p.path}" />` : '';
-    const crumbs = p.breadcrumbs && p.breadcrumbs.length > 0
-        ? `<nav aria-label="breadcrumb" class="crumbs">${p.breadcrumbs.map((c, i) =>
-            i === p.breadcrumbs!.length - 1
-                ? `<span aria-current="page">${escapeHtml(c.name)}</span>`
-                : `<a href="${withLang(c.path, lang)}">${escapeHtml(c.name)}</a>`).join(' › ')}</nav>`
-        : '';
-
-    return `<!DOCTYPE html>
-<html lang="${htmlLangFor(lang)}">
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${escapeHtml(p.title)}</title>
-    <meta name="description" content="${escapeHtml(p.description)}" />
-    <meta name="robots" content="${p.robots || 'index, follow, max-image-preview:large'}" />
-    <link rel="canonical" href="${canonical}" />${alternates}
-    <link rel="alternate" type="application/rss+xml" title="DESCU" href="${BASE_URL}/rss.xml" />
-    <meta name="geo.region" content="MX" />
-    <meta property="og:type" content="${p.ogType || 'website'}" />
-    <meta property="og:url" content="${escapeHtml(p.ogUrl || canonical)}" />
-    <meta property="og:title" content="${escapeHtml(p.title)}" />
-    <meta property="og:description" content="${escapeHtml(p.description)}" />
-    <meta property="og:image" content="${escapeHtml(p.ogImage || OG_IMAGE)}" />
-    <meta property="og:site_name" content="DESCU" />
-    <meta property="og:locale" content="${ogLocaleFor(lang)}" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="${escapeHtml(p.title)}" />
-    <meta name="twitter:description" content="${escapeHtml(p.description)}" />
-    <meta name="twitter:image" content="${escapeHtml(p.ogImage || OG_IMAGE)}" />
-    ${p.extraHead || ''}
-    <script type="application/ld+json">${jsonLd(p.schema)}</script>
-    <style>
-        body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2937;line-height:1.55;background:#fff}
-        header,footer{text-align:center;padding:20px 16px}
-        header a.logo{font-size:26px;font-weight:800;color:#ec4899;text-decoration:none;letter-spacing:-.02em}
-        header nav a{margin:0 8px;color:#4b5563;text-decoration:none;font-size:14px}
-        main{max-width:860px;margin:0 auto;padding:0 16px 32px}
-        .crumbs{font-size:14px;color:#6b7280;margin:8px 0 16px}.crumbs a{color:#6b7280}
-        h1{font-size:26px;line-height:1.2;margin:8px 0 12px}h2{font-size:19px;margin:28px 0 12px}h3{font-size:16px;margin:16px 0 4px}
-        .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;padding:0;list-style:none;margin:0}
-        .card{border:1px solid #eee;border-radius:12px;overflow:hidden}.card img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
-        .card .b{padding:10px}.card .t{font-size:15px;margin:0 0 4px}.card .t a{color:#111;text-decoration:none}.card .p{font-weight:700;color:#ec4899;margin:0}.card .m{font-size:12px;color:#6b7280;margin:2px 0 0}
-        .chips{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none;margin:0}.chips a{display:inline-block;padding:6px 12px;border:1px solid #e5e7eb;border-radius:999px;color:#374151;text-decoration:none;font-size:14px}
-        .price{font-size:30px;font-weight:800;color:#ec4899;margin:4px 0 12px}dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 16px}dt{color:#6b7280}dd{margin:0}
-        .hero img{width:100%;max-height:520px;object-fit:cover;border-radius:12px}
-        .faq h3{margin-top:18px}.muted{color:#6b7280}footer{color:#9ca3af;font-size:13px}footer a{color:#9ca3af;margin:0 6px}
-        ol.steps{padding-left:22px}ol.steps li{margin:8px 0}
-    </style>
-</head>
-<body>
-    <header>
-        <a class="logo" href="${withLang('/', lang)}">DESCU</a>
-        <p class="muted" style="margin:4px 0 10px">${escapeHtml(SITE_TEXT[lang].tagline)}</p>
-        <nav>
-            <a href="${withLang('/', lang)}">${ui.home}</a>
-            <a href="${withLang(HOW_IT_WORKS_PATH, lang)}">${ui.howItWorks}</a>
-            <a href="${withLang(WHOLESALE_PATH, lang)}">${ui.wholesale}</a>
-            ${CANONICAL_CATEGORIES.filter(c => c !== 'Other').map(c => `<a href="${withLang(landingPath(c, ALL_MEXICO_SLUG), lang)}">${escapeHtml(categoryLabel(c, lang))}</a>`).join('')}
-        </nav>
-    </header>
-    <main>
-        ${crumbs}
-        ${p.body}
-    </main>
-    <footer>
-        <p>&copy; ${new Date().getFullYear()} DESCU · ${escapeHtml(SITE_TEXT[lang].tagline)}</p>
-        <p><a href="${withLang(HOW_IT_WORKS_PATH, lang)}">${ui.howItWorks}</a> · <a href="${BASE_URL}/privacy-policy">${ui.privacy}</a> · <a href="https://play.google.com/store/apps/details?id=com.venya.marketplace" rel="noopener">${ui.download}</a></p>
-    </footer>
-</body>
-</html>`;
-}
 
 // ---------- shared fragments ----------
 
@@ -230,42 +93,6 @@ function itemList(name: string, items: Listing[], lang: SeoLang) {
     };
 }
 
-const breadcrumbSchema = (crumbs: { name: string; path: string }[]) => ({
-    '@type': 'BreadcrumbList',
-    itemListElement: crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: `${BASE_URL}${c.path}` })),
-});
-
-const websiteSchema = (lang: SeoLang) => ({
-    '@type': 'WebSite',
-    '@id': `${BASE_URL}/#website`,
-    name: 'DESCU',
-    url: `${BASE_URL}/`,
-    inLanguage: htmlLangFor(lang),
-    description: SITE_TEXT[lang].shortDesc,
-    publisher: { '@id': `${BASE_URL}/#organization` },
-    potentialAction: {
-        '@type': 'SearchAction',
-        target: { '@type': 'EntryPoint', urlTemplate: `${BASE_URL}/buscar?q={search_term_string}` },
-        'query-input': 'required name=search_term_string',
-    },
-});
-
-const organizationSchema = () => ({
-    '@type': 'Organization',
-    '@id': `${BASE_URL}/#organization`,
-    name: 'DESCU',
-    url: `${BASE_URL}/`,
-    logo: { '@type': 'ImageObject', url: `${BASE_URL}/logo-512.png`, width: 512, height: 512 },
-    sameAs: [
-        'https://www.facebook.com/profile.php?id=61572770731498',
-        'https://www.instagram.com/descumarketplace',
-        'https://x.com/descumarketplace',
-        'https://play.google.com/store/apps/details?id=com.venya.marketplace',
-    ],
-    areaServed: { '@type': 'Country', name: 'Mexico' },
-    knowsLanguage: ['es', 'en', 'zh'],
-});
-
 const categoryChips = (lang: SeoLang, citySlug: string, except?: CanonicalCategory | null) =>
     `<ul class="chips">${CANONICAL_CATEGORIES.filter(c => c !== except).map(c =>
         `<li><a href="${withLang(landingPath(c, citySlug), lang)}">${escapeHtml(categoryLabel(c, lang))}</a></li>`).join('')}</ul>`;
@@ -291,7 +118,7 @@ async function fetchActive(supabase: SupabaseClient, opts: { category?: Canonica
 
 // ---------- pages ----------
 
-function homePage(products: Listing[], lang: SeoLang): string {
+function homePage(products: Listing[], wholesale: WholesaleProduct[], verification: string, lang: SeoLang): string {
     const ui = UI[lang];
     const text = SITE_TEXT[lang];
     const how = howItWorksContent(lang);
@@ -318,10 +145,11 @@ function homePage(products: Listing[], lang: SeoLang): string {
         ${cityChips(lang, null, ALL_MEXICO_SLUG)}
         <h2>${ui.browse} (${products.length})</h2>
         ${listingGrid(products, lang)}
+        ${wholesaleTeaser(wholesale, lang)}
         <h2>${escapeHtml(how.sellHeading)}</h2>
         <ol class="steps">${how.sellSteps.map(s => `<li><strong>${escapeHtml(s.name)}.</strong> ${escapeHtml(s.text)}</li>`).join('')}</ol>
         <p><a href="${withLang(HOW_IT_WORKS_PATH, lang)}">${escapeHtml(how.title)} →</a></p>`;
-    return shell({ lang, path: '/', title: text.homeTitle, description: text.homeDesc, schema, body, extraHead: '<meta name="geo.placename" content="México" />' });
+    return shell({ lang, path: '/', title: text.homeTitle, description: text.homeDesc, schema, body, extraHead: `<meta name="geo.placename" content="México" />\n${verification}` });
 }
 
 function howItWorksPage(lang: SeoLang): string {
@@ -345,7 +173,7 @@ function howItWorksPage(lang: SeoLang): string {
             breadcrumbSchema(crumbs),
             howTo(`${how.sellHeading} — DESCU`, how.sellSteps),
             howTo(`${how.buyHeading} — DESCU`, how.buySteps),
-            { '@type': 'FAQPage', mainEntity: how.faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+            faqSchema(how.faq),
         ],
     };
     const steps = (list: { name: string; text: string }[], prefix: string) =>
@@ -365,155 +193,6 @@ function howItWorksPage(lang: SeoLang): string {
         ${categoryChips(lang, ALL_MEXICO_SLUG)}`;
     return shell({ lang, path: HOW_IT_WORKS_PATH, title: how.metaTitle, description: how.metaDesc, schema, body, breadcrumbs: crumbs, ogType: 'article' });
 }
-
-const wholesaleName = (p: WholesaleProduct, lang: SeoLang) => (lang === 'zh' && p.title_zh) || p.title_es;
-
-/** What WhatsApp shows under a list link: how many products, the total, the lines and the first photo. */
-function wholesaleListPage(products: WholesaleProduct[], order: Order, lang: SeoLang): string {
-    const ui = UI[lang];
-    const name = (p: WholesaleProduct) => wholesaleName(p, lang);
-    const total = formatPrice(orderTotal(products, order));
-    const count = `${products.length} ${products.length === 1 ? ui.product : ui.products}`;
-    const link = `${BASE_URL}${WHOLESALE_PATH}?lista=${writeList(products.map(p => ({ code: p.code, pieces: order[p.id] })))}`;
-    const title = `${ui.list}: ${count}, ${total}`;
-    const description = truncate(`${products.map(p => `${order[p.id]} × ${name(p)}`).join(', ')}. ${ui.listNote}`, 200);
-    const lines = products.map(p => `<li>${order[p.id]} × ${escapeHtml(name(p))} (${escapeHtml(p.code)}): ${formatPrice(unitPrice(p, order[p.id]))} ${ui.each} = ${formatPrice(lineTotal(p, order[p.id]))}</li>`);
-    const crumbs = [{ name: ui.home, path: '/' }, { name: ui.wholesale, path: WHOLESALE_PATH }, { name: ui.list, path: WHOLESALE_PATH }];
-    const body = `
-        <h1>${escapeHtml(title)}</h1>
-        <ul>${lines.join('')}</ul>
-        <p>${escapeHtml(ui.listNote)}</p>
-        <p><a href="${escapeHtml(link)}">${ui.openList}</a></p>`;
-    const schema = { '@context': 'https://schema.org', '@graph': [organizationSchema(), breadcrumbSchema(crumbs)] };
-    return shell({
-        lang, path: WHOLESALE_PATH, title: `${title} | DESCU`, description, schema, body, breadcrumbs: crumbs, robots: 'noindex, follow',
-        ogUrl: link, ogImage: products.find(p => p.images?.[0])?.images[0],
-    });
-}
-
-/** Products shown with a photo; the rest of a long catalogue follows as plain links. */
-const WHOLESALE_CARDS = 48;
-const wholesalePrices = (p: WholesaleProduct, lang: SeoLang) => p.tiers.map(t => `${UI[lang].from} ${t.min} ${UI[lang].pieces}: ${formatPrice(Number(t.price))} ${UI[lang].each}`);
-
-function wholesaleCard(p: WholesaleProduct, lang: SeoLang): string {
-    const href = withLang(wholesalePath(p.code), lang);
-    const name = escapeHtml(wholesaleName(p, lang));
-    return `<li class="card">${p.images?.[0] ? `<a href="${href}"><img src="${escapeHtml(p.images[0])}" alt="${name}" loading="lazy" width="400" height="400" /></a>` : ''}<div class="b"><h3 class="t"><a href="${href}">${name}</a></h3>${wholesalePrices(p, lang).map(t => `<p class="m">${escapeHtml(t)}</p>`).join('')}${p.in_stock === false ? `<p class="m">${UI[lang].soldOut}</p>` : ''}</div></li>`;
-}
-
-/** The live page is interactive (shop, city, budget → an order for WhatsApp); this says the same in plain text. */
-function wholesalePage(products: WholesaleProduct[], lang: SeoLang): string {
-    const ui = UI[lang];
-    const text = SITE_TEXT[lang].wholesale;
-    const url = `${BASE_URL}${WHOLESALE_PATH}`;
-    const crumbs = [{ name: ui.home, path: '/' }, { name: ui.wholesale, path: WHOLESALE_PATH }];
-    const shown = products.slice(0, WHOLESALE_CARDS), rest = products.slice(WHOLESALE_CARDS);
-    const schema = {
-        '@context': 'https://schema.org',
-        '@graph': [
-            organizationSchema(),
-            { '@type': 'WebPage', '@id': url, url, name: text.title, description: text.desc, inLanguage: htmlLangFor(lang), isPartOf: { '@id': `${BASE_URL}/#website` } },
-            breadcrumbSchema(crumbs),
-            { '@type': 'Service', name: text.heading, description: text.desc, serviceType: 'Wholesale', provider: { '@id': `${BASE_URL}/#organization` }, areaServed: { '@type': 'Country', name: 'Mexico' }, url },
-            ...(products.length > 0 ? [{ '@type': 'ItemList', name: ui.wholesaleItems, numberOfItems: products.length, itemListElement: shown.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${BASE_URL}${wholesalePath(p.code)}`, name: wholesaleName(p, lang), ...(p.images?.[0] ? { image: p.images[0] } : {}) })) }] : []),
-        ],
-    };
-    const body = `
-        <h1>${escapeHtml(text.heading)}</h1>
-        <p>${escapeHtml(text.intro)}</p>
-        <ul>${text.points.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul>
-        <p><a href="https://wa.me/${WHOLESALE_WHATSAPP}" rel="noopener">${escapeHtml(text.cta)}</a></p>
-        ${products.length > 0 ? `<h2>${ui.wholesaleItems} (${products.length})</h2><ul class="grid">${shown.map(p => wholesaleCard(p, lang)).join('\n')}</ul>` : ''}
-        ${rest.length > 0 ? `<h2>${ui.allWholesale}</h2><ul>${rest.map(p => `<li><a href="${withLang(wholesalePath(p.code), lang)}">${escapeHtml(wholesaleName(p, lang))}</a>: ${formatPrice(unitPrice(p, minimum(p)))} ${ui.each}</li>`).join('\n')}</ul>` : ''}`;
-    return shell({ lang, path: WHOLESALE_PATH, title: text.title, description: text.desc, schema, body, breadcrumbs: crumbs, ogImage: products.find(p => p.images?.[0])?.images?.[0] });
-}
-
-/** Questions a shop asks before ordering; only what the catalogue says. */
-function wholesaleFaq(p: WholesaleProduct, lang: SeoLang): { q: string; a: string }[] {
-    const name = wholesaleName(p, lang), min = minimum(p), each = formatPrice(unitPrice(p, min)), total = formatPrice(lineTotal(p, min)), ship = formatPrice(WHOLESALE_SHIPPING.parcelMxn), kg = WHOLESALE_SHIPPING.parcelKg, size = `${WHOLESALE_SHIPPING.parcelCm} cm`;
-    if (lang === 'en') return [
-        { q: `What is the wholesale price of ${name}?`, a: `${each} each. The smallest order is ${min} pieces, ${total}.` },
-        { q: 'How do I order and pay?', a: 'Put your list together at descu.ai/mayoreo and send it on WhatsApp. DESCU confirms stock, designs, shipping and total there, and only then you pay. You need no account.' },
-        { q: 'How much is shipping?', a: `It is charged separately: ${ship} per parcel of up to ${kg} kg and ${size} within Mexico. Each warehouse sends at least one parcel. You pay the real cost, confirmed before you pay.` },
-    ];
-    if (lang === 'zh') return [
-        { q: `${name}的批发价是多少？`, a: `每件 ${each}，${min} 件起订，共 ${total}。` },
-        { q: '怎么下单和付款？', a: '在 descu.ai/mayoreo 配好清单，用 WhatsApp 发给我们。DESCU 先确认库存、花色、运费和总价，之后才付款。不需要注册账号。' },
-        { q: '运费多少？', a: `运费另算：墨西哥境内每个包裹 ${ship}，最重 ${kg} 公斤、${size}。每个仓库至少一个包裹，按实际运费付款，付款前会确认。` },
-    ];
-    return [
-        { q: `¿Cuál es el precio de mayoreo de ${name}?`, a: `${each} por pieza. El pedido mínimo es de ${min} piezas, ${total}.` },
-        { q: '¿Cómo hago el pedido y cómo se paga?', a: 'Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp. DESCU te confirma existencia, diseños, envío y total, y hasta entonces pagas. No necesitas cuenta.' },
-        { q: '¿Cuánto cuesta el envío?', a: `Se cobra aparte: ${ship} por paquete de hasta ${kg} kg y ${size} dentro de México. Cada bodega manda al menos un paquete. Pagas el costo real, que se confirma antes.` },
-    ];
-}
-
-function wholesaleProductPage(p: WholesaleProduct, related: WholesaleProduct[], lang: SeoLang): string {
-    const ui = UI[lang];
-    const name = wholesaleName(p, lang);
-    const path = wholesalePath(p.code), url = `${BASE_URL}${path}`;
-    const min = minimum(p), each = formatPrice(unitPrice(p, min)), total = lineTotal(p, min);
-    const crumbs = [{ name: ui.home, path: '/' }, { name: ui.wholesale, path: WHOLESALE_PATH }, { name, path }];
-    const images = (p.images ?? []).filter(Boolean);
-    const text = p.description_es ?? '';
-    const faq = wholesaleFaq(p, lang);
-    const summary = truncate(`${each} ${ui.each}, ${ui.packOf} ${min}: ${formatPrice(total)}. ${text}`.trim(), 200);
-    const schema = {
-        '@context': 'https://schema.org',
-        '@graph': [
-            organizationSchema(),
-            breadcrumbSchema(crumbs),
-            {
-                '@type': 'Product', '@id': `${url}#product`, name, sku: p.code, url,
-                image: images.length > 0 ? images : [OG_IMAGE],
-                description: text || name,
-                itemCondition: 'https://schema.org/NewCondition',
-                // What somebody actually pays at least: the smallest order, not one piece of it.
-                offers: {
-                    '@type': 'Offer', url: withLang(path, lang), priceCurrency: 'MXN', price: total,
-                    eligibleQuantity: { '@type': 'QuantitativeValue', minValue: min, unitText: ui.pieces },
-                    availability: p.in_stock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-                    itemCondition: 'https://schema.org/NewCondition', businessFunction: 'http://purl.org/goodrelations/v1#Sell',
-                    seller: { '@id': `${BASE_URL}/#organization` }, areaServed: { '@type': 'Country', name: 'Mexico' },
-                },
-            },
-            { '@type': 'FAQPage', mainEntity: faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
-        ],
-    };
-    const facts: [string, string][] = [
-        [ui.minimumOrder, `${min} ${ui.pieces} (${formatPrice(total)})`],
-        ...(stepOf(p) > 1 ? [[ui.stepUp, `${stepOf(p)} ${ui.pieces}`] as [string, string]] : []),
-        ...(p.box_units ? [[ui.box, `${p.box_units} ${ui.pieces}`] as [string, string]] : []),
-        [ui.shippingName, `${formatPrice(WHOLESALE_SHIPPING.parcelMxn)} (≤ ${WHOLESALE_SHIPPING.parcelKg} kg, ${WHOLESALE_SHIPPING.parcelCm} cm)`],
-        [ui.codeName, p.code],
-    ];
-    const body = `
-        <article>
-            ${images[0] ? `<div class="hero"><img src="${escapeHtml(images[0])}" alt="${escapeHtml(name)}" width="860" height="860" /></div>` : ''}
-            <h1>${escapeHtml(name)}${p.in_stock ? '' : ` (${ui.soldOut})`}</h1>
-            <p class="price">${each} ${ui.each}</p>
-            ${p.tiers.length > 1 ? `<ul>${wholesalePrices(p, lang).map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''}
-            <dl>${facts.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl>
-            ${text ? `<p>${escapeHtml(text).replace(/\n/g, '<br />')}</p>` : ''}
-            <p><a href="${escapeHtml(withLang(`${WHOLESALE_PATH}?lista=${writeList([{ code: p.code, pieces: min }])}`, lang))}">${ui.makeOrder}</a></p>
-            <section class="faq"><h2>${ui.faq}</h2>${faq.map(f => `<h3>${escapeHtml(f.q)}</h3><p>${escapeHtml(f.a)}</p>`).join('')}</section>
-        </article>
-        ${related.length > 0 ? `<h2>${ui.related}</h2><ul class="grid">${related.map(r => wholesaleCard(r, lang)).join('\n')}</ul>` : ''}
-        <p><a href="${withLang(WHOLESALE_PATH, lang)}">${ui.allWholesale}</a></p>`;
-    const extraHead = `
-    <meta property="product:price:amount" content="${total}" />
-    <meta property="product:price:currency" content="MXN" />
-    <meta property="product:condition" content="new" />
-    <meta property="product:availability" content="${p.in_stock ? 'in stock' : 'out of stock'}" />`;
-    return shell({ lang, path, title: `${name} | ${ui.wholesale} DESCU`, description: summary, ogType: 'product', ogImage: images[0], schema, body, breadcrumbs: crumbs, extraHead });
-}
-
-/** The same design in other sizes first, then others with the same motif. */
-const relatedWholesale = (p: WholesaleProduct, all: WholesaleProduct[]): WholesaleProduct[] => {
-    const design = designOf(p.title_es), kinds = kindsOf(p.title_es);
-    const near = (x: WholesaleProduct) => (design && designOf(x.title_es) === design ? 0 : x.category === p.category && kindsOf(x.title_es)[0] === kinds[0] ? 1 : 2);
-    return all.filter(x => x.id !== p.id && x.in_stock && near(x) < 2).sort((a, b) => near(a) - near(b)).slice(0, 12);
-};
 
 function landingPage(products: Listing[], category: CanonicalCategory | null, city: SeoCity | null, lang: SeoLang): string {
     const ui = UI[lang];
@@ -668,7 +347,7 @@ function productPage(p: Listing, related: Listing[], lang: SeoLang): string {
                     } : {}),
                 },
             },
-            { '@type': 'FAQPage', mainEntity: faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+            faqSchema(faq),
         ],
     };
 
@@ -731,6 +410,9 @@ function notFoundPage(lang: SeoLang): string {
 
 // ---------- handler ----------
 
+/** The wholesale catalogue; pages that only mention it do without when it cannot be read. */
+const onSale = () => readAll().then(c => c.products, (err: Error) => { console.error('[Prerender] wholesale:', err.message); return []; });
+
 const HTML = 'text/html; charset=utf-8';
 const CACHE_SHORT = 'public, s-maxage=1800, stale-while-revalidate=3600';
 const CACHE_LONG = 'public, s-maxage=3600, stale-while-revalidate=86400';
@@ -746,9 +428,12 @@ export default async function handler(req: any, res: any) {
         const supabase = createClient(supabaseUrl, supabaseKey);
 
         if (pathParam === '/') {
-            const products = await fetchActive(supabase, { limit: 48 });
+            const [products, wholesale, codes] = await Promise.all([
+                fetchActive(supabase, { limit: 48 }), onSale(),
+                supabase.from('system_settings').select('setting_value').eq('setting_key', VERIFICATION_KEY).maybeSingle().then(({ data }) => verificationTags(data?.setting_value ?? ''), () => ''),
+            ]);
             res.setHeader('Cache-Control', CACHE_SHORT);
-            return res.status(200).send(homePage(products, lang));
+            return res.status(200).send(homePage(products, wholesale, codes, lang));
         }
 
         if (pathParam === HOW_IT_WORKS_PATH) {
@@ -758,26 +443,37 @@ export default async function handler(req: any, res: any) {
 
         if (pathParam === WHOLESALE_PATH) {
             res.setHeader('Cache-Control', CACHE_SHORT);
-            const items = readList(req.query?.lista);
+            const shop = SHOP_TYPES.find(s => s === req.query?.tienda), asked = Math.round(Number(req.query?.monto)), linked = readList(req.query?.lista);
+            const wish = shop && linked.length === 0 ? { shop, budget: asked >= 100 && asked <= 1e7 ? asked : 5000 } : undefined;
+            const items = wish ? readList(propose(await onSale(), wish.shop, wish.budget).list) : linked;
             if (items.length > 0) {
-                const { data: asked } = await supabase.from('wholesale_products').select(PUBLIC_COLUMNS.join(', ')).eq('status', 'active').in('code', items.map(i => i.code));
-                const found = (asked ?? []) as unknown as WholesaleProduct[];
+                const { byCode } = await readAll();
+                const found = items.map(i => byCode.get(i.code.toUpperCase())).filter((p): p is WholesaleProduct => !!p);
                 const { order } = orderFromList(found, items);
-                const chosen = items.map(i => found.find(p => p.code === i.code)).filter((p): p is WholesaleProduct => !!p && !!order[p.id]);
+                const chosen = found.filter(p => !!order[p.id]);
                 // Nothing of it on sale any more: the ordinary page is more useful than an empty list.
-                if (chosen.length > 0) return res.status(200).send(wholesaleListPage(chosen, order, lang));
+                if (chosen.length > 0) return res.status(200).send(wholesaleListPage(chosen, order, lang, wish));
             }
             // An empty or missing catalogue still leaves a useful page: what it is and how to order.
-            return res.status(200).send(wholesalePage(await readCatalogue().catch(() => []), lang));
+            return res.status(200).send(wholesaleHomePage(await onSale(), lang));
+        }
+
+        const categoryMatch = pathParam.match(/^\/mayoreo\/c\/([a-z0-9-]{1,60})$/);
+        if (categoryMatch) {
+            const asked = Math.floor(Number(req.query?.p)) || 1;
+            const html = asked >= 1 ? wholesaleCategoryPage((await readAll()).products, categoryMatch[1], asked, lang) : null;
+            if (!html) return res.status(404).send(notFoundPage(lang));
+            res.setHeader('Cache-Control', CACHE_SHORT);
+            return res.status(200).send(html);
         }
 
         const wholesaleMatch = pathParam.match(/^\/mayoreo\/([A-Za-z]{1,3}-\d{1,8})$/);
         if (wholesaleMatch) {
-            const all = await readCatalogue();
-            const found = all.find(p => p.code.toUpperCase() === wholesaleMatch[1].toUpperCase());
+            const { products, byCode } = await readAll();
+            const found = byCode.get(wholesaleMatch[1].toUpperCase());
             if (!found) return res.status(404).send(notFoundPage(lang));
             res.setHeader('Cache-Control', CACHE_SHORT);
-            return res.status(200).send(wholesaleProductPage(found, relatedWholesale(found, all), lang));
+            return res.status(200).send(wholesaleProductPage(found, products, lang));
         }
 
         const landing = pathParam.match(/^\/buy\/([^/]+)\/in\/([^/]+)$/);

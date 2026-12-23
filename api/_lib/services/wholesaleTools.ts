@@ -1,16 +1,19 @@
 import { z } from 'zod';
 import { BASE_URL, WHOLESALE_PATH, wholesalePath } from '../seo/site.js';
 import { failure, readOnlyTool, success, type ReadOnlyTool, type ToolResult } from '../domain/mcpTool.js';
-import { fold, hasContact, isBarred } from '../domain/pluginGoods.js';
-import { SHOP_TYPES, WHOLESALE_CATEGORIES } from '../domain/shops.js';
+import { hasContact, isBarred } from '../domain/pluginGoods.js';
+import { SHOP_TYPES } from '../domain/shops.js';
+import { categoryById, groupById } from '../domain/wholesaleGroups.js';
+import { measuresOf } from '../domain/wholesaleKinds.js';
 import {
     MAX_ITEMS, MAX_LINES, WHOLESALE_SHIPPING, buildOrder, leastParcels, leastShipping, lineTotal, linesOf, listOf, minimum, nextTier, orderFromList, orderTotal, orderable, stepOf, unitPrice, type Order, type WholesaleProduct,
 } from '../domain/wholesaleOrder.js';
+import { CARDS, directory, isSlug, shelf } from '../domain/wholesaleShelf.js';
 import { readCatalogue } from './wholesaleCatalogue.js';
 
 /**
- * Wholesale (Mayoreo) for ChatGPT: search, compare, propose an order and turn a choice into a list. Reads
- * the public catalogue and calculates; it cannot reserve, order, message anybody or take money, and it
+ * Wholesale (Mayoreo) for ChatGPT: search, compare, propose an order and turn a choice into a list. The whole
+ * catalogue is within reach: by words, by category and group, page after page. Reads the public catalogue and calculates; it cannot reserve, order, message anybody or take money, and it
  * never returns the sales phone, the internal note or the lowest price DESCU accepts.
  *
  * A list is a link to descu.ai/mayoreo that holds the products and quantities itself, so nothing is stored.
@@ -25,11 +28,13 @@ const pieces = z.number().int().min(1).max(100_000);
 const code = z.string().trim().regex(/^[A-Za-z]{1,3}-\d{1,8}$/);
 
 const searchInput = z.strictObject({
-    q: z.string().trim().min(2).max(80).optional().describe('Product words, best in Spanish ("cable usb c", "cuaderno"), or a product code such as M-0001. No personal data.'),
-    category: z.enum(WHOLESALE_CATEGORIES).optional(),
+    q: z.string().trim().min(2).max(80).optional().describe('Product words, best in Spanish ("bolsa regalo flores", "cuaderno"), or a product code such as M-0001. No personal data.'),
+    category: z.string().trim().regex(/^[a-z0-9-]{2,60}$/).optional().describe('Id of a category or of a group in it, taken from `narrow` of an earlier result, such as "regalos" or "bolsas-de-regalo"'),
     shop_type: z.enum(SHOP_TYPES).optional().describe('Kind of shop that will resell the goods'),
     quantity: pieces.optional().describe('Pieces wanted of each product. Prices are quoted for this quantity, raised to the minimum and step of the product. Without it, for the minimum order.'),
     max_unit_price: z.number().positive().max(1_000_000).optional().describe('Highest price per piece in MXN at that quantity'),
+    sort: z.enum(['best_match', 'cheapest']).default('best_match'),
+    page: z.number().int().min(1).max(1000).default(1).describe('Next pages show more of the same search'),
     limit: z.number().int().min(1).max(10).default(5),
 });
 const compareInput = z.strictObject({
@@ -37,7 +42,7 @@ const compareInput = z.strictObject({
     quantity: pieces.optional().describe('Pieces wanted of each product; without it, the minimum order of each'),
 });
 const assortmentInput = z.strictObject({
-    shop_type: z.enum(SHOP_TYPES).describe('Kind of shop: abarrotes = corner shop, papeleria = stationery, celulares = phone shop, belleza = beauty, regalos = gifts, ferreteria = hardware, ropa = clothes, mercado = market stall'),
+    shop_type: z.enum(SHOP_TYPES).describe('Kind of shop: abarrotes = corner shop, papeleria = stationery, regalos = gifts, fiestas = party goods, jugueteria = toys, belleza = beauty, ropa = clothes, hogar = home goods, celulares = phone shop, mascotas = pets, ferreteria = hardware, mercado = market stall'),
     budget_mxn: z.number().min(100).max(10_000_000).describe('Most to spend on goods, in MXN, shipping not included'),
 });
 const listInput = z.strictObject({
@@ -56,7 +61,8 @@ const productOutput = z.strictObject({
     code: z.string(),
     title: z.string(),
     description: z.string().nullable(),
-    category: z.string(),
+    category: z.string().describe('Id of its group, to search for more like it'),
+    category_name: z.string(),
     shop_types: z.array(z.string()).describe('Shops it suits; empty means any'),
     url: z.string(),
     in_stock: z.boolean(),
@@ -67,10 +73,19 @@ const productOutput = z.strictObject({
     box_weight_kg: z.number().nullable(),
     quote: quoteOutput,
 });
+const sizeOutput = z.strictObject({ code: z.string(), size: z.string(), min_quantity: z.number().int(), unit_price: money.describe('At its minimum order') });
+const narrowOutput = z.strictObject({ id: z.string(), name: z.string(), styles: z.number().int() });
 const currency = z.literal('MXN');
 const lineOutput = z.strictObject({ code: z.string(), title: z.string(), url: z.string(), quantity: z.number().int(), unit_price: money, line_total: money });
 
-export const searchOutput = z.strictObject({ currency, requested_quantity: z.number().int().nullable(), total_matches: z.number().int(), results: z.array(productOutput) });
+export const searchOutput = z.strictObject({
+    currency, requested_quantity: z.number().int().nullable(),
+    total_matches: z.number().int().describe('Styles that match; the same design in several sizes is one style'),
+    exact: z.boolean().describe('false: nothing has all the words, these have most of them'),
+    page: z.number().int(), pages: z.number().int(),
+    results: z.array(productOutput.extend({ other_sizes: z.array(sizeOutput).describe('The same design in other sizes') })),
+    narrow: z.array(narrowOutput).describe('Categories, or the groups of the chosen category, that hold matches: pass an id as `category` to see only that part'),
+});
 export const compareOutput = z.strictObject({
     currency,
     requested_quantity: z.number().int().nullable(),
@@ -109,7 +124,7 @@ const LIMITS = `Shipping is extra: ${WHOLESALE_SHIPPING.parcelMxn} MXN per parce
 const tools: ReadOnlyTool[] = [
     readOnlyTool({
         name: 'search_wholesale', title: 'Search DESCU wholesale',
-        description: `Find goods that DESCU sells in quantity to small shops in Mexico, with price tiers in MXN, minimum order and quantity step. Use it for stocking a shop or reselling, not for one second-hand item. ${LIMITS}`,
+        description: `Find goods that DESCU sells in quantity to small shops in Mexico, with price tiers in MXN, minimum order and quantity step. Covers the whole wholesale catalog: search by words, look around by category, page through everything. Use it for stocking a shop or reselling, not for one second-hand item. ${LIMITS}`,
         input: searchInput, output: searchOutput,
     }),
     readOnlyTool({
@@ -130,6 +145,11 @@ const tools: ReadOnlyTool[] = [
 ];
 const NAMES = new Set(tools.map(t => t.name));
 
+/** "Gift bags and wrapping > Gift bags" */
+const nameOf = (slug: string): string => {
+    const group = groupById(slug), category = categoryById(group?.category ?? slug);
+    return [category?.name.en, group && group.id !== category?.id ? group.name.en : null].filter(Boolean).join(' > ');
+};
 const urlOf = (p: WholesaleProduct) => `${BASE_URL}${wholesalePath(p.code)}`;
 const quote = (p: WholesaleProduct, wanted?: number) => {
     const quantity = orderable(p, wanted ?? 0);
@@ -140,7 +160,8 @@ const show = (p: WholesaleProduct, wanted?: number): z.infer<typeof productOutpu
     code: p.code,
     title: p.title_es,
     description: p.description_es && !hasContact(p.description_es) ? p.description_es : null,
-    category: p.category,
+    category: p.group ?? p.category,
+    category_name: nameOf(p.group ?? p.category),
     shop_types: p.shops,
     url: urlOf(p),
     in_stock: p.in_stock,
@@ -158,7 +179,14 @@ const line = (p: WholesaleProduct, quantity: number): z.infer<typeof lineOutput>
 const listUrl = (products: WholesaleProduct[], order: Order, shop?: string) =>
     `${BASE_URL}${WHOLESALE_PATH}?${shop ? `tienda=${shop}&` : ''}lista=${listOf(products, order)}`;
 
-const offered = async () => (await readCatalogue()).filter(p => p.tiers?.length > 0 && !hasContact(p.title_es) && !isBarred(`${p.title_es} ${p.description_es ?? ''}`));
+const seen = new WeakMap<WholesaleProduct, boolean>();
+/** What OpenAI lets a plugin show. Worked out once for each product. */
+const allowed = (p: WholesaleProduct): boolean => {
+    let ok = seen.get(p);
+    if (ok === undefined) seen.set(p, ok = p.tiers?.length > 0 && !hasContact(p.title_es) && !isBarred(`${p.title_es} ${p.description_es ?? ''}`));
+    return ok;
+};
+const offered = async () => (await readCatalogue()).filter(allowed);
 
 /** What tools/list adds: nothing while there is nothing on sale. A product that runs out does not take them away. */
 export const listWholesaleTools = async (): Promise<ReadOnlyTool[]> => {
@@ -171,25 +199,25 @@ export const listWholesaleTools = async (): Promise<ReadOnlyTool[]> => {
     }
 };
 
-/** "cuadernos" finds "cuaderno": Spanish plurals without their ending. */
-const stem = (word: string) => (word.length > 4 ? word.replace(/es$|s$/, '') : word);
-const rank = (p: WholesaleProduct, asked: string[]): number | null => {
-    const title = ` ${fold(p.title_es)} `;
-    const all = `${title} ${fold([p.title_zh, p.description_es, p.category, p.code].filter(Boolean).join(' '))}`;
-    if (!asked.every(w => all.includes(w))) return null;
-    return title.startsWith(` ${asked[0] ?? ''}`) ? 0 : asked.every(w => title.includes(w)) ? 1 : 2;
-};
-
 const suits = (p: WholesaleProduct, shop: string) => p.shops.length === 0 || p.shops.includes(shop);
 
-const search = (products: WholesaleProduct[], a: z.infer<typeof searchInput>) => {
-    const asked = a.q ? fold(a.q).split(/\s+/).map(stem) : [];
-    const matches = products
-        .filter(p => p.in_stock && (!a.category || p.category === a.category) && (!a.shop_type || suits(p, a.shop_type)))
-        .map(p => ({ shown: show(p, a.quantity), place: rank(p, asked) }))
-        .filter(m => m.place !== null && (a.max_unit_price === undefined || m.shown.quote.unit_price <= a.max_unit_price))
-        .sort((x, y) => x.place! - y.place! || x.shown.quote.unit_price - y.shown.quote.unit_price);
-    return { currency: 'MXN' as const, requested_quantity: a.quantity ?? null, total_matches: matches.length, results: matches.slice(0, a.limit).map(m => m.shown) };
+const search = (products: WholesaleProduct[], a: z.infer<typeof searchInput>): z.infer<typeof searchOutput> => {
+    const possible = products.filter(p => p.in_stock && (!a.shop_type || suits(p, a.shop_type)) && (a.max_unit_price === undefined || unitPrice(p, orderable(p, a.quantity ?? 0)) <= a.max_unit_price));
+    // The same search as on the page, cut into the pages asked for here.
+    const ask = { slug: a.category, q: a.q, cheap: a.sort === 'cheapest' }, from = (a.page - 1) * a.limit;
+    const first = shelf(possible, ask), cards: WholesaleProduct[][] = [];
+    for (let page = Math.floor(from / CARDS) + 1; page <= Math.min(first.pages, Math.floor((from + a.limit - 1) / CARDS) + 1); page++) cards.push(...(page === 1 ? first : shelf(possible, { ...ask, page })).cards);
+    const start = from - Math.floor(from / CARDS) * CARDS;
+    // A catalogue with one category starts inside it.
+    const ways = (first.category ? first.groups : first.categories) ?? [];
+    return {
+        currency: 'MXN', requested_quantity: a.quantity ?? null, total_matches: first.designs, exact: !first.near, page: a.page, pages: Math.ceil(first.designs / a.limit),
+        results: cards.slice(start, start + a.limit).map(([p, ...others]) => ({
+            ...show(p, a.quantity),
+            other_sizes: others.map(o => ({ code: o.code, size: measuresOf(o.title_es) ?? o.title_es, min_quantity: minimum(o), unit_price: unitPrice(o, minimum(o)) })),
+        })),
+        narrow: ways.length > 1 ? ways.map(w => ({ id: w.id, name: nameOf(w.id), styles: w.designs })) : [],
+    };
 };
 
 const compare = (products: WholesaleProduct[], codes: string[], quantity?: number) => {
@@ -238,7 +266,9 @@ export const callWholesaleTool = async (name: string, args: unknown): Promise<To
     if (name === 'search_wholesale') {
         const parsed = searchInput.safeParse(args);
         if (!parsed.success || (parsed.data.q && hasContact(parsed.data.q))) return failure('Use product words or a product code, and the listed filters.');
-        return success(search(await offered(), parsed.data));
+        const products = await offered();
+        if (parsed.data.category && !isSlug(parsed.data.category)) return failure(`There is no such category. Categories with goods: ${directory(products).map(c => `${c.id} (${nameOf(c.id)})`).join(', ')}.`);
+        return success(search(products, parsed.data));
     }
     if (name === 'compare_wholesale') {
         const parsed = compareInput.safeParse(args);

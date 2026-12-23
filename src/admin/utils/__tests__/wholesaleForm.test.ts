@@ -15,5 +15,5 @@ test('what the form sends is what the server accepts, and it reads back the same
     const input = inputOf({ ...filled, floor: '40', box_weight: '12.5' });
     expect(input.tiers).toEqual([{ min: 10, price: 62.5 }, { min: 50, price: 52 }]);
     expect(WholesaleInputSchema.parse(input)).toEqual(input);
-    expect(inputOf(formOf({ ...input, id: 'x', code: 'M-1', created_at: '' }))).toEqual(input);
+    expect(inputOf(formOf({ ...input, id: 'x', code: 'M-1', created_at: '', category: 'electronica', group: 'audifonos-y-bocinas' }))).toEqual(input);
 });

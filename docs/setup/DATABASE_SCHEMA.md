@@ -1,6 +1,6 @@
 # 数据库结构
 
-2026-12-22 按线上生产库逐表核对（Supabase，PostgreSQL，`public` 模式）。
+2026-12-23 按线上生产库逐表核对（Supabase，PostgreSQL，`public` 模式）。
 这个库里共 36 张表：32 张属于 DESCU，另外 4 张（`riders`、`invitation_codes`、`kissy_products`、`kissy_orders`）和函数 `dianche_score_v1` 属于其他项目，**不要动**。
 
 ## 三条规矩
@@ -13,6 +13,7 @@
 
 | 脚本 | 新增内容 |
 | --- | --- |
+| `2026-12-23_wholesale_groups.sql` | `wholesale_products.grp`、`depot`、`ref` 和两个索引；旧数据没有改写 |
 | `2026-12-22_wholesale_orders.sql` | 表 `wholesale_orders`（批发订单） |
 | `2026-12-22_search_any.sql` | 函数 `search_any`：一次按多个词、多种语言搜索，商品本身排在“只是提到它”的前面。网站搜索和 ChatGPT 接口都用它 |
 | `2026-12-22_ai_marketplace.sql` | 表 `listing_assistants`（卖家助手）、`listing_insights`（商品问答缓存）、`wholesale_products`（批发商品）；序列 `wholesale_code_seq`；函数 `bump_product_views` |
@@ -25,7 +26,7 @@
 | `2026-09-04_week1.sql` | 表 `stripe_events`、`blocks`；`reports.description`；函数 `conversation_last_messages` |
 | `2026-09-03_security_hardening.sql` | 权限和 RLS 加固；触发器 `products_guard_seller_updates` |
 
-以上对象在 2026-12-22 都已确认存在于生产库。ChatGPT 插件 1.1.0 和 1.2.0 **都没有新增任何表、字段或函数**：接口只读，批发清单写在链接里。客户在 descu.ai 上点“用 WhatsApp 下单”时，网站才把清单记进 `wholesale_orders`。
+以上对象在 2026-12-23 都已确认存在于生产库。ChatGPT 插件 1.1.0 和 1.2.0 **都没有新增任何表、字段或函数**：接口只读，批发清单写在链接里。客户在 descu.ai 上点“用 WhatsApp 下单”时，网站才把清单记进 `wholesale_orders`。
 
 ## ChatGPT 接口用到的表
 
@@ -74,7 +75,7 @@
 
 ## 批发
 
-**`wholesale_products`** 批发商品，19 个字段（**12-22 新增**，目前 0 件）
+**`wholesale_products`** 批发商品，22 个字段（12-22 新增，12-23 加了三列）
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -82,8 +83,11 @@
 | code | text | 商品编号，自动生成，形如 M-0001 |
 | title_es, title_zh, description_es | text | 名称和说明 |
 | note_zh | text | 内部备注，**私密** |
-| category | text | celulares、hogar、belleza、papeleria、juguetes、herramientas、ropa、otros |
-| shops | text[] | 适合的店：abarrotes、papeleria、celulares、belleza、regalos、ferreteria、ropa、mercado；空数组表示都适合 |
+| grp | text | 小类，如 `bolsas-de-regalo`；人工或 AI 选的。空着就按名称自动判断。全部小类在 `api/_lib/domain/wholesaleGroups.ts`，编号就是网址，不能改名或挪作他用 |
+| depot | text | 发货仓库的编号，如 `11`；空着就看内部备注里的 `WH-11`。顾客看得到编号，看不到供应商 |
+| ref | text | 供应商文件里的货号，**私密**；再次导入时靠它认出已有的商品 |
+| category | text | 第一版的分类，新商品不再写；只有名称认不出小类时才参考 |
+| shops | text[] | 适合的店：abarrotes、papeleria、regalos、fiestas、jugueteria、belleza、ropa、hogar、celulares、mascotas、ferreteria、mercado；空数组表示按大类推断 |
 | images | text[] | 图片地址 |
 | tiers | jsonb | 阶梯价 `[{"min":20,"price":14},{"min":100,"price":11}]`，第一档的 min 就是起订量 |
 | step | int4 | 每次加减的件数 |
@@ -93,9 +97,9 @@
 | status | text | active 展示、hidden 隐藏 |
 | created_by, created_at, updated_at | uuid, timestamptz | 谁在什么时候建的 |
 
-**`wholesale_orders`** 批发订单（**12-22 新增**）：客户点“用 WhatsApp 下单”时自动记一条，订单号和他发来的消息里的一样。id uuid、number text 唯一（如 `1222-7K3Q`：墨西哥日期加四位字符，由客户手机生成）、status text（new 新订单、confirmed 等付款、paid 待发货、shipped 已发货、done 完成、cancelled 取消、replaced 客户改单）、shop text、city text、language text、items jsonb（编号、名称、件数、单价、小计、仓库号；缺货的带 `missing`）、total numeric（下单时的商品总价，服务器按当天价格计算）、shipping numeric（人工填的运费）、customer text、tracking text、note text、replaced_by text、history jsonb、created_at、updated_at。只有服务端和后台能读写
+**`wholesale_orders`** 批发订单（**12-22 新增**）：客户点“用 WhatsApp 下单”时自动记一条，订单号和他发来的消息里的一样。id uuid、number text 唯一（如 `1222-7K3Q`：墨西哥日期加四位字符，由客户手机生成）、status text（new 新订单、confirmed 等付款、paid 待发货、shipped 已发货、done 完成、cancelled 取消、replaced 客户改单）、shop text、city text、language text、items jsonb（编号、名称、件数、单价、小计、仓库号；缺货的带 `missing`）、total numeric（下单时的商品总价，服务器按当天价格计算）、shipping numeric（人工填的运费）、customer text、tracking text、note text、replaced_by text、history jsonb（每次状态变化；第一条的 `from` 是客户从哪条推广或哪个网站来的）、created_at、updated_at。只有服务端和后台能读写
 
-> 运费按仓库算：每个仓库至少一个包裹，每个包裹 300 比索，最重 25 公斤、40 × 40 × 60 cm，按实际运费收。仓库号来自内部备注里的 `WH-11`，对顾客只显示数字，不显示供应商。规则在 `api/_lib/domain/wholesaleOrder.ts` 的 `byDepot`、`leastParcels`
+> 运费按仓库算：每个仓库至少一个包裹，每个包裹 300 比索，最重 25 公斤、40 × 40 × 60 cm，按实际运费收。仓库号在 `depot` 列，旧商品取内部备注里的 `WH-11`；对顾客只显示数字，不显示供应商。规则在 `api/_lib/domain/wholesaleOrder.ts` 的 `byDepot`、`leastParcels`
 
 ## 订单和收款
 
@@ -174,7 +178,7 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 
 **`admin_logs`** 操作日志：id uuid、admin_id text、admin_email text、action_type text、target_type text、target_id text、details jsonb、ip_address text、user_agent text、created_at
 
-**`system_settings`**：setting_key text、setting_value text、description text、created_at、updated_at
+**`system_settings`**：setting_key text、setting_value text、description text、created_at、updated_at。`site_verification` 是 Pinterest、Meta 等平台的网站认领代码（后台“批发推广”里填）
 
 ## 函数
 
@@ -198,3 +202,4 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 | 每小时 00 分 | `/api/cron/auto-review` | AI 审核新商品 |
 | 每小时 15 分 | `/api/cron/saved-searches` | 到货和降价提醒 |
 | 每小时 30 分 | `/api/cron/expire-orders` | 关闭超时未付款的订单 |
+| 每小时 50 分 | `/api/cron/announce` | 把这一小时变化过的网页通知搜索引擎 |

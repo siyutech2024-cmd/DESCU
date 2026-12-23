@@ -8,6 +8,7 @@ import { expirePromotions } from '../services/promotionService.js';
 import { purgeReviewedIdentityFiles } from '../services/verificationService.js';
 import { reconcilePendingPayments } from '../services/paymentReconcileService.js';
 import { fillMissingTranslations } from '../services/productTranslation.js';
+import { announceChanged } from '../services/indexing.js';
 
 /**
  * Cron job handlers — triggered by an external scheduler holding CRON_SECRET
@@ -69,4 +70,10 @@ export const runExpireOrders = asyncHandler(async (_req, res) => {
     console.log('[Cron] expire-orders:', result, 'reconcile:', reconcile, 'auto-complete:', autoComplete, 'promotions:', promotions, 'identity:', identityFiles);
 
     res.json({ success: true, ...result, reconcile, autoComplete, promotions, identityFiles, timestamp: new Date().toISOString() });
+});
+
+/** Tells search engines about every page that changed since the last run, whoever or whatever changed it. */
+export const runAnnounce = asyncHandler(async (_req, res) => {
+    const announced = await announceChanged(70);
+    res.json({ success: true, announced, timestamp: new Date().toISOString() });
 });

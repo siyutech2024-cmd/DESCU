@@ -9,6 +9,7 @@ import { normalizeCategory } from '../domain/categories.js';
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import { translateProductContent } from './productTranslation.js';
 import { RULE_APPROVED_NOTE, RULE_FLAGGED_PREFIX, ruleCheckListing } from '../domain/ruleModeration.js';
+import { announceSoon, listingPages } from './indexing.js';
 import { notify } from './notificationService.js';
 
 // 系统支持的分类
@@ -68,8 +69,9 @@ const mapToSystemCategory = (suggestedCategory: string | null): string => {
 };
 
 
-/** Tell the seller their listing is live (fire-and-forget). */
-const notifyListingApproved = (product: { id: string; title: string; seller_id?: string | null }) => {
+/** Tell search engines and the seller that a listing is live (fire-and-forget). */
+const notifyListingApproved = (product: { id: string; title: string; seller_id?: string | null; category?: string | null }) => {
+    announceSoon(listingPages(product));
     if (!product.seller_id) return;
     void notify({
         userId: product.seller_id, type: 'listing_review', title: 'Tu anuncio ya está publicado',
@@ -343,7 +345,7 @@ export const autoReviewPendingProducts = async (
                     if (!approved) continue;
                     if (wasCorrected) stats.categoryCorrected++;
                     stats.approved++;
-                    notifyListingApproved(product);
+                    notifyListingApproved({ ...product, category: finalCategory });
                     console.log(`[AutoReview] Approved: ${product.id}${wasCorrected ? ` (category: ${product.category} → ${finalCategory})` : ''}`);
 
                 } else {

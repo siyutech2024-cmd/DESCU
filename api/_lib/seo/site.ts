@@ -1,5 +1,6 @@
 import { CANONICAL_CATEGORIES, normalizeCategory, type CanonicalCategory } from '../domain/categories.js';
 import { PLATFORM_FEE_RATE, SELLER_FEE_FIXED_MXN, SELLER_FEE_RATE, SHIPPING_FEE_MXN } from '../domain/orders.js';
+import { WHOLESALE_SHIPPING } from '../domain/wholesaleOrder.js';
 
 /**
  * Site-wide SEO / GEO facts shared by the prerender, the sitemap and the LLM manifests.
@@ -17,6 +18,8 @@ export const WHOLESALE_PATH = '/mayoreo';
 export const WHOLESALE_WHATSAPP = '525545854886';
 /** Every wholesale product has its own page. */
 export const wholesalePath = (code: string) => `${WHOLESALE_PATH}/${encodeURIComponent(code)}`;
+/** And so has every category and group (ids of wholesaleGroups.ts). */
+export const wholesaleCategoryPath = (slug: string) => `${WHOLESALE_PATH}/c/${encodeURIComponent(slug)}`;
 
 export const htmlLangFor = (lang: SeoLang) => (lang === 'zh' ? 'zh-CN' : lang === 'en' ? 'en' : 'es-MX');
 export const ogLocaleFor = (lang: SeoLang) => (lang === 'zh' ? 'zh_CN' : lang === 'en' ? 'en_US' : 'es_MX');
@@ -72,8 +75,8 @@ export const landingPath = (category: CanonicalCategory, citySlug: string) =>
 /** Tagline / boilerplate per language. */
 export const SITE_TEXT: Record<SeoLang, {
     name: string; tagline: string; shortDesc: string; homeTitle: string; homeDesc: string;
-    /** /mayoreo: `intro` and `points` are what the prerender shows; the page itself is interactive. */
-    wholesale: { title: string; desc: string; heading: string; intro: string; points: string[]; cta: string };
+    /** /mayoreo for crawlers: how it works. Titles and descriptions are written from the catalogue, in wholesaleText.ts. */
+    wholesale: { points: string[]; cta: string };
 }> = {
     es: {
         name: 'DESCU',
@@ -82,11 +85,7 @@ export const SITE_TEXT: Record<SeoLang, {
         homeTitle: 'DESCU - Compra y Vende Segunda Mano con IA | México',
         homeDesc: 'Marketplace de segunda mano con inteligencia artificial en México. Electrónica, autos, muebles, ropa y más cerca de ti. Publica con una foto y vende con pago seguro.',
         wholesale: {
-            title: 'Mayoreo para tiendas en México: papelería, abarrotes, celulares | DESCU',
-            desc: 'Surte tu tienda por WhatsApp: papelerías, abarrotes, locales de celulares, estéticas, regalos y ferreterías. Dinos qué vendes y cuánto quieres gastar y armamos el pedido.',
-            heading: 'Mayoreo para tu tienda',
-            intro: 'DESCU Mayoreo surte tiendas de barrio en México. Dices qué tipo de tienda tienes, tu ciudad y tu presupuesto, y armamos una propuesta de pedido que puedes cambiar antes de mandarla por WhatsApp.',
-            points: ['Tiendas: abarrotes, papelerías, locales de celulares, estéticas, regalos, ferreterías, ropa y puestos de mercado.', 'Precio por volumen: cada producto muestra su mínimo y baja de precio al comprar más piezas.', 'Existencia, envío y pago se confirman por WhatsApp antes de enviar.', 'No necesitas cuenta para pedir.'],
+            points: ['Para abarrotes, papelerías, tiendas de regalos y de fiestas, jugueterías, estéticas, locales de celulares, tiendas de mascotas, de ropa y de hogar, ferreterías y puestos de mercado.', 'Precio por volumen: cada producto muestra su mínimo y baja de precio al comprar más piezas.', 'Existencia, envío y pago se confirman por WhatsApp antes de enviar.', 'No necesitas cuenta para pedir.'],
             cta: 'Pedir por WhatsApp',
         },
     },
@@ -97,11 +96,7 @@ export const SITE_TEXT: Record<SeoLang, {
         homeTitle: 'DESCU - Buy & Sell Secondhand with AI | Mexico',
         homeDesc: "Mexico's AI-powered secondhand marketplace. Electronics, cars, furniture, clothing and more near you. List with a photo and sell with secure payments.",
         wholesale: {
-            title: 'Wholesale for shops in Mexico: stationery, groceries, phones | DESCU',
-            desc: 'Stock your shop on WhatsApp: stationery shops, corner shops, phone shops, beauty, gifts and hardware. Tell us what you sell and your budget and we put the order together.',
-            heading: 'Wholesale for your shop',
-            intro: 'DESCU Wholesale stocks neighbourhood shops in Mexico. Say what kind of shop you have, your city and your budget, and get a proposed order you can change before sending it on WhatsApp.',
-            points: ['Shops: groceries, stationery, phone accessories, beauty, gifts, hardware, clothes and market stalls.', 'Volume prices: every product shows its minimum and gets cheaper with more pieces.', 'Stock, shipping and payment are confirmed on WhatsApp before anything ships.', 'You need no account to order.'],
+            points: ['For corner shops, stationery, gift, party, toy, beauty, phone, pet, clothes, home goods and hardware shops, and market stalls.', 'Volume prices: every product shows its minimum and gets cheaper with more pieces.', 'Stock, shipping and payment are confirmed on WhatsApp before anything ships.', 'You need no account to order.'],
             cta: 'Order on WhatsApp',
         },
     },
@@ -112,11 +107,7 @@ export const SITE_TEXT: Record<SeoLang, {
         homeTitle: 'DESCU - AI 二手交易平台 | 墨西哥',
         homeDesc: '墨西哥的 AI 二手交易平台。电子产品、汽车、家具、服饰等，就在你身边。拍照发布，安全收款。',
         wholesale: {
-            title: '墨西哥小店批发进货：文具、杂货、手机配件 | DESCU',
-            desc: '用 WhatsApp 给小店进货：文具店、杂货店、手机店、美容店、礼品店、五金店。告诉我们你卖什么、预算多少，我们帮你配好货。',
-            heading: '小店批发进货',
-            intro: 'DESCU 批发为墨西哥的社区小店供货。说出你的店铺类型、城市和预算，就能得到一份可以修改的进货清单，再用 WhatsApp 发给我们。',
-            points: ['店铺类型：杂货店、文具店、手机店、美容店、礼品店、五金店、服装店和市场摊位。', '阶梯价：每件商品标明起订量，买得越多单价越低。', '库存、运费和付款方式都先在 WhatsApp 上确认，再发货。', '下单不需要注册账号。'],
+            points: ['适合杂货店、文具店、礼品店、派对用品店、玩具店、美容店、手机店、宠物店、服装店、家居店、五金店和市场摊位。', '阶梯价：每件商品标明起订量，买得越多单价越低。', '库存、运费和付款方式都先在 WhatsApp 上确认，再发货。', '下单不需要注册账号。'],
             cta: '用 WhatsApp 下单',
         },
     },
@@ -166,6 +157,7 @@ export const howItWorksContent = (lang: SeoLang) => {
                 { q: '¿Puedo cancelar un pedido?', a: `Sí. El comprador puede cancelar un pedido en línea mientras no esté pagado, y cualquiera de las dos partes puede cancelar un pedido en efectivo que aún no se haya completado. Los pedidos en línea sin pagar expiran automáticamente a las ${hours} horas.` },
                 { q: '¿En qué ciudades funciona DESCU?', a: 'En todo México. Los artículos se muestran según tu ubicación; la mayor actividad está en Ciudad de México y su zona metropolitana, Guadalajara y Monterrey.' },
                 { q: '¿En qué idiomas está DESCU?', a: 'Español, inglés y chino. Los anuncios se traducen automáticamente a los tres idiomas.' },
+                { q: '¿DESCU vende al mayoreo?', a: `Sí. En descu.ai/mayoreo DESCU vende productos nuevos por mayoreo a tiendas de barrio en México. Eliges por categoría, armas tu lista sin crear cuenta y la mandas por WhatsApp; ahí te confirmamos existencia, envío ($${WHOLESALE_SHIPPING.parcelMxn} MXN por paquete) y total antes de que pagues.` },
                 { q: '¿DESCU tiene app?', a: 'Sí, DESCU está disponible en la web (descu.ai) y en Google Play como app para Android.' },
             ],
         },
@@ -198,6 +190,7 @@ export const howItWorksContent = (lang: SeoLang) => {
                 { q: 'Can I cancel an order?', a: `Yes. A buyer can cancel an online order while it is unpaid, and either party can cancel a cash order that has not been completed. Unpaid online orders expire automatically after ${hours} hours.` },
                 { q: 'Which cities does DESCU cover?', a: 'All of Mexico. Listings are shown by your location; most activity is in Mexico City and its metro area, Guadalajara and Monterrey.' },
                 { q: 'Which languages does DESCU support?', a: 'Spanish, English and Chinese. Listings are translated automatically into all three.' },
+                { q: 'Does DESCU sell wholesale?', a: `Yes. At descu.ai/mayoreo DESCU sells new goods in quantity to neighbourhood shops in Mexico. Choose by category, build a list without an account and send it on WhatsApp; stock, shipping (MX$${WHOLESALE_SHIPPING.parcelMxn} per parcel) and total are confirmed there before you pay.` },
                 { q: 'Is there a DESCU app?', a: 'Yes, DESCU is available on the web (descu.ai) and on Google Play as an Android app.' },
             ],
         },
@@ -230,6 +223,7 @@ export const howItWorksContent = (lang: SeoLang) => {
                 { q: '可以取消订单吗？', a: `可以。买家可在未付款前取消在线订单；现金订单在完成前双方均可取消。未付款的在线订单在 ${hours} 小时后自动过期。` },
                 { q: 'DESCU 覆盖哪些城市？', a: '全墨西哥。商品按你的位置展示，目前最活跃的是墨西哥城及都会区、瓜达拉哈拉和蒙特雷。' },
                 { q: 'DESCU 支持哪些语言？', a: '西班牙语、英语和中文，商品信息会自动翻译成三种语言。' },
+                { q: 'DESCU 有批发吗？', a: `有。DESCU 在 descu.ai/mayoreo 向墨西哥的社区小店批发全新商品。按分类挑选，不用注册就能配好清单，用 WhatsApp 发给我们；库存、运费（每个包裹 ${WHOLESALE_SHIPPING.parcelMxn} 比索）和总价确认之后再付款。` },
                 { q: 'DESCU 有 App 吗？', a: '有。DESCU 提供网页版（descu.ai）以及 Google Play 上的 Android 应用。' },
             ],
         },

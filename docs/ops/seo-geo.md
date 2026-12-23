@@ -1,17 +1,56 @@
 # SEO / GEO surfaces
 
-Everything a search engine or answer engine sees is generated server-side; the SPA only mirrors it.
+Everything a search engine, an assistant or another platform reads is generated from the database at the moment it is
+read. A new product needs nothing: it has its page, its place in its category, its texts, its line in the sitemap, the
+plain-text catalogue and the feeds as soon as it is on sale. The SPA mirrors the same texts and structured data.
 
-| Surface | Source | Notes |
+## Pages
+
+| Address | For crawlers | Notes |
 | --- | --- | --- |
-| `/`, `/como-funciona`, `/buy/{category}/in/{city}`, `/product/{id}` for crawler user agents | `api/prerender.ts` (rewrites in `vercel.json`) | Static HTML + JSON-LD. `?lang=en|zh` variants; canonical + hreflang per variant. Empty landing pages are `noindex,follow`; unknown slugs 404. |
-| Same URLs for people | SPA (`src/app/MarketplaceApp.tsx`, `src/hooks/useSEO.tsx`) | `?lang=` is honoured by `LanguageProvider`. `/buy/...` renders the feed with the category preselected. |
-| `/sitemap.xml` | `api/sitemap.ts` | Static pages, non-empty landing pages, active products (image + hreflang). `lastmod` from data; bump `STATIC_LASTMOD` when templates change. |
-| `/robots.txt`, `/llms.txt` | `public/` | AI crawler allow-list; `llms.txt` holds the quotable facts — keep in sync with `api/_lib/seo/site.ts`. |
-| `/llms-full.txt`, `/rss.xml` | `api/llms-full.ts`, `api/rss.ts` | Plain-text catalog / feed. |
+| `/`, `/como-funciona`, `/buy/{category}/in/{city}`, `/product/{id}` | `api/prerender.ts` | Static HTML + JSON-LD. `?lang=en\|zh` variants; canonical + hreflang per variant. Empty landing pages are `noindex,follow`; unknown slugs 404. |
+| `/mayoreo`, `/mayoreo/c/{slug}` (paged with `?p=`), `/mayoreo/{code}` | `api/_lib/seo/wholesalePages.ts` | Category and group pages, 24 designs each; an empty category is `noindex`. |
+| `/mayoreo?lista=…`, `/mayoreo?tienda=…&monto=…` | the same | Link previews for WhatsApp and Facebook; never indexed. |
+| The same addresses for people | SPA (`src/app/MarketplaceApp.tsx`, `src/hooks/useSEO.tsx`) | `?lang=` is honoured by `LanguageProvider`. |
 
-Shared content and facts: `api/_lib/seo/site.ts` (fee, shipping, category labels, how-it-works copy — also imported by the SPA page) and `api/_lib/seo/cities.ts` (landing-page cities and the spellings matched against `products.city/town/location_display_name`).
+`vercel.json` sends crawler user agents to the function; the list of agents is the same in every rule (a test checks it).
+Beware of words that in-app browsers of real people use as well: `[Pinterest/iOS]` is a person, `Pinterest/0.2` is not.
 
-Adding a city: append to `SEO_CITIES` with its `patterns` (lowercase, `_` for accented letters, metro municipalities). The sitemap and landing links pick it up automatically.
+Texts: `api/_lib/seo/site.ts` (facts, fees, how it works), `wholesaleText.ts` (titles, descriptions, questions of
+wholesale, written from today's goods), `wholesaleSchema.ts` and `schema.ts` (structured data). Names of categories that
+need their surroundings to be understood are written out in `FULL` in `wholesaleText.ts`.
 
-Tests: `api/_lib/__tests__/seo.prerender.test.ts`.
+## Files for machines
+
+| Address | Source | Notes |
+| --- | --- | --- |
+| `/sitemap.xml` → `/sitemap-paginas.xml`, `/sitemap-articulos-{n}.xml`, `/sitemap-mayoreo-{n}.xml` | `api/sitemap.ts` | An index and parts of 2,000 pages. `lastmod` is the day something really changed; raise `STATIC_LASTMOD` when a template changes. |
+| `/llms.txt`, `/robots.txt` | `public/` | Fixed files. `llms.txt` holds the quotable facts: keep in step with `site.ts`. |
+| `/llms-full.txt`, `/llms-mayoreo.txt`, `/llms-mayoreo-{slug}.txt` | `api/llms-full.ts` | Plain-text catalogue: second-hand, wholesale categories, every product of one category. |
+| `/rss.xml`, `/rss-mayoreo.xml`, `/rss-mayoreo-{slug}.xml` | `api/rss.ts` | What is new. Pinterest makes a pin of every entry. |
+| `/feeds/google-mayoreo.xml`, `/feeds/meta-mayoreo.xml`, `/feeds/openai-mayoreo.jsonl`, `/feeds/google-usado.xml`, `/feeds/meta-usado.xml` | `api/feed.ts`, `api/_lib/seo/feeds.ts` | Product feeds. The price is the smallest order; the link says where it was put. |
+
+One answer of a Vercel function may have 4.5 MB: bigger feeds go out compressed (`lib/bigAnswer.ts`).
+
+## Telling search engines
+
+`api/_lib/services/indexing.ts` uses IndexNow (Bing, which ChatGPT search and Copilot build on, Yandex and others; key file in `public/`).
+
+- Second-hand: when a listing is approved. Before that its page does not exist for crawlers.
+- Wholesale: after every change in the back office, with the pages of its group and category.
+- Every hour (`/api/cron/announce`): whatever changed in the last 70 minutes, however it changed.
+- Google has no such door for shops and reads the sitemap.
+
+## Marketing
+
+Links made in the back office (批发推广) carry `utm_source`, `utm_medium`, `utm_campaign`. `src/lib/cameFrom.ts` keeps the last
+one for 30 days on the device and an order says it in `history[0].from`. Google Analytics gets `view_item`, `add_to_cart`,
+`mayoreo_proposal` and `generate_lead` (`src/lib/track.ts`). Codes with which Pinterest, Meta or Bing check that the site
+is ours are pasted in the back office, kept in `system_settings.site_verification` and shown in the head of `/`.
+
+## Adding things
+
+- A city: append to `SEO_CITIES` in `cities.ts` with its `patterns` (lowercase, `_` for accented letters, metro municipalities).
+- A wholesale group: add it in `api/_lib/domain/wholesaleGroups.ts`. Its id is its address and is never changed or reused.
+
+Tests: `seo.prerender.test.ts`, `seo.wholesale.test.ts`, `wholesaleGroups.test.ts`, `wholesaleShelf.test.ts`, `wholesaleCatalogue.test.ts`.

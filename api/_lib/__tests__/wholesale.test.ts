@@ -9,7 +9,7 @@ import { WholesaleInputSchema, publicWholesale } from '../domain/wholesale';
 import { isPausedBySeller, noteBeforePause, pausedNote } from '../domain/sellerPause';
 import { updateOwnProductStatus } from '../controllers/productController';
 import { cleanAnswers, fingerprint } from '../services/listingInsightsService';
-import { importWholesale, toggleManyWholesale } from '../controllers/wholesaleController';
+import { changeManyWholesale, importWholesale, knownWholesale, updateWholesale } from '../controllers/wholesaleAdminController';
 import { allRows } from '../services/wholesaleCatalogue';
 import { designOf, kindsOf, measuresOf, sizeOf } from '../domain/wholesaleKinds';
 import { buildOrder, byDepot, leastParcels, leastShipping, linesOf, orderTotal, type WholesaleProduct } from '../domain/wholesaleOrder';
@@ -19,7 +19,7 @@ describe('wholesale products', () => {
     it('sorts tiers and fills defaults', () => {
         const p = WholesaleInputSchema.parse(base);
         expect(p.tiers).toEqual([{ min: 50, price: 14 }, { min: 200, price: 12 }]);
-        expect(p).toMatchObject({ category: 'otros', in_stock: true, status: 'active', step: 1, floor_price: null });
+        expect(p).toMatchObject({ grp: null, depot: null, ref: null, in_stock: true, status: 'active', step: 1, floor_price: null });
     });
     it('refuses a bigger quantity at a higher price', () => {
         expect(WholesaleInputSchema.safeParse({ ...base, tiers: [{ min: 50, price: 14 }, { min: 200, price: 15 }] }).success).toBe(false);
@@ -53,12 +53,50 @@ describe('many wholesale products at once', () => {
         await expect(send(importWholesale, { products: Array.from({ length: 51 }, (_, i) => product(i)) })).rejects.toMatchObject({ status: 400 });
         expect(db.wholesale_products).toHaveLength(2);
     });
+    it('the same file again adds nothing twice', async () => {
+        resetDb({ wholesale_products: [] });
+        /** The database numbers new rows. */
+        const numbered = () => db.wholesale_products.forEach((p, i) => { p.id ??= `row-${i}`; p.code ??= `M-000${i + 1}`; });
+        await send(importWholesale, { products: [{ ...product(1), ref: 'DS-1' }] });
+        numbered();
+        // An older product says its number only in the note.
+        db.wholesale_products.push({ id: 'x', code: 'M-0009', title_es: 'Bolsa', note_zh: 'WH-11 | DS-2 | nota', tiers: [], shops: [], images: [], in_stock: true, status: 'active', created_at: '2026-12-01' });
+        expect((await send(knownWholesale, { refs: ['DS-1', 'DS-2', 'DS-22', 'DS-3'] })).body.found.map((f: any) => f.ref).sort()).toEqual(['DS-1', 'DS-2']);
+        const again = await send(importWholesale, { products: [{ ...product(1), ref: 'DS-1' }, { ...product(2), ref: 'DS-2' }, { ...product(3), ref: 'DS-3' }] });
+        expect(again.body.known.sort()).toEqual(['DS-1', 'DS-2']);
+        expect(again.body.products.map((x: any) => x.title_es)).toEqual(['Bolsa 3']);
+        expect(db.wholesale_products).toHaveLength(3);
+        numbered();
+        const none = await send(importWholesale, { products: [{ ...product(1), ref: 'DS-1' }] });
+        expect(none.body).toEqual({ products: [], known: ['DS-1'] });
+    });
+
+    const row = (n: number, over = {}) => ({ id: `${String(n).repeat(8)}-1111-4111-8111-111111111111`, code: `M-000${n}`, title_es: `Bolsa de regalo ${n}`, title_zh: '', note_zh: '', tiers: [{ min: 12, price: 9 }], shops: [], images: [], in_stock: true, status: 'active', created_at: `2026-12-0${n}`, ...over });
     it('switches many at once, and only what was asked', async () => {
-        const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
-        resetDb({ wholesale_products: ids.map(id => ({ id, in_stock: true, status: 'active' })) });
-        expect((await send(toggleManyWholesale, { ids: ids.slice(0, 2), status: 'hidden' })).body).toEqual({ changed: 2 });
+        resetDb({ wholesale_products: [row(1), row(2), row(3)] });
+        const ids = db.wholesale_products.map(p => p.id);
+        expect((await send(changeManyWholesale, { ids: ids.slice(0, 2), status: 'hidden' })).body).toEqual({ changed: 2 });
         expect(db.wholesale_products.map(p => [p.status, p.in_stock])).toEqual([['hidden', true], ['hidden', true], ['active', true]]);
-        await expect(send(toggleManyWholesale, { ids })).rejects.toMatchObject({ status: 400 });
+        await expect(send(changeManyWholesale, { ids })).rejects.toMatchObject({ status: 400 });
+        await expect(send(changeManyWholesale, { ids, where: {}, status: 'hidden' })).rejects.toMatchObject({ status: 400 });
+    });
+    it('changes everything the filters show, unless that is no longer what the person saw', async () => {
+        resetDb({ wholesale_products: [row(1), row(2, { title_es: 'Globo metálico' }), row(3, { status: 'hidden' }), row(4, { title_es: 'Peluche de oso', grp: 'globos' })] });
+        const where = { slug: 'globos' };
+        await expect(send(changeManyWholesale, { where, count: 3, in_stock: false })).rejects.toMatchObject({ status: 409 });
+        expect(db.wholesale_products.every(p => p.in_stock)).toBe(true);
+        expect((await send(changeManyWholesale, { where, count: 2, in_stock: false })).body).toEqual({ changed: 2 });
+        expect(db.wholesale_products.filter(p => !p.in_stock).map(p => p.code)).toEqual(['M-0002', 'M-0004']);
+        expect((await send(changeManyWholesale, { where: { show: 'hidden' }, count: 1, grp: 'velas-de-pastel' })).body).toEqual({ changed: 1 });
+        expect(db.wholesale_products[2].grp).toBe('velas-de-pastel');
+    });
+    it('an older page that does not know the new fields leaves them alone', async () => {
+        resetDb({ wholesale_products: [row(1, { grp: 'globos', depot: '7', ref: 'DS-1' })] });
+        const save = (body: object) => send((req: any, res: any, next: any) => updateWholesale({ ...req, params: { id: row(1).id } } as any, res, next), body);
+        await save({ title_es: 'Globo nuevo', tiers: [{ min: 12, price: 8 }] });
+        expect(db.wholesale_products[0]).toMatchObject({ title_es: 'Globo nuevo', grp: 'globos', depot: '7', ref: 'DS-1' });
+        await save({ title_es: 'Globo nuevo', tiers: [{ min: 12, price: 8 }], grp: null, depot: '9' });
+        expect(db.wholesale_products[0]).toMatchObject({ grp: null, depot: '9', ref: 'DS-1' });
     });
     it('reads a catalogue longer than one answer of the database', async () => {
         const table = Array.from({ length: 2300 }, (_, i) => i);
@@ -102,12 +140,13 @@ describe('parcels by warehouse', () => {
         id: `p${n}`, code: `M-${n}`, title_es: `Producto ${n}`, title_zh: '', description_es: '', category: 'hogar', shops: [], images: [], tiers: [{ min: 10, price: 20 }], step: 10, box_units: 100, box_weight_kg: null, in_stock: true, depot, ...over,
     });
     it('customers see the number of the warehouse, not whose it is', () => {
-        const shown = publicWholesale({ id: '1', code: 'M-0001', note_zh: 'WH-11 | interno', tiers: [] });
+        const shown = publicWholesale({ id: '1', code: 'M-0001', title_es: 'x', note_zh: 'WH-11 | interno', ref: 'interno-9', tiers: [] });
         expect(shown.depot).toBe('11');
         expect(JSON.stringify(shown)).not.toContain('interno');
-        expect(publicWholesale({ id: '1', depot: '7', note_zh: 'WH-11' }).depot).toBe('7');
-        expect(publicWholesale({ id: '1', note_zh: 'WH-04' }).depot).toBe('4');
-        expect(publicWholesale({ id: '1' }).depot).toBeNull();
+        const depot = (row: object) => publicWholesale({ id: '1', title_es: 'x', ...row }).depot;
+        expect(depot({ depot: '7', note_zh: 'WH-11' })).toBe('7');
+        expect(depot({ note_zh: 'WH-04' })).toBe('4');
+        expect(depot({})).toBeNull();
     });
     it('every warehouse sends at least one parcel, more when the weight we know does not fit', () => {
         const goods = [p(1, '1'), p(2, '2'), p(3, '1'), p(4, '3', { box_weight_kg: 20 })];

@@ -3,7 +3,7 @@ import { Share2 } from 'lucide-react';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { AgentLine, Button } from '@/components/ui/primitives';
-import { WHOLESALE_SHIPPING, byDepot, leastParcels, lineTotal, nextTier, sellsTo, unitPrice, type WholesaleProduct } from './order';
+import { WHOLESALE_SHIPPING, byDepot, leastParcels, lineTotal, nextTier, unitPrice, type WholesaleProduct } from './order';
 import { nameOf } from './catalogue';
 import { usePacking } from './ProductFacts';
 import { ProductPicture } from './ProductPicture';
@@ -18,29 +18,39 @@ const link = 'min-h-11 text-left text-sm font-bold text-brand-700 focus:outline-
 
 /** The order: what is on it, how many of each, and what it comes to. */
 export const ListView: React.FC<{
-    list: WholesaleList; products: WholesaleProduct[]; money: (n: number) => string;
+    list: WholesaleList; money: (n: number) => string;
+    /** Its products are still on the way, or it is being put together. */
+    waiting: boolean;
     /** The number this very list went out under. */
     sent: string | null;
-    onOpen: (p: WholesaleProduct) => void; onBrowse: () => void; onDepot: (depot: string) => void; onShare: () => void; onClear: () => void;
-}> = ({ list, products, money, sent, onOpen, onBrowse, onDepot, onShare, onClear }) => {
+    onOpen: (p: WholesaleProduct) => void; onBrowse: () => void; onDepot: (depot: string) => void; onShare: () => void; onClear: () => void; onPropose: () => void;
+}> = ({ list, money, waiting, sent, onOpen, onBrowse, onDepot, onShare, onClear, onPropose }) => {
     const c = useCopy();
     const { language } = useLanguage();
     const packing = usePacking();
-    const { lines, order, mine, shop, budget, gone, taken, aside } = list;
+    const { lines, order, proposed, suited, shop, budget, gone, taken, before } = list;
     const n = lines.length;
-    const suited = !shop || sellsTo(products, shop);
-    const back = aside && <button type="button" className={link} onClick={list.bringBack}>{aside === 'proposal' ? c('Volver a la propuesta', 'Back to the proposal', '恢复刚才的配货') : c('Volver a mi lista', 'Back to my list', '回到我的清单')}</button>;
+    const back = before && <button type="button" className={link} onClick={list.bringBack}>{before.proposed ? c('Volver a la propuesta', 'Back to the proposal', '恢复刚才的配货') : c(`Volver a mi lista (${before.items.length})`, `Back to my list (${before.items.length})`, `回到我的清单（${before.items.length}）`)}</button>;
 
+    if (waiting) return <div className="mt-7 max-w-3xl animate-pulse space-y-4" role="status" aria-label={c('Cargando', 'Loading', '加载中')}>{[0, 1, 2].map(i => <div key={i} className="flex gap-3.5"><div className="h-[76px] w-[76px] rounded-2xl bg-gray-100" /><div className="flex-1 space-y-2 pt-2"><div className="h-4 w-3/4 rounded-full bg-gray-100" /><div className="h-4 w-1/3 rounded-full bg-gray-100" /></div></div>)}</div>;
+    if (list.failed) {
+        return (
+            <section className="mt-6 max-w-3xl rounded-3xl bg-gray-100 p-5">
+                <p className="text-[15px] leading-[22px]">{c('No pude cargar tu lista. Sigue guardada.', "I couldn't load your list. It is still saved.", '清单没加载出来，内容还在。')}</p>
+                <Button size="sm" variant="secondary" className="mt-3" onClick={() => list.retry()}>{c('Reintentar', 'Retry', '重试')}</Button>
+            </section>
+        );
+    }
     if (n === 0 && !taken) {
         return (
-            <section className="mt-6">
+            <section className="mt-6 max-w-3xl">
                 <p className="text-[17px] leading-[26px]">
-                    {mine ? c('Tu lista está vacía. Elige en el catálogo y aquí se va armando.', 'Your list is empty. Choose from the catalogue and it adds up here.', '清单还是空的。去目录里挑，选好的都在这里。')
+                    {!proposed ? c('Tu lista está vacía. Elige en el catálogo y aquí se va armando.', 'Your list is empty. Choose from the catalogue and it adds up here.', '清单还是空的。去目录里挑，选好的都在这里。')
                         : c('Con ese presupuesto no llego al mínimo de ningún producto. Súbelo o elige tú.', "That budget doesn't reach any product's minimum. Raise it or choose yourself.", '这个预算达不到任何商品的起订量，可以加一点，或者自己选。')}
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                     <Button onClick={onBrowse}>{c('Ver el catálogo', 'See the catalogue', '看目录')}</Button>
-                    {mine && <Button variant="agent" onClick={() => list.propose()}>{c(`Ármala tú con ${money(budget)}`, `Build it for me with ${money(budget)}`, `用 ${money(budget)} 帮我配`)}</Button>}
+                    {!proposed && <Button variant="agent" onClick={onPropose}>{c(`Ármala tú con ${money(budget)}`, `Build it for me with ${money(budget)}`, `用 ${money(budget)} 帮我配`)}</Button>}
                 </div>
                 {back && <div className="mt-2">{back}</div>}
             </section>
@@ -49,16 +59,16 @@ export const ListView: React.FC<{
 
     // Goods of two warehouses never share a parcel, so the list is read parcel by parcel.
     const depots = byDepot(lines);
-    const parcels = leastParcels(products, order), shipping = parcels * WHOLESALE_SHIPPING.parcelMxn;
+    const parcels = leastParcels(lines, order), shipping = parcels * WHOLESALE_SHIPPING.parcelMxn;
     type Row = { kind: 'depot'; depot: string; products: WholesaleProduct[] } | { kind: 'line'; p: WholesaleProduct } | { kind: 'taken' };
     const rows: Row[] = depots.flatMap(d => [...(depots.length > 1 ? [{ kind: 'depot' as const, ...d }] : []), ...d.products.map(p => ({ kind: 'line' as const, p }))]);
-    if (taken) rows.splice(rows.findIndex(r => r.kind === 'line' && r.p.id === taken.after) + 1, 0, { kind: 'taken' });
+    if (taken) rows.splice(rows.findIndex(r => r.kind === 'line' && r.p.code === taken.after) + 1, 0, { kind: 'taken' });
     const names = gone.map(g => (g.product ? nameOf(g.product, language) : g.code));
     return (
-        <section className="mt-5">
+        <section className="mt-5 max-w-3xl">
             <AgentLine>
                 {sent ? c(`Pedido ${sent}. Mándalo en WhatsApp; ahí te confirmamos existencia, envío y total`, `Order ${sent}. Send it on WhatsApp; we confirm stock, shipping and total there`, `订单 ${sent}。在 WhatsApp 里发出去，我们会在那里确认库存、运费和总价`)
-                    : mine ? c(`Tu pedido: ${n} ${n === 1 ? 'producto' : 'productos'}`, `Your order: ${n} ${n === 1 ? 'product' : 'products'}`, `你的订单：${n} 种商品`)
+                    : !proposed ? c(`Tu pedido: ${n} ${n === 1 ? 'producto' : 'productos'}`, `Your order: ${n} ${n === 1 ? 'product' : 'products'}`, `你的订单：${n} 种商品`)
                         : suited ? c(`Repartí tu presupuesto entre ${n} productos. Cambia lo que quieras`, `I split your budget between ${n} products. Change whatever you like`, `我把预算分给了 ${n} 种商品，随便改`)
                             : c(`Todavía no tengo productos especiales para tu ${shopName(shop!, 'es')}. Te armé esto con lo que hay`, `I have nothing special for your ${shopName(shop!, 'en')} yet. This is from what there is`, `还没有专门给${shopName(shop!, 'zh')}的货，先用现有的商品配了一份`)}
             </AgentLine>
@@ -119,8 +129,8 @@ export const ListView: React.FC<{
             )}
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
                 {n > 0 && <Button size="sm" variant="secondary" icon={<Share2 size={16} />} onClick={onShare}>{c('Compartir la lista', 'Share the list', '分享清单')}</Button>}
-                {n > 0 && <button type="button" className={link} onClick={onClear}>{mine ? c('Vaciar', 'Empty it', '清空') : c('Empezar de cero', 'Start from scratch', '我自己从头选')}</button>}
-                {mine && <button type="button" className={link} onClick={() => list.propose()}>{c('Que la armes tú', 'Build it for me', '帮我重新配')}</button>}
+                {n > 0 && <button type="button" className={link} onClick={onClear}>{proposed ? c('Empezar de cero', 'Start from scratch', '我自己从头选') : c('Vaciar', 'Empty it', '清空')}</button>}
+                <button type="button" className={link} onClick={onBrowse}>{c('Agregar más', 'Add more', '继续加货')}</button>
             </div>
         </section>
     );

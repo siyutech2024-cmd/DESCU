@@ -32,7 +32,7 @@ export const uploadProductImage = async (file: File, size?: { width: number; hei
 
         const { error: uploadError } = await supabase.storage
             .from('products')
-            .upload(filePath, file);
+            .upload(filePath, file, { cacheControl: '31536000' }); // the name is new every time, so it never changes
 
         if (uploadError) {
             throw uploadError;

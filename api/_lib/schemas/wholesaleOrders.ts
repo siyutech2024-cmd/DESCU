@@ -12,6 +12,8 @@ export const PlaceOrderSchema = z.object({
     shop: z.enum(SHOP_TYPES).nullish().transform(s => s ?? null),
     city: text(60).default(''),
     language: z.enum(['es', 'en', 'zh']).default('es'),
+    /** The post or site that brought the customer: "facebook / grupo / papelerias-cdmx". */
+    from: text(140).nullish().transform(s => s || null),
     /** The list this one takes the place of, sent before from the same phone. */
     replaces: number.nullish().transform(n => n ?? null),
 });

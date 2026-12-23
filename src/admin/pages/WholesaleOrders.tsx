@@ -1,21 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Check, ChevronRight, Copy, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import { getAdminLang } from '../i18n';
+import { CopyButton } from '../components/CopyButton';
 import type { WholesaleOrder, WholesaleOrderChange, WholesaleProduct } from '../types/admin';
+import { sourceName } from '@/features/mayoreo/platforms';
 import { buyingList, customerReply, orderSum, packs, phoneIn } from '@/features/mayoreo/reply';
 import { Button, Chip, ChoiceChip, EmptyState, Field, IconButton, Switch, buttonClass, inputClass, type ChipTone } from '@/components/ui/primitives';
 import { ConfirmSheet } from '@/components/ui/Sheet';
-import { copyText } from '@/lib/clipboard';
 import { timeAgo } from '@/lib/timeAgo';
-import { getOptimizedImageUrl } from '@/services/imageOptimizer';
+import { SmallPicture } from '@/features/mayoreo/ProductPicture';
 import { shopName } from '@/features/mayoreo/shops';
 import { newOrderNumber, readPasted, type OrderStatus } from '../../../api/_lib/domain/wholesaleOrders';
-import { WHOLESALE_SHIPPING, readList } from '../../../api/_lib/domain/wholesaleOrder';
+import { WHOLESALE_SHIPPING, amount, readList } from '../../../api/_lib/domain/wholesaleOrder';
 
-const pesos = (n: number) => `MX$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+const pesos = (n: number) => `MX$${amount(n)}`;
 
 const STATUS: Record<OrderStatus, { name: string; tone: ChipTone }> = {
     new: { name: '新订单', tone: 'brand' }, confirmed: { name: '等付款', tone: 'warning' }, paid: { name: '待发货', tone: 'info' }, shipped: { name: '已发货', tone: 'info' },
@@ -38,16 +39,6 @@ const TABS: { id: Tab; name: string; has: (o: WholesaleOrder) => boolean }[] = [
 ];
 
 const about = (o: WholesaleOrder, lang: 'es' | 'zh') => [o.shop && shopName(o.shop, lang), o.city].filter(Boolean).join(' · ');
-
-const CopyButton: React.FC<{ text: string; children: string; variant?: 'primary' | 'secondary' }> = ({ text, children, variant = 'secondary' }) => {
-    const [copied, setCopied] = useState(false);
-    const copy = async () => {
-        if (!(await copyText(text))) { toast.error('没有复制成功'); return; }
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1800);
-    };
-    return <Button variant={variant} icon={copied ? <Check size={17} /> : <Copy size={17} />} onClick={copy}>{copied ? '已复制' : children}</Button>;
-};
 
 /** One order from top to bottom: who, what, how much, and the next thing to do. */
 const Detail: React.FC<{ order: WholesaleOrder; products: Map<string, WholesaleProduct>; onChanged: (o: WholesaleOrder) => void; onStock: (p: WholesaleProduct, in_stock: boolean) => void; onDeleted: (id: string) => void; onBack: () => void }> = ({ order: o, products, onChanged, onStock, onDeleted, onBack }) => {
@@ -127,7 +118,7 @@ const Detail: React.FC<{ order: WholesaleOrder; products: Map<string, WholesaleP
                         const p = products.get(l.code);
                         return (
                             <li key={l.code} className="flex gap-3.5 py-3.5">
-                                {p?.images[0] ? <img src={getOptimizedImageUrl(p.images[0], 'thumbnail')} alt="" loading="lazy" className={`h-[72px] w-[72px] flex-shrink-0 rounded-2xl bg-gray-100 object-cover ${l.missing ? 'opacity-40' : ''}`} /> : <span className="h-[72px] w-[72px] flex-shrink-0 rounded-2xl bg-gray-100" />}
+                                <span className={`block h-[72px] w-[72px] flex-shrink-0 overflow-hidden rounded-2xl bg-gray-100 ${l.missing ? 'opacity-40' : ''}`}>{p?.images[0] && <SmallPicture src={p.images[0]} className="h-full w-full object-cover" />}</span>
                                 <div className="min-w-0 flex-1">
                                     <p data-no-translate className={`text-[15px] font-bold leading-5 ${l.missing ? 'text-gray-500 line-through' : ''}`}>{lang === 'es' ? l.title_es : l.title_zh || l.title_es}</p>
                                     {depots.length > 1 && l.depot && <p className="mt-0.5 text-[13px] font-semibold text-brand-700">仓库 <span>{l.depot}</span></p>}
@@ -150,6 +141,7 @@ const Detail: React.FC<{ order: WholesaleOrder; products: Map<string, WholesaleP
             <section className="mt-4 space-y-4 rounded-3xl bg-white p-4 md:p-5">
                 <Field label="客户" htmlFor="o-customer" hint="写上名字和电话，下次能搜到，也能直接打开和他的对话。"><input id="o-customer" autoComplete="off" maxLength={120} placeholder="Laura 55 1234 5678" {...field('customer')} className={inputClass} /></Field>
                 <Field label="备注" htmlFor="o-note"><textarea id="o-note" rows={2} maxLength={1000} {...field('note')} className={`${inputClass} resize-none`} /></Field>
+                {o.history[0]?.from && <p className="text-sm text-gray-600"><span className="font-semibold text-gray-900">客户来自：</span><span data-no-translate>{sourceName(o.history[0].from, lang)}</span></p>}
                 <div>
                     <p className="text-sm font-semibold">进度</p>
                     <ul className="mt-1.5 space-y-1 text-sm text-gray-600">{o.history.map((h, i) => <li key={i}>{STATUS[h.status]?.name} · <span data-no-translate>{new Date(h.at).toLocaleString(lang === 'es' ? 'es-MX' : 'zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></li>)}</ul>
@@ -182,10 +174,9 @@ export const WholesaleOrders: React.FC = () => {
 
     const load = useCallback(async (quiet = false) => {
         try {
-            const [list, goods] = await Promise.all([adminApi.getWholesaleOrders(), adminApi.getWholesale()]);
+            const list = await adminApi.getWholesaleOrders();
             const found = list.data?.orders ?? [];
             setOrders(found);
-            setProducts(new Map((goods.data?.products ?? []).map(p => [p.code, p])));
             setState(list.data?.ready === false ? 'missing' : 'ready');
             if (!quiet && !found.some(o => o.status === 'new')) setTab(found.some(TABS[1].has) ? 'open' : 'all');
         } catch (err) {
@@ -234,6 +225,12 @@ export const WholesaleOrders: React.FC = () => {
     };
 
     const open = id ? orders.find(o => o.id === id) : undefined;
+    // The products of the order that is open, as they are now: picture, pack and where to buy it.
+    const codes = open?.items.map(l => l.code).join() ?? '';
+    useEffect(() => {
+        if (!codes) return;
+        adminApi.getWholesaleByCode(codes.split(',')).then(({ data }) => setProducts(now => new Map([...now, ...(data?.products ?? []).map(p => [p.code, p] as const)])), () => { /* the order itself says enough */ });
+    }, [codes]);
     if (open) return <Detail key={open.id} order={open} products={products} onChanged={put} onStock={stock} onDeleted={gone => { setOrders(list => list.filter(o => o.id !== gone)); navigate('/admin/mayoreo-orders', { replace: true }); }} onBack={() => navigate('/admin/mayoreo-orders')} />;
 
     return (

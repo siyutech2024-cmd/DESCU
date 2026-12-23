@@ -23,6 +23,8 @@ interface SEOProps {
     url?: string;
     /** Product for Product/Offer/FAQ structured data. */
     product?: any;
+    /** Structured data of any other kind of page. The same array between renders, please. */
+    schema?: object[];
     /** Keep the page out of the index (404s, account screens). */
     noindex?: boolean;
 }
@@ -78,7 +80,7 @@ const upsertLink = (selector: string, attrs: Record<string, string>) => {
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
 };
 
-export const useSEO = ({ title, description, image, url, product, noindex }: SEOProps) => {
+export const useSEO = ({ title, description, image, url, product, schema: own, noindex }: SEOProps) => {
     const { language, t } = useLanguage();
 
     useEffect(() => {
@@ -125,7 +127,9 @@ export const useSEO = ({ title, description, image, url, product, noindex }: SEO
 
         // JSON-LD for this page
         let schema: unknown;
-        if (product) {
+        if (own) {
+            schema = { '@context': 'https://schema.org', '@graph': own };
+        } else if (product) {
             const category = normalizeCategory(product.category);
             const categoryLabel = t(categoryLabelKey(category));
             const status = product.status || 'active';
@@ -199,5 +203,5 @@ export const useSEO = ({ title, description, image, url, product, noindex }: SEO
             document.head.appendChild(script);
         }
         script.textContent = JSON.stringify(schema).replace(/</g, '\\u003c');
-    }, [title, description, image, url, product, noindex, language, t]);
+    }, [title, description, image, url, product, own, noindex, language, t]);
 };

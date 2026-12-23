@@ -1,9 +1,9 @@
 import { byDepot, lineTotal, linesOf, listOf, minimum, orderTotal, stepOf, unitPrice, type Order, type WholesaleProduct } from '../../../api/_lib/domain/wholesaleOrder';
-import { BASE_URL, WHOLESALE_PATH, wholesalePath } from '../../../api/_lib/seo/site';
+import { BASE_URL, WHOLESALE_PATH, wholesaleCategoryPath, wholesalePath } from '../../../api/_lib/seo/site';
 
-export { wholesalePath };
+export { wholesaleCategoryPath, wholesalePath };
 
-export { MAX_LIST, WHOLESALE_SHIPPING, buildOrder, byDepot, leastParcels, leastShipping, lineTotal, linesFor, linesOf, listOf, minimum, nextTier, orderFromList, orderTotal, orderable, readList, sellsTo, stepOf, unitPrice } from '../../../api/_lib/domain/wholesaleOrder';
+export { MAX_LIST, WHOLESALE_SHIPPING, buildOrder, byDepot, leastParcels, leastShipping, lineTotal, linesFor, linesOf, listOf, minimum, nextTier, orderFromList, orderTotal, orderable, readList, stepOf, unitPrice, writeList } from '../../../api/_lib/domain/wholesaleOrder';
 export type { Order, WholesaleProduct } from '../../../api/_lib/domain/wholesaleOrder';
 
 export const WHATSAPP = '525545854886';

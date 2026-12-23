@@ -4,11 +4,10 @@ process.env.SUPABASE_ANON_KEY = 'test-key';
 import { db, resetDb, type Row } from './helpers/fakeSupabase';
 import { wholesaleGoods } from './helpers/wholesaleGoods';
 
-// api/prerender.ts and api/sitemap.ts create their own client; hand them the in-memory fake.
+// api/prerender.ts creates its own client; hand it the in-memory fake.
 jest.mock('@supabase/supabase-js', () => ({ createClient: () => require('./helpers/fakeSupabase').fakeSupabase }));
 
 import prerender from '../../prerender';
-import sitemap from '../../sitemap';
 import { SEO_CITIES, findCity, productInCity } from '../seo/cities';
 import { categoryFromSlug, categoryLabel, howItWorksContent, SITE_FACTS } from '../seo/site';
 
@@ -217,6 +216,13 @@ describe('wholesale page', () => {
             expect(meta((await run('/mayoreo', undefined, { lista: 'M-0003.100' })).body, 'og:title')).toBe('Lista de mayoreo: 1 producto, $1,100 MXN | DESCU');
             expect(meta((await run('/mayoreo', 'zh', { lista: 'M-0003.100' })).body, 'og:title')).toBe('批发清单: 1 种商品, $1,100 MXN | DESCU');
         });
+        it('a link that asks for a list shows what that shop gets for its money', async () => {
+            const { body } = await run('/mayoreo', undefined, { tienda: 'papeleria', monto: '3000' });
+            expect(meta(body, 'og:title')).toMatch(/^Surtido para papelerías: \d+ productos, \$2,\d{3}(\.\d\d)? MXN \| DESCU$/);
+            expect(meta(body, 'og:url')).toBe('https://descu.ai/mayoreo?tienda=papeleria&amp;monto=3000');
+            expect(body).toContain('content="noindex, follow"');
+            expect((await run('/mayoreo', undefined, { tienda: 'farmacia', monto: '3000' })).body).toContain('content="index, follow');
+        });
         it('falls back to the ordinary page when nothing of it is on sale, or the list is nonsense', async () => {
             const out = wholesaleGoods().find(p => !p.in_stock)!.code;
             for (const lista of [`${out}.50`, 'M-9999.5', '<script>', '', ['M-0003.5', 'x']]) {
@@ -226,62 +232,5 @@ describe('wholesale page', () => {
                 expect(body).toContain('content="index, follow');
             }
         });
-    });
-});
-
-describe('a wholesale product', () => {
-    beforeEach(() => { db.wholesale_products = wholesaleGoods().map(p => ({ ...p, images: [`https://img/${p.code}.jpg`] })); });
-    const schemaOf = (html: string) => JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1])['@graph'];
-
-    it('has a page of its own with the price of the smallest order', async () => {
-        const { status, body } = await run('/mayoreo/M-0001');
-        expect(status).toBe(200);
-        expect(body).toContain('<link rel="canonical" href="https://descu.ai/mayoreo/M-0001" />');
-        expect(body).toContain('content="index, follow');
-        expect(body).toContain('$18 MXN c/u');
-        const product = schemaOf(body).find((x: any) => x['@type'] === 'Product');
-        expect(product).toMatchObject({ sku: 'M-0001', offers: { price: 432, priceCurrency: 'MXN', availability: 'https://schema.org/InStock', eligibleQuantity: { minValue: 24 } } });
-        expect(body).toContain('href="https://descu.ai/mayoreo?lista=M-0001.24"');
-        expect(body).toContain('href="https://descu.ai/mayoreo/M-0007"'); // another one of its kind
-        expect(body).not.toMatch(/floor_price|note_zh|proveedor/);
-        expect((await run('/mayoreo/m-0001', 'zh')).body).toContain('起订');
-    });
-    it('says when it is out of stock, and is gone when hidden or unknown', async () => {
-        const out = db.wholesale_products.find(p => !p.in_stock)!;
-        const { body } = await run(`/mayoreo/${out.code}`);
-        expect(schemaOf(body).find((x: any) => x['@type'] === 'Product').offers.availability).toBe('https://schema.org/OutOfStock');
-        db.wholesale_products[0].status = 'hidden';
-        for (const path of ['/mayoreo/M-0001', '/mayoreo/M-9999', '/mayoreo/algo']) expect((await run(path)).status).toBe(404);
-    });
-    it('is linked from the wholesale page, however long the catalogue is', async () => {
-        db.wholesale_products = Array.from({ length: 70 }, (_, i) => ({ ...wholesaleGoods()[0], id: `x${i}`, code: `M-${String(i + 1).padStart(4, '0')}` }));
-        const { body } = await run('/mayoreo');
-        for (const n of ['0001', '0048', '0049', '0070']) expect(body).toContain(`https://descu.ai/mayoreo/M-${n}`);
-    });
-});
-
-describe('sitemap', () => {
-    it('lists static pages, non-empty landing pages and active products with real lastmod', async () => {
-        let body = '';
-        const res = { setHeader: () => undefined, status: () => res, send: (b: string) => { body = b; return res; } };
-        await sitemap({}, res);
-        expect(body).toContain('<loc>https://descu.ai/como-funciona</loc>');
-        expect(body).toContain('<loc>https://descu.ai/mayoreo</loc>');
-        expect(body).toContain('<loc>https://descu.ai/buy/electronics/in/ciudad-de-mexico</loc>');
-        expect(body).toContain('<loc>https://descu.ai/buy/furniture/in/guadalajara</loc>');
-        expect(body).toContain('<loc>https://descu.ai/buy/all/in/guadalajara</loc>');
-        expect(body).not.toContain('/buy/books/in/');            // no listings → not announced
-        expect(body).not.toContain('/?category=');               // old duplicate URLs gone
-        expect(body).toContain('<loc>https://descu.ai/product/cdmx-1</loc>');
-        expect(body).not.toContain('sold-1');
-        expect(body).not.toContain('gone-1');
-        expect(body).toContain('<lastmod>2026-08-02</lastmod>'); // product updated_at
-        expect(body).toContain('<image:loc>https://img/1.jpg</image:loc>');
-        expect(body).not.toContain('/mayoreo/');
-        db.wholesale_products = [{ code: 'M-0001', title_es: 'Bolsa', images: ['https://img/b.jpg'], status: 'active', created_at: '2026-12-01T00:00:00Z' }, { code: 'M-0002', status: 'hidden' }];
-        await sitemap({}, res);
-        expect(body).toContain('<loc>https://descu.ai/mayoreo/M-0001</loc>');
-        expect(body).toContain('<image:loc>https://img/b.jpg</image:loc>');
-        expect(body).not.toContain('M-0002');
     });
 });

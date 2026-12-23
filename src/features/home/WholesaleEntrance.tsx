@@ -5,7 +5,7 @@ import { ArrowRight } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { useCopy } from '@/i18n/useCopy';
 import { useRegion } from '@/contexts/RegionContext';
-import { getOptimizedImageUrl } from '@/services/imageOptimizer';
+import { SmallPicture } from '@/features/mayoreo/ProductPicture';
 
 interface Front { products: number; from: number | null; pictures: string[] }
 
@@ -34,7 +34,7 @@ export const WholesaleEntrance: React.FC<{ className?: string }> = ({ className 
             <span className="flex flex-shrink-0 -space-x-3 md:space-x-2" aria-hidden="true">
                 {(data?.pictures ?? ['', '', '']).slice(0, 6).map((src, i) => (
                     <span key={src || i} className={`h-[60px] w-[60px] overflow-hidden rounded-2xl bg-white ring-2 ring-gray-100 md:h-[72px] md:w-[72px] ${i > 2 ? 'hidden md:block' : ''}`}>
-                        {src && <img src={getOptimizedImageUrl(src, 'thumbnail')} alt="" className="h-full w-full object-cover" />}
+                        {src && <SmallPicture eager src={src} className="h-full w-full object-cover" />}
                     </span>
                 ))}
             </span>

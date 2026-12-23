@@ -9,7 +9,9 @@ export interface WholesaleProduct {
     title_es: string;
     title_zh: string | null;
     description_es: string | null;
+    /** Ids of wholesaleGroups.ts, chosen by hand or read from the name. */
     category: string;
+    group?: string;
     shops: string[];
     images: string[];
     tiers: PriceTier[];
@@ -38,6 +40,8 @@ export const stepOf = (p: WholesaleProduct): number => Math.max(1, p.step || 1);
 export const unitPrice = (p: WholesaleProduct, pieces: number): number =>
     Number([...p.tiers].reverse().find(t => pieces >= t.min)?.price ?? p.tiers[0]?.price ?? 0);
 export const lineTotal = (p: WholesaleProduct, pieces: number): number => Math.round(unitPrice(p, pieces) * pieces * 100) / 100;
+/** "1,250" or "181.50": cents are written in full or not at all. */
+export const amount = (n: number): string => n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 
 /** The quantity somebody asks for, raised to what can be ordered: the minimum, then whole steps. */
 export const orderable = (p: WholesaleProduct, wanted: number): number =>
@@ -123,7 +127,7 @@ export const linesFor = (budget: number): number => Math.min(2 * MAX_LINES, Math
 
 /**
  * A first order for a shop and a budget: as many different products as fit at their minimum (the
- * cheapest to start with first, mixing categories, then sizes and motifs), then one more step for
+ * cheapest to start with first, mixing groups, then sizes and motifs), then one more step for
  * whichever has least money in it, for as long as the budget allows.
  */
 export const buildOrder = (products: WholesaleProduct[], shop: string, budget: number, most = MAX_LINES): Order => {
@@ -140,11 +144,11 @@ export const buildOrder = (products: WholesaleProduct[], shop: string, budget: n
     let spent = 0;
     // Very large and odd sizes wait until every everyday size is in twice.
     const used = new Map<string, number>([['size:extra', 2], ['size:', 2]]);
-    const traits = new Map(queue.map(p => [p.id, { category: p.category, size: `size:${sizeOf(p.title_es) ?? ''}`, motif: `motif:${kindsOf(p.title_es)[0] ?? ''}` }]));
-    /** How much of the same is in the order already: the category weighs most, then size and motif alike. */
+    const traits = new Map(queue.map(p => [p.id, { group: `group:${p.group ?? p.category}`, size: `size:${sizeOf(p.title_es) ?? ''}`, motif: `motif:${kindsOf(p.title_es)[0] ?? ''}` }]));
+    /** How much of the same is in the order already: the group weighs most, then size and motif alike. */
     const repeats = (p: WholesaleProduct) => {
         const t = traits.get(p.id)!;
-        return (used.get(t.category) ?? 0) * 1000 + (used.get(t.size) ?? 0) + (used.get(t.motif) ?? 0);
+        return (used.get(t.group) ?? 0) * 1000 + (used.get(t.size) ?? 0) + (used.get(t.motif) ?? 0);
     };
     // Between equals the motif listed first goes first (birthdays before plain ones), then the cheaper one.
     const rank = new Map(KINDS.map((k, i) => [`motif:${k.id}`, i]));
@@ -153,8 +157,7 @@ export const buildOrder = (products: WholesaleProduct[], shop: string, budget: n
     while (queue.length > 0 && Object.keys(order).length < most) {
         const affordable = queue.filter(p => spent + entry(p) <= budget);
         if (affordable.length === 0) break;
-        const fewest = Math.min(...affordable.map(repeats));
-        const pick = affordable.find(p => repeats(p) === fewest)!;
+        const { pick } = affordable.reduce<{ pick: WholesaleProduct; again: number }>((best, p) => { const again = repeats(p); return again < best.again ? { pick: p, again } : best; }, { pick: affordable[0], again: Infinity });
         queue.splice(queue.indexOf(pick), 1);
         order[pick.id] = minimum(pick);
         spent += entry(pick);

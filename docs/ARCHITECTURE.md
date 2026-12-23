@@ -41,7 +41,8 @@ web app, the API and the Capacitor mobile shells.
 │   │   ├── middleware/   requireAuth (Supabase JWT), requireAdmin
 │   │   ├── lib/stripe.ts Lazy Stripe client
 │   │   └── db/supabase.ts Server-side Supabase client
-│   ├── prerender.ts, sitemap.ts, rss.ts, llms-full.ts, indexnow.ts   SEO functions
+│   ├── prerender.ts, sitemap.ts, rss.ts, llms-full.ts, feed.ts   What search engines,
+│   │                 assistants and other platforms read (docs/ops/seo-geo.md)
 ├── server/dev.ts         Local API server running the same Express app (npm run server)
 ├── database/             SQL: migrations/ (ordered), legacy/ (historic one-offs), scripts/
 ├── android/ ios/         Capacitor native projects; they open https://descu.ai

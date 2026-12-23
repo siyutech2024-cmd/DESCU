@@ -33,6 +33,7 @@ const EXPECTED_ROUTES = [
     // AI help around a listing + wholesale catalogue
     'POST /api/price-check', 'GET /api/assistants', 'GET /api/products/:id/insights', 'POST /api/products/:id/ask', 'POST /api/products/:id/view',
     'GET /api/products/:id/assistant', 'PUT /api/products/:id/assistant',
+    'GET /api/mayoreo/shelf', 'GET /api/mayoreo/products/:code', 'GET /api/mayoreo/proposal', 'POST /api/admin/mayoreo/known', 'POST /api/admin/mayoreo/sort',
     'GET /api/mayoreo/products', 'GET /api/admin/mayoreo/products', 'POST /api/admin/mayoreo/products', 'POST /api/admin/mayoreo/suggest',
     'POST /api/admin/mayoreo/import', 'PATCH /api/admin/mayoreo/products',
     'PUT /api/admin/mayoreo/products/:id', 'PATCH /api/admin/mayoreo/products/:id', 'DELETE /api/admin/mayoreo/products/:id',
@@ -65,7 +66,7 @@ const EXPECTED_ROUTES = [
     'GET /api/admin/user-reports',
     'PATCH /api/admin/user-reports/:id',
     'GET /api/location/reverse', 'GET /api/location/ip', 'GET /api/location/search',
-    'GET /api/cron/auto-review', 'POST /api/cron/auto-review', 'GET /api/cron/expire-orders', 'POST /api/cron/expire-orders',
+    'GET /api/cron/auto-review', 'POST /api/cron/auto-review', 'GET /api/cron/expire-orders', 'POST /api/cron/expire-orders', 'GET /api/cron/announce', 'POST /api/cron/announce',
     'GET /api/admin/dashboard/stats', 'GET /api/admin/auth/me', 'GET /api/admin/logs', 'GET /api/admin/orders', 'POST /api/admin/orders/:id/mark-paid',
     'GET /api/admin/disputes', 'POST /api/admin/disputes/resolve',
     'GET /api/admin/products', 'GET /api/admin/products/:id', 'PUT /api/admin/products/:id', 'DELETE /api/admin/products/:id',

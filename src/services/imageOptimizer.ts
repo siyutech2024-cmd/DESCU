@@ -44,3 +44,11 @@ export const getOptimizedImageUrl = (url: string, size: ImageSize = 'medium'): s
 export const getPlaceholderUrl = (url: string): string => {
     return url;
 };
+
+/** A picture in our own storage; its name. */
+export const STORED_PICTURE = /\/storage\/v1\/object\/public\/products\/([^/?#]+)$/;
+/** Address of the small copy of a wholesale picture (see smallPicture.ts), or null for a picture that is not in our storage. */
+export const smallCopy = (url: string): string | null => {
+    const name = STORED_PICTURE.exec(url)?.[1];
+    return name && !name.startsWith('s-') ? `${url.slice(0, -name.length)}s-${name}` : null;
+};

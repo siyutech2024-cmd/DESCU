@@ -63,10 +63,34 @@ describe('search_wholesale', () => {
         expect(p.price_tiers).toEqual([{ min_quantity: 24, unit_price: 18 }, { min_quantity: 96, unit_price: 15 }]);
     });
     test('filters by category, shop, price, code; never shows what is out of stock', async () => {
-        expect((await find({ category: 'papeleria', max_unit_price: 24, limit: 10 })).results.map(p => p.code)).toEqual(['M-0001', 'M-0007']);
-        expect((await find({ shop_type: 'ferreteria', limit: 10 })).results.map(p => p.code)).toEqual(['M-0012', 'M-0011', 'M-0010', 'M-0005']);
+        expect((await find({ category: 'papeleria', max_unit_price: 24, sort: 'cheapest', limit: 10 })).results.map(p => p.code)).toEqual(['M-0001', 'M-0007']);
+        expect((await find({ shop_type: 'ferreteria', sort: 'cheapest', limit: 10 })).results.map(p => p.code)).toEqual(['M-0011', 'M-0010', 'M-0005']);
         expect((await find({ q: 'm-0009' })).results.map(p => p.code)).toEqual(['M-0009']);
-        expect(await find({ q: 'luces' })).toMatchObject({ total_matches: 0, results: [] });
+        expect(await find({ q: 'estrellas' })).toMatchObject({ total_matches: 0, results: [] });
+        // What the name does not say its category may.
+        expect((await find({ q: 'luces' })).results.map(p => p.code)).toEqual(['M-0011']);
+    });
+    test('leads through the catalogue: categories, their groups, page after page', async () => {
+        const all = await find({ limit: 4 });
+        expect(all).toMatchObject({ total_matches: 11, page: 1, pages: 3, exact: true });
+        expect(all.narrow.find(c => c.id === 'papeleria')).toEqual({ id: 'papeleria', name: 'Stationery', styles: 3 });
+        const inside = await find({ category: 'papeleria', limit: 10 });
+        expect(inside.narrow.map(g => g.id)).toEqual(['cuadernos', 'plumas-y-colores', 'utiles']);
+        expect(inside.results.map(p => p.category_name)).toContain('Stationery > Notebooks');
+        const seen = [all, await find({ limit: 4, page: 2 }), await find({ limit: 4, page: 3 })].flatMap(r => r.results.map(p => p.code));
+        expect(new Set(seen).size).toBe(11);
+        expect((await find({ limit: 4, page: 4 })).results).toEqual([]);
+        // A category that does not exist: the answer says which ones do.
+        expect((await call('search_wholesale', { category: 'armas' })).content[0].text).toContain('papeleria (Stationery)');
+    });
+    test('one style in several sizes is one result with the others beside it', async () => {
+        const [bag] = db.wholesale_products.filter(p => p.code === 'M-0012');
+        db.wholesale_products.push(...['chica · Globos · 18 × 23 × 10 cm', 'grande · Globos · 30 × 42 × 12 cm'].map((t, i) => ({ ...bag, id: `cccccccc-0000-4000-8000-00000000000${i}`, code: `M-002${i}`, title_es: `Bolsa de regalo ${t}`, tiers: [{ min: 12, price: 9 + 6 * i }], step: 12 })));
+        const r = await find({ q: 'bolsa globos' });
+        expect(r.results.map(p => [p.code, p.other_sizes])).toEqual([['M-0020', [{ code: 'M-0021', size: '30 × 42 × 12 cm', min_quantity: 12, unit_price: 15 }]]]);
+    });
+    test('says when nothing has all the words', async () => {
+        expect(await find({ q: 'cable usb morado' })).toMatchObject({ exact: false, total_matches: 2 });
     });
     test('nothing internal comes out', async () => {
         const text = JSON.stringify(await call('search_wholesale', { limit: 10 }));
@@ -124,7 +148,7 @@ describe('suggest_assortment', () => {
         }
     });
     test('a budget below every minimum names the smallest order', async () => {
-        expect(await suggest({ shop_type: 'ferreteria', budget_mxn: 100 })).toMatchObject({ lines: [], total: 0, remaining: 100, list_url: null, smallest_order: { code: 'M-0012', quantity: 50, line_total: 300 } });
+        expect(await suggest({ shop_type: 'ferreteria', budget_mxn: 100 })).toMatchObject({ lines: [], total: 0, remaining: 100, list_url: null, smallest_order: { code: 'M-0010', quantity: 6, line_total: 348 } });
     });
     test('says when nothing is marked for that shop', async () => {
         db.wholesale_products = db.wholesale_products.filter((p: any) => p.shops.length > 0 && !p.shops.includes('ferreteria'));

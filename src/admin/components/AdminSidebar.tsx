@@ -17,7 +17,8 @@ import {
     BadgeCheck,
     Boxes,
     ClipboardList,
-    Flag
+    Flag,
+    Megaphone
 } from 'lucide-react';
 import { AdminLanguageSwitch } from '../i18n';
 
@@ -154,6 +155,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     path: 'mayoreo',
                     icon: Boxes,
                     label: '批发商品',
+                    color: 'text-pink-600'
+                },
+                {
+                    path: 'mayoreo-promo',
+                    icon: Megaphone,
+                    label: '批发推广',
                     color: 'text-pink-600'
                 }
             ]

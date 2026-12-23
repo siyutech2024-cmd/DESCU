@@ -1,117 +1,215 @@
-import React, { useDeferredValue, useMemo } from 'react';
-import { LayoutGrid, Search } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { LayoutGrid, Search, X } from 'lucide-react';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
-import { AgentLine, Button, ChoiceChip, inputClass } from '@/components/ui/primitives';
-import { getOptimizedImageUrl } from '@/services/imageOptimizer';
-import { EVERYTHING, designs, kindChoices, nameOf, narrow, sizeChoices, type Choice, type Narrowing } from './catalogue';
-import { minimum, type WholesaleProduct } from './order';
-import { ProductPicture } from './ProductPicture';
-import { wholesaleCategoryName } from './shops';
+import { AgentLine, Button, ChoiceChip, buttonClass, inputClass } from '@/components/ui/primitives';
+import { ALL_CATEGORIES, groupById } from '../../../api/_lib/domain/wholesaleGroups';
+import { KINDS, SIZES } from '../../../api/_lib/domain/wholesaleKinds';
+import { designName, nameOf } from './catalogue';
+import { minimum, whatsappLink, wholesaleCategoryPath, type WholesaleProduct } from './order';
+import { ProductPicture, SmallPicture } from './ProductPicture';
 import { Stepper } from './Stepper';
+import type { Choice, Looking, useShelf } from './useShelf';
 import type { WholesaleList } from './useWholesaleList';
 
-/** Cards shown at a time. */
-export const PAGE = 24;
-/** A catalogue this small needs no search. */
-const SMALL = 12;
+/** Screens that load by themselves while scrolling; then a button, so the end of the page can be reached. */
+const BY_ITSELF = 4;
 
-const Kind: React.FC<{ selected: boolean; name: string; picture?: string | null; onClick: () => void }> = ({ selected, name, picture, onClick }) => (
-    <button type="button" aria-pressed={selected} onClick={onClick} className="w-[78px] flex-shrink-0 rounded-2xl text-center focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
-        <span className={`grid h-[78px] w-[78px] place-items-center overflow-hidden rounded-2xl bg-gray-100 text-gray-700 ${selected ? 'ring-[2.5px] ring-inset ring-gray-900' : ''}`}>
-            {picture ? <img src={getOptimizedImageUrl(picture, 'thumbnail')} alt="" loading="lazy" className="h-full w-full object-cover mix-blend-multiply" /> : <LayoutGrid size={24} />}
-        </span>
-        <span className={`mt-1.5 line-clamp-2 block text-[13px] leading-[17px] ${selected ? 'font-bold' : 'font-medium text-gray-700'}`}>{name}</span>
-    </button>
+const Tile: React.FC<{ to: string; name: string; picture: string | null; onClick?: () => void }> = ({ to, name, picture, onClick }) => (
+    <Link to={to} onClick={onClick} className="w-[78px] flex-shrink-0 rounded-2xl text-center focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+        <TilePicture picture={picture} selected={false} />
+        <span className="mt-1.5 line-clamp-2 block text-[13px] font-medium leading-[17px] text-gray-700">{name}</span>
+    </Link>
+);
+const TilePicture: React.FC<{ picture: string | null; selected: boolean }> = ({ picture, selected }) => (
+    <span className={`relative grid h-[78px] w-[78px] place-items-center overflow-hidden rounded-2xl bg-gray-100 text-gray-700 after:absolute after:inset-0 after:rounded-2xl ${selected ? 'after:ring-[2.5px] after:ring-inset after:ring-gray-900' : ''}`}>
+        {picture ? <SmallPicture src={picture} className="h-full w-full object-cover mix-blend-multiply" /> : <LayoutGrid size={24} />}
+    </span>
 );
 
-/** Everything Mayoreo sells, by motif and size, one card per design. What is on the list stays where it is, with its quantity. */
-export const CatalogueView: React.FC<{
-    list: WholesaleList; products: WholesaleProduct[]; money: (n: number) => string;
-    by: Narrowing; shown: number; onLook: (change: Partial<Narrowing>) => void; onMore: () => void;
-    onOpen: (p: WholesaleProduct) => void; onPieces: (p: WholesaleProduct, n: number) => void; onClear: () => void;
-}> = ({ list, products, money, by, shown, onLook, onMore, onOpen, onPieces, onClear }) => {
+/** One design: its picture, from what price and how to put it on the list. */
+const Card: React.FC<{ sizes: WholesaleProduct[]; list: WholesaleList; money: (n: number) => string; onOpen: (p: WholesaleProduct) => void; onPieces: (p: WholesaleProduct, n: number) => void }> = ({ sizes, list, money, onOpen, onPieces }) => {
     const c = useCopy();
     const { language } = useLanguage();
-    const looking = useDeferredValue(by);
-    const cards = useMemo(() => designs(narrow(products, looking)), [products, looking]);
-    const categories = useMemo<Choice[]>(() => [...new Set(products.map(p => p.category))].map(id => ({ id, name: wholesaleCategoryName(id, language), count: 0, picture: null })), [products, language]);
-    // Motifs and sizes of what is looked at: another category has others.
-    const within = useMemo(() => products.filter(p => (by.category === 'all' || p.category === by.category) && (by.depot === 'all' || (p.depot ?? '') === by.depot)), [products, by.category, by.depot]);
-    const kinds = useMemo(() => kindChoices(within, language), [within, language]);
-    const sizes = useMemo(() => sizeChoices(within, language), [within, language]);
-    const { order, lines, mine, aside } = list;
-    const strip = 'no-scrollbar -mx-4 flex items-start gap-2.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0';
-    const chips = (label: string, any: string, value: string, choices: Choice[], pick: (id: string) => void) => (
-        <div role="group" aria-label={label} className={`${strip} mt-4`}>
-            <ChoiceChip selected={value === 'all'} onClick={() => pick('all')} className="flex-shrink-0">{any}</ChoiceChip>
-            {choices.map(x => <ChoiceChip key={x.id} selected={value === x.id} onClick={() => pick(x.id)} className="flex-shrink-0">{x.name}</ChoiceChip>)}
-        </div>
+    const [p, ...more] = sizes, several = more.length > 0;
+    const onList = sizes.reduce((n, s) => n + (list.order[s.id] ?? 0), 0);
+    const name = several ? designName(p, language) : nameOf(p, language);
+    return (
+        <li className="flex min-w-0 flex-col">
+            <button type="button" onClick={() => onOpen(p)} className="block w-full rounded-[20px] text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+                <ProductPicture product={p} className={`block aspect-square w-full rounded-[20px] ${p.in_stock ? '' : 'opacity-50 grayscale'}`} />
+                <span className="mt-2 block text-base font-bold">{several && <span className="text-[13px] font-medium text-gray-500">{c('desde ', 'from ', '')}</span>}{money(p.tiers[0].price)} <span className="text-[13px] font-medium text-gray-500">{several ? c('c/u', 'each', '/件起') : c('c/u', 'each', '/件')}</span></span>
+                <span className="line-clamp-2 text-sm leading-[19px]">{name}</span>
+                <span className="block text-[13px] text-gray-500">{!p.in_stock ? c('Agotado', 'Out of stock', '缺货') : [c(`Desde ${minimum(p)} piezas`, `From ${minimum(p)} pieces`, `${minimum(p)} 件起`), several ? c(`${sizes.length} tamaños`, `${sizes.length} sizes`, `${sizes.length} 种尺寸`) : ''].filter(Boolean).join(' · ')}</span>
+            </button>
+            {p.in_stock && (
+                <div className="mt-auto pt-2">
+                    {several ? <Button size="sm" variant={onList ? 'agent' : 'subtle'} block onClick={() => onOpen(p)}>{onList ? c(`${onList} en tu lista`, `${onList} on your list`, `清单里有 ${onList} 件`) : c('Elegir tamaño', 'Choose a size', '选尺寸')}</Button>
+                        : onList ? <Stepper block product={p} pieces={onList} name={name} onChange={n => onPieces(p, n)} />
+                            : <Button size="sm" variant="subtle" block className="md:!h-11" onClick={() => onPieces(p, minimum(p))}>{c('Agregar', 'Add', '加入')}</Button>}
+                </div>
+            )}
+        </li>
     );
+};
+
+/** Everything Mayoreo sells: categories first, then groups, motifs and sizes; one card per design, one screen after the other. */
+export const CatalogueView: React.FC<{
+    list: WholesaleList; shelf: ReturnType<typeof useShelf>; by: Looking; money: (n: number) => string;
+    onLook: (change: Partial<Looking>) => void; /** Before leaving for another part of the catalogue. */ onLeave: () => void;
+    onOpen: (p: WholesaleProduct) => void; onPieces: (p: WholesaleProduct, n: number) => void;
+    /** What stands below, once no more loads by itself. */ children?: React.ReactNode;
+}> = ({ list, shelf, by, money, onLook, onLeave, onOpen, onPieces, children }) => {
+    const c = useCopy();
+    const { language } = useLanguage();
+    const { first, cards } = shelf;
+
+    // Typing asks the server only once it pauses.
+    const [text, setText] = useState(by.q);
+    const asked = useRef(by.q);
+    useEffect(() => { if (by.q !== asked.current) { asked.current = by.q; setText(by.q); } }, [by.q]);
+    useEffect(() => {
+        const q = text.trim();
+        if (q === asked.current) return;
+        const wait = setTimeout(() => { asked.current = q; onLook({ q }); }, 300);
+        return () => clearTimeout(wait);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [text]);
+
+    // Of many groups the one that is open is in sight.
+    const siblings = useRef<HTMLElement>(null);
+    useLayoutEffect(() => {
+        const strip = siblings.current, open = strip?.querySelector<HTMLElement>('[aria-current]');
+        if (strip && open) strip.scrollLeft = open.offsetLeft - (strip.clientWidth - open.offsetWidth) / 2;
+    }, [first?.group]);
+
+    // The next screen is fetched before its end is seen.
+    const end = useRef<HTMLDivElement>(null);
+    const [pressed, setPressed] = useState(1);
+    const screens = Math.ceil(cards.length / 24), auto = shelf.hasMore && screens < pressed * BY_ITSELF;
+    const { more } = shelf;
+    const next = useRef(more);
+    next.current = more;
+    useEffect(() => {
+        if (!auto || !end.current) return;
+        const seen = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) next.current(); }, { rootMargin: '900px' });
+        seen.observe(end.current);
+        return () => seen.disconnect();
+    }, [auto, screens]);
+
+    const strip = 'no-scrollbar -mx-4 flex items-start gap-2.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0';
+    const name = (id: string) => (groupById(id) ?? ALL_CATEGORIES.find(x => x.id === id))?.name[language] ?? id;
+    const go = (slug: string) => `${slug ? wholesaleCategoryPath(slug) : '/mayoreo'}${by.q ? `?q=${encodeURIComponent(by.q)}` : ''}`;
+    const inside = !!by.slug, categories = first?.categories ?? [], groups = first?.groups ?? [], kinds = first?.kinds ?? [], sizes = first?.sizes ?? [];
+    const narrowed = !!(by.kind || by.size || by.depot || by.q);
+    const label = inside ? c(`Busca en ${name(by.slug)}`, `Search ${name(by.slug)}`, `在${name(by.slug)}里搜索`) : c('Busca en el catálogo', 'Search the catalogue', '在目录里搜索');
+    const heading = (words: string) => <h2 className="mb-3.5 mt-8 text-base font-bold md:text-xl">{words}</h2>;
+    const count = (n: number) => n.toLocaleString(language === 'en' ? 'en-US' : 'es-MX');
+    const models = (n: number) => c(`${count(n)} ${n === 1 ? 'modelo' : 'modelos'}`, `${count(n)} ${n === 1 ? 'style' : 'styles'}`, `${count(n)} 款`);
+    const order = by.cheap ? c('los más baratos primero', 'cheapest first', '便宜的在前') : by.q ? c('los más parecidos primero', 'best match first', '最符合的在前') : c('los más nuevos primero', 'newest first', '新到的在前');
 
     return (
-        <section className="mt-5">
-            {!mine && lines.length > 0 && (
-                <div className="mb-4">
-                    <AgentLine>{c(`Tu lista ya trae ${lines.length} productos que te propuse. Lo que agregues se suma`, `Your list already has ${lines.length} products I proposed. What you add goes on top`, `清单里已经有我配的 ${lines.length} 种商品，你再选的会加进去`)}</AgentLine>
-                    <button type="button" className="min-h-11 text-sm font-bold text-brand-700" onClick={onClear}>{c('Prefiero elegir todo yo', 'I would rather choose everything', '我想全部自己选')}</button>
+        <section className="mt-4">
+            <label className="relative block">
+                <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+                <input type="search" enterKeyHint="search" maxLength={60} value={text} onChange={e => setText(e.target.value)} placeholder={label} aria-label={label} className={`${inputClass} !rounded-full !pl-11 [&::-webkit-search-cancel-button]:hidden ${text ? '!pr-12' : ''}`} />
+                {text && <button type="button" onClick={() => { setText(''); asked.current = ''; onLook({ q: '' }); }} aria-label={c('Borrar', 'Clear', '清除')} className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-gray-500 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"><X size={18} /></button>}
+            </label>
+
+            {/* The way in: all categories with a picture. While searching: how much each of them has of it. */}
+            {!inside && categories.length > 1 && (by.q ? (
+                <nav aria-label={c('Categorías', 'Categories', '分类')} className={`${strip} mt-4`}>
+                    {categories.map(x => <Link key={x.id} to={go(x.id)} onClick={onLeave} className={buttonClass('secondary', 'sm', 'flex-shrink-0 !font-semibold')}>{name(x.id)}<span className="font-normal text-gray-500">{count(x.designs)}</span></Link>)}
+                </nav>
+            ) : (
+                <nav aria-label={c('Categorías', 'Categories', '分类')} className="mt-5">
+                    <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+                        {categories.map(x => (
+                            <li key={x.id} className="min-w-0">
+                                <Link to={go(x.id)} onClick={onLeave} className="group block rounded-[22px] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+                                    <span className="grid aspect-square place-items-center overflow-hidden rounded-[22px] bg-gray-100 text-gray-400">
+                                        {x.picture ? <SmallPicture eager src={x.picture} className="h-full w-full object-cover mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.03]" /> : <LayoutGrid size={28} />}
+                                    </span>
+                                    <span className="mt-2 block text-sm font-bold leading-[18px]">{name(x.id)}</span>
+                                    <span className="block text-[13px] leading-[18px] text-gray-500">{models(x.designs)}</span>
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                </nav>
+            ))}
+
+            {/* A category shows its groups; inside a group they only take one line, to go to the next one. */}
+            {inside && groups.length > 1 && first?.category && (
+                <nav ref={siblings} aria-label={c('Tipos', 'Kinds', '小类')} className={`${strip} mt-4`}>
+                    {first.group ? [first.category, ...groups.map(g => g.id)].map(id => (
+                        <Link key={id} to={go(id)} onClick={onLeave} aria-current={first.group === id ? 'true' : undefined} className={buttonClass(first.group === id ? 'primary' : 'secondary', 'sm', 'flex-shrink-0 !font-semibold')}>{id === first.category ? c('Todo', 'Everything', '全部') : name(id)}</Link>
+                    )) : groups.map(g => <Tile key={g.id} to={go(g.id)} name={name(g.id)} picture={g.picture} onClick={onLeave} />)}
+                </nav>
+            )}
+            {kinds.length > 0 && <Motifs kinds={kinds} value={by.kind} onPick={kind => onLook({ kind })} strip={strip} />}
+            {sizes.length > 1 && (
+                <div role="group" aria-label={c('Tamaño', 'Size', '尺寸')} className={`${strip} mt-4`}>
+                    <ChoiceChip selected={!by.size} onClick={() => onLook({ size: '' })} className="flex-shrink-0">{c('Todos los tamaños', 'Any size', '全部尺寸')}</ChoiceChip>
+                    {sizes.map(x => <ChoiceChip key={x.id} selected={by.size === x.id} onClick={() => onLook({ size: by.size === x.id ? '' : x.id })} className="flex-shrink-0">{SIZES.find(s => s.id === x.id)!.name[language]}</ChoiceChip>)}
                 </div>
             )}
-            {mine && lines.length === 0 && aside && (
-                <div className="mb-4">
-                    <AgentLine>{c('Tu lista quedó vacía. Elige lo que quieras', 'Your list is empty now. Choose what you like', '清单已清空，随便选')}</AgentLine>
-                    <button type="button" className="min-h-11 text-sm font-bold text-brand-700" onClick={list.bringBack}>{c('Deshacer', 'Undo', '撤销')}</button>
-                </div>
-            )}
-            {products.length > SMALL && (
-                <label className="relative block">
-                    <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
-                    <input type="search" enterKeyHint="search" maxLength={60} value={by.text} onChange={e => onLook({ text: e.target.value })} placeholder={c('Busca en el catálogo', 'Search the catalogue', '在目录里搜索')} aria-label={c('Busca en el catálogo', 'Search the catalogue', '在目录里搜索')} className={`${inputClass} !rounded-full !pl-11`} />
-                </label>
-            )}
-            {by.depot !== 'all' && <ChoiceChip selected className="mt-4" onClick={() => onLook({ depot: 'all' })}>{c(`Solo bodega ${by.depot}`, `Only warehouse ${by.depot}`, `只看 ${by.depot} 号仓`)} ×</ChoiceChip>}
-            {categories.length > 1 && chips(c('Categoría', 'Category', '分类'), c('Todo', 'Everything', '全部'), by.category, categories, id => onLook({ category: id, kind: 'all', size: 'all' }))}
-            {kinds.length > 0 && (
-                <div role="group" aria-label={c('Motivo', 'Motif', '图案')} className={`${strip} mt-4`}>
-                    <Kind selected={by.kind === 'all'} name={c('Todo', 'Everything', '全部')} onClick={() => onLook({ kind: 'all' })} />
-                    {kinds.map(k => <Kind key={k.id} selected={by.kind === k.id} name={k.name} picture={k.picture} onClick={() => onLook({ kind: by.kind === k.id ? 'all' : k.id })} />)}
-                </div>
-            )}
-            {sizes.length > 0 && chips(c('Tamaño', 'Size', '尺寸'), c('Todos los tamaños', 'Any size', '全部尺寸'), by.size, sizes, id => onLook({ size: id }))}
-            {cards.length === 0 ? (
-                <div className="mt-6">
-                    <p className="text-[15px] leading-[22px]">{c('No tengo nada así en el catálogo.', 'There is nothing like that in the catalogue.', '目录里没有这样的商品。')}</p>
-                    <Button size="sm" variant="secondary" className="mt-3" onClick={() => onLook(EVERYTHING)}>{c('Ver todo', 'See everything', '看全部')}</Button>
+            {by.depot && <ChoiceChip selected className="mt-4" onClick={() => onLook({ depot: '' })}>{by.depot === '-' ? c('Solo otra bodega', 'Only another warehouse', '只看其他仓库') : c(`Solo bodega ${by.depot}`, `Only warehouse ${by.depot}`, `只看 ${by.depot} 号仓`)} ×</ChoiceChip>}
+
+            {!first ? <Waiting /> : cards.length === 0 ? (
+                <div className="mt-8 rounded-3xl bg-gray-100 p-5">
+                    <p className="text-[17px] font-semibold leading-[25px]">{c('No tengo nada así.', 'I have nothing like that.', '没有找到这样的。')}</p>
+                    <p className="mt-1 text-[15px] leading-[22px] text-gray-700">{c('Escríbenos y te decimos si lo conseguimos.', 'Write to us and we tell you if we can get it.', '发消息告诉我们，看能不能帮你找到。')}</p>
+                    <div className="mt-4 flex flex-wrap gap-2.5">
+                        <a href={whatsappLink(`Hola, DESCU Mayoreo. Busco: ${by.q || (by.slug && name(by.slug)) || 'un producto'}. ¿Lo manejan?`)} target="_blank" rel="noopener noreferrer" className={buttonClass('whatsapp', 'sm')}>{c('Preguntar por WhatsApp', 'Ask on WhatsApp', '用 WhatsApp 问')}</a>
+                        {narrowed && <Button size="sm" variant="secondary" onClick={() => { setText(''); asked.current = ''; onLook({ kind: '', size: '', depot: '', q: '' }); }}>{c('Quitar filtros', 'Remove filters', '清除筛选')}</Button>}
+                    </div>
                 </div>
             ) : (
                 <>
-                    <p className="mt-5 text-[13px] text-gray-500" aria-live="polite">{c(`${cards.length} ${cards.length === 1 ? 'diseño' : 'diseños'}`, `${cards.length} ${cards.length === 1 ? 'design' : 'designs'}`, `${cards.length} 款`)}</p>
-                    <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4 md:gap-x-5">
-                        {cards.slice(0, shown).map(({ key, products: [p, ...more] }) => {
-                            const name = nameOf(p, language);
-                            const onList = [p, ...more].reduce((sum, x) => sum + (order[x.id] ?? 0), 0);
-                            return (
-                                <li key={key} className="flex min-w-0 flex-col">
-                                    <button type="button" onClick={() => onOpen(p)} className="block w-full rounded-[20px] text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
-                                        <ProductPicture product={p} className={`block aspect-square w-full rounded-[20px] ${p.in_stock ? '' : 'opacity-50 grayscale'}`} />
-                                        <span className="mt-2 block text-base font-bold">{more.length > 0 && <span className="text-[13px] font-medium text-gray-500">{c('desde ', 'from ', '')}</span>}{money(p.tiers[0].price)} <span className="text-[13px] font-medium text-gray-500">{more.length > 0 ? c('c/u', 'each', '/件起') : c('c/u', 'each', '/件')}</span></span>
-                                        <span className="line-clamp-2 text-sm leading-[19px]">{name}</span>
-                                        <span className="block text-[13px] text-gray-500">{!p.in_stock ? c('Agotado', 'Out of stock', '缺货') : [c(`Desde ${minimum(p)} piezas`, `From ${minimum(p)} pieces`, `${minimum(p)} 件起`), more.length > 0 ? c(`${more.length + 1} tamaños`, `${more.length + 1} sizes`, `${more.length + 1} 种尺寸`) : ''].filter(Boolean).join(' · ')}</span>
-                                    </button>
-                                    {p.in_stock && (
-                                        <div className="mt-auto pt-2">
-                                            {more.length > 0 ? <Button size="sm" variant={onList ? 'agent' : 'subtle'} block onClick={() => onOpen(p)}>{onList ? c(`${onList} en tu lista`, `${onList} on your list`, `清单里有 ${onList} 件`) : c('Elegir tamaño', 'Choose a size', '选尺寸')}</Button>
-                                                : onList ? <Stepper block product={p} pieces={onList} name={name} onChange={n => onPieces(p, n)} />
-                                                    : <Button size="sm" variant="subtle" block className="md:!h-11" onClick={() => onPieces(p, minimum(p))}>{c('Agregar', 'Add', '加入')}</Button>}
-                                        </div>
-                                    )}
-                                </li>
-                            );
-                        })}
+                    {first.near && <AgentLine className="mt-6">{c(`No encontré exactamente “${by.q}”. Esto se parece`, `I didn't find exactly “${by.q}”. These come close`, `没有完全符合“${by.q}”的，这些比较接近`)}</AgentLine>}
+                    {!inside && !narrowed && categories.length > 1 ? heading(c('Un poco de todo', 'A bit of everything', '各类精选')) : (
+                        <div className="mb-2.5 mt-3 flex min-h-11 items-center justify-between gap-3 text-[15px]">
+                            <span className="text-gray-600">{models(first.designs)}</span>
+                            {first.designs > 1 && <button type="button" onClick={() => onLook({ cheap: !by.cheap })} aria-label={c('Cambiar el orden', 'Change the order', '更改排序')} className="group min-h-11 rounded-lg text-right font-semibold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"><span className="word">{order}</span></button>}
+                        </div>
+                    )}
+                    <ul className={`grid grid-cols-2 gap-x-3 gap-y-7 transition-opacity sm:grid-cols-3 md:grid-cols-4 md:gap-x-5 lg:grid-cols-5 ${shelf.isOld ? 'opacity-50' : ''}`}>
+                        {cards.map(sizesOf => <Card key={sizesOf[0].id} sizes={sizesOf} list={list} money={money} onOpen={onOpen} onPieces={onPieces} />)}
                     </ul>
+                    <div ref={end} aria-hidden="true" />
+                    {shelf.hasMore && (
+                        <Button variant="secondary" className="mt-9" loading={shelf.isLoadingMore} onClick={() => { setPressed(n => n + 1); more(); }}>
+                            {c(`Ver más (${count(first.designs - cards.length)})`, `Show more (${count(first.designs - cards.length)})`, `再看 ${count(first.designs - cards.length)} 款`)}
+                        </Button>
+                    )}
+                    {!auto && children}
                 </>
             )}
-            {cards.length > shown && <Button variant="secondary" className="mt-9" onClick={onMore}>{c(`Ver más (${cards.length - shown})`, `Show more (${cards.length - shown})`, `再看 ${cards.length - shown} 款`)}</Button>}
         </section>
     );
 };
+
+const Motifs: React.FC<{ kinds: Choice[]; value: string; onPick: (id: string) => void; strip: string }> = ({ kinds, value, onPick, strip }) => {
+    const c = useCopy();
+    const { language } = useLanguage();
+    const button = (id: string, name: string, picture: string | null) => (
+        <button key={id} type="button" aria-pressed={value === id} onClick={() => onPick(value === id ? '' : id)} className="w-[78px] flex-shrink-0 rounded-2xl text-center focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+            <TilePicture picture={picture} selected={value === id} />
+            <span className={`mt-1.5 line-clamp-2 block text-[13px] leading-[17px] ${value === id ? 'font-bold' : 'font-medium text-gray-700'}`}>{name}</span>
+        </button>
+    );
+    return (
+        <div role="group" aria-label={c('Motivo', 'Motif', '图案')} className={`${strip} mt-4`}>
+            {button('', c('Todo', 'Everything', '全部'), null)}
+            {kinds.map(k => button(k.id, KINDS.find(x => x.id === k.id)!.name[language], k.picture))}
+        </div>
+    );
+};
+
+const Waiting: React.FC = () => (
+    <div className="mt-8 grid animate-pulse grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 md:grid-cols-4 md:gap-x-5 lg:grid-cols-5" aria-hidden="true">
+        {Array.from({ length: 10 }, (_, i) => <div key={i} className={i > 3 ? 'hidden md:block' : ''}><div className="aspect-square rounded-[20px] bg-gray-100" /><div className="mt-2.5 h-4 w-1/2 rounded-full bg-gray-100" /><div className="mt-2 h-3.5 w-4/5 rounded-full bg-gray-100" /></div>)}
+    </div>
+);

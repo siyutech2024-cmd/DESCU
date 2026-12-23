@@ -65,15 +65,8 @@ export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res)
         .single();
     if (error) throw error;
 
-    // 异步通知搜索引擎新产品（不阻塞响应）
-    if (data?.id) {
-        reviewSoon(data.id);
-        import('./seoController.js').then(({ notifyIndexNow, pingGoogleSitemap }) => {
-            const productUrl = `https://descu.ai/product/${data.id}`;
-            notifyIndexNow([productUrl, 'https://descu.ai/']).catch(() => { });
-            pingGoogleSitemap().catch(() => { });
-        }).catch(() => { });
-    }
+    // Search engines hear of it when it is approved: until then its page does not exist for them.
+    if (data?.id) reviewSoon(data.id);
 
     res.status(201).json(data);
 });

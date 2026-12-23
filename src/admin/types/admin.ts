@@ -1,4 +1,5 @@
-import type { PriceTier, ShopType, WholesaleCategory } from '../../../api/_lib/domain/shops';
+import type { PriceTier, ShopType } from '../../../api/_lib/domain/shops';
+import type { Stock, StockItem } from '../../../api/_lib/domain/wholesaleStock';
 import type { OrderLine, OrderStatus } from '../../../api/_lib/domain/wholesaleOrders';
 // 管理员后台类型定义
 
@@ -193,7 +194,12 @@ export interface WholesaleInput {
     title_zh: string;
     description_es: string;
     note_zh: string;
-    category: WholesaleCategory;
+    /** Group of wholesaleGroups.ts; null: the name decides. */
+    grp: string | null;
+    /** Number of the warehouse. */
+    depot: string | null;
+    /** Its number in the supplier's file. */
+    ref: string | null;
     shops: ShopType[];
     images: string[];
     tiers: PriceTier[];
@@ -220,11 +226,17 @@ export interface UserReport {
     reported: ReportPerson | null;
     product: { id: string; title: string; image: string | null; status: string; times: number } | null;
 }
-export interface WholesaleProduct extends WholesaleInput { id: string; code: string; created_at: string }
+export type WholesaleProduct = StockItem;
+export type WholesaleStock = Stock & { ready: boolean };
+export type { StockAsk as WholesaleAsk } from '../../../api/_lib/domain/wholesaleStock';
+export interface WholesaleChange { in_stock?: boolean; status?: 'active' | 'hidden'; grp?: string }
+/** A product of a supplier's file that is in the catalogue already. */
+export interface KnownWholesale { ref: string; id: string; code: string; images: string[]; in_stock: boolean; status: 'active' | 'hidden'; grp: string | null }
 export interface WholesaleOrder {
     id: string; number: string; status: OrderStatus; shop: ShopType | null; city: string; language: 'es' | 'en' | 'zh';
     items: OrderLine[]; total: number; shipping: number | null; customer: string; tracking: string; note: string;
-    replaced_by: string | null; history: { status: OrderStatus; at: string }[]; created_at: string; updated_at: string;
+    replaced_by: string | null; /** The first entry says which post or site brought the customer, when that is known. */
+    history: { status: OrderStatus; at: string; from?: string }[]; created_at: string; updated_at: string;
 }
 export interface WholesaleOrderChange { status?: Exclude<OrderStatus, 'replaced'>; shipping?: number | null; customer?: string; tracking?: string; note?: string; missing?: string[] }
-export type WholesaleSuggestion = Pick<WholesaleInput, 'title_es' | 'title_zh' | 'description_es' | 'category' | 'shops'>;
+export type WholesaleSuggestion = Pick<WholesaleInput, 'title_es' | 'title_zh' | 'description_es' | 'grp' | 'shops'>;

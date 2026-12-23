@@ -1,5 +1,5 @@
 import type { WholesaleInput, WholesaleProduct } from '../types/admin';
-import type { ShopType, WholesaleCategory } from '../../../api/_lib/domain/shops';
+import type { ShopType } from '../../../api/_lib/domain/shops';
 
 /** The form as typed; everything numeric stays text until it is saved. */
 export interface WholesaleForm {
@@ -8,7 +8,9 @@ export interface WholesaleForm {
     title_es: string;
     title_zh: string;
     description_es: string;
-    category: WholesaleCategory;
+    /** Chosen by hand; '' leaves it to the name. */
+    grp: string;
+    depot: string;
     shops: ShopType[];
     tiers: { min: string; price: string }[];
     floor: string;
@@ -25,13 +27,13 @@ const typed = (n: number | null | undefined) => (n === null || n === undefined ?
 const three = (list: { min: string; price: string }[]) => [...list, ...Array.from({ length: Math.max(0, TIERS - list.length) }, blank)];
 
 export const EMPTY_FORM: WholesaleForm = {
-    images: [], note: '', title_es: '', title_zh: '', description_es: '', category: 'otros', shops: [], tiers: three([]),
+    images: [], note: '', title_es: '', title_zh: '', description_es: '', grp: '', depot: '', shops: [], tiers: three([]),
     floor: '', step: '', box_units: '', box_weight: '', in_stock: true, shown: true,
 };
 
 export const formOf = (p: WholesaleProduct): WholesaleForm => ({
     images: p.images ?? [], note: p.note_zh ?? '', title_es: p.title_es, title_zh: p.title_zh ?? '', description_es: p.description_es ?? '',
-    category: p.category, shops: p.shops ?? [], tiers: three((p.tiers ?? []).map(t => ({ min: typed(t.min), price: typed(t.price) }))),
+    grp: p.grp ?? '', depot: p.depot ?? '', shops: (p.shops ?? []) as ShopType[], tiers: three((p.tiers ?? []).map(t => ({ min: typed(t.min), price: typed(t.price) }))),
     floor: typed(p.floor_price), step: p.step > 1 ? typed(p.step) : '', box_units: typed(p.box_units), box_weight: typed(p.box_weight_kg),
     in_stock: p.in_stock, shown: p.status === 'active',
 });
@@ -42,6 +44,7 @@ const used = (form: WholesaleForm) => form.tiers.filter(t => t.min || t.price).m
 export const checkForm = (form: WholesaleForm): string => {
     if (form.title_es.trim().length < 2) return '还没有西语名称';
     const tiers = used(form);
+    if (form.depot.trim() && !/^[A-Za-z0-9-]{1,12}$/.test(form.depot.trim())) return '仓库只填编号，比如 11';
     if (tiers.length === 0) return '至少填一档批发价';
     if (tiers.some(t => !(t.min > 0) || !(t.price > 0))) return '每一档都要有件数和价格';
     const sorted = [...tiers].sort((a, b) => a.min - b.min);
@@ -50,9 +53,11 @@ export const checkForm = (form: WholesaleForm): string => {
     return '';
 };
 
-export const inputOf = (form: WholesaleForm): WholesaleInput => ({
+/** `ref`: what tells the product in the supplier's file; it is not typed. */
+export const inputOf = (form: WholesaleForm, ref: string | null = null): WholesaleInput => ({
+    ref,
     title_es: form.title_es.trim(), title_zh: form.title_zh.trim(), description_es: form.description_es.trim(), note_zh: form.note.trim(),
-    category: form.category, shops: form.shops, images: form.images,
+    grp: form.grp || null, depot: form.depot.trim() || null, shops: form.shops, images: form.images,
     tiers: used(form).sort((a, b) => a.min - b.min),
     step: Number(form.step) || 1,
     box_units: Number(form.box_units) || null,

@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { requireAdmin } from '../middleware/adminAuth.js';
+import { listWholesale, wholesaleFront, wholesaleProduct, wholesaleProposal, wholesaleShelf } from '../controllers/wholesaleController.js';
 import {
-    adminListWholesale, createWholesale, deleteWholesale, importWholesale, listWholesale, suggestWholesale, toggleManyWholesale, toggleWholesale, updateWholesale, wholesaleFront,
-} from '../controllers/wholesaleController.js';
+    adminListWholesale, changeManyWholesale, changeWholesale, createWholesale, deleteWholesale, importWholesale, knownWholesale, sortWholesale, suggestWholesale, updateWholesale,
+} from '../controllers/wholesaleAdminController.js';
 import {
     adminDeleteWholesaleOrder, adminListWholesaleOrders, adminPlaceWholesaleOrder, adminUpdateWholesaleOrder, placeWholesaleOrder,
 } from '../controllers/wholesaleOrderController.js';
@@ -11,16 +12,21 @@ import {
 export const wholesaleRouter = Router();
 const r = wholesaleRouter;
 
-r.get('/api/mayoreo/products', listWholesale);
 r.get('/api/mayoreo/front', wholesaleFront);
+r.get('/api/mayoreo/shelf', wholesaleShelf);
+r.get('/api/mayoreo/products', listWholesale);
+r.get('/api/mayoreo/products/:code', wholesaleProduct);
+r.get('/api/mayoreo/proposal', wholesaleProposal);
 r.post('/api/mayoreo/orders', placeWholesaleOrder);
 r.get('/api/admin/mayoreo/products', requireAdmin, adminListWholesale);
 r.post('/api/admin/mayoreo/products', requireAdmin, createWholesale);
-r.patch('/api/admin/mayoreo/products', requireAdmin, toggleManyWholesale);
+r.patch('/api/admin/mayoreo/products', requireAdmin, changeManyWholesale);
 r.post('/api/admin/mayoreo/import', requireAdmin, importWholesale);
+r.post('/api/admin/mayoreo/known', requireAdmin, knownWholesale);
+r.post('/api/admin/mayoreo/sort', requireAdmin, sortWholesale);
 r.post('/api/admin/mayoreo/suggest', requireAdmin, suggestWholesale);
 r.put('/api/admin/mayoreo/products/:id', requireAdmin, updateWholesale);
-r.patch('/api/admin/mayoreo/products/:id', requireAdmin, toggleWholesale);
+r.patch('/api/admin/mayoreo/products/:id', requireAdmin, changeWholesale);
 r.delete('/api/admin/mayoreo/products/:id', requireAdmin, deleteWholesale);
 r.get('/api/admin/mayoreo/orders', requireAdmin, adminListWholesaleOrders);
 r.post('/api/admin/mayoreo/orders', requireAdmin, adminPlaceWholesaleOrder);

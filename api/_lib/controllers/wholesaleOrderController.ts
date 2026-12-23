@@ -31,7 +31,7 @@ const place = async (input: z.infer<typeof PlaceOrderSchema>): Promise<Record<st
 
     const { data, error } = await supabase.from(TABLE).insert({
         number: input.number, shop: input.shop, city: input.city, language: input.language, items: lines, total: orderTotal(found, order),
-        status: 'new', history: [{ status: 'new', at: new Date().toISOString() }],
+        status: 'new', history: [{ status: 'new', at: new Date().toISOString(), ...(input.from ? { from: input.from } : {}) }],
     }).select().single();
     if (error?.code === '23505') return null;
     if (isMissingTable(error)) throw notReady();

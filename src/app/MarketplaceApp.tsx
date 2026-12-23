@@ -203,6 +203,8 @@ export const MarketplaceApp: React.FC = () => {
         />
     );
 
+    const wholesaleElement = <WholesalePage town={region === 'MX' ? geo.place?.area ?? geo.rough?.city ?? undefined : undefined} />;
+
     return (
         <div className="flex min-h-dvh flex-col bg-white font-sans text-gray-900 selection:bg-brand-200 selection:text-brand-900">
             <TopBar user={user} onLogin={openLoginModal} onSell={() => startSelling()} onMenu={() => setMenu(true)} waiting={chat.unreadCount + actionRequiredCount} notices={notices} hideOnMobile={ownHeader} />
@@ -233,7 +235,8 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/orders" element={<OrdersPage user={user} />} />
                         <Route path="/user/:id" element={<UserProfilePage currentUserId={user?.id} />} />
                         <Route path="/notifications" element={<NotificationsPage />} />
-                        <Route path="/mayoreo" element={<WholesalePage town={region === 'MX' ? geo.place?.area ?? geo.rough?.city ?? undefined : undefined} />} />
+                        <Route path="/mayoreo" element={wholesaleElement} />
+                        <Route path="/mayoreo/c/:slug" element={wholesaleElement} />
                         <Route path="/mayoreo/:code" element={<WholesaleProductPage />} />
                         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
                         <Route path="/eliminar-cuenta" element={<DeleteAccountPage />} />
