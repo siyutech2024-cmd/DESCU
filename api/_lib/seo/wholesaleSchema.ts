@@ -40,12 +40,13 @@ export const listSchema = (name: string, total: number, products: WholesaleProdu
 export const productSchema = (p: WholesaleProduct, sizes: WholesaleProduct[], lang: SeoLang) => {
     const w = NAMES[lang], url = `${BASE_URL}${wholesalePath(p.code)}`, min = minimum(p), name = nameIn(p, lang), size = measuresOf(p.title_es);
     const images = p.images.filter(Boolean), own = (p.description_es ?? '').trim(), design = designOf(name);
-    const category = p.group ? slugTitle(p.group, lang) : '';
+    const whole = [p.group && slugTitle(p.group, lang), design].filter(Boolean).join(' · ') || name;
     return {
         '@type': 'Product', '@id': `${url}#product`, name, sku: p.code, url,
         image: images.length > 0 ? images : [OG_IMAGE],
         description: [productText(p, lang).intro, own].filter(Boolean).join(' '),
-        ...(category ? { category } : {}),
+        // Always in Spanish: Google refuses a category without Latin letters.
+        ...(p.group ? { category: slugTitle(p.group, 'es') } : {}),
         itemCondition: 'https://schema.org/NewCondition',
         ...(size ? { size } : {}),
         additionalProperty: [
@@ -55,7 +56,8 @@ export const productSchema = (p: WholesaleProduct, sizes: WholesaleProduct[], la
         ],
         ...(sizes.length > 1 ? {
             isVariantOf: {
-                '@type': 'ProductGroup', '@id': `${BASE_URL}${wholesalePath(sizes[0].code)}#sizes`, productGroupID: sizesId(sizes), name: [category, design].filter(Boolean).join(' · ') || name,
+                '@type': 'ProductGroup', '@id': `${BASE_URL}${wholesalePath(sizes[0].code)}#sizes`, productGroupID: sizesId(sizes), name: whole,
+                description: `${whole}: ${sizes.map(s => measuresOf(s.title_es)).filter(Boolean).join(', ')}`,
                 variesBy: ['https://schema.org/size'], hasVariant: sizes.filter(s => s.id !== p.id).map(s => ({ url: `${BASE_URL}${wholesalePath(s.code)}` })),
             },
         } : {}),

@@ -125,11 +125,14 @@ describe('a wholesale product', () => {
         expect(body).toContain('href="https://descu.ai/mayoreo?lista=M-0001.24"');
         expect(body).toContain('href="https://descu.ai/mayoreo/c/cuadernos"');
         expect(body).not.toMatch(INTERNAL);
-        expect((await page('/mayoreo/m-0001', { lang: 'zh' })).body).toContain('起订');
+        const chinese = (await page('/mayoreo/m-0001', { lang: 'zh' })).body;
+        expect(chinese).toContain('起订');
+        expect(node(chinese, 'Product').category).toBe('Cuadernos y libretas'); // Google refuses one without Latin letters
     });
     it('names its other sizes and others of its kind', async () => {
         db.wholesale_products.push(bag(4, 'chica · Flores · 18 × 23 × 10 cm', 9));
         const { body } = await page('/mayoreo/M-0102');
+        expect(node(body, 'Product').isVariantOf).toMatchObject({ description: expect.stringMatching(/^Bolsas de regalo · Unicornios: .*30 × 42 × 12 cm/) });
         const product = node(body, 'Product');
         expect(product).toMatchObject({ size: '30 × 42 × 12 cm', isVariantOf: { '@type': 'ProductGroup', productGroupID: 'M-0101-G', name: 'Bolsas de regalo · Unicornios', hasVariant: [{ url: 'https://descu.ai/mayoreo/M-0101' }] } });
         expect(body).toContain('href="https://descu.ai/mayoreo/M-0104"');
