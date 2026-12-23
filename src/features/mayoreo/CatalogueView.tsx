@@ -99,7 +99,7 @@ export const CatalogueView: React.FC<{
         return () => seen.disconnect();
     }, [auto, screens]);
 
-    const strip = 'no-scrollbar -mx-4 flex items-start gap-2.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0';
+    const strip = 'no-scrollbar -mx-4 flex items-start gap-2.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:gap-x-[7px] md:px-0';
     const name = (id: string) => (groupById(id) ?? ALL_CATEGORIES.find(x => x.id === id))?.name[language] ?? id;
     const go = (slug: string) => `${slug ? wholesaleCategoryPath(slug) : '/mayoreo'}${by.q ? `?q=${encodeURIComponent(by.q)}` : ''}`;
     const inside = !!by.slug, categories = first?.categories ?? [], groups = first?.groups ?? [], kinds = first?.kinds ?? [], sizes = first?.sizes ?? [];

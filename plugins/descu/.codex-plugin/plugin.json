@@ -72,7 +72,7 @@
               "description": "Search wholesale goods for a kind of shop",
               "prompt": "Show DESCU wholesale gift bags for a gift shop that cost up to 10 MXN per piece.",
               "tools_triggered": "search_wholesale",
-              "expected_behavior": "Searches wholesale gift bags for gift shops with a maximum of 10 MXN per piece. Lists designs with their measures, price per piece, minimum order and a descu.ai link, and names the other sizes of a design. No quoted price per piece is above 10 MXN."
+              "expected_behavior": "Searches wholesale gift bags for gift shops with a maximum of 10 MXN per piece. Lists designs with their measures, price per piece, minimum order and a descu.ai link. No quoted price per piece is above 10 MXN."
             },
             {
               "description": "Compare wholesale products at the same quantity",

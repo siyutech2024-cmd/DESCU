@@ -2,7 +2,7 @@
   {
     "name": "search_listings",
     "title": "Search DESCU listings",
-    "description": "Find everyday goods, second-hand or new, that people sell on DESCU in Mexico: bags, lights, kitchenware, stationery, toys, home goods, furniture, electronics accessories, sports, pet and clothing items. Filter by MXN budget, delivery and distance from a city center. Use it to look for, compare or choose products. Most items are around Mexico City. Read-only: it cannot contact sellers, reserve, order or pay.",
+    "description": "Find everyday goods, second-hand or new, that people sell on DESCU in Mexico: bags, lights, kitchenware, stationery, toys, home goods, furniture, electronics, beauty, baby, sports, pet, car and clothing items. Filter by MXN budget, delivery and distance from a city center, page after page. Use it to look for, compare or choose products. Most items are around Mexico City. Read-only: it cannot contact sellers, reserve, order or pay.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -67,6 +67,13 @@
             "relevance",
             "newest"
           ]
+        },
+        "page": {
+          "default": 1,
+          "description": "Next pages show more of the same search",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
         },
         "limit": {
           "default": 5,
@@ -170,6 +177,15 @@
             "additionalProperties": false
           }
         },
+        "page": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "has_more": {
+          "type": "boolean",
+          "description": "true: the next page has more"
+        },
         "near_city": {
           "type": [
             "string",
@@ -188,6 +204,8 @@
       },
       "required": [
         "results",
+        "page",
+        "has_more",
         "near_city",
         "search_url"
       ],

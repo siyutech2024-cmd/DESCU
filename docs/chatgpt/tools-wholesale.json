@@ -2,29 +2,21 @@
   {
     "name": "search_wholesale",
     "title": "Search DESCU wholesale",
-    "description": "Find goods that DESCU sells in quantity to small shops in Mexico, with price tiers in MXN, minimum order and quantity step. Use it for stocking a shop or reselling, not for one second-hand item. Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.",
+    "description": "Find goods that DESCU sells in quantity to small shops in Mexico, with price tiers in MXN, minimum order and quantity step. Covers the whole wholesale catalog: search by words, look around by category, page through everything. Use it for stocking a shop or reselling, not for one second-hand item. Shipping is extra: 300 MXN per parcel of up to 25 kg and 40 × 40 × 60 cm, at least one parcel per warehouse; stock, designs and total are confirmed on WhatsApp before the shop pays. Read-only: it cannot reserve, order, pay or contact anybody.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "q": {
-          "description": "Product words, best in Spanish (\"cable usb c\", \"cuaderno\"), or a product code such as M-0001. No personal data.",
+          "description": "Product words, best in Spanish (\"bolsa regalo flores\", \"cuaderno\"), or a product code such as M-0001. No personal data.",
           "type": "string",
           "minLength": 2,
           "maxLength": 80
         },
         "category": {
+          "description": "Id of a category or of a group in it, taken from `narrow` of an earlier result, such as \"regalos\" or \"bolsas-de-regalo\"",
           "type": "string",
-          "enum": [
-            "celulares",
-            "hogar",
-            "belleza",
-            "papeleria",
-            "juguetes",
-            "herramientas",
-            "ropa",
-            "otros"
-          ]
+          "pattern": "^[a-z0-9-]{2,60}$"
         },
         "shop_type": {
           "description": "Kind of shop that will resell the goods",
@@ -32,11 +24,15 @@
           "enum": [
             "abarrotes",
             "papeleria",
-            "celulares",
-            "belleza",
             "regalos",
-            "ferreteria",
+            "fiestas",
+            "jugueteria",
+            "belleza",
             "ropa",
+            "hogar",
+            "celulares",
+            "mascotas",
+            "ferreteria",
             "mercado"
           ]
         },
@@ -51,6 +47,21 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1000000
+        },
+        "sort": {
+          "default": "best_match",
+          "type": "string",
+          "enum": [
+            "best_match",
+            "cheapest"
+          ]
+        },
+        "page": {
+          "default": 1,
+          "description": "Next pages show more of the same search",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
         },
         "limit": {
           "default": 5,
@@ -84,6 +95,21 @@
         "total_matches": {
           "type": "integer",
           "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "Styles that match; the same design in several sizes is one style"
+        },
+        "exact": {
+          "type": "boolean",
+          "description": "false: nothing has all the words, these have most of them"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": -9007199254740991,
           "maximum": 9007199254740991
         },
         "results": {
@@ -104,6 +130,10 @@
                 ]
               },
               "category": {
+                "type": "string",
+                "description": "Id of its group, to search for more like it"
+              },
+              "category_name": {
                 "type": "string"
               },
               "shop_types": {
@@ -221,6 +251,38 @@
                   "next_tier"
                 ],
                 "additionalProperties": false
+              },
+              "other_sizes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "string"
+                    },
+                    "min_quantity": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "unit_price": {
+                      "type": "number",
+                      "minimum": 0,
+                      "description": "At its minimum order"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "size",
+                    "min_quantity",
+                    "unit_price"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The same design in other sizes"
               }
             },
             "required": [
@@ -228,6 +290,7 @@
               "title",
               "description",
               "category",
+              "category_name",
               "shop_types",
               "url",
               "in_stock",
@@ -236,17 +299,48 @@
               "price_tiers",
               "box_units",
               "box_weight_kg",
-              "quote"
+              "quote",
+              "other_sizes"
             ],
             "additionalProperties": false
           }
+        },
+        "narrow": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "styles": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "styles"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Categories, or the groups of the chosen category, that hold matches: pass an id as `category` to see only that part"
         }
       },
       "required": [
         "currency",
         "requested_quantity",
         "total_matches",
-        "results"
+        "exact",
+        "page",
+        "pages",
+        "results",
+        "narrow"
       ],
       "additionalProperties": false
     },
@@ -260,7 +354,7 @@
   {
     "name": "compare_wholesale",
     "title": "Compare DESCU wholesale products",
-    "description": "Put 2 to 5 DESCU wholesale products side by side at the same quantity: price per piece, total, minimum, pack size. Needs product codes from search_wholesale. Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.",
+    "description": "Put 2 to 5 DESCU wholesale products side by side at the same quantity: price per piece, total, minimum, pack size. Needs product codes from search_wholesale. Shipping is extra: 300 MXN per parcel of up to 25 kg and 40 × 40 × 60 cm, at least one parcel per warehouse; stock, designs and total are confirmed on WhatsApp before the shop pays. Read-only: it cannot reserve, order, pay or contact anybody.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -325,6 +419,10 @@
                 ]
               },
               "category": {
+                "type": "string",
+                "description": "Id of its group, to search for more like it"
+              },
+              "category_name": {
                 "type": "string"
               },
               "shop_types": {
@@ -449,6 +547,7 @@
               "title",
               "description",
               "category",
+              "category_name",
               "shop_types",
               "url",
               "in_stock",
@@ -503,7 +602,7 @@
   {
     "name": "suggest_assortment",
     "title": "Suggest a wholesale assortment",
-    "description": "Propose a mixed first order for one kind of shop within a budget in MXN: up to 8 in-stock products at quantities that can be ordered, with line totals, sum, what is left and a link that opens this list on descu.ai. A calculation, not advice about what will sell. Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.",
+    "description": "Propose a mixed first order for one kind of shop within a budget in MXN: up to 12 in-stock products at quantities that can be ordered, with line totals, sum, what is left and a link that opens this list on descu.ai. A calculation, not advice about what will sell. Shipping is extra: 300 MXN per parcel of up to 25 kg and 40 × 40 × 60 cm, at least one parcel per warehouse; stock, designs and total are confirmed on WhatsApp before the shop pays. Read-only: it cannot reserve, order, pay or contact anybody.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -513,14 +612,18 @@
           "enum": [
             "abarrotes",
             "papeleria",
-            "celulares",
-            "belleza",
             "regalos",
-            "ferreteria",
+            "fiestas",
+            "jugueteria",
+            "belleza",
             "ropa",
+            "hogar",
+            "celulares",
+            "mascotas",
+            "ferreteria",
             "mercado"
           ],
-          "description": "Kind of shop: abarrotes = corner shop, papeleria = stationery, celulares = phone shop, belleza = beauty, regalos = gifts, ferreteria = hardware, ropa = clothes, mercado = market stall"
+          "description": "Kind of shop: abarrotes = corner shop, papeleria = stationery, regalos = gifts, fiestas = party goods, jugueteria = toys, belleza = beauty, ropa = clothes, hogar = home goods, celulares = phone shop, mascotas = pets, ferreteria = hardware, mercado = market stall"
         },
         "budget_mxn": {
           "type": "number",
@@ -605,6 +708,16 @@
           "type": "boolean",
           "const": false
         },
+        "shipping_from": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Least shipping for this list: 300 MXN per parcel, at least one parcel per warehouse. The customer pays the real cost, confirmed before payment"
+        },
+        "parcels_at_least": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
         "smallest_order": {
           "anyOf": [
             {
@@ -666,6 +779,8 @@
         "total",
         "remaining",
         "shipping_included",
+        "shipping_from",
+        "parcels_at_least",
         "smallest_order",
         "list_url"
       ],
@@ -681,7 +796,7 @@
   {
     "name": "price_wholesale_list",
     "title": "Price a wholesale list",
-    "description": "Price the DESCU wholesale products the shop has chosen and return a link that opens exactly this list on descu.ai. Use it whenever the shop picks, adds, removes or changes products, always with the complete list. Needs product codes. Nothing is stored. Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.",
+    "description": "Price the DESCU wholesale products the shop has chosen and return a link that opens exactly this list on descu.ai. Use it whenever the shop picks, adds, removes or changes products, always with the complete list. Needs product codes. Nothing is stored. Shipping is extra: 300 MXN per parcel of up to 25 kg and 40 × 40 × 60 cm, at least one parcel per warehouse; stock, designs and total are confirmed on WhatsApp before the shop pays. Read-only: it cannot reserve, order, pay or contact anybody.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -717,11 +832,15 @@
           "enum": [
             "abarrotes",
             "papeleria",
-            "celulares",
-            "belleza",
             "regalos",
-            "ferreteria",
+            "fiestas",
+            "jugueteria",
+            "belleza",
             "ropa",
+            "hogar",
+            "celulares",
+            "mascotas",
+            "ferreteria",
             "mercado"
           ]
         }
@@ -821,6 +940,16 @@
           "type": "boolean",
           "const": false
         },
+        "shipping_from": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Least shipping for this list: 300 MXN per parcel, at least one parcel per warehouse. The customer pays the real cost, confirmed before payment"
+        },
+        "parcels_at_least": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
         "list_url": {
           "type": "string",
           "description": "Opens exactly this list on descu.ai, where the shop can change it and ask for the order"
@@ -833,6 +962,8 @@
         "raised",
         "not_available",
         "shipping_included",
+        "shipping_from",
+        "parcels_at_least",
         "list_url"
       ],
       "additionalProperties": false
