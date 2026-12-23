@@ -442,10 +442,10 @@ export const WholesaleProducts: React.FC = () => {
                     ) : <>
                     {big && (
                         <>
-                            <div data-no-translate role="group" aria-label="分类" className={strip}>
+                            {stock.categories.length > 1 && <div data-no-translate role="group" aria-label="分类" className={strip}>
                                 {chip(undefined, lang === 'es' ? 'Todas las categorías' : '全部分类', all, !slug)}
                                 {stock.categories.map(x => chip(x.id, categoryById(x.id)!.name[lang], x.count, category?.id === x.id))}
-                            </div>
+                            </div>}
                             {open && open.groups.length > 1 && (
                                 <div data-no-translate role="group" aria-label="小类" className={strip}>
                                     {chip(open.id, lang === 'es' ? 'Todo' : '全部', open.count, slug === open.id)}
