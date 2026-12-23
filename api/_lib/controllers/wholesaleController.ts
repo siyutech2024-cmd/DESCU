@@ -5,7 +5,8 @@ import { HttpError, asyncHandler, notFound, parseBody, parseParams } from '../li
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { isMissingTable } from '../services/sellerAssistantService.js';
-import { PUBLIC_COLUMNS, SHOP_TYPES, WHOLESALE_CATEGORIES, WholesaleInputSchema, publicWholesale } from '../domain/wholesale.js';
+import { readCatalogue } from '../services/wholesaleCatalogue.js';
+import { SHOP_TYPES, WHOLESALE_CATEGORIES, WholesaleInputSchema } from '../domain/wholesale.js';
 
 const TABLE = 'wholesale_products';
 const MAX_PRODUCTS = 500;
@@ -13,13 +14,9 @@ const notReady = () => new HttpError(503, 'Wholesale tables are not installed (d
 
 /** GET /api/mayoreo/products — the public catalogue. An empty list is a normal answer. */
 export const listWholesale = asyncHandler<Request>(async (_req, res) => {
-    const { data, error } = await supabase.from(TABLE).select(PUBLIC_COLUMNS.join(', '))
-        .eq('status', 'active')
-        .order('in_stock', { ascending: false }).order('created_at', { ascending: false })
-        .limit(MAX_PRODUCTS);
-    if (error && !isMissingTable(error)) throw error;
+    const products = await readCatalogue();
     res.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
-    res.json({ products: ((data ?? []) as unknown as Record<string, unknown>[]).map(publicWholesale) });
+    res.json({ products });
 });
 
 const IdParam = z.object({ id: z.guid() });

@@ -64,6 +64,15 @@ export const WholesalePage: React.FC = () => {
     const seo = SITE_TEXT[language].wholesale;
     useSEO({ title: seo.title, description: seo.desc });
 
+    // A link to one product (?producto=M-0001) opens it, once.
+    const askedProduct = useRef(params.get('producto')?.toUpperCase());
+    useEffect(() => {
+        const found = askedProduct.current && products.find(p => p.code.toUpperCase() === askedProduct.current);
+        if (!found) return;
+        askedProduct.current = undefined;
+        setOpen(found);
+    }, [products]);
+
     // A new shop or budget makes a new proposal, unless the person already changed the order by hand.
     useEffect(() => { if (!mine) setOrder(buildOrder(products, shop, budget)); }, [products, shop, budget, mine]);
     const setPieces = (p: WholesaleProduct, n: number) => { setMine(true); setOrder(o => { const next = { ...o }; if (n > 0) next[p.id] = n; else delete next[p.id]; return next; }); };

@@ -56,7 +56,7 @@ const EXPECTED_ROUTES = [
     'GET /api/verification', 'POST /api/verification/upload-urls', 'POST /api/verification',
     'GET /api/admin/verifications', 'POST /api/admin/verifications/:id/decide',
     'GET /api/markets', 'GET /api/stripe/config', 'GET /api/admin/stripe-status',
-    'GET /api/agent/search', 'GET /api/agent/listings/:id', 'POST /api/mcp', 'GET /api/mcp', 'GET /api/chatgpt/mcp', 'POST /api/chatgpt/mcp', 'GET /api/openapi.json',
+    'GET /api/agent/search', 'GET /api/agent/listings/:id', 'POST /api/mcp', 'GET /api/mcp', 'DELETE /api/mcp', 'GET /api/chatgpt/mcp', 'POST /api/chatgpt/mcp', 'DELETE /api/chatgpt/mcp', 'GET /api/openapi.json',
     'GET /api/search-understand', 'GET /api/search-pick',
     'POST /api/reports', 'GET /api/blocks', 'POST /api/blocks', 'DELETE /api/blocks/:userId',
     'GET /api/admin/user-reports',

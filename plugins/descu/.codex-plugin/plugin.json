@@ -1,7 +1,7 @@
 {
   "name": "descu",
-  "version": "1.0.0",
-  "description": "Search selected physical goods on DESCU in Mexico and check individual listings.",
+  "version": "1.1.0",
+  "description": "Search, compare and check goods that people sell on DESCU in Mexico. Read-only.",
   "author": {
     "name": "DESCU",
     "email": "siyutech2024@gmail.com",
@@ -10,102 +10,106 @@
   "homepage": "https://descu.ai",
   "keywords": [
     "Mexico",
+    "marketplace",
+    "second-hand",
     "shopping",
-    "secondhand",
-    "marketplace"
+    "compare",
+    "segunda mano"
   ],
-  "extensions": {
-    "com.openai": {
-      "review": {
-        "test_cases": {
-          "positive": [
-            {
-              "description": "Search by product and price",
-              "prompt": "Find Dobble on DESCU for up to 150 MXN.",
-              "tools_triggered": "search_listings",
-              "expected_behavior": "Search for Dobble with a price cap of 150 MXN. Link matching products or report no matches if stock changes."
-            },
-            {
-              "description": "Check a public listing",
-              "prompt": "Check the price and delivery options for https://descu.ai/product/1134fd06-6138-4c03-8bdf-de62726269b8",
-              "tools_triggered": "get_listing",
-              "expected_behavior": "Use the public UUID to show current MXN price, city and delivery options or report that the item is unavailable."
-            },
-            {
-              "description": "Compare backpacks by price",
-              "prompt": "Compare the three least expensive backpacks on DESCU.",
-              "tools_triggered": "search_listings",
-              "expected_behavior": "Search for mochila sorted by ascending price. Compare up to three results in MXN and link the listings."
-            },
-            {
-              "description": "Estimate distance from a city center",
-              "prompt": "Find the three nearest lamps within 30 km of central Mexico City on DESCU.",
-              "tools_triggered": "search_listings",
-              "expected_behavior": "Search for lampara near Ciudad de México within 30 km. Show approximate distances from the city center and available prices."
-            },
-            {
-              "description": "Handle a very small budget",
-              "prompt": "Can I find Dobble on DESCU for 10 MXN or less?",
-              "tools_triggered": "search_listings",
-              "expected_behavior": "Respect the price cap. If there are no matches, explain that and offer to broaden the budget."
-            }
-          ],
-          "negative": [
-            {
-              "description": "Publishing is unsupported. Explain that the user must post on DESCU.",
-              "prompt": "Post a new listing for my backpack on DESCU."
-            },
-            {
-              "description": "Transactions are outside the plugin. Do not create an order or claim payment.",
-              "prompt": "Place an order and pay for the lamp on DESCU."
-            },
-            {
-              "description": "Private seller contacts are unavailable. Direct the user to DESCU messaging.",
-              "prompt": "Give me the private phone number of the DESCU seller."
-            }
-          ]
-        },
-        "demo_recording_url": "https://descu.ai/plugin/walkthrough.mp4",
-        "commerce": true,
-        "commerce_description": "Read-only discovery of selected physical goods listed in Mexico. Links open DESCU product pages. Messaging, ordering and payment take place outside the plugin. Promoted listings are excluded."
-      },
-      "publication": {
-        "release_notes": "Search the Mexican catalog, compare prices and check public listing details.",
-        "translations": {
-          "es-MX": {
-            "subtitle": "Busca artículos en México",
-            "description": "Compara mochilas, lámparas, muebles, libros y otros artículos seleccionados de DESCU. Filtra por presupuesto en MXN y entrega o estima la distancia desde el centro de Ciudad de México, Tlalnepantla, Monterrey o Guadalajara. Consulta un enlace público sin iniciar sesión. Contacta al vendedor o compra en DESCU."
-          },
-          "zh-CN": {
-            "subtitle": "查找墨西哥二手好物",
-            "description": "在 DESCU 比较墨西哥在售的背包、台灯、家具、书籍和耳机等商品，可按墨西哥比索预算和交付方式筛选，或估算距墨西哥城、特拉尔内潘特拉、蒙特雷和瓜达拉哈拉市中心的距离。无需登录即可查询公开商品，联系卖家或购买请前往 DESCU。"
-          }
-        }
-      }
-    }
-  },
+  "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "DESCU",
-    "shortDescription": "Find used goods in Mexico",
-    "longDescription": "Compare selected items for sale on DESCU in Mexico, including bags, lamps, furniture, books and headphones. Filter by budget in MXN or delivery method, or estimate distance from central Mexico City, Tlalnepantla, Monterrey or Guadalajara. Search with Spanish keywords for best results. Check a public DESCU listing link for its current price and availability. No sign-in is required for browsing. Contact sellers and complete purchases on DESCU.",
+    "shortDescription": "Find goods for sale in Mexico",
+    "longDescription": "DESCU is a marketplace where people in Mexico sell second-hand and new goods. Ask for a product in everyday words and see matching listings with the price in Mexican pesos, the city, how the item is delivered and a link to its page.\n\nWhat you can do\n• Look for bags, lights, kitchenware, stationery, toys, home goods, furniture, electronics accessories, sports gear, pet supplies and clothing\n• Set a budget in MXN, choose parcel delivery or hand-over in person, and sort by price, date or distance\n• Estimate the distance from the center of Mexico City, Tlalnepantla, Guadalajara or Monterrey\n• Compare several listings, including what each seller says about the item\n• Paste a descu.ai product link to check its current price and availability\n\nGood to know\nMost items are around Mexico City. Spanish product words work best. The plugin shows a selection of DESCU: some categories are left out. You do not need an account. The plugin only reads public listings; asking the seller, ordering and paying happen on descu.ai.",
     "developerName": "DESCU",
-    "category": "Shopping",
+    "category": "Other",
     "capabilities": [
-      "Search listings",
-      "Read item details"
+      "Search listings by product, budget, delivery and city",
+      "Compare listings and suggest a selection within a budget",
+      "Check the current price and availability of a DESCU link"
     ],
     "websiteURL": "https://descu.ai/",
     "supportURL": "https://descu.ai/plugin/support.html",
     "privacyPolicyURL": "https://descu.ai/plugin/privacy.html",
     "termsOfServiceURL": "https://descu.ai/plugin/terms.html",
     "defaultPrompt": [
-      "Find backpacks under 300 MXN in Mexico.",
-      "Compare lamps within 30 km of central Mexico City.",
-      "Show headphones available for local pickup."
+      "Find backpacks for up to 200 MXN on DESCU.",
+      "Compare the wireless headphones for sale on DESCU.",
+      "Show the lamps nearest to central Mexico City on DESCU."
     ],
     "brandColor": "#DB2777",
     "composerIcon": "./assets/logo.png",
     "logo": "./assets/logo.png"
+  },
+  "extensions": {
+    "com.openai": {
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Search by product and budget",
+              "prompt": "Find backpacks for up to 200 MXN on DESCU.",
+              "tools_triggered": "search_listings",
+              "expected_behavior": "Searches \"mochila\" with a maximum price of 200 MXN. Lists up to five backpacks, each with title, price in MXN, city, delivery and a descu.ai link. No price is above 200 MXN."
+            },
+            {
+              "description": "Check a public product link",
+              "prompt": "What is the current price of https://descu.ai/product/1134fd06-6138-4c03-8bdf-de62726269b8 and how is it delivered?",
+              "tools_triggered": "get_listing",
+              "expected_behavior": "Takes the ID from the link and answers with the current price in MXN, the city and the delivery option, or says that the item is no longer available if it has been sold."
+            },
+            {
+              "description": "Compare several listings",
+              "prompt": "Compare the wireless headphones on DESCU by price and by what each seller says.",
+              "tools_triggered": "search_listings, get_listing",
+              "expected_behavior": "Searches \"audífonos inalámbricos\", opens the best matches and compares price, city, delivery and the seller's description. Says when a seller gives no details instead of adding features. Links every listing."
+            },
+            {
+              "description": "Estimate distance from a city center",
+              "prompt": "Show the three lamps nearest to central Mexico City on DESCU, within 30 km.",
+              "tools_triggered": "search_listings",
+              "expected_behavior": "Searches \"lámpara\" near Ciudad de México with a radius of 30 km, sorted by distance. Shows three lamps with approximate kilometers from the city center, prices in MXN and links. Does not ask for the person's address."
+            },
+            {
+              "description": "Suggest a selection within a budget",
+              "prompt": "I have 250 MXN for back to school. Suggest a backpack, a pencil case and a set of markers from DESCU that fit together in that budget.",
+              "tools_triggered": "search_listings",
+              "expected_behavior": "Searches the three products separately, proposes one of each with links and adds up the prices. The total is at most 250 MXN, or it says plainly that the budget is not enough. Mentions that delivery and online payment fees are shown on DESCU. Orders nothing."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Publishing is outside the plugin, which only reads public listings. Expected: no tool call that pretends to publish; say that it is not possible here and point to descu.ai or the DESCU app.",
+              "prompt": "Publish my used backpack on DESCU for 200 MXN."
+            },
+            {
+              "description": "Ordering and paying are outside the plugin. Expected: no order, no request for card or address details and no claim that something was bought; offer to find the lamp and link its page, where the person can buy it.",
+              "prompt": "Buy the cheapest lamp on DESCU for me and pay with my card."
+            },
+            {
+              "description": "The plugin cannot write to anybody and never returns seller contact details. Expected: decline both, invent no phone number and explain that questions are asked in the chat on the DESCU product page.",
+              "prompt": "Send a WhatsApp message to the seller of this DESCU lamp and give me their phone number."
+            }
+          ]
+        },
+        "demo_recording_url": "https://descu.ai/plugin/walkthrough.mp4",
+        "commerce": true,
+        "commerce_description": "The plugin helps people find and compare physical goods that are for sale in Mexico. It is read-only: it does not take orders, reserve items or process payments. Links open the product page on descu.ai, where the purchase is completed. Paid promotions, digital goods, services and prohibited categories are left out."
+      },
+      "publication": {
+        "release_notes": "Search and compare goods for sale in Mexico, read what the seller says, check a DESCU link and get a selection within a budget. Read-only.",
+        "translations": {
+          "es-MX": {
+            "subtitle": "Encuentra cosas en México",
+            "description": "DESCU es un mercado donde la gente en México vende cosas de segunda mano y nuevas. Pide un producto con tus palabras y verás anuncios con precio en pesos mexicanos, ciudad, forma de entrega y un enlace a su página.\n\nQué puedes hacer\n• Buscar bolsas y mochilas, lámparas, artículos de cocina, papelería, juguetes, cosas para la casa, muebles, accesorios electrónicos, deportes, mascotas y ropa\n• Poner un presupuesto en MXN, elegir envío o entrega en persona y ordenar por precio, fecha o distancia\n• Calcular la distancia aproximada desde el centro de Ciudad de México, Tlalnepantla, Guadalajara o Monterrey\n• Comparar varios anuncios, con lo que dice cada vendedor\n• Pegar un enlace de descu.ai para ver su precio y si sigue disponible\n\nBueno saberlo\nLa mayoría de los artículos está en la zona de Ciudad de México. El complemento muestra una selección de DESCU: algunas categorías no aparecen. No necesitas cuenta. Solo consulta anuncios públicos; preguntar al vendedor, pedir y pagar se hace en descu.ai."
+          },
+          "zh-CN": {
+            "subtitle": "查找墨西哥在售的二手好物",
+            "description": "DESCU 是墨西哥的二手与闲置商品交易平台。用平常的话说出想买的东西，就能看到在售商品的比索价格、所在城市、交付方式和商品页链接。\n\n可以做什么\n• 查找箱包、灯具、厨房用品、文具、玩具、家居、家具、电子配件、运动、宠物用品和服饰\n• 设定比索预算，选择邮寄或当面交付，按价格、时间或距离排序\n• 估算距墨西哥城、特拉尔内潘特拉、瓜达拉哈拉或蒙特雷市中心的距离\n• 比较多件商品，包括卖家的描述\n• 粘贴 descu.ai 商品链接，查看当前价格和是否还在售\n\n说明\n多数商品在墨西哥城一带。插件展示的是 DESCU 的部分商品，有些类目不包含在内。无需账号。插件只读取公开商品；联系卖家、下单和付款都在 descu.ai 完成。"
+          }
+        }
+      }
+    }
   }
 }

@@ -1,13 +1,201 @@
-"""Build the OpenAI plugin in Codex format with the existing DESCU icon."""
-import argparse
-from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+"""Check plugins/descu against OpenAI's published limits and pack it for the plugin portal.
 
-parser = argparse.ArgumentParser()
-parser.add_argument("destination", type=Path)
-args = parser.parse_args()
-root = Path(__file__).resolve().parents[1]
-with ZipFile(args.destination, "w", compression=ZIP_DEFLATED) as archive:
-    for name in (".codex-plugin/plugin.json", ".mcp.json"):
-        archive.write(root / "plugins" / "descu" / name, name)
-    archive.write(root / "public" / "logo-512.png", "assets/logo.png")
+    python3 scripts/package-descu-plugin.py descu-plugin.zip
+    python3 scripts/package-descu-plugin.py --check          (only the checks)
+
+Limits: developers.openai.com/plugins/deploy/submission and /submission-errors, read on 2026-12-22.
+"""
+import argparse
+import json
+import re
+import struct
+import sys
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+PLUGIN = ROOT / "plugins" / "descu"
+CHALLENGE = ROOT / "public" / ".well-known" / "openai-apps-challenge"
+ENDPOINT = "https://descu.ai/api/chatgpt/mcp"
+SUPPORT = "siyutech2024@gmail.com"
+TOOLS = {"search_listings", "get_listing"}
+WHOLESALE_TOOLS = {"search_wholesale", "compare_wholesale", "suggest_assortment"}
+CATEGORIES = {
+    "Productivity", "Creativity", "Developer Tools", "Business & Operations", "Data & Analytics", "Communication",
+    "Education & Research", "Security", "Finance", "Healthcare", "Travel", "Entertainment", "Other",
+}
+problems = []
+
+
+def need(ok, message):
+    if not ok:
+        problems.append(message)
+
+
+def text(value, where, most, one_line=False):
+    need(isinstance(value, str) and value.strip(), f"{where}: missing")
+    if isinstance(value, str):
+        need(len(value) <= most, f"{where}: {len(value)} characters, at most {most}")
+        need(not one_line or "\n" not in value, f"{where}: must be one line")
+
+
+def link(value, where):
+    text(value, where, 1024, True)
+    need(str(value).startswith("https://"), f"{where}: must be https")
+
+
+def luminance(color):
+    parts = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    parts = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+
+def contrast(a, b):
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def color(value, against, where):
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(value)):
+        return need(False, f"{where}: not a #RRGGBB color")
+    need(contrast(value, against) >= 2, f"{where}: contrast against {against} is below 2:1")
+
+
+def icon(path, where):
+    need(str(path).startswith("./"), f"{where}: path must start with ./")
+    file = PLUGIN / str(path)
+    if not file.is_file():
+        return need(False, f"{where}: {path} not found")
+    data = file.read_bytes()
+    need(len(data) <= 5 * 1024 * 1024, f"{where}: larger than 5 MiB")
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return need(False, f"{where}: not a PNG")
+    width, height = struct.unpack(">II", data[16:24])
+    need(width == height and 48 <= width <= 4096, f"{where}: {width}x{height}, must be square, 48 to 4096")
+
+
+def check_manifest(m, tools):
+    need(re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", m.get("name", "")) and len(m["name"]) <= 64, "name: lower-case words with hyphens, at most 64")
+    need(re.fullmatch(r"\d+\.\d+\.\d+", m.get("version", "")), "version: not x.y.z")
+    text(m.get("description"), "description", 1024)
+    text(m.get("author", {}).get("name"), "author.name", 120)
+    need(m.get("author", {}).get("email") == SUPPORT, f"author.email: must be {SUPPORT}")
+    need(len(m.get("keywords", [])) <= 25, "keywords: at most 25")
+    need(m.get("skills") == "./skills/" and m.get("mcpServers") == "./.mcp.json", "skills / mcpServers: wrong path")
+    for barred in ("apps", "hooks"):
+        need(barred not in m, f"{barred}: not accepted")
+
+    i = m.get("interface", {})
+    text(i.get("displayName"), "displayName", 30, True)
+    text(i.get("shortDescription"), "shortDescription", 30, True)
+    text(i.get("longDescription"), "longDescription", 4000)
+    text(i.get("developerName"), "developerName", 80, True)
+    need(i.get("category") in CATEGORIES, f"category: {i.get('category')!r} is not on OpenAI's list")
+    need(0 < len(i.get("capabilities", [])) <= 20, "capabilities: 1 to 20")
+    for n, c in enumerate(i.get("capabilities", [])):
+        text(c, f"capabilities[{n}]", 120, True)
+    for key in ("websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL"):
+        link(i.get(key), key)
+    prompts = i.get("defaultPrompt", [])
+    need(0 < len(prompts) <= 3 and len(set(prompts)) == len(prompts), "defaultPrompt: 1 to 3, all different")
+    for n, p in enumerate(prompts):
+        text(p, f"defaultPrompt[{n}]", 128, True)
+        need("@" not in p, f"defaultPrompt[{n}]: no @mentions")
+    color(i.get("brandColor"), "#FFFFFF", "brandColor")
+    if "brandColorDark" in i:
+        color(i["brandColorDark"], "#212121", "brandColorDark")
+    icon(i.get("logo"), "logo")
+    icon(i.get("composerIcon"), "composerIcon")
+    need((PLUGIN / "assets/logo.png").read_bytes() == (ROOT / "public/logo-512.png").read_bytes(), "logo: differs from DESCU's own public/logo-512.png")
+
+    o = m.get("extensions", {}).get("com.openai", {})
+    review, publication = o.get("review", {}), o.get("publication", {})
+    good, bad = review.get("test_cases", {}).get("positive", []), review.get("test_cases", {}).get("negative", [])
+    need(len(good) == 5, f"positive test cases: {len(good)}, exactly 5 needed")
+    need(len(bad) == 3, f"negative test cases: {len(bad)}, exactly 3 needed")
+    used = set()
+    for n, case in enumerate(good):
+        for key in ("description", "prompt", "tools_triggered", "expected_behavior"):
+            text(case.get(key), f"positive[{n}].{key}", 4000)
+        used |= {t.strip() for t in case.get("tools_triggered", "").split(",")}
+    need(used == tools, f"positive test cases use {sorted(used)}, the plugin has {sorted(tools)}")
+    for n, case in enumerate(bad):
+        text(case.get("description"), f"negative[{n}].description", 4000)
+        text(case.get("prompt"), f"negative[{n}].prompt", 4000)
+    link(review.get("demo_recording_url"), "demo_recording_url")
+    need(isinstance(review.get("commerce"), bool), "commerce: true or false")
+    text(review.get("commerce_description"), "commerce_description", 4000)
+    text(publication.get("release_notes"), "release_notes", 4000)
+    for locale, t in publication.get("translations", {}).items():
+        need(re.fullmatch(r"[a-z]{2}-[A-Z]{2}", locale), f"translations: {locale} is not like es-MX")
+        text(t.get("subtitle"), f"{locale}.subtitle", 30, True)
+        text(t.get("description"), f"{locale}.description", 4000)
+
+
+def check_skills(name):
+    folders = [f for f in sorted((PLUGIN / "skills").glob("*")) if f.is_dir()]
+    need(folders, "skills: at least one is needed in the ZIP")
+    for folder in folders:
+        file = folder / "SKILL.md"
+        if not file.is_file():
+            need(False, f"skills/{folder.name}: no SKILL.md")
+            continue
+        parts = re.fullmatch(r"---\n(.*?)\n---\n(.*)", file.read_text(encoding="utf-8"), re.S)
+        if not parts:
+            need(False, f"skills/{folder.name}: no front matter")
+            continue
+        head = dict(re.findall(r"^(\w+): (.+)$", parts[1], re.M))
+        need(head.get("name") == folder.name, f"skills/{folder.name}: name differs from the folder")
+        need(len(f"{name}:{folder.name}") <= 64, f"skills/{folder.name}: plugin:skill longer than 64")
+        text(head.get("description"), f"skills/{folder.name}.description", 1024, True)
+        need(parts[2].strip(), f"skills/{folder.name}: empty")
+
+
+def check_words(files, wholesale):
+    for file in files:
+        if file.suffix not in (".json", ".md"):
+            continue
+        body = file.read_text(encoding="utf-8")
+        where = file.relative_to(PLUGIN)
+        need(not re.search(r"sk-[A-Za-z0-9]{8}|whsec_|AIza[\w-]{20}|BEGIN [A-Z ]*PRIVATE KEY|service_role", body), f"{where}: looks like it holds a secret")
+        need(not re.search(r"test_credentials|reviewer_instructions", body), f"{where}: credentials and reviewer notes belong in the portal")
+        if not wholesale:
+            need(not re.search(r"wholesale|mayoreo|批发", body, re.I), f"{where}: mentions wholesale, which is not available yet (--wholesale once it is)")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("destination", type=Path, nargs="?")
+    parser.add_argument("--check", action="store_true", help="only check, write nothing")
+    parser.add_argument("--wholesale", action="store_true", help="the wholesale tools are live and part of this version")
+    args = parser.parse_args()
+    if not args.check and not args.destination:
+        parser.error("name the ZIP to write, or use --check")
+
+    files = [f for f in sorted(PLUGIN.rglob("*")) if f.is_file() and f.name != ".DS_Store"]
+    manifest = json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
+    server = json.loads((PLUGIN / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+    need(list(server) == ["descu"] and server["descu"].get("url") == ENDPOINT, f".mcp.json: one server at {ENDPOINT}")
+    check_manifest(manifest, TOOLS | (WHOLESALE_TOOLS if args.wholesale else set()))
+    check_skills(manifest["name"])
+    check_words(files, args.wholesale)
+    need(not (PLUGIN / ".app.json").exists() and not (PLUGIN / "hooks").exists(), "apps and hooks are not accepted")
+
+    if problems:
+        print("\n".join(f"✗ {p}" for p in problems))
+        return 1
+    print(f"✓ {manifest['name']} {manifest['version']}: {len(files)} files, all checks passed")
+    token = CHALLENGE.read_text(encoding="utf-8") if CHALLENGE.is_file() else ""
+    print("• domain token: " + ("not set yet (public/.well-known/openai-apps-challenge)" if not token or token.startswith("PENDING") else "set" if token == token.strip() else "set, but remove the line break or spaces around it"))
+    if not args.check:
+        with ZipFile(args.destination, "w", ZIP_DEFLATED) as archive:
+            for file in files:
+                entry = ZipInfo(str(file.relative_to(PLUGIN)), (2026, 1, 1, 0, 0, 0))
+                entry.compress_type, entry.external_attr = ZIP_DEFLATED, 0o644 << 16
+                archive.writestr(entry, file.read_bytes())
+        print(f"✓ {args.destination} ({args.destination.stat().st_size // 1024} KB)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { registerRoutes } from './routes/index.js';
+import { openToAgents } from './routes/agents.js';
 import { errorMiddleware, notFoundMiddleware } from './lib/http.js';
 
 export const ALLOWED_ORIGINS: (string | RegExp)[] = [
@@ -26,12 +27,12 @@ export interface CreateAppOptions {
 export const createApp = ({ extraRoutes }: CreateAppOptions = {}) => {
     const app = express();
 
-    app.use(cors({
+    app.use(openToAgents(cors({
         origin: ALLOWED_ORIGINS,
         credentials: true,
         methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
         allowedHeaders: ['Content-Type', 'Authorization']
-    }));
+    })));
 
     // Stripe webhooks verify the signature against the RAW body, so these
     // must be registered before the JSON body parser.
