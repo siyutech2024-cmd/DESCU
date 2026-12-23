@@ -3,7 +3,7 @@ import { supabase } from '../db/supabase.js';
 import { BASE_URL } from '../seo/site.js';
 import { normalizeCategory } from './categories.js';
 import { failure, readOnlyTool, success } from './mcpTool.js';
-import { hasContact, isEverydayGood } from './pluginGoods.js';
+import { fold, hasContact, isEverydayGood } from './pluginGoods.js';
 
 /** Second-hand listings for the ChatGPT plugin: search and one listing. Read-only, no login, no seller data. */
 
@@ -130,26 +130,42 @@ const description = (row: Row): string | null => {
 
 const PAGE = 100;
 const PAGES = 3;
+/** Kept from each search when two of them are put together, so that the cheapest is not lost before sorting. */
+const POOL = 30;
 const NOT_INSTALLED = new Set(['42883', 'PGRST202']);
+type Listing = z.infer<typeof listing>;
+type Found = { found: Listing[]; partial: boolean; missing?: boolean };
+const NOTHING: Found = { found: [], partial: false };
 
 /** Reads the search page by page until `want` listings may be shown. Bounded, because broad words match a lot. */
-async function collect(source: 'search_any' | 'search_products', params: object, want: number, seen: Set<string>, center?: Center) {
-    const found: z.infer<typeof listing>[] = [];
+async function collect(source: 'search_any' | 'search_products', params: object, want: number, center?: Center): Promise<Found> {
+    const found: Listing[] = [];
     for (let offset = 0; offset < PAGES * PAGE; offset += PAGE) {
         const { data, error } = await supabase.rpc(source, { ...params, p_limit: PAGE, p_offset: offset });
-        if (error && source === 'search_any' && NOT_INSTALLED.has(String(error.code))) return { found, partial: false, missing: true };
+        if (error && source === 'search_any' && NOT_INSTALLED.has(String(error.code))) return { ...NOTHING, missing: true };
         if (error) throw error;
         for (const row of (data ?? []) as Row[]) {
-            const shown = seen.has(row.id) ? null : item(row, center);
-            if (!shown) continue;
-            seen.add(shown.id);
-            found.push(shown);
+            const shown = item(row, center);
+            if (shown) found.push(shown);
             if (found.length === want) return { found, partial: false };
         }
         if (!data || data.length < PAGE) return { found, partial: false };
     }
     return { found, partial: true };
 }
+
+const stems = (name: string) => fold(name).split(/\s+/).filter(Boolean).map(w => (w.length > 4 ? w.replace(/(?:es|s)$/, '') : w));
+
+/** Titles with every word of one of the names first, then the rest; each part in the order asked for. */
+const inOrder = (found: Listing[], names: string[], sort: z.infer<typeof search>['sort']): Listing[] => {
+    const asked = names.map(stems);
+    const isIt = (x: Listing) => asked.some(name => name.every(word => fold(x.title).includes(word)));
+    const by = (x: Listing, y: Listing) =>
+        sort === 'price_asc' ? x.price - y.price
+            : sort === 'price_desc' ? y.price - x.price
+                : sort === 'nearest' ? (x.approx_distance_km ?? 1e9) - (y.approx_distance_km ?? 1e9) : 0;
+    return [...found].sort((x, y) => Number(isIt(y)) - Number(isIt(x)) || by(x, y));
+};
 
 async function searchListings(a: z.infer<typeof search>) {
     const center = a.near_city && centers[a.near_city];
@@ -164,24 +180,26 @@ async function searchListings(a: z.infer<typeof search>) {
         p_max_price: a.max_price ?? null,
         p_delivery: a.delivery ?? null,
     };
-    const seen = new Set<string>();
-    // The same search as the site: the thing itself first, under any of its names.
-    const named = await collect('search_any', { ...filters, p_terms: [...new Set([a.q, ...(a.also_called ?? [])])] }, a.limit, seen, center);
-    // "mochila rosa niña" is nobody's title, but the three words may be spread over one.
-    const spread =
-        named.found.length < a.limit && (named.missing || /\s/.test(a.q))
-            ? await collect('search_products', { ...filters, p_q: a.q }, a.limit - named.found.length, seen, center)
-            : { found: [], partial: false };
+    const names = [...new Set([a.q, ...(a.also_called ?? [])])];
+    // The site's own search: the thing itself first, under any of its names. Several words are also looked
+    // for one by one, because "lámpara solar" is written "Lámpara de pared solar" as well.
+    const several = /\s/.test(a.q);
+    const want = several ? POOL : a.limit;
+    const spreadOut = () => collect('search_products', { ...filters, p_q: a.q }, want, center);
+    const [named, spread] = await Promise.all([collect('search_any', { ...filters, p_terms: names }, want, center), several ? spreadOut() : NOTHING]);
+    const older = named.missing && !several ? await spreadOut() : NOTHING;
 
+    const parts = [named, spread, older];
+    const found = [...new Map(parts.flatMap(p => p.found).map(x => [x.id, x])).values()];
+    const results = (several ? inOrder(found, names, a.sort) : found).slice(0, a.limit);
     const link = new URLSearchParams({ q: a.q });
     if (a.min_price) link.set('min', String(a.min_price));
     if (a.max_price) link.set('max', String(a.max_price));
     if (a.delivery) link.set('d', a.delivery);
-    const results = [...named.found, ...spread.found];
     return {
         results,
         near_city: a.near_city ?? null,
-        ...(results.length < a.limit && (named.partial || spread.partial) ? { partial: true as const } : {}),
+        ...(results.length < a.limit && parts.some(p => p.partial) ? { partial: true as const } : {}),
         search_url: `${BASE_URL}/buscar?${link}`,
     };
 }

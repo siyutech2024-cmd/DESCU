@@ -96,12 +96,16 @@ test('applies visibility checks and returns rounded distances without personal f
     expect(found.search_url).toBe('https://descu.ai/buscar?q=mochila&max=120&d=shipping');
     expect(JSON.stringify(r)).not.toMatch(/seller|Private|Street|latitude|longitude|19.54|99.19/);
 });
-test('several words: the phrase first, then listings that have all of them somewhere', async () => {
-    rows({ ...item, id: other(1), title: 'Mochila rosa para niña' });
-    rows({ ...item, id: other(1), title: 'Mochila rosa para niña' }, { ...item, id: other(2), title: 'Mochila infantil', description: 'Color rosa' });
-    const r = await call('search_listings', { q: 'mochila rosa' });
+test('several words: found together or apart, the thing itself first and in the order asked for', async () => {
+    const lamp = (n: number, title: string, price: number, more = {}) => ({ ...item, id: other(n), title, price, ...more });
+    rows(lamp(1, 'Lámpara solar 3 focos', 245), lamp(2, 'Foco solar', 80));
+    rows(lamp(3, 'Lámpara de pared solar', 120), lamp(1, 'Lámpara solar 3 focos', 245), lamp(4, 'Cable', 10, { description: 'Para lámpara solar' }));
+    const r = await call('search_listings', { q: 'lámparas solares', also_called: ['foco solar'], sort: 'price_asc', limit: 4 });
     expect((supabase.rpc as jest.Mock).mock.calls.map(c => c[0])).toEqual(['search_any', 'search_products']);
-    expect(r.result.structuredContent.results.map((x: any) => x.id)).toEqual([other(1), other(2)]);
+    expect(r.result.structuredContent.results.map((x: any) => x.price)).toEqual([80, 120, 245, 10]);
+    rows(lamp(1, 'Lámpara solar 3 focos', 245), lamp(5, 'Lámpara solar', 300));
+    rows(lamp(3, 'Lámpara de pared solar', 120));
+    expect((await call('search_listings', { q: 'lámpara solar', limit: 2 })).result.structuredContent.results.map((x: any) => x.price)).toEqual([245, 300]);
 });
 test('works with the older search while the newer one is not installed', async () => {
     (supabase.rpc as jest.Mock).mockResolvedValueOnce({ data: null, error: { code: 'PGRST202' } });
