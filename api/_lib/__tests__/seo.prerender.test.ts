@@ -1,7 +1,8 @@
 process.env.SUPABASE_URL = 'https://test.supabase.co';
 process.env.SUPABASE_ANON_KEY = 'test-key';
 
-import { resetDb, type Row } from './helpers/fakeSupabase';
+import { db, resetDb, type Row } from './helpers/fakeSupabase';
+import { wholesaleGoods } from './helpers/wholesaleGoods';
 
 // api/prerender.ts and api/sitemap.ts create their own client; hand them the in-memory fake.
 jest.mock('@supabase/supabase-js', () => ({ createClient: () => require('./helpers/fakeSupabase').fakeSupabase }));
@@ -29,7 +30,7 @@ const seed = () => resetDb({
     ],
 });
 
-const run = async (path: string, lang?: string) => {
+const run = async (path: string, lang?: string, query: Record<string, unknown> = {}) => {
     const headers: Record<string, string> = {};
     let status = 200;
     let body = '';
@@ -38,7 +39,7 @@ const run = async (path: string, lang?: string) => {
         status: (s: number) => { status = s; return res; },
         send: (b: string) => { body = b; return res; },
     };
-    await prerender({ query: { path, ...(lang ? { lang } : {}) } }, res);
+    await prerender({ query: { path, ...(lang ? { lang } : {}), ...query } }, res);
     return { status, body, headers };
 };
 
@@ -195,6 +196,36 @@ describe('wholesale page', () => {
         expect(body).toContain('<link rel="canonical" href="https://descu.ai/mayoreo" />');
         expect(body).not.toContain('floor_price');
         expect((await run('/mayoreo', 'zh')).body).toContain('小店批发进货');
+    });
+
+    describe('a shared list', () => {
+        const meta = (html: string, name: string) => html.match(new RegExp(`<meta property="${name}" content="([^"]*)"`))?.[1];
+        beforeEach(() => { db.wholesale_products = wholesaleGoods().map(p => ({ ...p, images: [`https://img/${p.code}.jpg`] })); });
+
+        it('has its own preview: count, total, lines, photo and the same link', async () => {
+            const { status, body } = await run('/mayoreo', undefined, { lista: 'M-0003.100_M-0001.30' });
+            expect(status).toBe(200);
+            expect(meta(body, 'og:title')).toBe('Lista de mayoreo: 2 productos, $1,748 MXN | DESCU');
+            expect(meta(body, 'og:description')).toMatch(/^100 × .+, 36 × .+\. El envío se cotiza aparte\.$/); // 30 raised to what can be ordered
+            expect(meta(body, 'og:image')).toBe('https://img/M-0003.jpg');
+            expect(meta(body, 'og:url')).toBe('https://descu.ai/mayoreo?lista=M-0003.100_M-0001.36');
+            expect(body).toContain('content="noindex, follow"');
+            expect(body).toContain('<link rel="canonical" href="https://descu.ai/mayoreo" />');
+            expect(body).not.toMatch(/floor_price|note_zh|proveedor/);
+        });
+        it('speaks the language of the link and says "producto" for one', async () => {
+            expect(meta((await run('/mayoreo', undefined, { lista: 'M-0003.100' })).body, 'og:title')).toBe('Lista de mayoreo: 1 producto, $1,100 MXN | DESCU');
+            expect(meta((await run('/mayoreo', 'zh', { lista: 'M-0003.100' })).body, 'og:title')).toBe('批发清单: 1 种商品, $1,100 MXN | DESCU');
+        });
+        it('falls back to the ordinary page when nothing of it is on sale, or the list is nonsense', async () => {
+            const out = wholesaleGoods().find(p => !p.in_stock)!.code;
+            for (const lista of [`${out}.50`, 'M-9999.5', '<script>', '', ['M-0003.5', 'x']]) {
+                const { status, body } = await run('/mayoreo', undefined, { lista });
+                expect(status).toBe(200);
+                expect(body).toContain('Mayoreo para tu tienda');
+                expect(body).toContain('content="index, follow');
+            }
+        });
     });
 });
 

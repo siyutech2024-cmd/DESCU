@@ -15,7 +15,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { AgentLine, Button, ChoiceChip, IconButton, buttonClass } from '@/components/ui/primitives';
 import { SHOPS, isShop, shopName, wholesaleCategoryName, type ShopType } from '@/features/mayoreo/shops';
 import {
-    WHATSAPP, buildOrder, changePieces, lineTotal, minimum, nextTier, orderMessage, orderTotal, unitPrice, whatsappLink,
+    WHATSAPP, buildOrder, changePieces, lineTotal, listOf, minimum, nextTier, orderFromList, orderMessage, orderTotal, readList, unitPrice, whatsappLink,
     type Order, type WholesaleProduct,
 } from '@/features/mayoreo/order';
 import { SITE_TEXT } from '../../api/_lib/seo/site';
@@ -35,22 +35,31 @@ const Stepper: React.FC<{ product: WholesaleProduct; pieces: number; name: strin
     );
 };
 
-/** /mayoreo: say what shop, where and how much; get an order to send by WhatsApp. No account needed. */
+/**
+ * /mayoreo: say what shop, where and how much; get an order to send by WhatsApp. No account needed.
+ * The address carries the list (?lista=M-0003.40_M-0007.12), so a link opens it on any phone.
+ */
 export const WholesalePage: React.FC = () => {
     const c = useCopy();
     const { language, t } = useLanguage();
     const { formatCurrency } = useRegion();
     const goBack = useBackNavigation('/');
-    const [params] = useSearchParams();
+    const [params, setParams] = useSearchParams();
     const money = (n: number) => formatCurrency(n, 'MXN');
 
     const askedShop = params.get('tienda');
     const askedBudget = Number(params.get('monto'));
-    const [shop, setShop] = useState<ShopType>(isShop(askedShop) ? askedShop : 'papeleria');
+    // A list that came with the link, until the catalogue is here to read it with.
+    const given = useRef(readList(params.get('lista')));
+    /** The page shows a finished list, not a proposal for a budget: the sentence says so, and the shop is only who it is for. */
+    const [listed, setListed] = useState(given.current.length > 0);
+    const [shop, setShop] = useState<ShopType | null>(isShop(askedShop) ? askedShop : listed ? null : 'papeleria');
     const [budget, setBudget] = useState(askedBudget >= 100 && askedBudget <= 1e7 ? askedBudget : BUDGETS[1]);
     const [city, setCity] = useState('');
     const [order, setOrder] = useState<Order>({});
-    const [mine, setMine] = useState(false);
+    const opening = useRef(listed);
+    const [gone, setGone] = useState(0);
+    const [mine, setMine] = useState(listed);
     const [category, setCategory] = useState('all');
     const [open, setOpen] = useState<WholesaleProduct | null>(null);
     const catalogue = useRef<HTMLElement>(null);
@@ -73,8 +82,32 @@ export const WholesalePage: React.FC = () => {
         setOpen(found);
     }, [products]);
 
+    useEffect(() => {
+        if (products.length === 0 || given.current.length === 0) return;
+        const { order: found, missing } = orderFromList(products, given.current);
+        given.current = [];
+        setGone(missing.length);
+        if (Object.keys(found).length > 0) { setOrder(found); return; }
+        // Nothing of it is on sale any more: a fresh proposal, and an address without the old list.
+        opening.current = false;
+        setListed(false);
+        setMine(false);
+        setParams(p => { const next = new URLSearchParams(p); next.delete('lista'); return next; }, { replace: true });
+    }, [products, setParams]);
+
     // A new shop or budget makes a new proposal, unless the person already changed the order by hand.
-    useEffect(() => { if (!mine) setOrder(buildOrder(products, shop, budget)); }, [products, shop, budget, mine]);
+    useEffect(() => { if (!mine) setOrder(buildOrder(products, shop ?? 'papeleria', budget)); }, [products, shop, budget, mine]);
+
+    // What was chosen by hand stays in the address: reloading keeps it, copying the address shares it.
+    const list = mine ? listOf(products, order) : '';
+    useEffect(() => {
+        if (products.length === 0 || (list === '' && !params.has('lista'))) return;
+        if (opening.current) { opening.current = false; return; }
+        setParams(p => { const next = new URLSearchParams(p); if (list) { if (shop) next.set('tienda', shop); next.set('lista', list); } else next.delete('lista'); return next; }, { replace: true });
+        // Only the list and the shop decide; `params` changes because of this very call.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [list, shop, products.length]);
+    const propose = () => { setMine(false); setListed(false); setGone(0); setShop(s => s ?? 'papeleria'); };
     const setPieces = (p: WholesaleProduct, n: number) => { setMine(true); setOrder(o => { const next = { ...o }; if (n > 0) next[p.id] = n; else delete next[p.id]; return next; }); };
 
     const nameOf = (p: WholesaleProduct) => (language === 'zh' && p.title_zh) || p.title_es;
@@ -82,17 +115,17 @@ export const WholesalePage: React.FC = () => {
     const total = orderTotal(products, order);
     const others = products.filter(p => !order[p.id] && (category === 'all' || p.category === category));
     const categories = [...new Set(products.map(p => p.category))];
-    const shopEs = shopName(shop, 'es');
+    const shopEs = shop ? shopName(shop, 'es') : 'tienda';
     const empty = !isLoading && !isError && products.length === 0;
     const message = lines.length > 0
-        ? orderMessage({ products, order, shop: shopEs, city, money })
+        ? orderMessage({ products, order, shop: shopEs, shopId: shop ?? undefined, city, money })
         : `Hola, DESCU Mayoreo. Quiero surtir mi ${shopEs}${city ? ` en ${city}` : ''} con ${money(budget)}. ¿Qué me recomiendan?`;
 
     const words = {
         shop: {
-            text: c(`mi ${shopName(shop, 'es')}`, `my ${shopName(shop, 'en')}`, `我的${shopName(shop, 'zh')}`),
+            text: shop ? c(`mi ${shopName(shop, 'es')}`, `my ${shopName(shop, 'en')}`, `我的${shopName(shop, 'zh')}`) : c('¿qué tienda?', 'which shop?', '什么店'),
             label: c('Tu tienda', 'Your shop', '你的店'),
-            panel: (close: () => void) => <Choices<ShopType> options={SHOPS.map(id => ({ value: id, label: shopName(id, language) }))} value={shop} onPick={v => { setMine(false); setShop(v); close(); }} />,
+            panel: (close: () => void) => <Choices<ShopType> options={SHOPS.map(id => ({ value: id, label: shopName(id, language) }))} value={shop ?? undefined} onPick={v => { if (!listed) propose(); setShop(v); close(); }} />,
         },
         city: {
             text: city || c('¿qué ciudad?', 'which city?', '哪个城市'),
@@ -106,8 +139,8 @@ export const WholesalePage: React.FC = () => {
                 <Choices<number>
                     options={BUDGETS.map(n => ({ value: n, label: money(n) }))}
                     value={budget}
-                    onPick={n => { setMine(false); setBudget(n); close(); }}
-                    custom={{ placeholder: c('Otra cantidad', 'Another amount', '其他金额'), submitLabel: c('Usar', 'Use', '确定'), inputMode: 'numeric', maxLength: 9, onSubmit: s => { const n = parseAmount(s.replace(/[^\d.,]/g, '')); if (n >= 100 && n <= 1e7) { setMine(false); setBudget(n); close(); } } }}
+                    onPick={n => { propose(); setBudget(n); close(); }}
+                    custom={{ placeholder: c('Otra cantidad', 'Another amount', '其他金额'), submitLabel: c('Usar', 'Use', '确定'), inputMode: 'numeric', maxLength: 9, onSubmit: s => { const n = parseAmount(s.replace(/[^\d.,]/g, '')); if (n >= 100 && n <= 1e7) { propose(); setBudget(n); close(); } } }}
                 />
             ),
         },
@@ -128,7 +161,7 @@ export const WholesalePage: React.FC = () => {
             <Sentence
                 words={words}
                 className="max-w-3xl"
-                render={w => (language === 'zh' ? <>给{w('shop')}进货，送到{w('city')}，预算 {w('budget')}。</> : language === 'en' ? <>Stock {w('shop')} in {w('city')} with {w('budget')}.</> : <>Surte {w('shop')} en {w('city')} con {w('budget')}.</>)}
+                render={w => listed ? (language === 'zh' ? <>给{w('shop')}的进货清单，送到{w('city')}。</> : language === 'en' ? <>A list for {w('shop')} in {w('city')}{city && '.'}</> : <>Lista para {w('shop')} en {w('city')}{city && '.'}</>) : (language === 'zh' ? <>给{w('shop')}进货，送到{w('city')}，预算 {w('budget')}。</> : language === 'en' ? <>Stock {w('shop')} in {w('city')} with {w('budget')}.</> : <>Surte {w('shop')} en {w('city')} con {w('budget')}.</>)}
             />
 
             {isLoading ? (
@@ -150,9 +183,10 @@ export const WholesalePage: React.FC = () => {
                             {lines.length === 0
                                 ? c('Con ese presupuesto no llego al mínimo de ningún producto. Súbelo o elige tú.', "That budget doesn't reach any product's minimum. Raise it or choose yourself.", '这个预算达不到任何商品的起订量，可以加一点，或者自己选。')
                                 : mine
-                                    ? c(`Tu pedido: ${lines.length} productos`, `Your order: ${lines.length} products`, `你的订单：${lines.length} 种商品`)
+                                    ? c(`Tu pedido: ${lines.length} ${lines.length === 1 ? 'producto' : 'productos'}`, `Your order: ${lines.length} ${lines.length === 1 ? 'product' : 'products'}`, `你的订单：${lines.length} 种商品`)
                                     : c(`Repartí tu presupuesto entre ${lines.length} productos. Cambia lo que quieras`, `I split your budget between ${lines.length} products. Change whatever you like`, `我把预算分给了 ${lines.length} 种商品，随便改`)}
                         </AgentLine>
+                        {gone > 0 && <p className="mt-2 text-[15px] leading-[22px] text-gray-500">{c(gone === 1 ? 'Un producto de esta lista ya no está disponible.' : `${gone} productos de esta lista ya no están disponibles.`, gone === 1 ? 'One product on this list is no longer available.' : `${gone} products on this list are no longer available.`, `这份清单里有 ${gone} 种商品已经没有了。`)}</p>}
                         <ul className="mt-3 border-b border-gray-200">
                             {lines.map(p => {
                                 const pieces = order[p.id];
@@ -173,7 +207,7 @@ export const WholesalePage: React.FC = () => {
                                 );
                             })}
                         </ul>
-                        {mine && <button type="button" className="mt-1 min-h-11 text-sm font-bold text-brand-700" onClick={() => setMine(false)}>{c('Volver a armarlo por mí', 'Build it for me again', '重新帮我配货')}</button>}
+                        {mine && <button type="button" className="mt-1 min-h-11 text-sm font-bold text-brand-700" onClick={propose}>{c('Volver a armarlo por mí', 'Build it for me again', '重新帮我配货')}</button>}
                     </section>
                     {(others.length > 0 || category !== 'all') && (
                         <section ref={catalogue} className="mt-9">

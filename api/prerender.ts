@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { lineTotal, orderFromList, orderTotal, readList, unitPrice, writeList, type Order, type WholesaleProduct } from './_lib/domain/wholesaleOrder.js';
 import { CANONICAL_CATEGORIES, categoryVariants, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
 import { ALL_MEXICO_SLUG, SEO_CITIES, findCity, productInCity, type SeoCity } from './_lib/seo/cities.js';
 import {
@@ -12,6 +13,7 @@ import {
  *   /                          homepage: intro, categories, cities, latest items (ItemList)
  *   /como-funciona             how it works: HowTo ×2 + FAQPage
  *   /mayoreo                   wholesale for shops: how it works, products and their volume prices
+ *   /mayoreo?lista=…           one shop's list, for the preview WhatsApp shows under the link (not indexed)
  *   /buy/{category}/in/{city}  programmatic landing page (CollectionPage + ItemList)
  *   /product/{id}              product page (Product/Offer + FAQ + related items)
  *
@@ -67,7 +69,7 @@ const withLang = (path: string, lang: SeoLang) => `${BASE_URL}${path}${lang === 
 
 const UI: Record<SeoLang, Record<string, string>> = {
     es: {
-        home: 'Inicio', browse: 'Artículos recientes', categories: 'Categorías', cities: 'Ciudades', howItWorks: 'Cómo funciona', wholesale: 'Mayoreo', wholesaleItems: 'Productos de mayoreo', each: 'c/u', from: 'desde', pieces: 'piezas', soldOut: 'agotado',
+        home: 'Inicio', browse: 'Artículos recientes', categories: 'Categorías', cities: 'Ciudades', howItWorks: 'Cómo funciona', wholesale: 'Mayoreo', wholesaleItems: 'Productos de mayoreo', list: 'Lista de mayoreo', product: 'producto', products: 'productos', listNote: 'El envío se cotiza aparte.', openList: 'Abrir la lista', each: 'c/u', from: 'desde', pieces: 'piezas', soldOut: 'agotado',
         category: 'Categoría', seller: 'Vendedor', condition: 'Condición', new: 'Nuevo', used: 'Usado', desc: 'Descripción',
         location: 'Ubicación', payment: 'Pago', paymentDesc: 'Tarjeta con custodia (Stripe), o efectivo al entregar',
         faq: 'Preguntas frecuentes', related: 'Artículos similares', moreIn: 'Más en', otherCities: 'en otras ciudades', otherCategories: 'Otras categorías en',
@@ -75,7 +77,7 @@ const UI: Record<SeoLang, Record<string, string>> = {
         noItems: 'Por ahora no hay artículos publicados aquí. Sé el primero en vender o explora otras ciudades.', viewAll: 'Ver todos los artículos', download: 'Descargar en Google Play',
     },
     en: {
-        home: 'Home', browse: 'Latest items', categories: 'Categories', cities: 'Cities', howItWorks: 'How it works', wholesale: 'Wholesale', wholesaleItems: 'Wholesale products', each: 'each', from: 'from', pieces: 'pieces', soldOut: 'out of stock',
+        home: 'Home', browse: 'Latest items', categories: 'Categories', cities: 'Cities', howItWorks: 'How it works', wholesale: 'Wholesale', wholesaleItems: 'Wholesale products', list: 'Wholesale list', product: 'product', products: 'products', listNote: 'Shipping is quoted separately.', openList: 'Open the list', each: 'each', from: 'from', pieces: 'pieces', soldOut: 'out of stock',
         category: 'Category', seller: 'Seller', condition: 'Condition', new: 'New', used: 'Used', desc: 'Description',
         location: 'Location', payment: 'Payment', paymentDesc: 'Card held in escrow (Stripe), or cash at handoff',
         faq: 'Frequently asked questions', related: 'Similar items', moreIn: 'More in', otherCities: 'in other cities', otherCategories: 'Other categories in',
@@ -83,7 +85,7 @@ const UI: Record<SeoLang, Record<string, string>> = {
         noItems: 'Nothing listed here yet. Be the first to sell, or browse other cities.', viewAll: 'Browse all items', download: 'Get it on Google Play',
     },
     zh: {
-        home: '首页', browse: '最新商品', categories: '分类', cities: '城市', howItWorks: '使用指南', wholesale: '批发', wholesaleItems: '批发商品', each: '每件', from: '满', pieces: '件', soldOut: '已售完',
+        home: '首页', browse: '最新商品', categories: '分类', cities: '城市', howItWorks: '使用指南', wholesale: '批发', wholesaleItems: '批发商品', list: '批发清单', product: '种商品', products: '种商品', listNote: '运费另算。', openList: '打开清单', each: '每件', from: '满', pieces: '件', soldOut: '已售完',
         category: '分类', seller: '卖家', condition: '成色', new: '全新', used: '二手', desc: '商品描述',
         location: '位置', payment: '支付', paymentDesc: '银行卡担保支付（Stripe），或当面付现',
         faq: '常见问题', related: '相似商品', moreIn: '更多', otherCities: '其他城市', otherCategories: '该城市的其他分类',
@@ -102,6 +104,7 @@ interface Page {
     robots?: string;              // default index,follow
     ogType?: string;
     ogImage?: string;
+    ogUrl?: string;               // default: canonical
     extraHead?: string;
     schema: unknown;              // JSON-LD @graph root
     body: string;                 // <main> content
@@ -137,7 +140,7 @@ function shell(p: Page): string {
     <link rel="alternate" type="application/rss+xml" title="DESCU" href="${BASE_URL}/rss.xml" />
     <meta name="geo.region" content="MX" />
     <meta property="og:type" content="${p.ogType || 'website'}" />
-    <meta property="og:url" content="${canonical}" />
+    <meta property="og:url" content="${escapeHtml(p.ogUrl || canonical)}" />
     <meta property="og:title" content="${escapeHtml(p.title)}" />
     <meta property="og:description" content="${escapeHtml(p.description)}" />
     <meta property="og:image" content="${escapeHtml(p.ogImage || OG_IMAGE)}" />
@@ -360,6 +363,30 @@ function howItWorksPage(lang: SeoLang): string {
 }
 
 interface WholesaleRow { id: string; title_es: string; title_zh?: string | null; images?: string[] | null; tiers?: { min: number; price: number }[] | null; in_stock?: boolean | null }
+const WHOLESALE_COLUMNS = 'id, code, title_es, title_zh, images, tiers, step, in_stock';
+
+/** What WhatsApp shows under a list link: how many products, the total, the lines and the first photo. */
+function wholesaleListPage(products: WholesaleProduct[], order: Order, lang: SeoLang): string {
+    const ui = UI[lang];
+    const name = (p: WholesaleProduct) => (lang === 'zh' && p.title_zh) || p.title_es;
+    const total = formatPrice(orderTotal(products, order));
+    const count = `${products.length} ${products.length === 1 ? ui.product : ui.products}`;
+    const link = `${BASE_URL}${WHOLESALE_PATH}?lista=${writeList(products.map(p => ({ code: p.code, pieces: order[p.id] })))}`;
+    const title = `${ui.list}: ${count}, ${total}`;
+    const description = truncate(`${products.map(p => `${order[p.id]} × ${name(p)}`).join(', ')}. ${ui.listNote}`, 200);
+    const lines = products.map(p => `<li>${order[p.id]} × ${escapeHtml(name(p))} (${escapeHtml(p.code)}): ${formatPrice(unitPrice(p, order[p.id]))} ${ui.each} = ${formatPrice(lineTotal(p, order[p.id]))}</li>`);
+    const crumbs = [{ name: ui.home, path: '/' }, { name: ui.wholesale, path: WHOLESALE_PATH }, { name: ui.list, path: WHOLESALE_PATH }];
+    const body = `
+        <h1>${escapeHtml(title)}</h1>
+        <ul>${lines.join('')}</ul>
+        <p>${escapeHtml(ui.listNote)}</p>
+        <p><a href="${escapeHtml(link)}">${ui.openList}</a></p>`;
+    const schema = { '@context': 'https://schema.org', '@graph': [organizationSchema(), breadcrumbSchema(crumbs)] };
+    return shell({
+        lang, path: WHOLESALE_PATH, title: `${title} | DESCU`, description, schema, body, breadcrumbs: crumbs, robots: 'noindex, follow',
+        ogUrl: link, ogImage: products.find(p => p.images?.[0])?.images[0],
+    });
+}
 
 /** The live page is interactive (shop, city, budget → an order for WhatsApp); this says the same in plain text. */
 function wholesalePage(products: WholesaleRow[], lang: SeoLang): string {
@@ -633,10 +660,19 @@ export default async function handler(req: any, res: any) {
         }
 
         if (pathParam === WHOLESALE_PATH) {
-            // An empty or missing catalogue still leaves a useful page: what it is and how to order.
-            const { data } = await supabase.from('wholesale_products').select('id, title_es, title_zh, images, tiers, in_stock')
-                .eq('status', 'active').order('created_at', { ascending: false }).limit(60);
             res.setHeader('Cache-Control', CACHE_SHORT);
+            const items = readList(req.query?.lista);
+            if (items.length > 0) {
+                const { data: asked } = await supabase.from('wholesale_products').select(WHOLESALE_COLUMNS).eq('status', 'active').in('code', items.map(i => i.code));
+                const found = (asked ?? []) as unknown as WholesaleProduct[];
+                const { order } = orderFromList(found, items);
+                const chosen = items.map(i => found.find(p => p.code === i.code)).filter((p): p is WholesaleProduct => !!p && !!order[p.id]);
+                // Nothing of it on sale any more: the ordinary page is more useful than an empty list.
+                if (chosen.length > 0) return res.status(200).send(wholesaleListPage(chosen, order, lang));
+            }
+            // An empty or missing catalogue still leaves a useful page: what it is and how to order.
+            const { data } = await supabase.from('wholesale_products').select(WHOLESALE_COLUMNS)
+                .eq('status', 'active').order('created_at', { ascending: false }).limit(60);
             return res.status(200).send(wholesalePage((data ?? []) as WholesaleRow[], lang));
         }
 

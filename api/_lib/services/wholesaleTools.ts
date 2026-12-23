@@ -3,22 +3,26 @@ import { BASE_URL, WHOLESALE_PATH } from '../seo/site.js';
 import { failure, readOnlyTool, success, type ReadOnlyTool, type ToolResult } from '../domain/mcpTool.js';
 import { fold, hasContact, isBarred } from '../domain/pluginGoods.js';
 import { SHOP_TYPES, WHOLESALE_CATEGORIES } from '../domain/shops.js';
-import { buildOrder, lineTotal, minimum, nextTier, orderTotal, orderable, stepOf, unitPrice, type WholesaleProduct } from '../domain/wholesaleOrder.js';
+import {
+    MAX_ITEMS, buildOrder, lineTotal, listOf, minimum, nextTier, orderFromList, orderTotal, orderable, stepOf, unitPrice, type Order, type WholesaleProduct,
+} from '../domain/wholesaleOrder.js';
 import { readCatalogue } from './wholesaleCatalogue.js';
 
 /**
- * Wholesale (Mayoreo) for ChatGPT: search, compare and propose an order. Reads the public catalogue and
- * calculates; it cannot reserve, order, message anybody or take money, and it never returns the sales
- * phone, the internal note or the lowest price DESCU accepts.
+ * Wholesale (Mayoreo) for ChatGPT: search, compare, propose an order and turn a choice into a list. Reads
+ * the public catalogue and calculates; it cannot reserve, order, message anybody or take money, and it
+ * never returns the sales phone, the internal note or the lowest price DESCU accepts.
  *
- * The tools are announced only when both hold: MCP_WHOLESALE=on, and enough products are in stock.
- * Switched off, they do not exist for the caller.
+ * A list is a link to descu.ai/mayoreo that holds the products and quantities itself, so nothing is stored.
+ * There the shop checks it, changes it and asks for the order.
+ *
+ * The tools are announced as soon as the catalogue has something in it, and not before. MCP_WHOLESALE=off
+ * takes them away without touching the catalogue or the web page.
  */
-export const MIN_PRODUCTS = 10;
-const switchedOn = () => process.env.MCP_WHOLESALE === 'on';
-
+const switchedOff = () => process.env.MCP_WHOLESALE === 'off';
 const money = z.number().nonnegative();
 const pieces = z.number().int().min(1).max(100_000);
+const code = z.string().trim().regex(/^[A-Za-z]{1,3}-\d{1,8}$/);
 
 const searchInput = z.strictObject({
     q: z.string().trim().min(2).max(80).optional().describe('Product words, best in Spanish ("cable usb c", "cuaderno"), or a product code such as M-0001. No personal data.'),
@@ -29,12 +33,16 @@ const searchInput = z.strictObject({
     limit: z.number().int().min(1).max(10).default(5),
 });
 const compareInput = z.strictObject({
-    codes: z.array(z.string().trim().regex(/^[A-Za-z]{1,3}-\d{1,8}$/)).min(2).max(5).describe('Product codes from search_wholesale, such as ["M-0001", "M-0002"]'),
+    codes: z.array(code).min(2).max(5).describe('Product codes from search_wholesale, such as ["M-0001", "M-0002"]'),
     quantity: pieces.optional().describe('Pieces wanted of each product; without it, the minimum order of each'),
 });
 const assortmentInput = z.strictObject({
     shop_type: z.enum(SHOP_TYPES).describe('Kind of shop: abarrotes = corner shop, papeleria = stationery, celulares = phone shop, belleza = beauty, regalos = gifts, ferreteria = hardware, ropa = clothes, mercado = market stall'),
     budget_mxn: z.number().min(100).max(10_000_000).describe('Most to spend on goods, in MXN, shipping not included'),
+});
+const listInput = z.strictObject({
+    items: z.array(z.strictObject({ code, quantity: pieces })).min(1).max(MAX_ITEMS).describe('The complete list as it should be now, not only what changed'),
+    shop_type: z.enum(SHOP_TYPES).optional().describe('Kind of shop, when known'),
 });
 
 const tier = z.strictObject({ min_quantity: z.number().int(), unit_price: money });
@@ -81,7 +89,16 @@ export const assortmentOutput = z.strictObject({
     remaining: money,
     shipping_included: z.literal(false),
     smallest_order: lineOutput.nullable().describe('When the budget reaches no minimum: the order that needs least money'),
-    order_url: z.string().describe('Page on descu.ai with this proposal, where the shop can change it and ask for the order'),
+    list_url: z.string().nullable().describe('Opens exactly these products and quantities on descu.ai, where the shop can change them and ask for the order'),
+});
+export const listOutput = z.strictObject({
+    currency,
+    lines: z.array(lineOutput),
+    total: money,
+    raised: z.array(z.strictObject({ code: z.string(), asked: z.number().int(), quantity: z.number().int() })).describe('Quantities raised to the minimum or step of the product'),
+    not_available: z.array(z.string()).describe('Codes that are unknown or out of stock and were left out'),
+    shipping_included: z.literal(false),
+    list_url: z.string().describe('Opens exactly this list on descu.ai, where the shop can change it and ask for the order'),
 });
 
 const LIMITS = 'Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.';
@@ -98,8 +115,13 @@ const tools: ReadOnlyTool[] = [
     }),
     readOnlyTool({
         name: 'suggest_assortment', title: 'Suggest a wholesale assortment',
-        description: `Propose a mixed first order for one kind of shop within a budget in MXN: up to 8 in-stock products at quantities that can be ordered, with line totals, sum and what is left. A calculation, not advice about what will sell. ${LIMITS}`,
+        description: `Propose a mixed first order for one kind of shop within a budget in MXN: up to 8 in-stock products at quantities that can be ordered, with line totals, sum, what is left and a link that opens this list on descu.ai. A calculation, not advice about what will sell. ${LIMITS}`,
         input: assortmentInput, output: assortmentOutput,
+    }),
+    readOnlyTool({
+        name: 'price_wholesale_list', title: 'Price a wholesale list',
+        description: `Price the DESCU wholesale products the shop has chosen and return a link that opens exactly this list on descu.ai. Use it whenever the shop picks, adds, removes or changes products, always with the complete list. Needs product codes. Nothing is stored. ${LIMITS}`,
+        input: listInput, output: listOutput,
     }),
 ];
 const NAMES = new Set(tools.map(t => t.name));
@@ -128,14 +150,17 @@ const show = (p: WholesaleProduct, wanted?: number): z.infer<typeof productOutpu
 const line = (p: WholesaleProduct, quantity: number): z.infer<typeof lineOutput> =>
     ({ code: p.code, title: p.title_es, url: urlOf(p), quantity, unit_price: unitPrice(p, quantity), line_total: lineTotal(p, quantity) });
 
-const offered = async () => (await readCatalogue()).filter(p => p.tiers?.length > 0 && !hasContact(p.title_es) && !isBarred(`${p.title_es} ${p.description_es ?? ''}`));
-const enough = (products: WholesaleProduct[]) => products.filter(p => p.in_stock).length >= MIN_PRODUCTS;
+/** The page with these products and quantities; the shop is only there to word the request. */
+const listUrl = (products: WholesaleProduct[], order: Order, shop?: string) =>
+    `${BASE_URL}${WHOLESALE_PATH}?${shop ? `tienda=${shop}&` : ''}lista=${listOf(products, order)}`;
 
-/** What tools/list adds: nothing while switched off or while there is too little to sell. */
+const offered = async () => (await readCatalogue()).filter(p => p.tiers?.length > 0 && !hasContact(p.title_es) && !isBarred(`${p.title_es} ${p.description_es ?? ''}`));
+
+/** What tools/list adds: nothing while there is nothing on sale. A product that runs out does not take them away. */
 export const listWholesaleTools = async (): Promise<ReadOnlyTool[]> => {
-    if (!switchedOn()) return [];
+    if (switchedOff()) return [];
     try {
-        return enough(await offered()) ? tools : [];
+        return (await offered()).length > 0 ? tools : [];
     } catch (err) {
         console.error('[mcp] wholesale catalogue:', (err as Error).message);
         return [];
@@ -186,13 +211,26 @@ const assortment = (products: WholesaleProduct[], shop: string, budget: number) 
         lines: chosen.map(p => line(p, order[p.id])), total, remaining: Math.round((budget - total) * 100) / 100,
         shipping_included: false as const,
         smallest_order: chosen.length === 0 && first ? line(first, minimum(first)) : null,
-        order_url: `${BASE_URL}${WHOLESALE_PATH}?tienda=${shop}&monto=${budget}`,
+        list_url: chosen.length > 0 ? listUrl(products, order, shop) : null,
+    };
+};
+
+const price = (products: WholesaleProduct[], asked: Map<string, number>, shop?: string) => {
+    const { order, missing } = orderFromList(products, [...asked].map(([c, n]) => ({ code: c, pieces: n })));
+    const chosen = products.filter(p => order[p.id]);
+    return {
+        currency: 'MXN' as const,
+        lines: chosen.map(p => line(p, order[p.id])), total: orderTotal(products, order),
+        raised: chosen.map(p => ({ code: p.code, asked: asked.get(p.code.toUpperCase())!, quantity: order[p.id] })).filter(r => r.quantity !== r.asked),
+        not_available: missing,
+        shipping_included: false as const,
+        list_url: listUrl(products, order, shop),
     };
 };
 
 /** null = not a wholesale tool, or switched off: the caller hears "unknown tool". */
 export const callWholesaleTool = async (name: string, args: unknown): Promise<ToolResult | null> => {
-    if (!NAMES.has(name) || !switchedOn()) return null;
+    if (!NAMES.has(name) || switchedOff()) return null;
     if (name === 'search_wholesale') {
         const parsed = searchInput.safeParse(args);
         if (!parsed.success || (parsed.data.q && hasContact(parsed.data.q))) return failure('Use product words or a product code, and the listed filters.');
@@ -204,6 +242,15 @@ export const callWholesaleTool = async (name: string, args: unknown): Promise<To
         if (!parsed.success || codes.length < 2) return failure('Give 2 to 5 different product codes from search_wholesale, such as M-0001.');
         const result = compare(await offered(), codes, parsed.data.quantity);
         return result.products.length > 0 ? success(result) : failure('None of these codes is on sale now. Search again.');
+    }
+    if (name === 'price_wholesale_list') {
+        const parsed = listInput.safeParse(args);
+        if (!parsed.success) return failure(`Give 1 to ${MAX_ITEMS} items, each with a product code such as M-0001 and a quantity.`);
+        // The same product twice is one line with both quantities.
+        const asked = new Map<string, number>();
+        for (const i of parsed.data.items) asked.set(i.code.toUpperCase(), Math.min(100_000, (asked.get(i.code.toUpperCase()) ?? 0) + i.quantity));
+        const result = price(await offered(), asked, parsed.data.shop_type);
+        return result.lines.length > 0 ? success(result) : failure('None of these products can be ordered now. Search again.');
     }
     const parsed = assortmentInput.safeParse(args);
     if (!parsed.success) return failure('Give one of the listed shop types and a budget between 100 and 10,000,000 MXN.');

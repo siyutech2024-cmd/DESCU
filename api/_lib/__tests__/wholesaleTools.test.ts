@@ -6,36 +6,38 @@ import { wholesaleGoods } from './helpers/wholesaleGoods';
 
 jest.mock('../db/supabase', () => ({ supabase: require('./helpers/fakeSupabase').fakeSupabase }));
 
-import { buildOrder } from '../domain/wholesaleOrder';
+import { buildOrder, orderFromList, readList } from '../domain/wholesaleOrder';
 import { handleMcpMessage } from '../routes/agents';
-import { MIN_PRODUCTS, assortmentOutput, compareOutput, searchOutput } from '../services/wholesaleTools';
+import { assortmentOutput, compareOutput, listOutput, searchOutput } from '../services/wholesaleTools';
 
-const NAMES = ['search_wholesale', 'compare_wholesale', 'suggest_assortment'];
+const NAMES = ['search_wholesale', 'compare_wholesale', 'suggest_assortment', 'price_wholesale_list'];
 const rpc = async (method: string, params: object = {}): Promise<any> => handleMcpMessage({ jsonrpc: '2.0', id: 1, method, params }, true);
 const names = async () => (await rpc('tools/list')).result.tools.map((t: any) => t.name);
 const call = async (name: string, args: object) => (await rpc('tools/call', { name, arguments: args })).result;
 
 beforeEach(() => {
-    process.env.MCP_WHOLESALE = 'on';
+    delete process.env.MCP_WHOLESALE;
     resetDb({ wholesale_products: wholesaleGoods() });
 });
 afterAll(() => { delete process.env.MCP_WHOLESALE; });
 
 describe('when the wholesale tools exist', () => {
-    test('off by default: not listed and not callable', async () => {
-        for (const value of [undefined, '', 'off', 'true']) {
-            if (value === undefined) delete process.env.MCP_WHOLESALE; else process.env.MCP_WHOLESALE = value;
-            expect(await names()).toEqual(['search_listings', 'get_listing']);
-            for (const name of NAMES) expect((await rpc('tools/call', { name, arguments: {} })).error).toMatchObject({ code: -32602, message: 'Unknown tool' });
-        }
-    });
-    test('on, but listed only while enough products are in stock', async () => {
-        expect(db.wholesale_products.filter((p: any) => p.in_stock)).toHaveLength(MIN_PRODUCTS + 1);
+    const says = async () => (await rpc('initialize')).result.instructions;
+    test('listed as soon as there are products, also while some of them are sold out', async () => {
         expect(await names()).toEqual(['search_listings', 'get_listing', ...NAMES]);
-        db.wholesale_products.slice(0, 2).forEach((p: any) => { p.in_stock = false; });
-        expect(await names()).toEqual(['search_listings', 'get_listing']);
+        expect(await says()).toContain('list_url');
+        db.wholesale_products.forEach((p: any) => { p.in_stock = false; });
+        expect(await names()).toEqual(['search_listings', 'get_listing', ...NAMES]);
+    });
+    test('an empty catalogue announces nothing', async () => {
         resetDb({ wholesale_products: [] });
         expect(await names()).toEqual(['search_listings', 'get_listing']);
+        expect(await says()).not.toMatch(/wholesale/i);
+    });
+    test('can be taken away without touching the products', async () => {
+        process.env.MCP_WHOLESALE = 'off';
+        expect(await names()).toEqual(['search_listings', 'get_listing']);
+        for (const name of NAMES) expect((await rpc('tools/call', { name, arguments: {} })).error).toMatchObject({ code: -32602, message: 'Unknown tool' });
     });
     test('every tool is read-only, strict and says what it returns', async () => {
         for (const t of (await rpc('tools/list')).result.tools) {
@@ -105,7 +107,11 @@ describe('suggest_assortment', () => {
         const r = await suggest({ shop_type: 'papeleria', budget_mxn: 5000 });
         const page = buildOrder(goods, 'papeleria', 5000);
         expect(Object.fromEntries(r.lines.map(l => [goods.find(p => p.code === l.code)!.id, l.quantity]))).toEqual(page);
-        expect(r).toMatchObject({ currency: 'MXN', matched_shop: true, shipping_included: false, smallest_order: null, order_url: 'https://descu.ai/mayoreo?tienda=papeleria&monto=5000' });
+        expect(r).toMatchObject({ currency: 'MXN', matched_shop: true, shipping_included: false, smallest_order: null });
+        // The link opens this very order.
+        const link = new URL(r.list_url!);
+        expect(link.origin + link.pathname + '?tienda=' + link.searchParams.get('tienda')).toBe('https://descu.ai/mayoreo?tienda=papeleria');
+        expect(orderFromList(goods, readList(link.searchParams.get('lista')))).toEqual({ order: page, missing: [] });
         expect(r.total).toBeLessThanOrEqual(5000);
         expect(r.total + r.remaining).toBe(5000);
         expect(r.lines.length).toBe(8);
@@ -117,7 +123,7 @@ describe('suggest_assortment', () => {
         }
     });
     test('a budget below every minimum names the smallest order', async () => {
-        expect(await suggest({ shop_type: 'ferreteria', budget_mxn: 100 })).toMatchObject({ lines: [], total: 0, remaining: 100, smallest_order: { code: 'M-0012', quantity: 50, line_total: 300 } });
+        expect(await suggest({ shop_type: 'ferreteria', budget_mxn: 100 })).toMatchObject({ lines: [], total: 0, remaining: 100, list_url: null, smallest_order: { code: 'M-0012', quantity: 50, line_total: 300 } });
     });
     test('says when nothing is marked for that shop', async () => {
         db.wholesale_products = db.wholesale_products.filter((p: any) => p.shops.length > 0 && !p.shops.includes('ferreteria'));
@@ -129,5 +135,39 @@ describe('suggest_assortment', () => {
     test('an empty catalog is said, not invented', async () => {
         resetDb({ wholesale_products: [] });
         expect(await call('suggest_assortment', { shop_type: 'papeleria', budget_mxn: 5000 })).toMatchObject({ isError: true });
+    });
+});
+
+describe('price_wholesale_list', () => {
+    const price = async (args: object) => listOutput.parse((await call('price_wholesale_list', args)).structuredContent);
+    test('prices what was chosen and gives a link to exactly that', async () => {
+        const r = await price({ shop_type: 'papeleria', items: [{ code: 'm-0003', quantity: 100 }, { code: 'M-0001', quantity: 30 }] });
+        expect(r.lines.map(l => [l.code, l.quantity, l.unit_price, l.line_total])).toEqual([['M-0001', 36, 18, 648], ['M-0003', 100, 11, 1100]]);
+        expect(r).toMatchObject({ currency: 'MXN', total: 1748, raised: [{ code: 'M-0001', asked: 30, quantity: 36 }], not_available: [], shipping_included: false });
+        expect(r.list_url).toBe('https://descu.ai/mayoreo?tienda=papeleria&lista=M-0001.36_M-0003.100');
+    });
+    test('the page shows the same total for that link', async () => {
+        const goods = wholesaleGoods();
+        const r = await price({ items: [{ code: 'M-0012', quantity: 50 }, { code: 'M-0007', quantity: 1 }] });
+        expect(r.list_url).toMatch(/^https:\/\/descu\.ai\/mayoreo\?lista=/);
+        const { order } = orderFromList(goods, readList(new URL(r.list_url).searchParams.get('lista')));
+        expect(Object.keys(order)).toHaveLength(2);
+        expect(r.lines.map(l => [goods.find(p => p.code === l.code)!.id, l.quantity])).toEqual(expect.arrayContaining(Object.entries(order)));
+    });
+    test('names what cannot be ordered, and adds up a product named twice', async () => {
+        const out = wholesaleGoods().find(p => !p.in_stock)!.code;
+        const r = await price({ items: [{ code: 'M-0003', quantity: 20 }, { code: 'M-0003', quantity: 20 }, { code: out, quantity: 50 }, { code: 'M-9999', quantity: 1 }] });
+        expect(r.lines.map(l => [l.code, l.quantity])).toEqual([['M-0003', 40]]);
+        expect(r.not_available.sort()).toEqual([out, 'M-9999'].sort());
+        expect(r.raised).toEqual([]);
+    });
+    test('nothing is stored, nobody is contacted, no phone comes out', async () => {
+        const before = JSON.stringify(db);
+        const text = JSON.stringify(await call('price_wholesale_list', { items: [{ code: 'M-0003', quantity: 40 }] }));
+        expect(JSON.stringify(db)).toBe(before);
+        expect(text).not.toMatch(/floor_price|note_zh|whats|wa\.me|5545854886/i);
+    });
+    test.each([{ items: [] }, { items: [{ code: 'M-0003' }] }, { items: [{ code: 'x', quantity: 1 }] }, { items: [{ code: 'M-9999', quantity: 5 }] }, { items: [{ code: 'M-0003', quantity: 0 }] }, { items: Array.from({ length: 41 }, (_, i) => ({ code: `M-${i + 1}`, quantity: 1 })) }, { items: [{ code: 'M-0003', quantity: 40 }], phone: '5512345678' }])('refuses %j', async args => {
+        expect((await call('price_wholesale_list', args)).isError).toBe(true);
     });
 });

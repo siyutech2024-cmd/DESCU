@@ -1,6 +1,7 @@
-import { lineTotal, minimum, orderTotal, stepOf, unitPrice, type Order, type WholesaleProduct } from '../../../api/_lib/domain/wholesaleOrder';
+import { lineTotal, listOf, minimum, orderTotal, stepOf, unitPrice, type Order, type WholesaleProduct } from '../../../api/_lib/domain/wholesaleOrder';
+import { BASE_URL, WHOLESALE_PATH } from '../../../api/_lib/seo/site';
 
-export { buildOrder, lineTotal, minimum, nextTier, orderTotal, stepOf, unitPrice } from '../../../api/_lib/domain/wholesaleOrder';
+export { buildOrder, lineTotal, listOf, minimum, nextTier, orderFromList, orderTotal, readList, stepOf, unitPrice } from '../../../api/_lib/domain/wholesaleOrder';
 export type { Order, WholesaleProduct } from '../../../api/_lib/domain/wholesaleOrder';
 
 export const WHATSAPP = '525545854886';
@@ -12,15 +13,27 @@ export const changePieces = (p: WholesaleProduct, pieces: number, direction: 1 |
     return less < minimum(p) ? 0 : less;
 };
 
-/** The order as the message a customer sends; always in Spanish, the language of the sales team's chat. */
-export const orderMessage = ({ products, order, shop, city, money }: {
-    products: WholesaleProduct[]; order: Order; shop: string; city: string; money: (n: number) => string;
+/** Opens this very list on any phone, with photos and today's prices. */
+export const listLink = (products: WholesaleProduct[], order: Order, shop?: string): string =>
+    `${BASE_URL}${WHOLESALE_PATH}?${shop ? `tienda=${shop}&` : ''}lista=${listOf(products, order)}`;
+
+/** A message with every line of a long list would not fit in a link to WhatsApp; the list link has them all. */
+const LINES_IN_MESSAGE = 15;
+
+/**
+ * The order as the message a customer sends; always in Spanish, the language of the sales team's chat.
+ * The lines keep what was asked for at which price; the link shows the same list with photos.
+ */
+export const orderMessage = ({ products, order, shop, shopId, city, money }: {
+    products: WholesaleProduct[]; order: Order; shop: string; shopId?: string; city: string; money: (n: number) => string;
 }): string => {
     const lines = products.filter(p => order[p.id]).map(p => `• ${order[p.id]} × ${p.title_es} (${p.code}) a ${money(unitPrice(p, order[p.id]))} = ${money(lineTotal(p, order[p.id]))}`);
+    const more = lines.length - LINES_IN_MESSAGE;
     return [
         `Hola, DESCU Mayoreo. Quiero este pedido para mi ${shop}${city ? ` en ${city}` : ''}:`,
-        ...lines,
+        ...(more > 0 ? [...lines.slice(0, LINES_IN_MESSAGE), `… y ${more} ${more === 1 ? 'producto' : 'productos'} más en la lista`] : lines),
         `Total: ${money(orderTotal(products, order))}`,
+        `Ver la lista: ${listLink(products, order, shopId)}`,
         '¿Me confirman existencia y costo de envío?',
     ].join('\n');
 };

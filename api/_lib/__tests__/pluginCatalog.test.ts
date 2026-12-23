@@ -47,7 +47,6 @@ test('plugin exposes only two bounded read-only tools that say what they return'
         expect(t.outputSchema).toMatchObject({ type: 'object', additionalProperties: false });
     }
     expect((await call('buy', {})).error.code).toEqual(-32602);
-    expect((await call('search_wholesale', {})).error.code).toEqual(-32602);
 });
 test.each([
     { lat: 1, lng: 2 },
@@ -178,7 +177,7 @@ describe('over HTTP', () => {
         const post = (body: unknown) => fetch(`${url}/api/chatgpt/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
         const init = (v: string) => post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: v } }).then(r => r.json() as any);
         expect((await init('2025-11-25')).result.protocolVersion).toBe('2025-11-25');
-        expect((await init('1999-01-01')).result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { version: '1.1.0' } });
+        expect((await init('1999-01-01')).result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { version: '1.2.0' } });
         expect((await post({ jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
         expect((await post([{ jsonrpc: '2.0', id: 1, method: 'ping' }])).status).toBe(400);
         for (const method of ['GET', 'DELETE']) expect((await fetch(`${url}/api/chatgpt/mcp`, { method })).status).toBe(405);

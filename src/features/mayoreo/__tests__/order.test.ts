@@ -1,4 +1,4 @@
-import { buildOrder, changePieces, lineTotal, nextTier, orderMessage, orderTotal, unitPrice, whatsappLink, type WholesaleProduct } from '../order';
+import { buildOrder, changePieces, lineTotal, listLink, listOf, nextTier, orderFromList, orderMessage, orderTotal, readList, unitPrice, whatsappLink, type WholesaleProduct } from '../order';
 
 const product = (id: string, over: Partial<WholesaleProduct> = {}): WholesaleProduct => ({
     id, code: `M-${id}`, title_es: `Producto ${id}`, title_zh: '', description_es: '', category: 'otros', shops: ['papeleria'], images: [],
@@ -38,4 +38,26 @@ test('the message lists codes, prices and total', () => {
     expect(text).toContain('en Ecatepec');
     expect(lineTotal(list[0], 48)).toBe(384);
     expect(whatsappLink('hola ñ')).toBe('https://wa.me/525545854886?text=hola%20%C3%B1');
+});
+test('a list travels in a link and comes back the same', () => {
+    const list = [product('0001'), product('0002', { in_stock: false }), product('0003', { tiers: [{ min: 20, price: 5 }], step: 20 })];
+    expect(listOf(list, { '0003': 40, '0001': 24 })).toBe('M-0001.24_M-0003.40');
+    expect(listLink(list, { '0001': 24 })).toBe('https://descu.ai/mayoreo?lista=M-0001.24');
+    expect(readList('M-0001.24_M-0003.40')).toEqual([{ code: 'M-0001', pieces: 24 }, { code: 'M-0003', pieces: 40 }]);
+    // Quantities are raised to what can be ordered; what is sold out or unknown is counted, not guessed.
+    expect(orderFromList(list, readList('m-0003.25_M-0002.12_M-0099.5_M-0001.1'))).toEqual({ order: { '0003': 40, '0001': 12 }, missing: ['M-0002', 'M-0099'] });
+});
+test('nonsense in the link is ignored', () => {
+    for (const bad of [null, undefined, '', 'hola', 'M-0001', 'M-0001.0', 'M-0001.-5', '<script>.5', 'M-0001.1e9', ['M-0001.5']]) expect(readList(bad)).toEqual([]);
+    expect(readList('M-0001.5_M-0001.9')).toEqual([{ code: 'M-0001', pieces: 5 }]);
+    expect(readList(Array.from({ length: 90 }, (_, i) => `M-${i + 1}.5`).join('_'))).toHaveLength(40);
+});
+test('a long order names fifteen lines and leaves the rest to the link', () => {
+    const list = Array.from({ length: 20 }, (_, i) => product(String(i + 1).padStart(4, '0')));
+    const text = orderMessage({ products: list, order: Object.fromEntries(list.map(p => [p.id, 12])), shop: 'papelería', city: '', money: n => `$${n}` });
+    expect(text.split('\n').filter(l => l.startsWith('•'))).toHaveLength(15);
+    expect(text).toContain('… y 5 productos más en la lista');
+    expect(text).toContain('Total: $2400');
+    expect(text).toMatch(/Ver la lista: https:\/\/descu\.ai\/mayoreo\?lista=M-0001\.12_.*_M-0020\.12\n/);
+    expect(whatsappLink(text).length).toBeLessThan(2500);
 });

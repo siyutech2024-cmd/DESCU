@@ -19,8 +19,12 @@ export interface WholesaleProduct {
 }
 /** Pieces by product id. */
 export type Order = Record<string, number>;
+/** One line of a list as a link carries it. */
+export interface ListItem { code: string; pieces: number }
 
 const MAX_LINES = 8;
+/** Products in one list, by link or by ChatGPT. */
+export const MAX_ITEMS = 40;
 
 export const minimum = (p: WholesaleProduct): number => p.tiers[0]?.min ?? 1;
 export const stepOf = (p: WholesaleProduct): number => Math.max(1, p.step || 1);
@@ -38,6 +42,38 @@ export const nextTier = (p: WholesaleProduct, pieces: number): (PriceTier & { mi
     const next = p.tiers.find(t => t.min > pieces);
     return next && next.price < unitPrice(p, pieces) ? { ...next, missing: next.min - pieces } : null;
 };
+
+/**
+ * A list written into a link: M-0003.40_M-0007.12. The link is the whole list, so it needs no account and
+ * nothing is stored; it uses only characters that WhatsApp and every browser leave alone.
+ */
+export const writeList = (items: ListItem[]): string => items.map(i => `${i.code}.${i.pieces}`).join('_');
+
+export const readList = (text: unknown): ListItem[] => {
+    const items = new Map<string, ListItem>();
+    for (const part of typeof text === 'string' ? text.slice(0, 2000).split('_') : []) {
+        const m = /^([A-Za-z]{1,3}-\d{1,8})\.(\d{1,6})$/.exec(part.trim());
+        const code = m?.[1].toUpperCase();
+        if (code && Number(m![2]) > 0 && !items.has(code) && items.size < MAX_ITEMS) items.set(code, { code, pieces: Number(m![2]) });
+    }
+    return [...items.values()];
+};
+
+/** What of a list can be ordered today: quantities raised to what is allowed, and the codes that cannot. */
+export const orderFromList = (products: WholesaleProduct[], items: ListItem[]): { order: Order; missing: string[] } => {
+    const order: Order = {};
+    const missing: string[] = [];
+    for (const { code, pieces } of items) {
+        const p = products.find(x => x.code.toUpperCase() === code.toUpperCase());
+        if (p?.in_stock && p.tiers.length > 0) order[p.id] = orderable(p, pieces);
+        else missing.push(code);
+    }
+    return { order, missing };
+};
+
+/** The link part of an order, in the order of the catalogue. */
+export const listOf = (products: WholesaleProduct[], order: Order): string =>
+    writeList(products.filter(p => order[p.id]).map(p => ({ code: p.code, pieces: order[p.id] })));
 
 export const orderTotal = (products: WholesaleProduct[], order: Order): number =>
     Math.round(products.reduce((sum, p) => sum + (order[p.id] ? lineTotal(p, order[p.id]) : 0), 0) * 100) / 100;
