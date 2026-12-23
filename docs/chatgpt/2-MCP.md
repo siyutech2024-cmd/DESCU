@@ -60,7 +60,7 @@
       "category": "Clothing",
       "city": "Tlalnepantla",
       "delivery": "meetup",
-      "condition": null
+      "condition": "new"
     },
     {
       "id": "6b56804a-1696-431d-88b1-664bd675026c",
@@ -71,7 +71,7 @@
       "category": "Clothing",
       "city": "Tlalnepantla",
       "delivery": "meetup",
-      "condition": null
+      "condition": "new"
     }
   ],
   "page": 1,
@@ -104,7 +104,7 @@
   "category": "Other",
   "city": "Tlalnepantla",
   "delivery": "meetup",
-  "condition": null,
+  "condition": "new",
   "description": "Juego de cartas Dobble nuevo y sellado. Divertido para todas las edades. De ritmo rápido y atractivo."
 }
 ```
@@ -125,7 +125,7 @@
 - 名称里带最常被仿冒的品牌不展示，因为无法判断真假；写着金、银、钻石的首饰同理
 - 名称带电话等联系方式的不展示；描述里带的，只去掉那几句
 
-2026-12-23 用线上接口逐件核对：830 件在售商品中展示 740 件，返回的描述里没有发现联系方式。
+2026-12-23 用线上接口逐件核对：830 件在售商品中展示 738 件，返回的描述里没有发现联系方式。
 
 ## 批发商品
 
@@ -277,7 +277,7 @@
 
 **自动测试：** 运行 `npm test`。插件接口在 `pluginCatalog.test.ts`，批发工具在 `wholesaleTools.test.ts`，搜索和分类在 `wholesaleShelf.test.ts`，清单链接的预览在 `seo.prerender.test.ts`。
 
-**线上实测**（2026-12-23，提交 `3e2b47c`，从浏览器直接请求线上接口）：
+**线上实测**（2026-12-23，提交 `ca4ae00`，从浏览器直接请求线上接口）：
 
 | 项目 | 结果 | 用时 |
 | --- | --- | --- |
@@ -290,7 +290,7 @@
 | 批发目录翻到最后一页 | 223 个设计，每页 10 款共 23 页；第 24 页为空 | 146 到 165 ms |
 | 不存在的分类、只有失效编号的清单、搜索词里写邮箱 | 都拒绝，并说明原因 | 137 到 206 ms |
 | 搜成人用品、猎刀、偷拍摄像头、电子烟 | 都是 0 件 | |
-| 逐件打开全部 830 件二手商品 | 740 件展示，90 件不展示，0 次失败 | |
+| 逐件打开全部 830 件二手商品 | 738 件展示，92 件不展示，0 次失败 | |
 
 协议部分（`-32602 Unknown tool`、405、400、202、跨域）由自动测试覆盖，12 月 22 日也在线上测过。
 
