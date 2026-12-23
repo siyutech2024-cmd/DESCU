@@ -199,7 +199,7 @@ describe('feeds for other platforms', () => {
         expect(items.find((i: any) => i.item_id === 'M-0102')).toMatchObject({ group_id: 'M-0101-G', listing_has_variations: true, variant_dict: { Tamaño: '30 × 42 × 12 cm' } });
     });
     it('second-hand: only what every platform allows', async () => {
-        db.products.push(listing('p-2', { title_es: 'Navaja de bolsillo', title: 'Navaja' }), listing('p-3', { title_es: 'Mochila', currency: 'USD' }), listing('p-4', { images: [] }), listing('p-5', { category: 'Vehicles' }), listing('p-6', { description: 'Escríbeme al https://x.mx' }));
+        db.products.push(listing('p-2', { title_es: 'Navaja de bolsillo', title: 'Navaja' }), listing('p-3', { title_es: 'Mochila', currency: 'USD' }), listing('p-4', { images: [] }), listing('p-5', { category: 'Vehicles' }), listing('p-6', { description: 'Escríbeme al https://x.mx' }), listing('p-7', { title_es: 'Extractor de leche eléctrico', title: 'Breast pump' }));
         const { body } = await ask(feed, { file: 'google-usado.xml' });
         expect([...body.matchAll(/<g:id>(.*?)<\/g:id>/g)].map(m => m[1])).toEqual(['p-1', 'p-6']);
         expect(body).toContain('<g:condition>used</g:condition>');

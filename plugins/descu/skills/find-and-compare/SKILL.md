@@ -19,6 +19,7 @@ For goods in quantity for a shop, use the `stock-a-shop` skill instead.
 3. Use `delivery: "shipping"` only when the person needs a parcel. Most sellers hand over in person (`meetup`).
 4. For "near", set `near_city` and `radius_km`, and use `sort: "nearest"`. Distances are estimates from the city center, never from the person's address. Most items are around Mexico City.
 5. For "cheapest", use `sort: "price_asc"`. Listings named after the product come first; check the titles, because later ones may only mention it.
+6. For more of the same search, ask for the next `page` while `has_more` is true.
 
 ## Compare and suggest
 

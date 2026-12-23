@@ -1,5 +1,5 @@
 import { normalizeCategory } from '../domain/categories.js';
-import { isEverydayGood } from '../domain/pluginGoods.js';
+import { fold, isEverydayGood } from '../domain/pluginGoods.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { measuresOf } from '../domain/wholesaleKinds.js';
 import { WHOLESALE_SHIPPING, lineTotal, minimum, type WholesaleProduct } from '../domain/wholesaleOrder.js';
@@ -47,11 +47,13 @@ export interface ListingRow {
     id: string; title: string | null; title_es: string | null; description: string | null; description_es: string | null; price: number | string | null; currency: string | null;
     images: string[] | null; category: string | null; country: string | null; condition: string | null;
 }
+/** Fine on DESCU and in ChatGPT, but Meta takes neither health goods nor knives, and goods it refuses count against the whole catalogue. */
+const NOT_FOR_META = /\b(?:extractor(?:es)? de leche|termometros?|mascarillas?|cubrebocas|parches?|kinesi\w*|dental(?:es)?|protector(?:es)? de cama|empapador(?:es)?|estirador(?:es)?|cuchillos?)\b/;
 /** Second-hand: only goods every one of these platforms allows. Homes, services and vehicles have doors of their own there. */
 export const listingItems = (rows: ListingRow[]): FeedItem[] => rows.flatMap(l => {
     const title = (l.title_es || l.title || '').trim(), description = (l.description_es || l.description || '').trim(), price = Number(l.price), kind = normalizeCategory(l.category), images = (l.images ?? []).filter(Boolean);
     if (!title || !images[0] || !(price > 0) || l.currency !== 'MXN' || l.country !== 'MX' || ['Services', 'RealEstate', 'Vehicles'].includes(kind)) return [];
-    if (!isEverydayGood(title, `${title} ${description}`)) return [];
+    if (!isEverydayGood(title, `${title} ${description}`) || NOT_FOR_META.test(fold(title))) return [];
     return [{
         id: l.id, path: `/product/${l.id}`, images, title: truncate(title, 150), description: description || title, price, in_stock: true, condition: l.condition === 'new' ? 'new' as const : 'used' as const,
         category: ['Segunda mano', categoryLabel(kind, 'es')], label: 'segunda-mano',

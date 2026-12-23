@@ -32,6 +32,7 @@ const search = z.strictObject({
         .enum(['price_asc', 'price_desc', 'nearest', 'relevance', 'newest'])
         .optional()
         .describe('nearest requires near_city. Listings named after the product come before those that only mention it.'),
+    page: z.number().int().min(1).max(10).default(1).describe('Next pages show more of the same search'),
     limit: z.number().int().min(1).max(10).default(5),
 });
 const detail = z.strictObject({ id: z.uuid().describe('Public UUID from a DESCU product link or search result') });
@@ -50,6 +51,8 @@ const listing = z.strictObject({
 });
 export const searchOutput = z.strictObject({
     results: z.array(listing),
+    page: z.number().int(),
+    has_more: z.boolean().describe('true: the next page has more'),
     near_city: z.string().nullable(),
     partial: z.literal(true).optional().describe('Only the first part of a very long list was read; narrow the search'),
     search_url: z.string().describe('The same search on descu.ai, where every listing is shown'),
@@ -63,7 +66,7 @@ export const pluginTools = [
         name: 'search_listings',
         title: 'Search DESCU listings',
         description:
-            'Find everyday goods, second-hand or new, that people sell on DESCU in Mexico: bags, lights, kitchenware, stationery, toys, home goods, furniture, electronics accessories, sports, pet and clothing items. Filter by MXN budget, delivery and distance from a city center. Use it to look for, compare or choose products. Most items are around Mexico City. Read-only: it cannot contact sellers, reserve, order or pay.',
+            'Find everyday goods, second-hand or new, that people sell on DESCU in Mexico: bags, lights, kitchenware, stationery, toys, home goods, furniture, electronics, beauty, baby, sports, pet, car and clothing items. Filter by MXN budget, delivery and distance from a city center, page after page. Use it to look for, compare or choose products. Most items are around Mexico City. Read-only: it cannot contact sellers, reserve, order or pay.',
         input: search,
         output: searchOutput,
     }),
@@ -184,20 +187,21 @@ async function searchListings(a: z.infer<typeof search>) {
     // The site's own search: the thing itself first, under any of its names. Several words are also looked
     // for one by one, because "lámpara solar" is written "Lámpara de pared solar" as well.
     const several = /\s/.test(a.q);
-    const want = several ? POOL : a.limit;
+    // One more than this page shows tells whether there is a next one.
+    const end = a.page * a.limit, want = several ? Math.max(POOL, end + 1) : end + 1;
     const spreadOut = () => collect('search_products', { ...filters, p_q: a.q }, want, center);
     const [named, spread] = await Promise.all([collect('search_any', { ...filters, p_terms: names }, want, center), several ? spreadOut() : NOTHING]);
     const older = named.missing && !several ? await spreadOut() : NOTHING;
 
     const parts = [named, spread, older];
     const found = [...new Map(parts.flatMap(p => p.found).map(x => [x.id, x])).values()];
-    const results = (several ? inOrder(found, names, a.sort) : found).slice(0, a.limit);
+    const results = (several ? inOrder(found, names, a.sort) : found).slice(end - a.limit, end);
     const link = new URLSearchParams({ q: a.q });
     if (a.min_price) link.set('min', String(a.min_price));
     if (a.max_price) link.set('max', String(a.max_price));
     if (a.delivery) link.set('d', a.delivery);
     return {
-        results,
+        results, page: a.page, has_more: found.length > end && a.page < 10,
         near_city: a.near_city ?? null,
         ...(results.length < a.limit && parts.some(p => p.partial) ? { partial: true as const } : {}),
         search_url: `${BASE_URL}/buscar?${link}`,

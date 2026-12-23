@@ -212,14 +212,16 @@ def rehearse(endpoint):
         priced = items and call("price_wholesale_list", shop_type="papeleria", items=items)
         if priced:
             need(len(priced["lines"]) == len(items) and priced["total"] > first["total"] and priced["list_url"].startswith("https://descu.ai/mayoreo?"), "case 3: the changed list is not priced correctly")
-    gifts = call("search_wholesale", shop_type="regalos", max_unit_price=50)
+    gifts = call("search_wholesale", q="bolsa de regalo", shop_type="regalos", max_unit_price=10)
     if gifts:
-        need(len(gifts["results"]) >= 2, "case 4: fewer than two wholesale products for gift shops up to 50 MXN per piece")
-    paper = call("search_wholesale", category="papeleria")
-    if paper:
-        need(len(paper["results"]) >= 2, "case 5: fewer than two wholesale stationery products to compare")
-        if len(paper["results"]) >= 2:
-            call("compare_wholesale", codes=[p["code"] for p in paper["results"][:2]], quantity=100)
+        need(gifts["exact"] and len(gifts["results"]) >= 2, "case 4: fewer than two wholesale gift bags for gift shops up to 10 MXN per piece")
+        need(all(p["quote"]["unit_price"] <= 10 for p in gifts["results"]), "case 4: a price per piece above 10 MXN")
+    small, large = (call("search_wholesale", q=f"bolsa de regalo {size}", limit=1) for size in ("chica", "grande"))
+    if small and large:
+        pair = [found["results"][0]["code"] for found in (small, large) if found["exact"] and found["results"]]
+        need(len(set(pair)) == 2, "case 5: no small and large wholesale gift bag to compare")
+        both = len(set(pair)) == 2 and call("compare_wholesale", codes=pair, quantity=100)
+        need(not both or all(p["quote"]["quantity"] == 108 for p in both["products"]), "case 5: 100 pieces are not raised to 108; change the expected behavior in plugin.json")
 
 
 def main():
