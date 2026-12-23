@@ -72,8 +72,12 @@ export const errorMiddleware = (err: unknown, req: Request, res: Response, _next
     const e = err as { code?: string; message?: string; statusCode?: number; type?: string } | null;
     if (e && typeof e === 'object') {
         if (e.code === PGRST_NO_ROWS) return res.status(404).json({ error: 'Not found' });
-        // ids are zod-validated before any query, so a remaining 22P02 is a wrongly typed body value
-        if (e.code === PG_INVALID_TEXT) return res.status(400).json({ error: 'Invalid value' });
+        // ids are zod-validated before any query, so a remaining 22P02 is a wrongly typed body value or
+        // an odd id already in the database: say so in the log, or a page that always fails goes unnoticed.
+        if (e.code === PG_INVALID_TEXT) {
+            console.error(`[API] ${req.method} ${req.path} refused by Postgres:`, e.message);
+            return res.status(400).json({ error: 'Invalid value' });
+        }
         if (e.code === PG_UNIQUE_VIOLATION) return res.status(409).json({ error: 'Already exists' });
         if (e.code === PG_CHECK_VIOLATION) return res.status(400).json({ error: 'Invalid value' });
         // Stripe errors carry `type`; only card / invalid-request / idempotency errors are the client's problem

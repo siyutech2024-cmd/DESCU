@@ -16,6 +16,18 @@ export const db: Record<string, Row[]> = {};
 /** Every executed query, handy when debugging a failing case. */
 export const calls: { table: string; op: string; payload?: unknown }[] = [];
 
+/**
+ * `postgres.strict = true`: a value that is no uuid makes the whole query fail, as in the real database.
+ * Off by default because many tests use short ids. TEXT_IDS are the id columns that really are text there
+ * (docs/setup/DATABASE_SCHEMA.md) and may hold leftovers such as "mock-270".
+ */
+export const postgres = { strict: false };
+const TEXT_IDS = new Set([
+    'conversations.product_id', 'conversations.user1_id', 'conversations.user2_id', 'messages.sender_id', 'reports.reporter_id', 'reports.target_id',
+    'admin_users.id', 'admin_logs.admin_id', 'admin_logs.target_id', 'stripe_events.event_id', 'orders.payout_id', 'orders.payment_intent_id',
+]);
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 export class FakeQuery {
     private filters: ((r: Row) => boolean)[] = [];
     private op: 'select' | 'insert' | 'update' | 'delete' = 'select';
@@ -25,6 +37,12 @@ export class FakeQuery {
     private slice: { from: number; to: number } | null = null;
     constructor(private table: string) { db[table] ??= []; }
     private countOnly = false;
+    private refused: { code: string; message: string } | null = null;
+    private check(col: string, values: readonly any[]) {
+        if (!postgres.strict || !/(^|_)id$/.test(col) || /stripe/.test(col) || TEXT_IDS.has(`${this.table}.${col}`)) return;
+        const bad = values.find(v => v !== null && !UUID.test(String(v)));
+        if (bad !== undefined) this.refused ??= { code: '22P02', message: `invalid input syntax for type uuid: "${bad}"` };
+    }
     select(_cols?: string, opts?: { count?: string; head?: boolean }) { this.wantSelect = true; if (opts?.head) this.countOnly = true; return this; }
     insert(rows: Row | Row[]) { this.op = 'insert'; this.payload = Array.isArray(rows) ? rows : [rows]; return this; }
     /** Replaces the row with the same conflict columns, or inserts it. */
@@ -36,15 +54,15 @@ export class FakeQuery {
     }
     update(patch: Row) { this.op = 'update'; this.payload = patch; return this; }
     delete() { this.op = 'delete'; return this; }
-    eq(col: string, v: any) { this.filters.push(r => col.split('->>').reduce((obj, key) => obj?.[key],r) === v); return this; }
+    eq(col: string, v: any) { this.check(col, [v]); this.filters.push(r => col.split('->>').reduce((obj, key) => obj?.[key],r) === v); return this; }
     ilike(col: string, pattern: string) {
         if (!/^%[^%]*%$/.test(pattern)) throw new Error('FakeQuery supports contains only');
         this.filters.push(r => String(r[col]).toLowerCase().includes(pattern.slice(1, -1).toLowerCase()));
         return this;
     }
-    neq(col: string, v: any) { this.filters.push(r => r[col] !== v); return this; }
+    neq(col: string, v: any) { this.check(col, [v]); this.filters.push(r => r[col] !== v); return this; }
     is(col: string, v: any) { this.filters.push(r => (v === null ? r[col] == null : r[col] === v)); return this; }
-    in(col: string, vs: readonly any[]) { this.filters.push(r => vs.includes(r[col])); return this; }
+    in(col: string, vs: readonly any[]) { this.check(col, vs); this.filters.push(r => vs.includes(r[col])); return this; }
     /** Only the `.not(col, 'is', null)` form used by the app. */
     not(col: string, op: string, v: any) { if (op === 'is' && v === null) this.filters.push(r => r[col] != null); return this; }
     lt(col: string, v: any) { this.filters.push(r => r[col] != null && r[col] < v); return this; }
@@ -57,6 +75,7 @@ export class FakeQuery {
         const alts = expr.split(',').map(part => {
             const [col, op, ...rest] = part.split('.');
             const val = rest.join('.');
+            if (op === 'eq' || op === 'neq') this.check(col, [val]);
             if (op === 'is') return (r: Row) => (val === 'null' ? r[col] == null : String(r[col]) === val);
             if (op === 'neq') return (r: Row) => r[col] != null && String(r[col]) !== val;
             if (op === 'lt') return (r: Row) => r[col] != null && String(r[col]) < val;
@@ -81,6 +100,7 @@ export class FakeQuery {
     }
     private exec() {
         calls.push({ table: this.table, op: this.op, payload: this.payload });
+        if (this.refused) return { data: null, count: null, error: this.refused };
         const rows = db[this.table];
         const match = (r: Row) => this.filters.every(f => f(r));
         if (this.op === 'insert') {

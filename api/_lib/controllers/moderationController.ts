@@ -3,6 +3,7 @@ import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { listBlockedIds } from '../services/moderationService.js';
 import { HttpError, asyncHandler, badRequest, notFound, parseBody, parseParams, parseQuery } from '../lib/http.js';
+import { uuidsOf } from '../lib/uuid.js';
 import { logAdminAction } from './adminController.js';
 import {
     BlockUserSchema,
@@ -130,7 +131,7 @@ export const listUserReports = asyncHandler<AdminRequest>(async (req, res) => {
         throw error;
     }
     const rows = data ?? [];
-    const idsOf = (type: string) => [...new Set(rows.filter(r => r.target_type === type).map(r => r.target_id as string))];
+    const idsOf = (type: string) => uuidsOf(rows.filter(r => r.target_type === type).map(r => r.target_id));
     const productIds = idsOf('product');
     const [{ data: products }, { data: chats }] = await Promise.all([
         productIds.length ? supabase.from('products').select('id, title, title_es, images, status, seller_id, reported_count').in('id', productIds) : { data: [] },
@@ -138,10 +139,10 @@ export const listUserReports = asyncHandler<AdminRequest>(async (req, res) => {
     ]);
     const productById = new Map((products ?? []).map(p => [p.id, p]));
     const chatById = new Map((chats ?? []).map(c => [c.id, c]));
-    const people = [...new Set([
-        ...rows.map(r => r.reporter_id as string), ...idsOf('user'), ...(products ?? []).map(p => p.seller_id as string),
-        ...(chats ?? []).flatMap(c => [c.user1_id as string, c.user2_id as string]),
-    ].filter(Boolean))];
+    const people = uuidsOf([
+        ...rows.map(r => r.reporter_id), ...idsOf('user'), ...(products ?? []).map(p => p.seller_id),
+        ...(chats ?? []).flatMap(c => [c.user1_id, c.user2_id]),
+    ]);
     const { data: users } = people.length ? await supabase.from('users').select('id, name, email, avatar_url').in('id', people) : { data: [] };
     const userById = new Map((users ?? []).map(u => [u.id, u]));
 

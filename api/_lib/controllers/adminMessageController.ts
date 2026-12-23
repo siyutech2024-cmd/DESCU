@@ -1,6 +1,7 @@
 import { AdminRequest } from '../middleware/adminAuth.js';
 import { supabase } from '../db/supabase.js';
 import { asyncHandler, notFound, parseBody, parseParams, parseQuery } from '../lib/http.js';
+import { uuidsOf } from '../lib/uuid.js';
 import { AdminIdParamSchema } from '../schemas/adminGeneral.js';
 import { AdminConversationsQuerySchema, FlagMessageSchema } from '../schemas/adminMessages.js';
 import { HardDeleteSchema } from '../schemas/adminUsers.js';
@@ -51,7 +52,7 @@ export const getAdminConversations = asyncHandler<AdminRequest>(async (req, res)
 
     const rows = data || [];
     // One query for every product on the page; message counts are cheap HEAD requests run in parallel.
-    const productIds = [...new Set(rows.map(c => c.product_id).filter(Boolean))];
+    const productIds = uuidsOf(rows.map(c => c.product_id));
     const [productsRes, counts] = await Promise.all([
         productIds.length
             ? supabase.from('products').select('id, title, images').in('id', productIds)

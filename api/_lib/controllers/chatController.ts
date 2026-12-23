@@ -4,6 +4,7 @@ import { isBlockedBetween } from '../services/moderationService.js';
 import { answerMessageLater } from '../services/sellerAssistantService.js';
 import { imagePrefixesFromEnv, validateMessagePayload } from '../domain/chatMessages.js';
 import { asyncHandler, badRequest, forbidden, notFound, parseBody, parseParams, parseQuery } from '../lib/http.js';
+import { isUuid, uuidsOf } from '../lib/uuid.js';
 import {
     ConversationIdParamSchema,
     CreateConversationSchema,
@@ -20,9 +21,6 @@ import {
  * validated as UUIDs (zod schemas) before being used in any filter (PostgREST `.or()`
  * filters are strings, so unvalidated input there is an injection vector).
  */
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID_RE.test(value);
 
 interface ConversationRow {
     id: string;
@@ -128,25 +126,16 @@ const loadLastMessages = async (conversationIds: string[]): Promise<{ data: Last
     return { data: (fallback.data ?? null) as LastMessageRow[] | null, error: fallback.error };
 };
 
-// 获取当前用户的所有对话（URL 中的 userId 必须等于登录用户）
-export const getUserConversations = asyncHandler<AuthenticatedRequest>(async (req, res) => {
-    const userId = req.user!.id;
-    if (req.params.userId !== userId) throw forbidden('Cannot read another user\'s conversations');
+/** Rows from the first test version have people who never existed ("user-5"): nobody can answer there. */
+const betweenRealPeople = (c: Pick<ConversationRow, 'user1_id' | 'user2_id'>) => isUuid(c.user1_id) && isUuid(c.user2_id);
 
-    const { data: conversations, error } = await supabase
-        .from('conversations')
-        .select('*')
-        .or(`user1_id.eq.${userId},user2_id.eq.${userId}`)
-        .order('updated_at', { ascending: false })
-        .limit(200);
-    if (error) throw error;
-
-    const rows = (conversations ?? []) as ConversationRow[];
-    if (rows.length === 0) return res.json([]);
+/** What the app shows of each conversation: the thing, both people, the last message, what is unread and the order. */
+const describeConversations = async (rows: ConversationRow[], userId: string) => {
+    if (rows.length === 0) return [];
 
     // Batch the lookups: one query for products, one for users (was 3 queries per conversation).
-    const productIds = [...new Set(rows.map(c => c.product_id).filter(Boolean))];
-    const userIds = [...new Set(rows.flatMap(c => [c.user1_id, c.user2_id]).filter(Boolean))];
+    const productIds = uuidsOf(rows.map(c => c.product_id));
+    const userIds = uuidsOf(rows.flatMap(c => [c.user1_id, c.user2_id]));
 
     const conversationIds = rows.map(c => c.id);
 
@@ -207,7 +196,7 @@ export const getUserConversations = asyncHandler<AuthenticatedRequest>(async (re
         if (!orderByProductBuyer.has(key)) orderByProductBuyer.set(key, { id: o.id, status: o.status });
     }
 
-    const result = rows.map(conversation => {
+    return rows.map(conversation => {
         const product = productById.get(conversation.product_id);
         const sellerId = product?.seller_id;
         const buyerId = sellerId && conversation.user2_id === sellerId ? conversation.user1_id
@@ -239,8 +228,31 @@ export const getUserConversations = asyncHandler<AuthenticatedRequest>(async (re
             orderStatus: order?.status ?? null,
         };
     });
+};
 
-    res.json(result);
+// 获取当前用户的所有对话（URL 中的 userId 必须等于登录用户）
+export const getUserConversations = asyncHandler<AuthenticatedRequest>(async (req, res) => {
+    const userId = req.user!.id;
+    if (req.params.userId !== userId) throw forbidden('Cannot read another user\'s conversations');
+
+    const { data, error } = await supabase
+        .from('conversations')
+        .select('*')
+        .or(`user1_id.eq.${userId},user2_id.eq.${userId}`)
+        .order('updated_at', { ascending: false })
+        .limit(200);
+    if (error) throw error;
+
+    res.json(await describeConversations(((data ?? []) as ConversationRow[]).filter(betweenRealPeople), userId));
+});
+
+// 获取单个对话（仅参与者）：从通知、下单页或链接直接打开时用，不必等整张列表
+export const getConversation = asyncHandler<AuthenticatedRequest>(async (req, res) => {
+    const userId = req.user!.id;
+    const { conversationId } = parseParams(ConversationIdParamSchema, req.params);
+    const conversation = await loadOwnConversation(conversationId, userId);
+    if (!betweenRealPeople(conversation)) throw notFound('Conversation not found');
+    res.json((await describeConversations([conversation], userId))[0]);
 });
 
 // 发送消息 —— sender 永远是登录用户
