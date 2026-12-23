@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
-import type { Coordinates, Product } from '@/types';
+import type { MeasurePoint, Product } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage, useLocale } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
@@ -28,7 +28,7 @@ const PAGE = 12;
 
 /** /saved: what the person kept, and what the assistant is watching for them. */
 export default function SavedPage({ origin, onOpen }: {
-    origin: Coordinates | null;
+    origin: MeasurePoint | null;
     onOpen: (v: Criteria, category: string, place: PlaceValue | null, market: string) => void;
 }) {
     const c = useCopy();

@@ -15,7 +15,7 @@ export const PRIVACY: Record<Language, PrivacyText> = {
 
 Recopilamos los siguientes tipos de información:
 • **Información de la cuenta**: cuando te registras, recopilamos tu nombre, correo electrónico y datos de perfil.
-• **Ubicación**: al entrar, tu conexión nos dice en qué ciudad estás. Para medir distancias o acordar un punto de encuentro, pedimos acceso a tu ubicación; puedes decir que no y escribir la zona.
+• **Ubicación**: tu conexión nos dice en qué ciudad estás; con eso mostramos distancias aproximadas. Para medirlas desde donde estás o acordar un punto de encuentro, pedimos acceso a tu ubicación; puedes decir que no y escribir la zona. La zona elegida se guarda en tu dispositivo, no exacta.
 • **Cámara y fotos**: cuando publicas un artículo, pedimos acceso a tu cámara y a tus fotos para tomar o subir imágenes.
 • **Voz**: si tocas el micrófono para buscar o dictar, el servicio de voz de tu teléfono o navegador convierte lo que dices en texto. Nosotros solo recibimos el texto, nunca el audio.
 • **Mensajes**: guardamos los mensajes y las fotos que envías en el chat.
@@ -97,7 +97,7 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
 
 We collect the following types of information:
 • **Account Information**: When you register, we collect your name, email address, and profile information.
-• **Location Information**: When you sign in, your connection tells us which city you are in. To measure distances or agree on a meeting point, we request access to your location; you can refuse and type the area instead.
+• **Location Information**: Your connection tells us which city you are in; we use it to show approximate distances. To measure them from where you are or agree on a meeting point, we request access to your location; you can refuse and type the area instead. The chosen area is kept on your device, not exactly.
 • **Camera and Photos**: When you post products, we request access to your camera and photo library to take or upload product images.
 • **Voice**: If you tap the microphone to search or dictate, your phone's or browser's speech service turns what you say into text. We only receive the text, never the audio.
 • **Messages**: We store the messages and photos you send in the chat.
@@ -179,7 +179,7 @@ You can control cookie usage through your browser settings.`
 
 我们收集以下类型的信息：
 • **账户信息**：当您注册时，我们收集您的姓名、电子邮件地址和个人资料信息。
-• **位置信息**：登录时，我们会根据您的网络判断您所在的城市。计算距离或约定见面地点时，我们会请求访问您的位置；您可以拒绝，改为手动填写区域。
+• **位置信息**：我们会根据您的网络判断您所在的城市，用来显示大致距离。要从您所在的位置计算距离或约定见面地点时，我们会请求访问您的位置；您可以拒绝，改为手动填写区域。选定的区域只在您的设备上保存大概位置。
 • **相机和照片**：当您发布商品时，我们会请求访问您的相机和照片库以拍摄或上传商品图片。
 • **语音**：当您点击麦克风搜索或口述时，由您手机或浏览器的语音服务把话转成文字。我们只收到文字，不会收到录音。
 • **消息**：我们保存您在聊天中发送的消息和照片。

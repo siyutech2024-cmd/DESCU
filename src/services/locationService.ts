@@ -6,6 +6,9 @@ export interface LocationInfo {
     country: string;       // e.g., "MX", "US", "CN"
     city: string;          // e.g., "Mexico City", "Los Angeles"
     countryName: string;   // e.g., "Mexico"
+    /** Middle of that city, when the connection tells. */
+    latitude?: number;
+    longitude?: number;
 }
 
 export interface DetailedLocationInfo {
@@ -49,7 +52,8 @@ export const getLocationFromIP = async (): Promise<LocationInfo | null> => {
         return {
             country: data.country || 'Unknown',
             city: data.city || 'Unknown',
-            countryName: data.countryName || 'Unknown'
+            countryName: data.countryName || 'Unknown',
+            ...(typeof data.latitude === 'number' && typeof data.longitude === 'number' ? { latitude: data.latitude, longitude: data.longitude } : {}),
         };
     } catch (error) {
         console.error('Failed to get location from IP:', error);

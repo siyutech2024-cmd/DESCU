@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useInfiniteQuery, useQueryClient, InfiniteData } from '@tanstack/react-query';
-import type { Coordinates, Product } from '@/types';
+import type { Coordinates, MeasurePoint, Product } from '@/types';
 import { useLanguage } from '@/i18n';
 import { queryKeys } from '@/lib/queryClient';
 import { isAbortError } from '@/lib/errors';
@@ -36,7 +36,8 @@ export interface UseProductsOptions {
 }
 
 export const useProducts = (
-    origin: Coordinates | null,
+    /** Only for the distance shown on each card. */
+    origin: MeasurePoint | null,
     {
         category = 'all',
         q = '',

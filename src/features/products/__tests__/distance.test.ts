@@ -1,5 +1,5 @@
 import { approxArea, rememberArea, restoreArea } from '../../location/browsingArea';
-import { formatDistance, isMeaningfulDistance } from '../distance';
+import { distanceOf, formatDistance, isMeaningfulDistance } from '../distance';
 
 test('display both close and long distances, never display invalid distances', () => {
     expect(formatDistance(0.44)).toBe('< 1 km');
@@ -8,9 +8,16 @@ test('display both close and long distances, never display invalid distances', (
     for (const km of [-1, NaN, Infinity, undefined]) expect(isMeaningfulDistance(km)).toBe(false);
 });
 
-test('only approximate coordinates survive a reload, and can be cleared', () => {
+test('a distance from the middle of a city is told in wide steps', () => {
+    expect([0.4, 4.9, 6, 23, 48, 104, 197, 612].map(km => formatDistance(km, true))).toEqual(['< 5 km', '< 5 km', '≈ 5 km', '≈ 25 km', '≈ 50 km', '≈ 100 km', '≈ 200 km', '≈ 600 km']);
+    expect(distanceOf({ distance: 12.3, distanceIsRough: true })).toBe('≈ 10 km');
+    expect(distanceOf({ distance: 12.3 })).toBe('≈ 12 km');
+    expect(distanceOf({})).toBe('');
+});
+
+test('only approximate coordinates are kept for the next visit, and can be cleared', () => {
     const data = new Map<string, string>();
-    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
         getItem: (key: string) => data.get(key) ?? null,
         setItem: (key: string, value: string) => data.set(key, value),
         removeItem: (key: string) => data.delete(key),

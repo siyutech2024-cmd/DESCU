@@ -49,4 +49,10 @@ describe('map proxy output', () => {
         expect(geoFromHeaders({ headers: { 'x-vercel-ip-country': 'US' } })).toEqual({ country: 'US', city: 'Unknown', countryName: 'United States' });
         expect(geoFromHeaders({ headers: {} })).toBeNull();
     });
+    it('adds the rough point of the city, and none when the city is unknown', () => {
+        const at = { 'x-vercel-ip-country': 'MX', 'x-vercel-ip-latitude': '19.43261', 'x-vercel-ip-longitude': '-99.13321' };
+        expect(geoFromHeaders({ headers: { ...at, 'x-vercel-ip-city': 'Mexico%20City' } })).toEqual({ country: 'MX', city: 'Mexico City', countryName: 'Mexico', latitude: 19.43, longitude: -99.13 });
+        expect(geoFromHeaders({ headers: at })).toEqual({ country: 'MX', city: 'Unknown', countryName: 'Mexico' });
+        expect(geoFromHeaders({ headers: { ...at, 'x-vercel-ip-city': 'X', 'x-vercel-ip-latitude': 'abc' } })).not.toHaveProperty('latitude');
+    });
 });

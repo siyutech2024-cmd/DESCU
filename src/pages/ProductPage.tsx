@@ -2,7 +2,7 @@ import React from 'react';
 import { localTitle } from '@/lib/localTitle';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import type { Coordinates, Product, User } from '@/types';
+import type { MeasurePoint, Product, User } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
@@ -16,7 +16,8 @@ import { mapApiProduct, type ApiProduct } from '@/features/products/productMappe
 import { ProductDetails } from '@/features/products/components/ProductDetails';
 
 interface ProductPageProps {
-    origin: Coordinates | null;
+    origin: MeasurePoint | null;
+    /** Measures from the person's own position, or lets them choose an area. */
     locate: () => void;
     onContactSeller: (product: Product, intent?: 'offer' | 'ask', draft?: string) => void;
     onRequireLogin: () => void;
@@ -68,7 +69,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({ origin, locate, onCont
     });
 
     if (product) {
-        return <ProductDetails key={product.id} product={product} locate={origin ? undefined : locate} onBack={goBack} onContactSeller={onContactSeller} onRequireLogin={onRequireLogin} user={user} />;
+        return <ProductDetails key={product.id} product={product} locate={origin && !origin.rough ? undefined : locate} onBack={goBack} onContactSeller={onContactSeller} onRequireLogin={onRequireLogin} user={user} />;
     }
     if (isLoading) {
         return (

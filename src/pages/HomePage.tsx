@@ -12,6 +12,7 @@ import type { SellSeed } from '@/features/composer/Composer';
 import type { ShopType } from '@/features/mayoreo/shops';
 import { WishSentence } from '@/features/home/WishSentence';
 import { FeedSentence } from '@/features/home/FeedSentence';
+import { MeasuredFrom } from '@/features/location/MeasuredFrom';
 import { TaskList } from '@/features/home/TaskList';
 import type { AgentTask } from '@/features/home/agentTasks';
 // Shared with the bot prerender so both render the same titles.
@@ -32,6 +33,9 @@ interface HomePageProps {
     area: string | null;
     country: string;
     onPlace: () => void;
+    /** No area is known yet: distances are measured from the city of the connection, or not at all. */
+    rough?: { city: string | null };
+    onExact: () => Promise<void>;
     tasks: AgentTask[];
     favorites: Set<string>;
     onToggleFavorite: (p: Product) => void;
@@ -44,7 +48,7 @@ interface HomePageProps {
 
 export const HomePage: React.FC<HomePageProps> = ({
     products, loading, failed, retry, hasMore, isLoadingMore, onLoadMore, criteria, onCriteria, category, onCategory,
-    area, country, onPlace, tasks, favorites, onToggleFavorite, onBuy, onSell, onStock, landing,
+    area, country, onPlace, rough, onExact, tasks, favorites, onToggleFavorite, onBuy, onSell, onStock, landing,
 }) => {
     const { t, language } = useLanguage();
     const c = useCopy();
@@ -77,7 +81,8 @@ export const HomePage: React.FC<HomePageProps> = ({
 
             <section className={landing ? '' : 'mt-9 md:mt-16'}>
                 <FeedSentence value={criteria} onChange={onCriteria} category={category} onCategory={onCategory} area={area} country={country} onPlace={onPlace} />
-                <div className="mt-4 md:mt-6">
+                {rough && <MeasuredFrom city={rough.city} onExact={onExact} className="mt-1" />}
+                <div className={rough ? 'mt-1.5 md:mt-3' : 'mt-4 md:mt-6'}>
                     {waitingForPlace ? (
                         <EmptyState title={c('¿Desde dónde medimos?', 'Measure from where?', '从哪里开始算距离？')} action={<Button onClick={onPlace}>{c('Elegir mi zona', 'Choose my area', '选择我的区域')}</Button>} />
                     ) : failed ? (

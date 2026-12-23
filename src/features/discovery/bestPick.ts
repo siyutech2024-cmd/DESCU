@@ -38,7 +38,8 @@ export const bestPick = (results: Product[], q: string, now = Date.now()): BestP
     const median = prices[Math.floor(prices.length / 2)];
     const suspicious = (p: Product) => Number(p.price) < median * 0.3;
     const fairLow = Math.min(...rivals.filter(p => !suspicious(p)).map(p => Number(p.price)));
-    const distances = rivals.map(p => p.distance).filter((d): d is number => typeof d === 'number');
+    // Measured from the middle of a city, "the nearest one" would be a guess.
+    const distances = rivals.map(p => (p.distanceIsRough ? undefined : p.distance)).filter((d): d is number => typeof d === 'number');
     const closest = distances.length >= 2 ? Math.min(...distances) : null;
 
     let best: { pick: BestPick; score: number } | null = null;

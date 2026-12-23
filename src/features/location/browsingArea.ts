@@ -12,7 +12,7 @@ export function approxArea(value: PlaceValue | null) {
 
 export function restoreArea(region: string, unnamed: string): PlaceValue | null {
     try {
-        const stored = JSON.parse(sessionStorage.getItem(key) || 'null');
+        const stored = JSON.parse(localStorage.getItem(key) || 'null');
         const point = stored?.region === region && approxArea(stored);
         const area = typeof stored?.area === 'string' ? stored.area.trim().slice(0, 60) : '';
         return point ? { ...point, label: area || unnamed, ...(area ? { area } : {}) } : null;
@@ -25,8 +25,8 @@ export function rememberArea(region: string, value: PlaceValue | null) {
     try {
         const point = approxArea(value);
         // The town's name is as rough as the point; the full address stays out of storage.
-        if (point) sessionStorage.setItem(key, JSON.stringify({ region, ...point, ...(value?.area ? { area: value.area } : {}) }));
-        else sessionStorage.removeItem(key);
+        if (point) localStorage.setItem(key, JSON.stringify({ region, ...point, ...(value?.area ? { area: value.area } : {}) }));
+        else localStorage.removeItem(key);
     } catch {
         // Browsing still works when the browser blocks storage.
     }

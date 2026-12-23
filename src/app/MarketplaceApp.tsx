@@ -70,6 +70,9 @@ export const MarketplaceApp: React.FC = () => {
     const [menu, setMenu] = useState(false);
     const [where, setWhere] = useState(false);
     const openPlace = useCallback(() => setWhere(true), []);
+    /** The device's own position; when it cannot or may not tell, the person chooses the area by name. */
+    const { locate } = geo;
+    const measureHere = useCallback(() => locate().catch(openPlace), [locate, openPlace]);
 
     // /buy/{category}/in/{city}: landing pages show the feed of that category around that city
     // (crawlers get static HTML from api/prerender.ts; people get the live feed at the same URL).
@@ -99,10 +102,10 @@ export const MarketplaceApp: React.FC = () => {
         else if (city) navigate('/'); // "Near me" is no longer a page about one city.
     };
     const home = pathname === '/' || !!landing;
-    const feed = useProducts(origin, city
+    const feed = useProducts(geo.from, city
         ? { sort: criteria.sort && criteria.sort !== 'nearest' ? criteria.sort : 'newest', category, near: { latitude: city.lat, longitude: city.lng }, radius_km: city.km, country: 'MX' }
         : { ...criteria, category, near: origin, country: region === 'Global' ? undefined : region, enabled: home });
-    const { filteredProducts } = useProductFilters(feed.products, origin);
+    const { filteredProducts } = useProductFilters(feed.products);
 
     const { favorites, toggleFavorite } = useFavorites();
     const chat = useConversations();
@@ -187,6 +190,8 @@ export const MarketplaceApp: React.FC = () => {
             area={city ? null : area}
             country={city ? c(city.name, city.nameEn, city.nameZh) : regionName(region, language)}
             onPlace={openPlace}
+            rough={geo.rough}
+            onExact={measureHere}
             tasks={tasks}
             favorites={favorites}
             onToggleFavorite={toggleFavorite}
@@ -206,8 +211,8 @@ export const MarketplaceApp: React.FC = () => {
                     <Routes>
                         <Route path="/" element={homeElement} />
                         <Route path="/buy/:category/in/:city" element={homeElement} />
-                        <Route path="/buscar" element={<SearchPage origin={origin} area={area} onPlace={openPlace} favorites={favorites} onToggleFavorite={toggleFavorite} onAsk={(p, question) => { void chat.contactSeller(p, 'ask', question); }} />} />
-                        <Route path="/product/:id" element={<ProductPage origin={origin} locate={openPlace} onContactSeller={chat.contactSeller} onRequireLogin={openLoginModal} user={user} />} />
+                        <Route path="/buscar" element={<SearchPage origin={origin} from={geo.from} rough={geo.rough} onExact={measureHere} area={area} onPlace={openPlace} favorites={favorites} onToggleFavorite={toggleFavorite} onAsk={(p, question) => { void chat.contactSeller(p, 'ask', question); }} />} />
+                        <Route path="/product/:id" element={<ProductPage origin={geo.from} locate={measureHere} onContactSeller={chat.contactSeller} onRequireLogin={openLoginModal} user={user} />} />
                         <Route path="/ventas" element={<SalesPage user={user} conversations={chat.conversations} onSell={() => startSelling()} />} />
                         <Route path="/profile" element={<ProfilePage user={user} onUpdateUser={updateUser} onVerifyUser={markVerified} />} />
                         <Route path="/chat/:id?" element={<ChatPage chat={chat} user={user} />} />
@@ -215,7 +220,7 @@ export const MarketplaceApp: React.FC = () => {
                             path="/saved"
                             element={
                                 <SavedPage
-                                    origin={origin}
+                                    origin={geo.from}
                                     onOpen={(value, cat, place, market) => {
                                         if (place || region !== market) geo.setPlace(place);
                                         navigate(searchPath(value, cat));

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Zap } from 'lucide-react';
-import { formatDistance, isMeaningfulDistance } from '../distance';
+import { Heart, MapPin, Zap } from 'lucide-react';
+import { distanceOf } from '../distance';
 import { photoRatio } from '../photoRatio';
 import { Product, DeliveryType } from '@/types';
 import { useLanguage } from '@/i18n';
@@ -38,7 +38,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFa
   const ships = product.deliveryType === DeliveryType.Shipping || product.deliveryType === DeliveryType.Both;
   const placeName = product.town || product.city || product.locationName || '';
   const place = placeName === 'Unknown' ? '' : placeName;
-  const distance = isMeaningfulDistance(product.distance) ? formatDistance(product.distance) : '';
+  const distance = isSold ? '' : distanceOf(product);
   // At most one line, and only what sets this item apart from its neighbours.
   const fact = isSold ? ''
     : product.condition === 'new' ? c('Nuevo, sin usar', 'New, never used', '全新未用')
@@ -76,8 +76,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFa
           {currency !== userCurrency && <p className="text-[13px] text-gray-500">≈ {formatCurrency(converted, target)}</p>}
           <h3 className="mt-0.5 line-clamp-2 break-words text-sm leading-[19px] text-gray-900">{title}</h3>
           <p className="mt-0.5 truncate text-[13px] text-gray-500">
-            {product.isPromoted && <span className="mr-1 inline-flex items-center gap-0.5"><Zap size={12} aria-hidden="true" />{t('card.promoted')} ·</span>}
-            {[distance, place].filter(Boolean).join(' · ')}
+            {product.isPromoted && <span className="mr-1"><Zap size={12} aria-hidden="true" className="mr-0.5 inline-block align-[-1px]" />{t('card.promoted')} ·</span>}
+            {distance && <span className="font-semibold text-gray-700"><MapPin size={12} aria-hidden="true" className="mr-0.5 inline-block align-[-1px]" />{distance}</span>}
+            {distance && place && ' · '}
+            {place}
           </p>
           {fact && <p className="mt-0.5 truncate text-[13px] font-semibold text-brand-700">{fact}</p>}
         </div>

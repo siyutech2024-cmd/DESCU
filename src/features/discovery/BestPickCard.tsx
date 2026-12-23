@@ -7,7 +7,7 @@ import { useLanguage } from '@/i18n';
 import { useRegion } from '@/contexts/RegionContext';
 import { getOptimizedImageUrl } from '@/services/imageOptimizer';
 import { AgentLine, Button } from '@/components/ui/primitives';
-import { formatDistance, isMeaningfulDistance } from '@/features/products/distance';
+import { distanceOf } from '@/features/products/distance';
 import type { BestPick, PickReason } from './bestPick';
 
 /** The result the assistant would open first, its reasons, and what is still worth asking. */
@@ -46,7 +46,7 @@ export const BestPickCard: React.FC<{
             ? c(`Lleva ${caution.months} meses publicado. Conviene preguntar si sigue disponible.`, `It was listed ${caution.months} months ago. Better ask if it is still available.`, `已经发布 ${caution.months} 个月了，最好先问问还在不在。`)
             : c('El anuncio no dice en qué estado está.', "The listing doesn't say what condition it is in.", '没有写成色。');
     const question = said || !caution || caution.kind === 'too_cheap' ? undefined : caution.kind === 'old' ? c('Hola, ¿sigue disponible?', 'Hi, is it still available?', '你好，还在吗？') : c('Hola, ¿en qué estado está?', 'Hi, what condition is it in?', '你好，成色怎么样？');
-    const place = [isMeaningfulDistance(p.distance) ? formatDistance(p.distance) : '', p.town || p.city || ''].filter(Boolean).join(' · ');
+    const place = [distanceOf(p), p.town || p.city || ''].filter(Boolean).join(' · ');
 
     return (
         <article className="overflow-hidden rounded-[28px] border border-gray-200 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">

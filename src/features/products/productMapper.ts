@@ -1,5 +1,5 @@
 import { normalizeCategory } from './categories';
-import type { Coordinates, Product } from '@/types';
+import type { Coordinates, MeasurePoint, Product } from '@/types';
 import { calculateDistance } from '@/services/utils';
 import { avatarFor } from '@/features/auth/authService';
 
@@ -42,7 +42,7 @@ export interface ApiProduct {
 }
 
 /** Convert an API row into the app's Product shape, computing distance from `origin`. */
-export const mapApiProduct = (p: ApiProduct, origin: Coordinates | null): Product => {
+export const mapApiProduct = (p: ApiProduct, origin: MeasurePoint | null): Product => {
     const location: Coordinates = {
         latitude: p.latitude ?? 0,
         longitude: p.longitude ?? 0,
@@ -87,5 +87,6 @@ export const mapApiProduct = (p: ApiProduct, origin: Coordinates | null): Produc
         distance: origin && p.latitude != null && p.longitude != null &&
             Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180 && (p.latitude !== 0 || p.longitude !== 0)
                 ? calculateDistance(origin, location) : undefined,
+        ...(origin?.rough ? { distanceIsRough: true } : {}),
     };
 };

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronRight, Heart, MessageCircle, Share2, Star } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Heart, MapPin, MessageCircle, Share2, Star } from 'lucide-react';
 import { DeliveryType, type Product, type User } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
@@ -21,7 +21,7 @@ import { RatingModal } from '@/features/users/components/RatingModal';
 import { AgentLine, Button, IconButton, buttonClass } from '@/components/ui/primitives';
 import { categoryLabelKey } from '../categories';
 import { regionName } from '@/lib/regionName';
-import { formatDistance, isMeaningfulDistance } from '../distance';
+import { distanceOf } from '../distance';
 import { listProducts } from '../productsApi';
 import { mapApiProduct } from '../productMapper';
 import { useFavorites } from '../useFavorites';
@@ -34,7 +34,7 @@ import { ShareSheet } from './ShareSheet';
 
 interface ProductDetailsProps {
     product: Product;
-    /** Opens the area picker; undefined once an area is known. */
+    /** Measures from the person's own position; undefined once an area is known. */
     locate?: () => void;
     onBack: () => void;
     onContactSeller: (product: Product, intent?: 'offer' | 'ask', draft?: string) => void;
@@ -43,7 +43,10 @@ interface ProductDetailsProps {
 }
 
 const LONG_DESCRIPTION = 420;
-const overlay = 'grid h-11 w-11 place-items-center rounded-full bg-white text-gray-900 shadow-sm transition-colors hover:bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200';
+/** Buttons over the photo on phones. */
+const floating = 'h-11 rounded-full shadow-sm transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200';
+const round = `grid w-11 place-items-center ${floating}`;
+const white = 'bg-white text-gray-900 hover:bg-gray-100';
 
 const Fact: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
     <div className="flex gap-4 border-t border-gray-200 py-3 text-[15px] leading-[22px]">
@@ -139,11 +142,15 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
     const ships = product.deliveryType !== DeliveryType.Meetup && pesos;
     const online = (type: 'meetup' | 'shipping') => money(previewOrderAmounts(Number(product.price), type, 'online').total);
 
+    const away = own || sold ? '' : distanceOf(product);
     const buy = () => (user ? checkout.open() : onRequireLogin());
     const similar = () => navigate(searchPath({ q: headWord(product.title_es || product.title) ?? '' }));
 
     const actions = own ? (
-        <Link to={`/ventas?id=${product.id}`} className={buttonClass('primary', 'lg', 'flex-1')}>{c('Administrar', 'Manage', '管理这件')}</Link>
+        <>
+            {!sold && <Button size="lg" variant="secondary" className="flex-1" icon={<Share2 size={18} />} onClick={() => setSharing(true)}>{t('product.share')}</Button>}
+            <Link to={`/ventas?id=${product.id}`} className={buttonClass('primary', 'lg', 'flex-1')}>{c('Administrar', 'Manage', '管理这件')}</Link>
+        </>
     ) : sold ? (
         <Button size="lg" className="flex-1" onClick={similar}>{c('Buscar uno parecido', 'Find one like it', '找类似的')}</Button>
     ) : (
@@ -164,7 +171,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                 <div className="mb-4 hidden items-center justify-between md:flex">
                     <Button variant="ghost" size="sm" className="-ml-3" icon={<ArrowLeft size={18} />} onClick={onBack}>{t('detail.back')}</Button>
                     <div className="flex items-center gap-1">
-                        <IconButton aria-label={t('product.share')} onClick={() => setSharing(true)}><Share2 size={20} /></IconButton>
+                        <Button variant="ghost" size="sm" icon={<Share2 size={18} />} onClick={() => setSharing(true)}>{t('product.share')}</Button>
                         <IconButton aria-label={t('nav.favorites')} aria-pressed={saved} onClick={() => toggleFavorite(product)} className={saved ? '!bg-brand-700 !text-white' : ''}><Heart size={20} className={saved ? 'fill-current' : ''} /></IconButton>
                     </div>
                 </div>
@@ -173,13 +180,14 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                     <div className="min-w-0 md:sticky md:top-24">
                         <Gallery images={product.images} title={title} faded={sold}>
                             <div className="absolute inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] flex items-center justify-between md:hidden">
-                                <button type="button" className={overlay} onClick={onBack} aria-label={t('detail.back')}><ArrowLeft size={22} /></button>
+                                <button type="button" className={`${round} ${white}`} onClick={onBack} aria-label={t('detail.back')}><ArrowLeft size={22} /></button>
                                 <span className="flex gap-2">
-                                    <button type="button" className={overlay} onClick={() => setSharing(true)} aria-label={t('product.share')}><Share2 size={20} /></button>
-                                    <button type="button" className={saved ? overlay.replace('bg-white text-gray-900', 'bg-brand-700 text-white').replace('hover:bg-gray-100', 'hover:bg-brand-800') : overlay} onClick={() => toggleFavorite(product)} aria-pressed={saved} aria-label={t('nav.favorites')}><Heart size={20} className={saved ? 'fill-current' : ''} /></button>
+                                    <button type="button" className={`inline-flex items-center gap-1.5 px-4 text-sm font-bold ${floating} ${white}`} onClick={() => setSharing(true)}><Share2 size={18} aria-hidden="true" />{t('product.share')}</button>
+                                    <button type="button" className={`${round} ${saved ? 'bg-brand-700 text-white hover:bg-brand-800' : white}`} onClick={() => toggleFavorite(product)} aria-pressed={saved} aria-label={t('nav.favorites')}><Heart size={20} className={saved ? 'fill-current' : ''} /></button>
                                 </span>
                             </div>
                             {sold && <span className="absolute bottom-3 left-3 rounded-full bg-white px-4 py-2 text-sm font-bold">{t('product.sold')}</span>}
+                            {away && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[13px] font-bold text-gray-900"><MapPin size={14} aria-hidden="true" />{away}</span>}
                         </Gallery>
                     </div>
 
@@ -192,7 +200,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                             </p>
                             <h1 className="mt-1 break-words text-xl font-semibold leading-[26px] md:text-2xl md:leading-8">{title}</h1>
                             <p className="mt-1 text-sm text-gray-500">
-                                {[!own && isMeaningfulDistance(product.distance) ? (product.distance < 1 ? c('a menos de 1 km', 'less than 1 km away', '不到 1 公里') : t('detail.distance_away', { km: formatDistance(product.distance) })) : '', product.town || product.city || '', timeAgo(product.createdAt, language)].filter(Boolean).join(' · ')}
+                                {[!away ? '' : away.startsWith('<') ? c(`a menos de ${away.slice(2)}`, `less than ${away.slice(2)} away`, `不到 ${away.slice(2)}`) : t('detail.distance_away', { km: away }), product.town || product.city || '', timeAgo(product.createdAt, language)].filter(Boolean).join(' · ')}
                             </p>
                             {compareText && !sold && <AgentLine className="mt-3 !text-sm !leading-5">{compareText}</AgentLine>}
                         </div>
@@ -218,7 +226,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                             {(place || hasPoint) && (
                                 <Fact label={c('Zona', 'Area', '区域')}>
                                     {place || c('Zona aproximada', 'Approximate area', '大致区域')}
-                                    {locate && hasPoint && !own && !sold && <button type="button" onClick={locate} className="block min-h-11 text-left text-sm font-bold text-brand-700">{c('Elige tu zona para ver la distancia', 'Choose your area to see the distance', '选择区域，查看距离')}</button>}
+                                    {locate && hasPoint && !own && !sold && <button type="button" onClick={locate} className="block min-h-11 text-left text-sm font-bold text-brand-700">{away ? c('Medir desde mi ubicación', 'Measure from my location', '用我的位置算距离') : c('Ver qué tan lejos me queda', 'See how far it is from me', '看看离我多远')}</button>}
                                 </Fact>
                             )}
                             {!sold && (
@@ -248,6 +256,8 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                             </Link>
                             {!own && canRate && <Button size="sm" variant="secondary" onClick={() => setRating(true)}>{c('Calificar', 'Rate', '评价')}</Button>}
                         </section>
+
+                        {!own && !sold && <Button block variant="secondary" icon={<Share2 size={18} />} onClick={() => setSharing(true)}>{c('Compartir este artículo', 'Share this item', '分享这件商品')}</Button>}
 
                         {!own && <button type="button" className="min-h-11 text-sm font-medium text-gray-500 underline underline-offset-4 hover:text-gray-900" onClick={() => (user ? setReporting(true) : onRequireLogin())}>{t('detail.report')}</button>}
                     </div>

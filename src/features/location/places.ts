@@ -44,13 +44,16 @@ export const describePosition = async (lat: number, lng: number, fallbackName: s
     return { name, address, lat, lng, ...(area ? { area } : {}) };
 };
 
-/** Current device position as a place. Rejects with `unsupported` or `denied`. */
-export const currentPlace = (fallbackName: string): Promise<Place> =>
+/**
+ * Current device position as a place. Rejects with `unsupported` or `denied`.
+ * `precise`: for a meeting point. Distances are measured from a rough point, which any recent position gives.
+ */
+export const currentPlace = (fallbackName: string, precise = true): Promise<Place> =>
     new Promise((resolve, reject) => {
         if (!navigator.geolocation) { reject(new Error('unsupported')); return; }
         navigator.geolocation.getCurrentPosition(
             ({ coords }) => { describePosition(coords.latitude, coords.longitude, fallbackName).then(resolve); },
             () => reject(new Error('denied')),
-            { enableHighAccuracy: true, timeout: 10000 },
+            precise ? { enableHighAccuracy: true, timeout: 10_000 } : { timeout: 10_000, maximumAge: 10 * 60_000 },
         );
     });

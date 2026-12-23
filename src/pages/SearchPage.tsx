@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import type { Coordinates, Product } from '@/types';
+import type { Coordinates, MeasurePoint, Product } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
@@ -14,6 +14,7 @@ import { useProducts } from '@/features/products/useProducts';
 import { useProductFilters } from '@/features/products/useProductFilters';
 import { Feed, FeedSkeleton } from '@/features/products/components/Feed';
 import { SaveSearch } from '@/features/discovery/SaveSearch';
+import { MeasuredFrom } from '@/features/location/MeasuredFrom';
 import { SearchSentence } from '@/features/discovery/SearchSentence';
 import { BestPickCard, BestPickThinking } from '@/features/discovery/BestPickCard';
 import { bestPick } from '@/features/discovery/bestPick';
@@ -21,7 +22,12 @@ import { useNearThings, useSearchWords, useSmartPick } from '@/features/discover
 import { searchFromParams, searchPath, type Criteria } from '@/features/discovery/intent';
 
 interface SearchPageProps {
+    /** The chosen area: sorts and filters. */
     origin: Coordinates | null;
+    /** Where the distances shown are measured from; the city of the connection while no area is known. */
+    from: MeasurePoint | null;
+    rough?: { city: string | null };
+    onExact: () => Promise<void>;
     area: string | null;
     onPlace: () => void;
     favorites: Set<string>;
@@ -30,7 +36,7 @@ interface SearchPageProps {
 }
 
 /** /buscar: the request as a sentence, the result worth opening first, then the rest. */
-export const SearchPage: React.FC<SearchPageProps> = ({ origin, area, onPlace, favorites, onToggleFavorite, onAsk }) => {
+export const SearchPage: React.FC<SearchPageProps> = ({ origin, from, rough, onExact, area, onPlace, favorites, onToggleFavorite, onAsk }) => {
     const c = useCopy();
     const { t } = useLanguage();
     const { requireUser } = useAuth();
@@ -43,14 +49,14 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, area, onPlace, f
 
     const country = region === 'Global' ? undefined : region;
     const { words, ready } = useSearchWords(value.q);
-    const feed = useProducts(origin, { ...value, any: words, category, near: origin, country, enabled: ready });
-    const { filteredProducts: results } = useProductFilters(feed.products, origin);
+    const feed = useProducts(from, { ...value, any: words, category, near: origin, country, enabled: ready });
+    const { filteredProducts: results } = useProductFilters(feed.products);
 
     // Nothing like it: other kinds of things that could still help.
     const none = ready && !feed.isLoading && !feed.error && results.length === 0;
     const near = useNearThings(value.q, none);
-    const instead = useProducts(origin, { q: near[0], any: near.slice(1), near: origin, country, enabled: none && near.length > 0 });
-    const { filteredProducts: helpful } = useProductFilters(instead.products, origin);
+    const instead = useProducts(from, { q: near[0], any: near.slice(1), near: origin, country, enabled: none && near.length > 0 });
+    const { filteredProducts: helpful } = useProductFilters(instead.products);
 
     // The assistant reads the results; the plain rules take over when it cannot.
     const worthReading = !!value.q && value.sort !== 'price_desc' && results.length > (value.wish ? 0 : 1);
@@ -78,14 +84,16 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, area, onPlace, f
         ...(value.radius_km ? [{ label: c('Más lejos', 'Farther away', '范围大一点'), to: { ...value, radius_km: undefined } }] : []),
         ...(value.delivery ? [{ label: c('Con o sin envío', 'Any delivery', '不限交货方式'), to: { ...value, delivery: undefined } }] : []),
     ];
+    const measuring = !!rough && results.length > 0;
     const what = value.q ? `“${value.q}”` : c('nada así', 'anything like that', '这样的商品');
 
     return (
         <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pt-1 md:px-6 md:pt-8">
             <IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton>
             <SearchSentence value={value} category={category} onChange={set} area={area} onPlace={onPlace} />
+            {measuring && rough && <MeasuredFrom city={rough.city} onExact={onExact} className="mt-2" />}
 
-            <div className="mt-5 md:mt-8">
+            <div className={measuring ? 'mt-1.5 md:mt-3' : 'mt-5 md:mt-8'}>
                 {value.radius_km && !origin ? (
                     <EmptyState className="!pt-4" title={c('¿Desde dónde medimos?', 'Measure from where?', '从哪里开始算距离？')} action={<Button onClick={onPlace}>{c('Elegir mi zona', 'Choose my area', '选择我的区域')}</Button>} />
                 ) : feed.error ? (

@@ -105,13 +105,21 @@ const countryName = (code: string): string => {
     }
 };
 
-/** Country / city of the caller from Vercel's geo headers; null when they are missing (local dev). */
-export const geoFromHeaders = (req: Pick<Request, 'headers'>): { country: string; city: string; countryName: string } | null => {
+interface CoarseLocation { country: string; city: string; countryName: string; latitude?: number; longitude?: number }
+
+/** The point a connection maps to: the middle of a city at best, so two decimals are plenty. */
+const coarsePoint = (lat: unknown, lng: unknown): Pick<CoarseLocation, 'latitude' | 'longitude'> => {
+    const latitude = parseCoord(lat, -90, 90), longitude = parseCoord(lng, -180, 180);
+    return latitude === null || longitude === null || (latitude === 0 && longitude === 0) ? {} : { latitude: roundTo(latitude, 2), longitude: roundTo(longitude, 2) };
+};
+
+/** Country, city and rough point of the caller from Vercel's geo headers; null when they are missing (local dev). */
+export const geoFromHeaders = (req: Pick<Request, 'headers'>): CoarseLocation | null => {
     const country = header(req, 'x-vercel-ip-country').toUpperCase();
     if (!/^[A-Z]{2}$/.test(country)) return null;
     let city = header(req, 'x-vercel-ip-city');
     try { city = decodeURIComponent(city); } catch { /* keep as sent */ }
-    return { country, city: city || 'Unknown', countryName: countryName(country) };
+    return { country, city: city || 'Unknown', countryName: countryName(country), ...(city ? coarsePoint(header(req, 'x-vercel-ip-latitude'), header(req, 'x-vercel-ip-longitude')) : {}) };
 };
 
 // ---------- upstream ----------
@@ -208,6 +216,7 @@ export const ipLocationProxy = asyncHandler(async (req, res) => {
             country: data.country_code || MX_DEFAULT.country,
             city: data.city || 'Unknown',
             countryName: data.country_name || MX_DEFAULT.countryName,
+            ...(data.city ? coarsePoint(String(data.latitude), String(data.longitude)) : {}),
         });
     } catch (e: any) {
         console.error('IP Location Error:', e.message);

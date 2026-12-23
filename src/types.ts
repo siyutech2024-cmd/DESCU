@@ -4,6 +4,9 @@ export interface Coordinates {
   longitude: number;
 }
 
+/** Where a distance is measured from. `rough`: only the city the connection reports. */
+export interface MeasurePoint extends Coordinates { rough?: boolean }
+
 export interface User {
   id: string;
   name: string;
@@ -56,6 +59,8 @@ export interface Product {
   location_display_name?: string; // New: Formatted display "City · Town"
   createdAt: number;
   distance?: number;
+  /** Measured from the city of the connection, not from a chosen area. */
+  distanceIsRough?: boolean;
   isPromoted?: boolean; // New: Boosted status
   status?: 'active' | 'pending_review' | 'rejected' | 'sold' | 'inactive' | 'deleted';
   subcategory?: string; // New: Subcategory identifier (e.g., 'phones', 'cars')
