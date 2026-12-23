@@ -1,15 +1,19 @@
-"""Check plugins/descu against OpenAI's published limits and pack it for the plugin portal.
+"""Check plugins/descu against OpenAI's published limits, rehearse its cases on the live endpoint and pack it.
 
     python3 scripts/package-descu-plugin.py descu-plugin.zip
-    python3 scripts/package-descu-plugin.py --check          (only the checks)
+    python3 scripts/package-descu-plugin.py --check          (all the checks, writes nothing)
+    python3 scripts/package-descu-plugin.py --files          (only the files, no network)
 
-Limits: developers.openai.com/plugins/deploy/submission and /submission-errors, read on 2026-12-22.
+A ZIP is written only when everything passes: whatever the plugin declares has to work today, wholesale
+goods included. Limits: developers.openai.com/plugins/deploy/submission and /submission-errors, 2026-12-22.
 """
 import argparse
 import json
 import re
 import struct
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -18,8 +22,9 @@ PLUGIN = ROOT / "plugins" / "descu"
 CHALLENGE = ROOT / "public" / ".well-known" / "openai-apps-challenge"
 ENDPOINT = "https://descu.ai/api/chatgpt/mcp"
 SUPPORT = "siyutech2024@gmail.com"
-TOOLS = {"search_listings", "get_listing"}
-WHOLESALE_TOOLS = {"search_wholesale", "compare_wholesale", "suggest_assortment"}
+TOOLS = {"search_listings", "get_listing", "search_wholesale", "compare_wholesale", "suggest_assortment", "price_wholesale_list"}
+FILM = ROOT / "docs" / "chatgpt" / "film.json"
+MIN_WHOLESALE = 10
 CATEGORIES = {
     "Productivity", "Creativity", "Developer Tools", "Business & Operations", "Data & Analytics", "Communication",
     "Education & Research", "Security", "Finance", "Healthcare", "Travel", "Entertainment", "Other",
@@ -152,7 +157,7 @@ def check_skills(name):
         need(parts[2].strip(), f"skills/{folder.name}: empty")
 
 
-def check_words(files, wholesale):
+def check_words(files):
     for file in files:
         if file.suffix not in (".json", ".md"):
             continue
@@ -160,35 +165,99 @@ def check_words(files, wholesale):
         where = file.relative_to(PLUGIN)
         need(not re.search(r"sk-[A-Za-z0-9]{8}|whsec_|AIza[\w-]{20}|BEGIN [A-Z ]*PRIVATE KEY|service_role", body), f"{where}: looks like it holds a secret")
         need(not re.search(r"test_credentials|reviewer_instructions", body), f"{where}: credentials and reviewer notes belong in the portal")
-        if not wholesale:
-            need(not re.search(r"wholesale|mayoreo|批发", body, re.I), f"{where}: mentions wholesale, which is not available yet (--wholesale once it is)")
+        need(not re.search(r"wa\.me|\+?52[ -]?55[ -]?\d{4}|5545854886", body), f"{where}: no phone number or WhatsApp link; the list page has it")
+
+
+def ask(endpoint, method, params=None):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}).encode()
+    request = urllib.request.Request(endpoint, body, {"content-type": "application/json", "accept": "application/json, text/event-stream"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        answer = json.loads(response.read())
+    if "error" in answer:
+        raise ValueError(answer["error"]["message"])
+    return answer["result"]
+
+
+def rehearse(endpoint):
+    """What the five positive cases need, asked of the live endpoint."""
+    def call(name, **arguments):
+        result = ask(endpoint, "tools/call", {"name": name, "arguments": arguments})
+        if result.get("isError"):
+            need(False, f"{name} {arguments}: {result['content'][0]['text']}")
+            return None
+        return result["structuredContent"]
+
+    live = {t["name"] for t in ask(endpoint, "tools/list")["tools"]}
+    if live != TOOLS:
+        missing = sorted(TOOLS - live)
+        return need(False, f"live tools: {'missing ' + ', '.join(missing) if missing else 'also ' + ', '.join(sorted(live - TOOLS))}"
+                    + (". Wholesale tools appear once descu.ai/admin/mayoreo has products" if missing else ""))
+
+    stock = call("search_wholesale", limit=1)
+    if stock:
+        need(stock["total_matches"] >= MIN_WHOLESALE, f"wholesale: {stock['total_matches']} products in stock, at least {MIN_WHOLESALE} needed (descu.ai/admin/mayoreo)")
+    bags = call("search_listings", q="mochila", also_called=["backpack"], max_price=200)
+    if bags:
+        need(len(bags["results"]) >= 3 and all(p["price"] <= 200 for p in bags["results"]), "case 1: fewer than three backpacks up to 200 MXN; choose another product in plugin.json")
+    lamps = call("search_listings", q="lámpara solar")
+    if lamps:
+        need(len(lamps["results"]) >= 2, "case 2: fewer than two solar lamps on sale; choose another product in plugin.json")
+        for p in lamps["results"][:2]:
+            call("get_listing", id=p["id"])
+    first = call("suggest_assortment", shop_type="papeleria", budget_mxn=5000)
+    if first:
+        need(first["matched_shop"] and len(first["lines"]) >= 3, "case 3: fewer than three wholesale products for a stationery shop within 5,000 MXN")
+        need(first["total"] <= 5000, "case 3: the proposal is over budget")
+        items = [{"code": x["code"], "quantity": x["quantity"] * (2 if n == 0 else 1)} for n, x in enumerate(first["lines"])]
+        priced = items and call("price_wholesale_list", shop_type="papeleria", items=items)
+        if priced:
+            need(len(priced["lines"]) == len(items) and priced["total"] > first["total"] and priced["list_url"].startswith("https://descu.ai/mayoreo?"), "case 3: the changed list is not priced correctly")
+    gifts = call("search_wholesale", shop_type="regalos", max_unit_price=50)
+    if gifts:
+        need(len(gifts["results"]) >= 2, "case 4: fewer than two wholesale products for gift shops up to 50 MXN per piece")
+    paper = call("search_wholesale", category="papeleria")
+    if paper:
+        need(len(paper["results"]) >= 2, "case 5: fewer than two wholesale stationery products to compare")
+        if len(paper["results"]) >= 2:
+            call("compare_wholesale", codes=[p["code"] for p in paper["results"][:2]], quantity=100)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("destination", type=Path, nargs="?")
-    parser.add_argument("--check", action="store_true", help="only check, write nothing")
-    parser.add_argument("--wholesale", action="store_true", help="the wholesale tools are live and part of this version")
+    parser.add_argument("--check", action="store_true", help="all the checks, write nothing")
+    parser.add_argument("--files", action="store_true", help="check only the files, without network; write nothing")
+    parser.add_argument("--endpoint", default=ENDPOINT, help="rehearse on another server (only with --check)")
     args = parser.parse_args()
-    if not args.check and not args.destination:
-        parser.error("name the ZIP to write, or use --check")
+    write = not (args.check or args.files)
+    if write and not args.destination:
+        parser.error("name the ZIP to write, or use --check or --files")
+    if write and args.endpoint != ENDPOINT:
+        parser.error("a ZIP is only packed after a rehearsal on the live endpoint")
 
     files = [f for f in sorted(PLUGIN.rglob("*")) if f.is_file() and f.name != ".DS_Store"]
     manifest = json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
     server = json.loads((PLUGIN / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]
     need(list(server) == ["descu"] and server["descu"].get("url") == ENDPOINT, f".mcp.json: one server at {ENDPOINT}")
-    check_manifest(manifest, TOOLS | (WHOLESALE_TOOLS if args.wholesale else set()))
+    check_manifest(manifest, TOOLS)
     check_skills(manifest["name"])
-    check_words(files, args.wholesale)
+    check_words(files)
     need(not (PLUGIN / ".app.json").exists() and not (PLUGIN / "hooks").exists(), "apps and hooks are not accepted")
+    if not args.files:
+        shown = json.loads(FILM.read_text(encoding="utf-8"))["shows"]
+        need(shown == manifest["version"], f"film: public/plugin/walkthrough.mp4 shows version {shown}, not {manifest['version']} (docs/chatgpt/film.json)")
+        try:
+            rehearse(args.endpoint)
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            need(False, f"{args.endpoint}: {error}")
 
     if problems:
         print("\n".join(f"✗ {p}" for p in problems))
         return 1
-    print(f"✓ {manifest['name']} {manifest['version']}: {len(files)} files, all checks passed")
+    print(f"✓ {manifest['name']} {manifest['version']}: {len(files)} files, {'file checks' if args.files else 'all checks'} passed")
     token = CHALLENGE.read_text(encoding="utf-8") if CHALLENGE.is_file() else ""
     print("• domain token: " + ("not set yet (public/.well-known/openai-apps-challenge)" if not token or token.startswith("PENDING") else "set" if token == token.strip() else "set, but remove the line break or spaces around it"))
-    if not args.check:
+    if write:
         with ZipFile(args.destination, "w", ZIP_DEFLATED) as archive:
             for file in files:
                 entry = ZipInfo(str(file.relative_to(PLUGIN)), (2026, 1, 1, 0, 0, 0))

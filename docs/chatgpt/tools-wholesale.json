@@ -503,7 +503,7 @@
   {
     "name": "suggest_assortment",
     "title": "Suggest a wholesale assortment",
-    "description": "Propose a mixed first order for one kind of shop within a budget in MXN: up to 8 in-stock products at quantities that can be ordered, with line totals, sum and what is left. A calculation, not advice about what will sell. Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.",
+    "description": "Propose a mixed first order for one kind of shop within a budget in MXN: up to 8 in-stock products at quantities that can be ordered, with line totals, sum, what is left and a link that opens this list on descu.ai. A calculation, not advice about what will sell. Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -649,9 +649,12 @@
           ],
           "description": "When the budget reaches no minimum: the order that needs least money"
         },
-        "order_url": {
-          "type": "string",
-          "description": "Page on descu.ai with this proposal, where the shop can change it and ask for the order"
+        "list_url": {
+          "description": "Opens exactly these products and quantities on descu.ai, where the shop can change them and ask for the order",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -664,7 +667,173 @@
         "remaining",
         "shipping_included",
         "smallest_order",
-        "order_url"
+        "list_url"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
+    "name": "price_wholesale_list",
+    "title": "Price a wholesale list",
+    "description": "Price the DESCU wholesale products the shop has chosen and return a link that opens exactly this list on descu.ai. Use it whenever the shop picks, adds, removes or changes products, always with the complete list. Needs product codes. Nothing is stored. Shipping is not included. Read-only: it cannot reserve, order, pay or contact anybody.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "items": {
+          "minItems": 1,
+          "maxItems": 40,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{1,3}-\\d{1,8}$"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              }
+            },
+            "required": [
+              "code",
+              "quantity"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The complete list as it should be now, not only what changed"
+        },
+        "shop_type": {
+          "description": "Kind of shop, when known",
+          "type": "string",
+          "enum": [
+            "abarrotes",
+            "papeleria",
+            "celulares",
+            "belleza",
+            "regalos",
+            "ferreteria",
+            "ropa",
+            "mercado"
+          ]
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "const": "MXN"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "unit_price": {
+                "type": "number",
+                "minimum": 0
+              },
+              "line_total": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "code",
+              "title",
+              "url",
+              "quantity",
+              "unit_price",
+              "line_total"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "total": {
+          "type": "number",
+          "minimum": 0
+        },
+        "raised": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "asked": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "code",
+              "asked",
+              "quantity"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Quantities raised to the minimum or step of the product"
+        },
+        "not_available": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Codes that are unknown or out of stock and were left out"
+        },
+        "shipping_included": {
+          "type": "boolean",
+          "const": false
+        },
+        "list_url": {
+          "type": "string",
+          "description": "Opens exactly this list on descu.ai, where the shop can change it and ask for the order"
+        }
+      },
+      "required": [
+        "currency",
+        "lines",
+        "total",
+        "raised",
+        "not_available",
+        "shipping_included",
+        "list_url"
       ],
       "additionalProperties": false
     },

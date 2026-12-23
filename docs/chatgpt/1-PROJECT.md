@@ -12,6 +12,7 @@
 | 搜索 | https://descu.ai/buscar?q=mochila （可加 `min`、`max`、`d=shipping` 或 `d=meetup`、`sort`） |
 | 商品页 | https://descu.ai/product/{id} |
 | 批发页 | https://descu.ai/mayoreo （可加 `tienda`、`monto`，或 `producto=M-0001`） |
+| 批发清单 | https://descu.ai/mayoreo?tienda=papeleria&lista=M-0003.40_M-0007.36 （商品编号.件数，用 `_` 连接；整份清单就在链接里） |
 | 运作说明 | https://descu.ai/como-funciona |
 | 网站隐私政策 | https://descu.ai/privacy-policy |
 | 插件隐私、条款、客服 | https://descu.ai/plugin/privacy.html 、https://descu.ai/plugin/terms.html 、https://descu.ai/plugin/support.html |
@@ -48,9 +49,12 @@
 - 付费推广；实名认证；收款账户
 
 **批发 Mayoreo**
-- 页面已上线：选店铺类型、城市、预算，自动配货，用 WhatsApp 发送订单
+- 选店铺类型、城市、预算，自动配货，也可以自己挑商品、改数量
+- 选好的清单有自己的链接：不用登录，任何手机打开都是同一份，改动后链接跟着变
+- “用 WhatsApp 下单”会带上商品明细、总价和清单链接，发给销售；在 WhatsApp 里分享链接会显示商品数、总价和图片
+- 清单里的商品没有了，页面会说明少了几种
 - 后台可以上架批发商品
-- **目前商品为 0，所以没有写进 ChatGPT 的介绍**
+- **目前商品为 0 件**
 
 **账号和后台**
 - Google 登录、站内通知、自助删除账号
@@ -66,7 +70,12 @@
 | 比较几件商品，包括卖家的描述 | 给卖家或客户发消息 |
 | 在预算内给出搭配建议 | 预订、下单、付款 |
 | 用 descu.ai 商品链接查当前价格和是否在售 | 提供卖家电话、地址等联系方式 |
+| 搜索和比较批发商品，含起订量和阶梯价（1） | 承诺库存、运费、到货时间 |
+| 按店铺类型和预算给出首批进货建议（1） | 给出销售电话或 WhatsApp 链接 |
+| 把选好的批发商品变成一份清单链接（1） | |
 
-比较和建议由 ChatGPT 根据两个只读工具的结果完成，做法写在 skill 里。
+（1）后台有批发商品以后才会出现。
+
+二手商品的比较和建议由 ChatGPT 根据只读工具的结果完成；批发的报价和配货由接口计算，和网页用同一段代码。做法写在两个 skill 里。
 
 2026-12-22 在售 830 件，其中 516 件可以在 ChatGPT 里找到：墨西哥城 141 件、Tlalnepantla 373 件、Buenavista 2 件；当面交付 498 件、邮寄 18 件。

@@ -24,14 +24,14 @@
 | `2026-09-04_week1.sql` | 表 `stripe_events`、`blocks`；`reports.description`；函数 `conversation_last_messages` |
 | `2026-09-03_security_hardening.sql` | 权限和 RLS 加固；触发器 `products_guard_seller_updates` |
 
-以上对象在 2026-12-22 都已确认存在于生产库。ChatGPT 插件 1.1.0 **没有新增任何表、字段或函数**。
+以上对象在 2026-12-22 都已确认存在于生产库。ChatGPT 插件 1.1.0 和 1.2.0 **都没有新增任何表、字段或函数**，批发清单写在链接里，不存数据库。
 
 ## ChatGPT 接口用到的表
 
 | 工具 | 读什么 | 不会返回 |
 | --- | --- | --- |
 | `search_listings`、`get_listing` | `products`，经 `search_any`、`search_products` 或按 id | 卖家姓名、头像、邮箱、id，精确坐标，审核备注，图片地址 |
-| `search_wholesale`、`compare_wholesale`、`suggest_assortment`（默认关闭） | `wholesale_products` 的公开字段 | `floor_price`（底价）、`note_zh`（内部备注）、`created_by` |
+| `search_wholesale`、`compare_wholesale`、`suggest_assortment`、`price_wholesale_list`（有批发商品时出现） | `wholesale_products` 的公开字段 | `floor_price`（底价）、`note_zh`（内部备注）、`created_by` |
 
 所有工具只读，不写任何表。
 
@@ -126,6 +126,8 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 ## 聊天和报价
 
 **`conversations`**：id uuid、product_id text、user1_id text、user2_id text、last_message_time、created_at、updated_at、deleted_at、deleted_by text[]
+
+> 这三个 id 是文本。早期测试留下的行里有 `mock-270`、`user-5` 这样的假编号。把它们直接放进 `.in('id', …)`，整个查询会报错，所以一律先经过 `api/_lib/lib/uuid.ts` 的 `uuidsOf`。旧数据不删。
 
 **`messages`**：id uuid、conversation_id uuid、sender_id text、text text、content text、message_type varchar、is_read bool、is_pinned bool、pinned_until、timestamp、created_at、deleted_at
 

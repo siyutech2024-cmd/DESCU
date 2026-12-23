@@ -1,6 +1,6 @@
 # ChatGPT 接口说明（MCP）
 
-`POST https://descu.ai/api/chatgpt/mcp`，版本 1.1.0。代码：`api/_lib/routes/agents.ts`、`api/_lib/domain/pluginCatalog.ts`、`pluginGoods.ts`。
+`POST https://descu.ai/api/chatgpt/mcp`，版本 1.2.0。代码：`api/_lib/routes/agents.ts`、`api/_lib/domain/pluginCatalog.ts`、`pluginGoods.ts`、`api/_lib/services/wholesaleTools.ts`。
 
 ## 连接方式和权限
 
@@ -124,15 +124,15 @@
 
 2026-12-22 用线上接口逐件核对：830 件在售商品中展示 516 件，返回的描述里没有发现联系方式。
 
-## 批发三个工具：已写好，默认关闭
+## 批发四个工具：有商品就出现
 
-**评估结论：现在不能写进介绍。** 批发页面、阶梯价和配货逻辑已经上线，但批发商品是 0 件。工具已经写好并通过测试，两个条件都满足才会出现在工具列表里：
+后台 `/admin/mayoreo` 有“展示中”的批发商品时，`tools/list` 会自动多出这四个；一件都没有时，接口里看不到它们。**2026-12-22 批发商品是 0 件，所以线上现在是两个工具。**
+环境变量 `MCP_WHOLESALE=off` 可以在不动商品和网页的情况下收起它们。
 
-1. Vercel 环境变量 `MCP_WHOLESALE=on`
-2. 有货的批发商品不少于 10 件
+完整定义见 [tools-wholesale.json](tools-wholesale.json)，代码在 `api/_lib/services/wholesaleTools.ts`。
+报价和配货与网页用的是同一段代码（`api/_lib/domain/wholesaleOrder.ts`），两边结果一致。权限与前两个工具相同：无需登录，只读；不返回底价、内部备注、销售电话。
 
-开关没开时，这三个名字对外等同不存在，调用返回 `-32602 Unknown tool`。完整定义见 [tools-wholesale.json](tools-wholesale.json)，代码在 `api/_lib/services/wholesaleTools.ts`。
-配货与网页用的是同一段代码（`api/_lib/domain/wholesaleOrder.ts`），两边结果一致。权限与前两个工具相同：无需登录，只读；不返回底价、内部备注、销售电话。
+**清单链接。** `https://descu.ai/mayoreo?tienda=papeleria&lista=M-0003.40_M-0007.36`：商品编号.件数，用 `_` 连接，最多 40 种。整份清单就写在链接里，不存数据库，也不需要账号。客户打开后可以修改，再用 WhatsApp 发给销售，消息里带明细、总价和同一个链接。
 
 下面的示例来自本地测试服务器，**商品是虚构的**。
 
@@ -243,50 +243,63 @@
   "remaining": 236,
   "shipping_included": false,
   "smallest_order": null,
-  "order_url": "https://descu.ai/mayoreo?tienda=papeleria&monto=1500"
+  "list_url": "https://descu.ai/mayoreo?tienda=papeleria&lista=M-0003.20_M-0007.12_M-0009.12_M-0012.50"
 }
 ```
 
-预算不够任何起订量时，`lines` 为空，`smallest_order` 给出最少要花多少。没有标注适合这类店的商品时，`matched_shop` 为 `false`。
+预算不够任何起订量时，`lines` 为空，`list_url` 为 `null`，`smallest_order` 给出最少要花多少。没有标注适合这类店的商品时，`matched_shop` 为 `false`。
 
-### 启用前要先解决的问题
+### `price_wholesale_list` 给选好的清单报价并生成链接
 
-OpenAI 要求购买在开发者自己的域名上完成（plugin-guidelines 5.3）。现在批发是用 WhatsApp 下单、转账付款，官方文档没有说明这样是否允许。启用前二选一：
+客户挑选、增减商品时用，每次都传完整清单。参数：`items` 1 到 40 项，每项 `code` 和 `quantity`；`shop_type` 可选。
 
-- 先在 descu.ai 上做一个订单提交页，或者
-- 先向 OpenAI 确认
+```json
+{ "name": "price_wholesale_list", "arguments": {"shop_type": "papeleria", "items": [
+  {"code": "M-0003", "quantity": 40}, {"code": "M-0007", "quantity": 30}, {"code": "M-0006", "quantity": 10}
+]} }
+```
 
-### 启用步骤（第一版发布之后）
+```json
+{
+  "currency": "MXN",
+  "lines": [
+    { "code": "M-0003", "title": "Cable USB tipo C de 1 m", "url": "https://descu.ai/mayoreo?producto=M-0003", "quantity": 40, "unit_price": 14, "line_total": 560 },
+    { "code": "M-0007", "title": "Estuche para lápices", "url": "https://descu.ai/mayoreo?producto=M-0007", "quantity": 36, "unit_price": 24, "line_total": 864 }
+  ],
+  "total": 1424,
+  "raised": [{ "code": "M-0007", "asked": 30, "quantity": 36 }],
+  "not_available": ["M-0006"],
+  "shipping_included": false,
+  "list_url": "https://descu.ai/mayoreo?tienda=papeleria&lista=M-0003.40_M-0007.36"
+}
+```
 
-1. 后台上架至少 10 件有货的批发商品，网页上确认价格和起订量正确。
-2. 在 Vercel 加 `MCP_WHOLESALE=on`，重新部署。`tools/list` 应变成 5 个工具。
-3. OpenAI 每天自动扫描接口，新工具通过检查后才可用。
-4. 介绍、skill、案例加上批发内容，`version` 加一，用 `--wholesale` 参数打包，重新送审。隐私页同时补一句：批发搜索会用到店铺类型、数量和预算。
+`raised` 是被调到可订数量的商品，`not_available` 是编号不存在或缺货的商品。没有一件能订时返回 `isError: true`。
 
 ## 测试结果
 
-**自动测试：** 58 组 501 项全部通过，其中插件接口 37 项、批发工具 27 项。运行 `npm test`。
+**自动测试：** 运行 `npm test`。插件接口在 `pluginCatalog.test.ts`，批发工具在 `wholesaleTools.test.ts`，清单链接的预览在 `seo.prerender.test.ts`。
 
-**线上实测**（2026-12-22，提交 `0920f78`，从浏览器直接请求线上接口）：
+**二手部分线上实测**（2026-12-22，提交 `0920f78`，从浏览器直接请求线上接口；1.2.0 没有改动这两个工具）：
 
 | 项目 | 结果 | 用时 |
 | --- | --- | --- |
-| `initialize`、`tools/list` | 1.1.0；两个工具，都有输出结构 | |
+| `initialize`、`tools/list` | 两个工具，都有输出结构 | |
 | 案例 1：200 比索以内的背包 | 5 件，100 到 150 比索 | 630 ms |
-| 案例 2：Dobble 商品链接 | 135 比索，Tlalnepantla，当面交付 | 624 ms |
-| 案例 3：太阳能灯按价格比较 | 90、120、150、245 比索；逐件读取描述 | 501 ms，每件 268 到 612 ms |
-| 案例 4：离墨西哥城中心最近的三盏灯，30 公里内 | 0、15、15 公里 | 421 ms |
-| 案例 5：250 比索的背包、笔袋、马克笔 | 三次搜索；100 + 55 + 50 = 205 比索 | 337 到 413 ms |
+| 用商品链接查 Dobble 卡牌 | 135 比索，Tlalnepantla，当面交付 | 624 ms |
+| 案例 2：太阳能灯按价格比较 | 90、120、150、245 比索；逐件读取描述 | 501 ms，每件 268 到 612 ms |
+| 离墨西哥城中心最近的三盏灯，30 公里内 | 0、15、15 公里 | 421 ms |
+| 250 比索的背包、笔袋、马克笔 | 三次搜索；100 + 55 + 50 = 205 比索 | 337 到 413 ms |
 | 10 比索以内的 Dobble | 0 件 | 601 ms |
 | 耳机、自行车、鼠标、锅具、英文 backpack | 4、5、4、5、5 件 | 524 到 807 ms |
 | 不允许展示的商品（刀具、成人用品）：按词搜索，按编号打开 | 0 件；提示不可用 | 343 到 372 ms |
 | 搜索词里写电话、不支持的参数、只给半径不给城市 | 都拒绝，并说明原因 | 154 到 224 ms |
-| 不存在的工具 `buy`，未开启的 `search_wholesale` | `-32602 Unknown tool` | |
+| 不存在的工具 `buy` | `-32602 Unknown tool` | |
 | `GET`、`DELETE`、批量消息、通知 | 405、405、400、202 | |
 | 从其他网站（example.com）跨域连接 | 成功 | |
 | 逐件打开全部 830 件 | 516 件展示，314 件不展示，0 次失败 | |
 
-**批发工具**只在本地用 12 件虚构商品测试：报价数量、阶梯价、比较、配货与网页一致、预算不足、缺货不出现、内部字段不泄露，都通过。线上没有批发商品，所以没有线上测试。
+**批发部分**只在本地用 12 件虚构商品测试，都通过：报价数量、阶梯价、比较、配货与网页一致、清单链接在另一台手机打开是同一份、改数量后链接跟着变、缺货和写错的编号会说明、预算不足、内部字段不泄露。线上还没有批发商品，**上架以后要用 `package-descu-plugin.py --check` 在线上再跑一遍**。
 
 自己再测一遍：
 

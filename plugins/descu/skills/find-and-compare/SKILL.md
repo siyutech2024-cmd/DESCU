@@ -5,10 +5,12 @@ description: Find, compare and choose goods for sale in Mexico on DESCU (descu.a
 
 # Find and compare on DESCU
 
-DESCU is a marketplace where people in Mexico sell second-hand and new goods. Two read-only tools are available:
+DESCU is a marketplace where people in Mexico sell second-hand and new goods. Two read-only tools are for this:
 
 - `search_listings` finds goods for sale.
 - `get_listing` opens one of them by its ID and adds the seller's description.
+
+For goods in quantity for a shop, use the `stock-a-shop` skill instead.
 
 ## Search
 
