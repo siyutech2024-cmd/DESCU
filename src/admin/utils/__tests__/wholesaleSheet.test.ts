@@ -34,6 +34,13 @@ test('what has to be decided first comes in hidden, and unusable lines are named
     expect(refused).toEqual([{ ref: 'WH-07-123', why: '编号重复' }, { ref: 'WH-07-2', why: '没有西语名称' }, { ref: 'WH-07-3', why: '起订数不是整数' }, { ref: 'WH-07-4', why: '没有卖价' }, { ref: '第 7 行', why: '没有编号' }]);
     expect(() => readSheet('仓库编号,数量\nWH-07,3')).toThrow('上架西语名');
 });
+test('a picture is a file next to the table or an address', () => {
+    const without = HEAD.replace('图片文件名', '图片网址');
+    expect(without).not.toBe(HEAD);
+    expect([isSheet(without), isSheet(HEAD.replace('图片文件名', 'x'))]).toEqual([true, false]);
+    expect(readSheet([without, line({ 图片文件名: 'https://x.mx/1.jpg' })].join('\n')).rows[0].product.images).toEqual(['https://x.mx/1.jpg']);
+    expect(() => readSheet(HEAD.replace('图片文件名', 'x'))).toThrow('图片文件名');
+});
 test('all warehouses at the same pace', () => {
     const of = (house: string, n: number) => Array.from({ length: n }, (_, i) => ({ house, picture: '', product: { ref: `${house}-${i}` } as never }));
     const order = mixed([...of('A', 6), ...of('B', 3), ...of('C', 1)]).map(r => (r.product as { ref: string }).ref);

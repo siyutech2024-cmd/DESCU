@@ -12,7 +12,7 @@ export const isInApp = (url: string): boolean => APP.test(url);
 
 const LARGE = 1200, SMALL = 400, FOREVER = '31536000', HEAVY = 8 * 1024 * 1024, TRIES = 4;
 /** Pictures at a time. */
-const AT_ONCE = 10;
+const AT_ONCE = 6;
 const pause = (turn: number) => new Promise(on => setTimeout(on, 300 * 2 ** turn + Math.random() * 200));
 /** Nothing changes by asking again. */
 const final = (message: string) => Object.assign(new Error(message), { gone: true });

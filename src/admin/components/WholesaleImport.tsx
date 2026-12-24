@@ -9,12 +9,12 @@ import { patiently } from '@/lib/patiently';
 import { storeImported } from '@/services/smallPicture';
 import { unzip } from '../utils/unzip';
 import { canOpenFolders, listedFolder, openFolder, type FolderSource } from '../utils/folderSource';
-import { inParallel, joinFiles, readImport, type ImportFile } from '../utils/wholesaleImport';
+import { atPace, inParallel, joinFiles, readImport, type ImportFile } from '../utils/wholesaleImport';
 import { isSheet, mixed, readSheet, storedName, type SheetRow } from '../utils/wholesaleSheet';
 
 /** Products saved in one request, how many such pieces are on the way at once, and pictures at a time in each. */
 const PIECE = 60, PIECES = 4, PICTURES = 5;
-/** Pieces at once when the server fetches the pictures itself: nothing goes over the line here. */
+/** At most so many pieces at once when the server fetches the pictures itself: nothing goes over the line here. */
 const FETCHED = 6;
 /** Numbers asked about in one request. */
 const ASK = 2000;
@@ -173,7 +173,7 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
             return [url];
         };
         const parts = Array.from({ length: Math.ceil(rows.length / PIECE) }, (_, i) => rows.slice(i * PIECE, (i + 1) * PIECE));
-        await inParallel(parts, chosen.fetched ? FETCHED : PIECES, async part => {
+        await atPace(parts, chosen.fetched ? FETCHED : PIECES, async part => {
             const ready: ImportProduct[] = [], of = new Map<string, SheetRow>();
             await inParallel(part, PICTURES, async row => {
                 try {

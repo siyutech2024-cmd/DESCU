@@ -1,6 +1,6 @@
 import { deflateRawSync } from 'node:zlib';
 import { unzip } from '../unzip';
-import { inParallel, joinFiles, readImport } from '../wholesaleImport';
+import { atPace, inParallel, joinFiles, readImport } from '../wholesaleImport';
 import { WholesaleInputSchema } from '../../../../api/_lib/domain/wholesale';
 
 const row = (id: string, form: object = {}) => ({ local_id: id, image_file: `图片/候选/${id}.jpg`, form: { title_es: `Bolsa ${id}`, tiers: [{ min: 12, price: 9 }], step: 12, category: 'papeleria', shops: ['regalos', 'x'], images: [], note_zh: `WH-11 | ${id} | 货号`, ...form } });
@@ -60,4 +60,29 @@ test('opens a zip with stored and compressed files, and leaves out what is neith
     expect(out.map(f => [f.name, f.type, f.size])).toEqual([['数据.json', 'application/json', 7], ['x.jpg', 'image/jpeg', 3]]);
     expect(await out[0].text()).toBe('{"a":1}');
     await expect(unzip(new Blob(['nada']))).rejects.toThrow('打不开');
+});
+
+describe('an import leaves room for customers', () => {
+    /** Work that takes so long, and how much of it was going on at the same time. */
+    const watch = (takes: (n: number) => number) => { const seen: number[] = []; let busy = 0; return { seen, most: () => Math.max(...seen), work: async (n: number) => { seen.push(++busy); await new Promise(r => setTimeout(r, takes(n))); busy--; } }; };
+    const list = (n: number) => Array.from({ length: n }, (_, i) => i);
+    test('quick: more and more at once, never more than allowed', async () => {
+        const w = watch(() => 2);
+        await atPace(list(60), 6, w.work, undefined, { quick: 1000, slow: 2000 });
+        expect([w.seen.length, w.seen[0], w.most()]).toEqual([60, 1, 6]);
+    });
+    test('slow: one at a time in the end, and everything is done', async () => {
+        const w = watch(() => 12);
+        await atPace(list(14), 6, w.work, undefined, { quick: 1, slow: 5 });
+        expect(w.seen).toHaveLength(14);
+        expect(w.most()).toBe(3);
+        expect(w.seen.slice(-6)).toEqual([1, 1, 1, 1, 1, 1]);
+    });
+    test('stops handing out work, ends with an empty list, and passes an error on', async () => {
+        const w = watch(() => 2);
+        await atPace(list(50), 4, w.work, () => w.seen.length >= 7, { quick: 1000, slow: 2000 });
+        expect(w.seen).toHaveLength(7);
+        await expect(atPace([], 4, w.work)).resolves.toBeUndefined();
+        await expect(atPace([1], 4, async () => { throw new Error('no'); })).rejects.toThrow('no');
+    });
 });

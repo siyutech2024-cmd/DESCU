@@ -3,7 +3,7 @@ import { supabase } from '../db/supabase.js';
 import { normalizeCategory } from '../domain/categories.js';
 import { ALL_MEXICO_SLUG } from '../seo/cities.js';
 import { BASE_URL, WHOLESALE_PATH, landingPath, wholesaleCategoryPath, wholesalePath } from '../seo/site.js';
-import { allRows, changedSince, orNothing, readNew } from './wholesaleCatalogue.js';
+import { allRows, changedSince, countLater, orNothing, readNew } from './wholesaleCatalogue.js';
 
 /**
  * New goods are announced by themselves. IndexNow tells Bing (which ChatGPT search and Copilot build on), Yandex and
@@ -60,6 +60,7 @@ export const announceChanged = async (minutes: number): Promise<number> => {
     const listing = 'id, category';
     // Goods somebody added without the app are read first, so that they are found at all.
     await orNothing(readNew({ now: true }), 0);
+    countLater();
     const [live, gone, goods] = await Promise.all([
         allRows<{ id: string; category: string }>((a, b) => supabase.from('products').select(listing).eq('status', 'active').is('deleted_at', null).gt('listed_at', since).order('id').range(a, b)),
         allRows<{ id: string; category: string }>((a, b) => supabase.from('products').select(listing).in('status', ['sold', 'inactive', 'deleted']).gt('updated_at', since).order('id').range(a, b)),

@@ -88,3 +88,26 @@ export const inParallel = async <T>(list: T[], at_once: number, work: (item: T) 
         while (next < list.length && !stopped()) await work(list[next++]);
     }));
 };
+
+/**
+ * The same, but customers come first, who are served by the same database: how many are on the way at once follows how fast
+ * they get through. It begins with three; quick ones make room for one more up to `most`, slow ones for half as many.
+ */
+export const atPace = <T>(list: T[], most: number, work: (item: T) => Promise<void>, stopped: () => boolean = () => false, { quick = 10_000, slow = 20_000 } = {}): Promise<void> => new Promise((done, failed) => {
+    let next = 0, busy = 0, room = Math.min(3, most), slower = 0;
+    const go = () => {
+        while (busy < Math.floor(room) && next < list.length && !stopped()) {
+            const since = Date.now();
+            busy++;
+            work(list[next++]).then(() => {
+                const now = Date.now(), took = now - since;
+                // Those that were already on their way when it went slower say nothing new.
+                if (took >= slow) { if (since >= slower) { room = Math.max(1, room / 2); slower = now; } } else if (took <= quick) room = Math.min(most, room + 1 / room);
+                busy--;
+                go();
+            }, failed);
+        }
+        if (busy === 0) done();
+    };
+    go();
+});

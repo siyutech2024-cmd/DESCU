@@ -40,9 +40,10 @@ export const parseCsv = (text: string): string[][] => {
 /** Column names of the table, the one that counts first (wholesaleColumns.json). */
 const COLUMNS: Record<keyof typeof columns, string[]> = columns;
 type Column = keyof typeof columns;
-const NEEDED: Column[] = ['title_es', 'house', 'min', 'price', 'picture'];
+/** Without these there is no product. A picture is a file next to the table or an address: one of the two will do. */
+const NEEDED: Column[][] = [['title_es'], ['house'], ['min'], ['price'], ['picture', 'address']];
 
-export const isSheet = (firstLine: string): boolean => { const [head = []] = parseCsv(firstLine); return NEEDED.every(c => COLUMNS[c].some(name => head.includes(name))); };
+export const isSheet = (firstLine: string): boolean => { const [head = []] = parseCsv(firstLine); return NEEDED.every(any => any.some(c => COLUMNS[c].some(name => head.includes(name)))); };
 
 const number = (s: string) => { const n = Number(s.replace(/,/g, '')); return s !== '' && Number.isFinite(n) ? n : null; };
 const whole = (s: string) => { const n = number(s); return n !== null && Number.isInteger(n) && n > 0 ? n : null; };
@@ -50,8 +51,8 @@ const whole = (s: string) => { const n = number(s); return n !== null && Number.
 export const readSheet = (text: string): SheetFile => {
     const [head = [], ...lines] = parseCsv(text), at = {} as Record<Column, number[]>;
     for (const c of Object.keys(COLUMNS) as Column[]) at[c] = COLUMNS[c].map(name => head.indexOf(name)).filter(i => i >= 0);
-    const absent = NEEDED.filter(c => at[c].length === 0);
-    if (absent.length > 0) throw new Error(`表里缺少这些列：${absent.map(c => COLUMNS[c][0]).join('、')}`);
+    const absent = NEEDED.filter(any => any.every(c => at[c].length === 0));
+    if (absent.length > 0) throw new Error(`表里缺少这些列：${absent.map(([c]) => COLUMNS[c][0]).join('、')}`);
     const rows: SheetRow[] = [], refused: SheetFile['refused'] = [], seen = new Set<string>();
     lines.forEach((line, i) => {
         // The column that counts first may be empty in a line; then the next one says it.

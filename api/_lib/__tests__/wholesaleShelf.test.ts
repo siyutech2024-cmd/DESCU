@@ -103,6 +103,29 @@ describe('the shelf', () => {
         expect(await lookAt()).toMatchObject({ category: 'regalos', group: 'bolsas-de-regalo' });
         expect([isSlug('regalos'), isSlug('globos'), isSlug('nada')]).toEqual([true, true, false]);
     });
+    it('is counted again after an answer: nobody waits for it, and nothing is counted twice in a row', async () => {
+        const designs = async () => (await lookAt()).designs, later = async () => (await sql('select public.wholesale_catch_up() as r'))[0].r;
+        expect(await designs()).toBe(8);
+        await sql(`update public.wholesale_products set status = 'hidden' where code = 'M-0007'`);
+        await sql(`update public.wholesale_state set counted_at = now() - interval '5 minutes'`);
+        expect(await designs()).toBe(8); // the numbers there were
+        expect(await later()).toBe(true);
+        expect(await designs()).toBe(7);
+        expect(await later()).toBe(false); // just done
+        // A count that takes long has more time until the next one.
+        await sql(`update public.wholesale_products set status = 'hidden' where code = 'M-0008'`);
+        await sql(`update public.wholesale_state set counted_at = now() - interval '1 minute', took = interval '20 seconds'`);
+        expect(await later()).toBe(false);
+        await sql(`update public.wholesale_state set counted_at = now() - interval '4 minutes'`);
+        expect(await later()).toBe(true);
+        expect(await designs()).toBe(6);
+        // Nothing a customer sees changed since, so there is nothing to count. That counting puts another size in front does not count.
+        await sql(`update public.wholesale_products set updated_at = now() - interval '2 hours', lead = not lead`);
+        await sql(`update public.wholesale_state set counted_at = now() - interval '1 hour'`);
+        expect(await later()).toBe(false);
+        await sql(`update public.wholesale_products set depot = '7' where code = 'M-0010'`);
+        expect(await later()).toBe(true);
+    });
     it('cheapest first, one screen at a time, every design once', async () => {
         seed(() => Array.from({ length: 60 }, (_, i) => make(`Globo ${i}`, 60 - i)));
         const pages = await Promise.all([1, 2, 3].map(page => lookAt({ cheap: true, page })));

@@ -13,6 +13,7 @@
 
 | 脚本 | 新增内容 |
 | --- | --- |
+| `2026-12-24_wholesale_count_later.sql` | 每个小类有多少款，改成网页先答完、再由服务器去数（函数 `wholesale_catch_up`），顾客和导入都不用等它；`wholesale_state` 加一列 `took`（上次数了多久）；触发器 `wholesale_touched` 不再被数数本身触发。在 `wholesale_scale.sql` 之后执行，商品一个字没有改写 |
 | `2026-12-24_wholesale_scale.sql` | 批发目录改在数据库里搜索、计数、排序、分页，十万款以上也一样快。`wholesale_products` 加 23 列；表 `wholesale_counts`、`wholesale_state`；扩展 `pg_trgm`；`wholesale_` 开头的函数和两个触发器；商品编号过了 M-9999 接着往下排。旧商品一个字没有改写 |
 | `2026-12-24_wholesale_orders_loop.sql` | 批发订单从收款到售后：`wholesale_orders` 加 12 列；表 `wholesale_partners`（分销商）、`wholesale_payouts`（佣金结算）；函数 `wholesale_pay_partner`。旧订单没有改写 |
 | `2026-12-23_wholesale_groups.sql` | `wholesale_products.grp`、`depot`、`ref` 和两个索引；旧数据没有改写 |
@@ -106,7 +107,7 @@
 | lead | bool | 同一款几个尺寸里代表它出现在列表里的那个（有货的里面最便宜的） |
 | price, least, code_no, design_key, house, mark | 自动计算 | 数据库按其他列算出来的，不能写。`house` 是仓库号、`mark` 是供应商编号：最早的 476 款只在内部备注里写了 `WH-11`、`DS-MX-…`，靠这两列一样能认出来，不用改写旧数据 |
 
-**`wholesale_counts`、`wholesale_state`** 每个小类、每个仓库有多少款（**12-24 新增**）：商品有变化后 30 秒内由 `wholesale_recount` 重新数，列表页和分类数字直接读它
+**`wholesale_counts`、`wholesale_state`** 每个小类、每个仓库有多少款（**12-24 新增**）：商品有变化后，下一个人看过网页或后台，服务器就在后面重新数一遍（`wholesale_catch_up`，最快 30 秒一次；数得久就隔得更久），列表页和分类数字直接读它
 
 > 后台、网站、站点地图、商品源、ChatGPT 接口都只调用 `wholesale_` 开头的函数，不再把整个目录读进内存。这些函数只有服务端密钥能调用。十万款时表和索引约 160 MB，搜索中位数约 15 毫秒
 

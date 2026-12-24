@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions';
 import { supabase } from '../db/supabase.js';
 import { ALL_CATEGORIES, categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { indexOf, soughtBy } from '../domain/wholesaleIndex.js';
@@ -41,6 +42,20 @@ const call = async <T>(name: string, args: Record<string, unknown> = {}): Promis
     const { data, error } = await supabase.rpc(name, args);
     if (error) throw error;
     return data as T;
+};
+
+/** How long a server leaves it at the numbers there are. */
+const COUNTED_FOR = 30_000;
+let countedUntil = 0;
+/**
+ * After a change the database counts again what every group holds. With a hundred thousand products that takes seconds, so this
+ * is called once the answer has gone out, and nobody waits for it. Whether there is anything to count the database knows itself.
+ */
+export const countLater = (): void => {
+    if (Date.now() < countedUntil) return;
+    countedUntil = Date.now() + COUNTED_FOR;
+    const work = call('wholesale_catch_up').then(() => undefined, err => { if (!isNotInstalled(err)) console.error('[wholesale] counting:', (err as Failure).message); });
+    try { waitUntil(work); } catch { /* outside Vercel the promise simply runs */ }
 };
 
 // ---------- what customers see ----------

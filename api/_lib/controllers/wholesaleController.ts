@@ -4,7 +4,7 @@ import { asyncHandler, notFound, parseParams, parseQuery } from '../lib/http.js'
 import { SHOP_TYPES } from '../domain/shops.js';
 import { MAX_LIST } from '../domain/wholesaleOrder.js';
 import { isSlug, type Shelf } from '../domain/wholesaleShelf.js';
-import { detailOf, directory, goodsBy, lookAt, newestOf, orNothing, propose } from '../services/wholesaleCatalogue.js';
+import { countLater, detailOf, directory, goodsBy, lookAt, newestOf, orNothing, propose } from '../services/wholesaleCatalogue.js';
 
 /** What shops see of Mayoreo: one screen at a time, however many products there are. */
 
@@ -32,6 +32,7 @@ export const wholesaleShelf = asyncHandler<Request>(async (req, res) => {
     const shelf = await orNothing(lookAt({ ...ask, cheap: sort === 'cheap' }), NOTHING);
     res.set('Cache-Control', CACHE);
     res.json(shelf);
+    countLater();
 });
 
 const CODES = z.string().max(5000).optional().transform(s => [...new Set((s ?? '').toUpperCase().split(/[\s,]+/).filter(c => /^[A-Z]{1,3}-\d{1,9}$/.test(c)))].slice(0, MAX_LIST));
@@ -75,4 +76,5 @@ export const wholesaleFront = asyncHandler<Request>(async (_req, res) => {
         products: there.reduce((n, c) => n + c.in_stock, 0), from: there.reduce<number | null>((least, c) => (c.from === null ? least : Math.min(least ?? Infinity, c.from)), null), pictures,
         categories: there.map(({ id, designs }) => ({ id, designs })),
     });
+    countLater();
 });
