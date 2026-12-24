@@ -3,13 +3,13 @@ import { normalizeCategory } from './_lib/domain/categories.js';
 import { conditionOf } from './_lib/domain/condition.js';
 import { categoryById, groupById } from './_lib/domain/wholesaleGroups.js';
 import { measuresOf } from './_lib/domain/wholesaleKinds.js';
-import { WHOLESALE_SHIPPING, minimum, unitPrice, type WholesaleProduct } from './_lib/domain/wholesaleOrder.js';
-import { bySizes, directory } from './_lib/domain/wholesaleShelf.js';
-import { sendText } from './_lib/lib/bigAnswer.js';
+import { WHOLESALE_SHIPPING } from './_lib/domain/wholesaleOrder.js';
+import { byDesign, optionsOf } from './_lib/domain/wholesaleShelf.js';
+import { sendText, streamText } from './_lib/lib/bigAnswer.js';
 import { truncate } from './_lib/seo/html.js';
 import { BASE_URL, WHOLESALE_PATH, categoryLabel, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
-import { factsOf, pesos, slugTitle } from './_lib/seo/wholesaleText.js';
-import { allRows, readAll } from './_lib/services/wholesaleCatalogue.js';
+import { IVA, SHIPS_IN_DAYS, pesos, slugTitle, unitOf } from './_lib/seo/wholesaleText.js';
+import { allRows, directory, everything, type Held, type HeldCategory, type Piece } from './_lib/services/wholesaleCatalogue.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -30,45 +30,50 @@ const today = () => new Date().toISOString().slice(0, 10);
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 const about = `> DESCU sells these itself, new, in quantity, to small shops in Mexico. Prices are per piece in Mexican pesos (MXN) at the smallest order; bigger quantities can be cheaper, as the page of each product says.
 > To order: choose at ${BASE_URL}${WHOLESALE_PATH}, send the list on WhatsApp (+52 55 4585 4886). Stock, designs, shipping and total are confirmed there before anybody pays. No account needed.
-> Shipping is extra: ${pesos(WHOLESALE_SHIPPING.parcelMxn)} per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg and ${WHOLESALE_SHIPPING.parcelCm.replace(/\u00a0/g, ' ')} cm, at least one parcel per warehouse; the customer pays the real cost.`;
+> Shipping is extra: ${pesos(WHOLESALE_SHIPPING.parcelMxn)} per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg and ${WHOLESALE_SHIPPING.parcelCm.replace(/\u00a0/g, ' ')} cm, at least one parcel per warehouse; the customer pays the real cost.
+> Orders leave within ${SHIPS_IN_DAYS} days of payment. Anything missing or lost on the way is sent again or refunded; damage is settled with the customer on WhatsApp. Invoices (factura) on request, plus ${IVA * 100}% IVA.`;
 
-const line = (slug: string, goods: WholesaleProduct[], designs: number) => {
-    const f = factsOf(goods, designs), en = slugTitle(slug, 'en'), zh = slugTitle(slug, 'zh');
-    return `${slugTitle(slug, 'es')} (${en === zh ? en : `${en}, ${zh}`}): ${designs} styles${f.from === null ? '' : `, ${f.from === f.to ? pesos(f.from) : `${pesos(f.from)} to ${pesos(f.to!)}`} each, from ${f.least} pieces`} — ${BASE_URL}${wholesaleCategoryPath(slug)} · full list: ${BASE_URL}/llms-mayoreo-${slug}.txt`;
+const line = (h: Held) => {
+    const en = slugTitle(h.id, 'en'), zh = slugTitle(h.id, 'zh');
+    return `${slugTitle(h.id, 'es')} (${en === zh ? en : `${en}, ${zh}`}): ${h.designs} styles${h.from === null ? '' : `, ${h.from === h.to ? pesos(h.from) : `${pesos(h.from)} to ${pesos(h.to!)}`} each, from ${h.least} pieces`} — ${BASE_URL}${wholesaleCategoryPath(h.id)} · full list: ${BASE_URL}/llms-mayoreo-${h.id}.txt`;
 };
 /** Every category and group with goods. */
-const overview = (products: WholesaleProduct[]): string => directory(products).map(c => {
-    const own = products.filter(p => p.category === c.id), groups = c.groups.length > 1 || c.groups[0]?.id !== c.id ? c.groups : [];
-    return [`- ${line(c.id, own, c.designs)}`, ...groups.map(g => `  - ${line(g.id, own.filter(p => p.group === g.id), g.designs)}`)].join('\n');
-}).join('\n');
+const overview = (categories: HeldCategory[]): string => categories.map(c =>
+    [`- ${line(c)}`, ...(c.groups.length > 1 || c.groups[0]?.id !== c.id ? c.groups : []).map(g => `  - ${line(g)}`)].join('\n')).join('\n');
+const inAll = (categories: HeldCategory[]) => categories.reduce((n, c) => n + c.products, 0);
 
-const wholesaleText = (products: WholesaleProduct[]) => `# DESCU Mayoreo: wholesale catalogue
-# Generated: ${today()} from the live catalogue: ${products.length} products
+const wholesaleText = (categories: HeldCategory[]) => `# DESCU Mayoreo: wholesale catalogue
+# Generated: ${today()} from the live catalogue: ${inAll(categories)} products
 
 ${about}
 
 ## Categories
-${overview(products) || 'Nothing on sale right now.'}
+${overview(categories) || 'Nothing on sale right now.'}
 `;
 
-const productLine = (p: WholesaleProduct) => `${pesos(unitPrice(p, minimum(p)))} from ${minimum(p)}${p.tiers.slice(1).map(t => `, ${pesos(t.price)} from ${t.min}`).join('')}${p.in_stock ? '' : ' (out of stock)'} ${BASE_URL}${wholesalePath(p.code)}`;
-const categoryList = (slug: string, products: WholesaleProduct[]): string | null => {
+const productLine = (p: Piece) => `${pesos(p.tiers[0].price)}${p.pack && p.pack > 1 ? ` per ${unitOf(p, 'en').one}` : ''} from ${p.tiers[0].min}${p.tiers.slice(1).map(t => `, ${pesos(t.price)} from ${t.min}`).join('')}${p.in_stock ? '' : ' (out of stock)'} ${BASE_URL}${wholesalePath(p.code)}`;
+/** Everything of a category or group, written while it is read. Null: there is no such category. */
+const categoryList = async (slug: string): Promise<AsyncGenerator<string> | null> => {
     const group = groupById(slug), category = categoryById(group?.category ?? slug);
     if (!category) return null;
-    const only = group && group.id !== category.id ? [group] : category.groups;
-    const here = products.filter(p => only.some(g => g.id === p.group));
-    return `# DESCU Mayoreo: ${slugTitle(slug, 'es')} (${slugTitle(slug, 'en')}, ${slugTitle(slug, 'zh')})
-# Generated: ${today()} from the live catalogue: ${here.length} products · page: ${BASE_URL}${wholesaleCategoryPath(slug)} · all categories: ${BASE_URL}/llms-mayoreo.txt
+    const held = (await directory()).find(c => c.id === category.id)?.groups ?? [], only = group && group.id !== category.id ? held.filter(g => g.id === group.id) : held;
+    return (async function* () {
+        yield `# DESCU Mayoreo: ${slugTitle(slug, 'es')} (${slugTitle(slug, 'en')}, ${slugTitle(slug, 'zh')})
+# Generated: ${today()} from the live catalogue: ${only.reduce((n, g) => n + g.products, 0)} products · page: ${BASE_URL}${wholesaleCategoryPath(slug)} · all categories: ${BASE_URL}/llms-mayoreo.txt
 
 ${about}
-> Each line: price per piece and from how many pieces it counts, then the page of the product.
-${only.map(g => {
-        const designs = bySizes(here.filter(p => p.group === g.id));
-        return designs.length === 0 ? '' : `\n## ${slugTitle(g.id, 'es')}\n${designs.map(sizes => {
-            const [p] = sizes;
-            return sizes.length === 1 ? `- ${oneLine(p.title_es)}: ${productLine(p)}` : `- ${oneLine(p.title_es.split(' · ').slice(0, -1).join(' · '))}, in ${sizes.length} sizes:\n${sizes.map(s => `  - ${measuresOf(s.title_es) ?? oneLine(s.title_es)}: ${productLine(s)}`).join('\n')}`;
-        }).join('\n')}\n`;
-    }).join('')}`;
+> Each line: price and from how many it counts, then the page of the product.
+`;
+        for (const g of only) {
+            yield `\n## ${slugTitle(g.id, 'es')}\n`;
+            for await (const some of everything({ slug: g.id })) yield byDesign(some).map(sizes => {
+                const [p] = sizes;
+                if (sizes.length === 1) return `- ${oneLine(p.title_es)}: ${productLine(p)}\n`;
+                const options = optionsOf(sizes), whole = p.title_es.includes(' · ') ? p.title_es.split(' · ').slice(0, -1).join(' · ') : p.title_es;
+                return `- ${oneLine(whole)}, ${sizes.length} options:\n${sizes.map((s, i) => `  - ${measuresOf(s.title_es) ?? options[i]}: ${productLine(s)}\n`).join('')}`;
+            }).join('');
+        }
+    })();
 };
 
 const listings = async (): Promise<{ rows: any[]; total: number }> => {
@@ -98,10 +103,10 @@ const listing = (p: any) => {
 };
 
 const fullText = async () => {
-    const [{ rows, total }, { products }] = await Promise.all([listings(), readAll().catch(() => ({ products: [] as WholesaleProduct[] }))]);
+    const [{ rows, total }, wholesale] = await Promise.all([listings(), directory().catch(() => [])]), goods = inAll(wholesale);
     return `# DESCU: complete catalogue
 # Generated: ${today()} from the live catalogue
-# Active: ${total} second-hand listings${total > rows.length ? ` (the ${rows.length} newest are below, all of them in ${BASE_URL}/sitemap.xml)` : ''}${products.length > 0 ? `, ${products.length} wholesale products (categories at the end)` : ''}
+# Active: ${total} second-hand listings${total > rows.length ? ` (the ${rows.length} newest are below, all of them in ${BASE_URL}/sitemap.xml)` : ''}${goods > 0 ? `, ${goods} wholesale products (categories at the end)` : ''}
 # Website: ${BASE_URL} · Site facts: ${BASE_URL}/llms.txt · How it works: ${BASE_URL}/como-funciona
 # Prices are in Mexican pesos (MXN) unless stated.
 
@@ -109,7 +114,7 @@ const fullText = async () => {
 > Payments: card via Stripe, held in escrow until the buyer confirms receipt, or cash at an in-person handoff.
 > Fees apply to online (card) payments only: buyers pay a 5% service fee on top of the price and sellers pay 5% of the price + MX$5 per order, deducted from the payout. Cash sales carry no fee. Home shipping is a flat MX$50.
 > Available in Spanish, English and Chinese.
-${products.length > 0 ? `> DESCU also sells new goods wholesale to small shops: ${BASE_URL}${WHOLESALE_PATH}, plain-text catalogue ${BASE_URL}/llms-mayoreo.txt.\n` : ''}
+${goods > 0 ? `> DESCU also sells new goods wholesale to small shops: ${BASE_URL}${WHOLESALE_PATH}, plain-text catalogue ${BASE_URL}/llms-mayoreo.txt.\n` : ''}
 ## Categories
 Electronics, Vehicles, Real Estate, Home & Furniture, Clothing & Fashion, Sports, Books, Services, Other
 Landing pages: ${BASE_URL}/buy/{electronics|vehicles|realestate|furniture|clothing|sports|books|services|other|all}/in/{mexico|ciudad-de-mexico|guadalajara|monterrey|...}
@@ -117,7 +122,7 @@ Landing pages: ${BASE_URL}/buy/{electronics|vehicles|realestate|furniture|clothi
 # Second-hand listings
 
 ${rows.map(listing).join('\n\n')}
-${products.length > 0 ? `\n# Wholesale (Mayoreo): new goods for small shops in Mexico\n${about}\n\n${overview(products)}\n` : ''}
+${goods > 0 ? `\n# Wholesale (Mayoreo): new goods for small shops in Mexico\n${about}\n\n${overview(wholesale)}\n` : ''}
 # How to buy on DESCU
 1. Browse items at ${BASE_URL} (sorted by distance) or the landing pages above
 2. Chat with the seller in the app; offers can be accepted, rejected or countered
@@ -136,12 +141,14 @@ ${products.length > 0 ? `\n# Wholesale (Mayoreo): new goods for small shops in M
 export default async function handler(req: any, res: any) {
     try {
         const asked = typeof req.query?.de === 'string' ? /^mayoreo(?:-([a-z0-9-]{1,60}))?$/.exec(req.query.de) : null;
-        const text = req.query?.de === undefined ? await fullText()
-            : !asked ? null
-                : asked[1] ? categoryList(asked[1], (await readAll()).products) : wholesaleText((await readAll()).products);
-        if (!text) return res.status(404).send('Not found');
+        if (req.query?.de !== undefined && !asked) return res.status(404).send('Not found');
         res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400');
-        return sendText(res, 'text/plain; charset=utf-8', text);
+        if (asked?.[1]) {
+            const list = await categoryList(asked[1]);
+            if (!list) { res.setHeader('Cache-Control', 'no-store'); return res.status(404).send('Not found'); }
+            return await streamText(res, 'text/plain; charset=utf-8', list);
+        }
+        return sendText(res, 'text/plain; charset=utf-8', asked ? wholesaleText(await directory()) : await fullText());
     } catch (err) {
         console.error('[llms]', err);
         res.setHeader('Cache-Control', 'no-store');

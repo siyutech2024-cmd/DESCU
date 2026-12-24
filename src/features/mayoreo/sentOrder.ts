@@ -1,5 +1,6 @@
 import { API_BASE_URL } from '@/services/apiConfig';
 import { cameFrom } from '@/lib/cameFrom';
+import { broughtBy } from './partner';
 import type { Language } from '@/types';
 import { newOrderNumber } from '../../../api/_lib/domain/wholesaleOrders';
 
@@ -37,7 +38,7 @@ const record = async (sent: Sent) => {
         const { number, list, shop, city, language, replaces } = sent;
         const res = await fetch(`${API_BASE_URL}/api/mayoreo/orders`, {
             method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ number, list, shop, city, language, replaces, from: cameFrom() }),
+            body: JSON.stringify({ number, list, shop, city, language, replaces, from: cameFrom(), partner: broughtBy() }),
         });
         // Refused for good (nothing on sale any more) is settled as well; only a failure is worth another try.
         if ((res.ok || res.status === 400) && lastSent()?.number === number) remember({ ...sent, recorded: true });

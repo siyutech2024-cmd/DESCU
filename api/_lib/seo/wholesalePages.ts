@@ -1,12 +1,13 @@
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { measuresOf } from '../domain/wholesaleKinds.js';
 import { WHOLESALE_SHIPPING, amount, lineTotal, minimum, orderTotal, stepOf, unitPrice, writeList, type Order, type WholesaleProduct } from '../domain/wholesaleOrder.js';
-import { CARDS, directory, shelf, similarTo, sizesOf } from '../domain/wholesaleShelf.js';
+import { CARDS, optionsOf, type Shelf } from '../domain/wholesaleShelf.js';
+import type { HeldCategory } from '../services/wholesaleCatalogue.js';
 import { UI, escapeHtml, formatPrice, shell as page, truncate, withLang, type Page } from './html.js';
 import { breadcrumbSchema, faqSchema, organizationSchema } from './schema.js';
-import { BASE_URL, SITE_TEXT, WHOLESALE_PATH, WHOLESALE_WHATSAPP, htmlLangFor, wholesaleCategoryPath, wholesalePath, type QA, type SeoLang } from './site.js';
+import { BASE_URL, SITE_TEXT, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, WHOLESALE_WHATSAPP, htmlLangFor, wholesaleCategoryPath, wholesalePath, type QA, type SeoLang } from './site.js';
 import { crumbsTo, crumbsToProduct, listSchema, productSchema } from './wholesaleSchema.js';
-import { categoryText, factsOf, homeText, productText, shopsText, slugTitle } from './wholesaleText.js';
+import { categoryText, factsOf, homeText, partnersText, productText, shopsText, slugTitle, unitOf } from './wholesaleText.js';
 
 /**
  * Mayoreo as search engines, assistants and link previews read it. Everything is written from the catalogue of today:
@@ -23,12 +24,14 @@ const count = (n: number, lang: SeoLang) => `${amount(n)} ${n === 1 ? WORDS[lang
 const shell = (p: Omit<Page, 'tagline'>) => page({ ...p, tagline: WORDS[p.lang].tagline });
 
 const faqHtml = (faq: QA[], lang: SeoLang) => `<section class="faq"><h2 id="faq">${UI[lang].faq}</h2>${faq.map(f => `<h3>${escapeHtml(f.q)}</h3><p>${escapeHtml(f.a)}</p>`).join('')}</section>`;
-const prices = (p: WholesaleProduct, lang: SeoLang) => p.tiers.map(t => `${UI[lang].from} ${t.min} ${UI[lang].pieces}: ${formatPrice(Number(t.price))} ${UI[lang].each}`);
+/** "c/u", or "paquete de 4" where a set is sold as one. */
+const per = (p: WholesaleProduct, lang: SeoLang) => (p.pack && p.pack > 1 ? `/ ${unitOf(p, lang).one}` : UI[lang].each);
+const prices = (p: WholesaleProduct, lang: SeoLang) => p.tiers.map(t => `${UI[lang].from} ${t.min} ${unitOf(p, lang).many(t.min)}: ${formatPrice(Number(t.price))} ${per(p, lang)}`);
 
 /** One design; its other sizes are linked below the picture, so every product is one step from its category. */
 function card(sizes: WholesaleProduct[], lang: SeoLang): string {
-    const [p, ...more] = sizes, href = withLang(wholesalePath(p.code), lang), name = escapeHtml(nameIn(p, lang));
-    return `<li class="card">${p.images?.[0] ? `<a href="${href}"><img src="${escapeHtml(p.images[0])}" alt="${name} ${WORDS[lang].photo}" loading="lazy" width="400" height="400" /></a>` : ''}<div class="b"><h3 class="t"><a href="${href}">${name}</a></h3>${prices(p, lang).map(t => `<p class="m">${escapeHtml(t)}</p>`).join('')}${p.in_stock === false ? `<p class="m">${UI[lang].soldOut}</p>` : ''}${more.map(s => `<p class="m"><a href="${withLang(wholesalePath(s.code), lang)}">${escapeHtml(measuresOf(s.title_es) ?? nameIn(s, lang))}</a>: ${formatPrice(unitPrice(s, minimum(s)))}</p>`).join('')}</div></li>`;
+    const [p, ...more] = sizes, options = optionsOf(sizes, lang), href = withLang(wholesalePath(p.code), lang), name = escapeHtml(nameIn(p, lang));
+    return `<li class="card">${p.images?.[0] ? `<a href="${href}"><img src="${escapeHtml(p.images[0])}" alt="${name} ${WORDS[lang].photo}" loading="lazy" width="400" height="400" /></a>` : ''}<div class="b"><h3 class="t"><a href="${href}">${name}</a></h3>${prices(p, lang).map(t => `<p class="m">${escapeHtml(t)}</p>`).join('')}${p.in_stock === false ? `<p class="m">${UI[lang].soldOut}</p>` : ''}${more.map((s, i) => `<p class="m"><a href="${withLang(wholesalePath(s.code), lang)}">${escapeHtml(measuresOf(s.title_es) ?? options[i + 1])}</a>: ${formatPrice(unitPrice(s, minimum(s)))}</p>`).join('')}</div></li>`;
 }
 const grid = (cards: WholesaleProduct[][], lang: SeoLang) => `<ul class="grid">${cards.map(c => card(c, lang)).join('\n')}</ul>`;
 const chips = (ways: { id: string; designs: number }[], lang: SeoLang) => `<ul class="chips">${ways.map(w => `<li><a href="${withLang(wholesaleCategoryPath(w.id), lang)}">${escapeHtml((groupById(w.id) ?? categoryById(w.id))!.name[lang])} (${amount(w.designs)})</a></li>`).join('')}</ul>`;
@@ -37,18 +40,16 @@ const pageSchema = (type: 'WebPage' | 'CollectionPage', path: string, name: stri
     ({ '@type': type, '@id': `${BASE_URL}${path}`, url: `${BASE_URL}${path}`, name, description, inLanguage: htmlLangFor(lang), isPartOf: { '@id': `${BASE_URL}/#website` } });
 
 /** Wholesale on the front page of DESCU: what it is and every category. Empty while there is nothing on sale. */
-export function wholesaleTeaser(products: WholesaleProduct[], lang: SeoLang): string {
-    const categories = directory(products);
+export function wholesaleTeaser(categories: HeldCategory[], lang: SeoLang): string {
     if (categories.length === 0) return '';
-    const text = homeText(categories, factsOf(products, categories.reduce((n, c) => n + c.designs, 0)), lang);
+    const text = homeText(categories, factsOf(categories), lang);
     return `<h2><a href="${withLang(WHOLESALE_PATH, lang)}">${escapeHtml(text.heading)}</a></h2><p>${escapeHtml(text.desc)}</p>${chips(categories, lang)}`;
 }
 
 /** /mayoreo: what there is, by category, and how it works. The live page says the same and takes the order. */
-export function wholesaleHomePage(products: WholesaleProduct[], lang: SeoLang): string {
-    const ui = UI[lang], w = WORDS[lang];
-    const categories = directory(products), designs = categories.reduce((n, c) => n + c.designs, 0), first = shelf(products);
-    const text = homeText(categories, factsOf(products, designs), lang);
+export function wholesaleHomePage({ categories, first }: { categories: HeldCategory[]; /** The first screen of everything. */ first: Pick<Shelf, 'cards'> }, lang: SeoLang): string {
+    const ui = UI[lang], w = WORDS[lang], facts = factsOf(categories), designs = facts.designs;
+    const text = homeText(categories, facts, lang);
     const crumbs = crumbsTo(undefined, lang);
     const schema = {
         '@context': 'https://schema.org',
@@ -71,12 +72,23 @@ export function wholesaleHomePage(products: WholesaleProduct[], lang: SeoLang): 
     return shell({ lang, path: WHOLESALE_PATH, title: text.title, description: truncate(text.desc, 300), schema, body, breadcrumbs: crumbs, ogImage: first.cards.find(c => c[0].images[0])?.[0].images[0] });
 }
 
+/** /mayoreo/socios */
+export function wholesalePartnersPage(lang: SeoLang): string {
+    const text = partnersText(lang), crumbs = [...crumbsTo(undefined, lang), { name: text.heading, path: WHOLESALE_PARTNERS_PATH }];
+    const schema = { '@context': 'https://schema.org', '@graph': [organizationSchema(), pageSchema('WebPage', WHOLESALE_PARTNERS_PATH, text.title, text.desc, lang), breadcrumbSchema(crumbs), faqSchema(text.faq)] };
+    const body = `
+        <h1>${escapeHtml(text.heading)}</h1>
+        <p>${escapeHtml(text.intro)}</p>
+        ${faqHtml(text.faq, lang)}
+        <p><a href="${withLang(WHOLESALE_PATH, lang)}">${escapeHtml(WORDS[lang].tagline)}</a></p>`;
+    return shell({ lang, path: WHOLESALE_PARTNERS_PATH, title: text.title, description: truncate(text.desc, 300), schema, body, breadcrumbs: crumbs });
+}
+
 /** /mayoreo/c/{slug}, 24 designs a page. null: no such category; a category without goods stays, but is not indexed. */
-export function wholesaleCategoryPage(products: WholesaleProduct[], slug: string, page: number, lang: SeoLang): string | null {
+export function wholesaleCategoryPage({ here, shown = here, categories }: { /** Its first page, with the numbers. */ here: Shelf; /** The page asked for, when it is a later one. */ shown?: Shelf; categories: HeldCategory[] }, slug: string, page: number, lang: SeoLang): string | null {
     const group = groupById(slug), category = categoryById(group?.category ?? slug);
-    if (!category) return null;
-    const ui = UI[lang], w = WORDS[lang], here = shelf(products, { slug }), shown = page > 1 ? shelf(products, { slug, page }) : here;
-    if (page > 1 && shown.cards.length === 0) return null;
+    if (!category || (page > 1 && shown.cards.length === 0)) return null;
+    const ui = UI[lang], w = WORDS[lang];
     const text = categoryText(slug, { designs: here.designs, from: here.from ?? null, to: here.to ?? null, least: here.least ?? null }, lang);
     const path = `${wholesaleCategoryPath(slug)}${page > 1 ? `?p=${page}` : ''}`;
     const crumbs = crumbsTo(slug, lang);
@@ -88,10 +100,10 @@ export function wholesaleCategoryPage(products: WholesaleProduct[], slug: string
             listSchema(text.heading, here.designs, shown.cards.map(c => c[0]), lang, (page - 1) * CARDS), ...(page === 1 ? [faqSchema(text.faq)] : []),
         ],
     };
-    const siblings = (here.groups ?? []).filter(g => g.id !== slug), others = directory(products).filter(c => c.id !== category.id);
+    const siblings = (here.groups ?? []).filter(g => g.id !== slug), others = categories.filter(c => c.id !== category.id);
     const link = (n: number, label: string) => `<li><a href="${withLang(`${wholesaleCategoryPath(slug)}${n > 1 ? `?p=${n}` : ''}`, lang)}"${n === page ? ' aria-current="page"' : ''}>${label}</a></li>`;
     // Every page is one or two steps from every other.
-    const near = Array.from({ length: here.pages }, (_, i) => i + 1).filter(n => n === 1 || n === here.pages || Math.abs(n - page) < 5 || n % 10 === 0);
+    const near = Array.from({ length: here.pages }, (_, i) => i + 1).filter(n => n === 1 || n === here.pages || Math.abs(n - page) < 5 || n % Math.max(10, Math.ceil(here.pages / 400) * 10) === 0);
     const body = `
         <h1>${escapeHtml(text.heading)}${nth}</h1>
         ${page === 1 ? `<p>${escapeHtml(here.designs > 0 ? text.intro : ui.noItems)}</p>` : ''}
@@ -108,18 +120,18 @@ export function wholesaleCategoryPage(products: WholesaleProduct[], slug: string
 }
 
 /** /mayoreo/{code} */
-export function wholesaleProductPage(p: WholesaleProduct, products: WholesaleProduct[], lang: SeoLang): string {
+export function wholesaleProductPage({ product: p, sizes, similar: related }: { product: WholesaleProduct; /** The design in all its sizes or colours, this one included. */ sizes: WholesaleProduct[]; similar: WholesaleProduct[] }, lang: SeoLang): string {
     const ui = UI[lang], w = WORDS[lang], text = productText(p, lang), name = nameIn(p, lang);
     const path = wholesalePath(p.code), min = minimum(p), total = lineTotal(p, min);
-    const group = groupById(p.group), sizes = sizesOf(products, p), related = similarTo(products, p, 12), size = measuresOf(p.title_es);
+    const group = groupById(p.group), size = measuresOf(p.title_es), u = unitOf(p, lang), options = optionsOf(sizes, lang);
     const crumbs = crumbsToProduct(p, lang);
     const images = (p.images ?? []).filter(Boolean), own = (p.description_es ?? '').trim();
     const schema = { '@context': 'https://schema.org', '@graph': [organizationSchema(), breadcrumbSchema(crumbs), productSchema(p, sizes, lang), faqSchema(text.faq)] };
     const facts: [string, string][] = [
-        [ui.minimumOrder, `${min} ${ui.pieces} (${formatPrice(total)})`],
-        ...(stepOf(p) > 1 ? [[ui.stepUp, `${stepOf(p)} ${ui.pieces}`] as [string, string]] : []),
+        [ui.minimumOrder, `${min} ${u.many(min)} (${formatPrice(total)})`],
+        ...(stepOf(p) > 1 ? [[ui.stepUp, `${stepOf(p)} ${u.many(stepOf(p))}`] as [string, string]] : []),
         ...(size ? [[w.size, size] as [string, string]] : []),
-        ...(p.box_units ? [[ui.box, `${p.box_units} ${ui.pieces}`] as [string, string]] : []),
+        ...(p.box_units ? [[ui.box, `${p.box_units} ${u.many(p.box_units)}`] as [string, string]] : []),
         [ui.shippingName, `${formatPrice(WHOLESALE_SHIPPING.parcelMxn)} (≤ ${WHOLESALE_SHIPPING.parcelKg} kg, ${WHOLESALE_SHIPPING.parcelCm} cm)`],
         [ui.codeName, p.code],
     ];
@@ -127,12 +139,12 @@ export function wholesaleProductPage(p: WholesaleProduct, products: WholesalePro
         <article>
             ${images[0] ? `<div class="hero"><img src="${escapeHtml(images[0])}" alt="${escapeHtml(name)} ${w.photo}" width="860" height="860" /></div>` : ''}
             <h1>${escapeHtml(name)}${p.in_stock ? '' : ` (${ui.soldOut})`}</h1>
-            <p class="price">${formatPrice(unitPrice(p, min))} ${ui.each}</p>
+            <p class="price">${formatPrice(unitPrice(p, min))} ${per(p, lang)}</p>
             <p>${escapeHtml(text.intro)}</p>
             ${p.tiers.length > 1 ? `<ul>${prices(p, lang).map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : ''}
             <dl>${facts.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl>
             ${own ? `<p${lang === 'es' ? '' : ' lang="es"'}>${escapeHtml(own).replace(/\n/g, '<br />')}</p>` : ''}
-            ${sizes.length > 1 ? `<h2>${w.sizes}</h2><ul>${sizes.map(s => `<li>${s.id === p.id ? escapeHtml(measuresOf(s.title_es) ?? nameIn(s, lang)) : `<a href="${withLang(wholesalePath(s.code), lang)}">${escapeHtml(measuresOf(s.title_es) ?? nameIn(s, lang))}</a>`}: ${formatPrice(unitPrice(s, minimum(s)))} ${ui.each}</li>`).join('')}</ul>` : ''}
+            ${sizes.length > 1 ? `<h2>${w.sizes}</h2><ul>${sizes.map((s, i) => `<li>${s.id === p.id ? escapeHtml(options[i]) : `<a href="${withLang(wholesalePath(s.code), lang)}">${escapeHtml(options[i])}</a>`}: ${formatPrice(unitPrice(s, minimum(s)))} ${per(s, lang)}</li>`).join('')}</ul>` : ''}
             <p><a href="${escapeHtml(withLang(`${WHOLESALE_PATH}?lista=${writeList([{ code: p.code, pieces: min }])}`, lang))}">${ui.makeOrder}</a></p>
             ${faqHtml(text.faq, lang)}
         </article>
@@ -156,7 +168,7 @@ export function wholesaleListPage(products: WholesaleProduct[], order: Order, la
     const what = !shops ? ui.list : lang === 'zh' ? `${shops}进货清单` : lang === 'en' ? `Stock for ${shops}` : `Surtido para ${shops}`;
     const title = `${what}: ${products.length} ${products.length === 1 ? ui.product : ui.products}, ${total}`;
     const description = truncate(`${products.map(p => `${order[p.id]} × ${nameIn(p, lang)}`).join(', ')}. ${ui.listNote}`, 200);
-    const lines = products.map(p => `<li>${order[p.id]} × ${escapeHtml(nameIn(p, lang))} (${escapeHtml(p.code)}): ${formatPrice(unitPrice(p, order[p.id]))} ${ui.each} = ${formatPrice(lineTotal(p, order[p.id]))}</li>`);
+    const lines = products.map(p => `<li>${order[p.id]} × ${escapeHtml(nameIn(p, lang))} (${escapeHtml(p.code)}): ${formatPrice(unitPrice(p, order[p.id]))} ${per(p, lang)} = ${formatPrice(lineTotal(p, order[p.id]))}</li>`);
     const crumbs = [...crumbsTo(undefined, lang), { name: ui.list, path: WHOLESALE_PATH }];
     const body = `
         <h1>${escapeHtml(title)}</h1>

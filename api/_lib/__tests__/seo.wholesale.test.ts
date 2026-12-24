@@ -5,9 +5,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { db, resetDb } from './helpers/fakeSupabase';
+import { closeWholesale, sql } from './helpers/wholesaleDb';
 import { wholesaleGoods } from './helpers/wholesaleGoods';
 
-jest.mock('@supabase/supabase-js', () => ({ createClient: () => require('./helpers/fakeSupabase').fakeSupabase }));
+jest.mock('@supabase/supabase-js', () => ({ createClient: () => jest.requireActual('./helpers/wholesaleDb').wholesaleSupabase }));
 
 import feed from '../../feed';
 import llms from '../../llms-full';
@@ -20,6 +21,9 @@ import { escapeXml } from '../seo/html';
 import { SEO_LANGS } from '../seo/site';
 import { readVerification, verificationTags } from '../seo/verification';
 import { categoryText, homeText, pesos, slugTitle } from '../seo/wholesaleText';
+
+jest.setTimeout(60_000);
+afterAll(closeWholesale);
 
 /** Calls a function the way Vercel does. */
 const ask = async (handler: (req: any, res: any) => unknown, query: Record<string, unknown> = {}) => {
@@ -171,12 +175,21 @@ describe('sitemap', () => {
         for (const part of ['articulos-2', 'mayoreo-0', 'otra', '']) expect((await ask(sitemap, { part })).status).toBe(404);
     });
     it('splits thousands, so that no answer is too big, and new goods only touch the last part', async () => {
-        db.wholesale_products = Array.from({ length: 4100 }, (_, i) => bag(1, 'lisa', 9, { id: `x${i}`, code: `M-${i + 1000}`, created_at: new Date(Date.UTC(2026, 9, 1) + i * 60_000).toISOString() }));
+        await sql('truncate wholesale_products');
+        await sql(`insert into wholesale_products (code, title_es, tiers, images, shelf_cat, shelf_grp, indexed_at, created_at, updated_at)
+            select 'M-' || n, 'Bolsa de regalo lisa', '[{"min": 12, "price": 9}]', '{https://img/1.jpg}', 'regalos', 'bolsas-de-regalo', now(), t, t from (select n, timestamptz '2026-10-01' + n * interval '1 minute' t from generate_series(1001, 5100) n) x`);
+        const three = async () => Promise.all([1, 2, 3].map(async n => (await ask(sitemap, { part: `mayoreo-${n}` })).body as string));
         expect(paths((await ask(sitemap)).body).filter(p => p.includes('mayoreo'))).toHaveLength(3);
-        const parts = await Promise.all([1, 2, 3].map(n => ask(sitemap, { part: `mayoreo-${n}` })));
-        expect(parts.map(p => paths(p.body).length)).toEqual([2000, 2000, 100]);
-        expect(Math.max(...parts.map(p => p.body.length))).toBeLessThan(4_000_000);
-        expect(paths(parts[2].body)[99]).toBe('/mayoreo/M-5099');
+        const parts = await three();
+        // By number: what is in a part stays in it.
+        expect(parts.map(p => paths(p).length)).toEqual([1000, 2000, 1100]);
+        expect(Math.max(...parts.map(p => p.length))).toBeLessThan(4_000_000);
+        expect(paths(parts[2])[1099]).toBe('/mayoreo/M-5100');
+        await sql(`insert into wholesale_products (code, title_es, tiers, shelf_cat, shelf_grp, indexed_at) values ('M-5101', 'Bolsa nueva', '[{"min": 12, "price": 9}]', 'regalos', 'bolsas-de-regalo', now())`);
+        await sql(`delete from wholesale_products where code = 'M-1500'`);
+        const after = await three();
+        expect(after.map(p => paths(p).length)).toEqual([999, 2000, 1101]);
+        expect(after[1]).toBe(parts[1]);
     });
 });
 
@@ -234,7 +247,7 @@ describe('what is new, as RSS', () => {
         expect(goods).toContain('<media:content url="https://img/1.jpg" medium="image" />');
         const bags = (await ask(rss, { de: 'mayoreo-bolsas-de-regalo' })).body;
         expect(bags.match(/<item>/g)).toHaveLength(1);
-        expect(bags).toContain('Hay 2 tamaños.');
+        expect(bags).toContain('Hay 2 opciones.');
         for (const de of ['mayoreo-nada', 'otro']) expect((await ask(rss, { de })).status).toBe(404);
     });
 });
@@ -254,7 +267,7 @@ describe('plain text for assistants', () => {
         const lists = await Promise.all(slugs.map(s => ask(llms, { de: `mayoreo-${s}` })));
         const codes = lists.flatMap(l => [...l.body.matchAll(/https:\/\/descu\.ai\/mayoreo\/(M-\d+)/g)].map(m => m[1]));
         expect([...codes].sort()).toEqual(db.wholesale_products.filter(p => p.status === 'active').map(p => p.code).sort());
-        expect(lists.map(l => l.body).join('')).toContain('- Bolsa de regalo chica · Unicornios, in 2 sizes:\n  - 18 × 23 × 10 cm: $9 MXN from 12 https://descu.ai/mayoreo/M-0101');
+        expect(lists.map(l => l.body).join('')).toContain('- Bolsa de regalo chica · Unicornios, 2 options:\n  - 18 × 23 × 10 cm: $9 MXN from 12 https://descu.ai/mayoreo/M-0101');
         expect(over).not.toMatch(INTERNAL);
         expect((await ask(llms, { de: 'mayoreo-nada' })).status).toBe(404);
     });

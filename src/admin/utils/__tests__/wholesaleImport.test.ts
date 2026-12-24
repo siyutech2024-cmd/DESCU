@@ -12,7 +12,7 @@ test('reads the prepared file into what the server accepts', () => {
     expect(items[0].input).toMatchObject({ status: 'hidden', in_stock: false, box_units: 360, shops: ['regalos'], step: 12 });
     expect(items[1].input).toMatchObject({ status: 'active', in_stock: true, images: ['https://x/a.jpg'] });
     expect(items[1].input.note_zh).toContain('DS-2'); // or it could not be recognised next time
-    for (const i of items) expect(WholesaleInputSchema.parse(i.input)).toEqual(i.input);
+    for (const i of items) expect(WholesaleInputSchema.parse(i.input)).toMatchObject(i.input);
 });
 test('says which rows cannot be used and why', () => {
     const { items, refused } = readImport(JSON.stringify([row('A'), row('A'), row('B', { title_es: '' }), row('C', { tiers: [] }), row('D', { tiers: [{ min: 12, price: 9 }, { min: 24, price: 10 }] }), { form: {} }, 5]));

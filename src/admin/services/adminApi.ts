@@ -400,12 +400,31 @@ export const adminApi = {
         return apiRequest<{ changed: number }>('/api/admin/mayoreo/products', { method: 'PATCH', body: JSON.stringify({ where, count, ...change }) });
     },
 
-    importWholesale: async (products: AdminTypes.WholesaleInput[]) => {
-        return apiRequest<{ products: AdminTypes.WholesaleProduct[]; known: string[] }>('/api/admin/mayoreo/import', { method: 'POST', body: JSON.stringify({ products }) });
+    /** A piece of a supplier's file. `renew`: what is there already gets its names, prices and packing; `checked`: somebody has gone through the file. */
+    importWholesale: async (products: AdminTypes.ImportProduct[], how: { renew?: boolean; checked?: boolean; stock?: boolean } = {}) => {
+        return apiRequest<AdminTypes.ImportResult>('/api/admin/mayoreo/import', { method: 'POST', body: JSON.stringify({ products, ...how }) });
+    },
+    /** What of a warehouse is not in its new file: how many, or (`really`) all of it sold out. */
+    absentWholesale: async (depot: string, refs: string[], really = false) => {
+        return apiRequest<{ count: number }>('/api/admin/mayoreo/absent', { method: 'POST', body: JSON.stringify({ depot, refs, really }) });
+    },
+    /** New prices for everything the filters show: cost ÷ `by`. Without `really` only how many would change. */
+    repriceWholesale: async (where: AdminTypes.WholesaleAsk, by: number, really = false) => {
+        return apiRequest<{ changed: number }>('/api/admin/mayoreo/reprice', { method: 'POST', body: JSON.stringify({ where, by, really }) });
     },
 
-    getWholesaleOrders: async () => {
-        return apiRequest<{ ready: boolean; orders: AdminTypes.WholesaleOrder[] }>('/api/admin/mayoreo/orders');
+    getWholesaleOrders: async (ask: { before?: string; q?: string } = {}) => {
+        const by = new URLSearchParams(Object.entries(ask).filter((x): x is [string, string] => !!x[1]));
+        return apiRequest<{ ready: boolean; orders: AdminTypes.WholesaleOrder[]; more: boolean }>(`/api/admin/mayoreo/orders?${by}`);
+    },
+    getWholesalePartners: async () => {
+        return apiRequest<{ ready: boolean; partners: AdminTypes.WholesalePartner[]; next: string }>('/api/admin/mayoreo/partners');
+    },
+    changeWholesalePartner: async (id: string, change: { status?: 'active' | 'paused'; note?: string }) => {
+        return apiRequest<{ success: boolean }>(`/api/admin/mayoreo/partners/${id}`, { method: 'PATCH', body: JSON.stringify(change) });
+    },
+    payWholesalePartner: async (id: string, payout: { orders: string[]; amount: number; note: string }) => {
+        return apiRequest<{ amount: number }>(`/api/admin/mayoreo/partners/${id}/payout`, { method: 'POST', body: JSON.stringify(payout) });
     },
     countNewWholesaleOrders: async () => {
         return apiRequest<{ count: number }>('/api/admin/mayoreo/orders?count=new');
@@ -413,7 +432,7 @@ export const adminApi = {
     placeWholesaleOrder: async (order: { number: string; list: string; shop: string | null; city: string }) => {
         return apiRequest<AdminTypes.WholesaleOrder>('/api/admin/mayoreo/orders', { method: 'POST', body: JSON.stringify(order) });
     },
-    updateWholesaleOrder: async (id: string, change: AdminTypes.WholesaleOrderChange) => {
+    updateWholesaleOrder: async (id: string, change: AdminTypes.WholesaleOrderChange & { seen?: string }) => {
         return apiRequest<AdminTypes.WholesaleOrder>(`/api/admin/mayoreo/orders/${id}`, { method: 'PATCH', body: JSON.stringify(change) });
     },
     deleteWholesaleOrder: async (id: string) => {

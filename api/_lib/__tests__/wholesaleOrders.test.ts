@@ -1,10 +1,14 @@
 import { db, postgres, resetDb } from './helpers/fakeSupabase';
+import { closeWholesale } from './helpers/wholesaleDb';
 
-jest.mock('../db/supabase', () => ({ supabase: jest.requireActual('./helpers/fakeSupabase').fakeSupabase }));
+jest.mock('../db/supabase', () => ({ supabase: jest.requireActual('./helpers/wholesaleDb').wholesaleSupabase }));
 
 import { adminDeleteWholesaleOrder, adminListWholesaleOrders, adminPlaceWholesaleOrder, adminUpdateWholesaleOrder, placeWholesaleOrder } from '../controllers/wholesaleOrderController';
-import { ORDER_NUMBER, goodsTotal, newOrderNumber, readPasted, type OrderLine } from '../domain/wholesaleOrders';
+import { ORDER_NUMBER, goodsTotal, newOrderNumber, readPasted, sums, type OrderLine } from '../domain/wholesaleOrders';
 import { errorMiddleware } from '../lib/http';
+
+jest.setTimeout(60_000);
+afterAll(closeWholesale);
 
 const run = (handler: any, req: any) => new Promise<{ status: number; body: any }>(resolve => {
     const res: any = { headersSent: false, code: 200, status(c: number) { this.code = c; return this; }, json(body: any) { resolve({ status: this.code, body }); return this; } };
@@ -92,6 +96,56 @@ describe('the back office', () => {
         expect((await update(id, { status: 'confirmed' })).body.history).toHaveLength(2);
         for (const bad of [{}, { status: 'replaced' }, { shipping: -1 }]) expect((await update(id, bad)).status).toBe(400);
         expect((await update('bbbbbbbb-0000-4000-8000-0000000000ff', { note: 'x' })).status).toBe(404);
+    });
+    it('from the first call to the doorstep: changed list, payments, parcels, days', async () => {
+        await place();
+        const { id } = byNumber('1222-7K3Q');
+        const lines = [{ code: 'M-0002', pieces: 36, unit_price: 8.5 }, { code: 'm-0003', pieces: 12 }, { code: 'M-0001', pieces: 48, missing: true }];
+        const { body } = await update(id, { lines, address: 'Calle 5 #3, 72000 Puebla', adjust: -10, invoice: true, shipping: 300 });
+        // What is new on the list is looked up, also when it is sold out in the catalogue: the supplier said it is there.
+        expect(body.items.map((l: OrderLine) => [l.code, l.pieces, l.unit_price, l.total, !!l.missing])).toEqual([['M-0002', 36, 8.5, 306, false], ['M-0003', 12, 9, 108, false], ['M-0001', 48, 8, 384, true]]);
+        expect(body.total).toBe(798);
+        expect(sums(body)).toMatchObject({ goods: 414, iva: 112.64, total: 816.64, due: 816.64 });
+        const pay = (amount: number, n: string) => ({ id: n, amount, method: 'transfer', note: '', at: '2026-12-24T18:00:00.000Z' });
+        const paid = (await update(id, { payments: [pay(500, 'a'), pay(316.64, 'b')], status: 'paid' })).body;
+        expect(sums(paid).due).toBe(0);
+        expect(paid.paid_at).toBeTruthy();
+        const parcels = [{ depot: '', count: 2, carrier: 'Estafeta', tracking: 'E1, E2' }];
+        const sent = (await update(id, { parcels, bought: { '': '2026-12-25T10:00:00.000Z' }, status: 'shipped' })).body;
+        expect(sent).toMatchObject({ parcels, paid_at: paid.paid_at });
+        expect(sent.shipped_at).toBeTruthy();
+        const broken = { id: 'i', code: 'M-0002', pieces: 6, kind: 'broken', solution: 'refund', amount: 51, note: 'fotos', at: '2026-12-29T10:00:00.000Z', solved_at: null };
+        expect((await update(id, { issues: [broken], status: 'done' })).body).toMatchObject({ issues: [broken], status: 'done' });
+        // A step back forgets when it was reached, not what was paid.
+        expect((await update(id, { status: 'paid' })).body).toMatchObject({ shipped_at: null, done_at: null, paid_at: paid.paid_at, payments: [{ id: 'a' }, { id: 'b' }] });
+        for (const bad of [{ lines: [] }, { lines: [lines[0], lines[0]] }, { lines: [{ code: 'M-0099', pieces: 12 }] }, { payments: [pay(0, 'c')] }, { parcels: [{ depot: '', count: 0 }] }, { issues: [{ ...broken, kind: 'x' }] }]) expect((await update(id, bad)).status).toBe(400);
+        // It has payments: it stays in the books.
+        await update(id, { status: 'cancelled' });
+        expect((await run(adminDeleteWholesaleOrder, { params: { id } })).status).toBe(400);
+    });
+    it('keeps what goods cost for itself, as it was that day', async () => {
+        Object.assign(db.wholesale_products[1], { cost: 7.92, supplier_sku: 'KK-2', pack: 4 });
+        await place();
+        expect(byNumber('1222-7K3Q').items[0]).toMatchObject({ code: 'M-0002', cost: 7.92, sku: 'KK-2', pack: 4 });
+        expect(JSON.stringify((await place({ number: '1222-DDDD' })).body)).not.toMatch(/7\.92|KK-2/);
+    });
+    it('two people at one order: the second one is told', async () => {
+        await place();
+        const { id } = byNumber('1222-7K3Q'), seen = (await update(id, { note: 'a' })).body.updated_at as string;
+        await new Promise(done => setTimeout(done, 5));
+        expect((await update(id, { note: 'b', seen })).status).toBe(200);
+        expect((await update(id, { note: 'c', seen })).status).toBe(409);
+        expect(byNumber('1222-7K3Q').note).toBe('b');
+    });
+    it('all open orders, the closed ones in pieces, and any of them by a word', async () => {
+        for (let i = 0; i < 302; i++) db.wholesale_orders.push({ number: `0101-A${String(i).padStart(3, '0')}`, status: i < 301 ? 'done' : 'paid', customer: i === 7 ? 'Laura 55 1234 5678' : '', items: [], created_at: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString() });
+        const { body } = await run(adminListWholesaleOrders, {});
+        expect(body).toMatchObject({ ready: true, more: true });
+        expect(body.orders).toHaveLength(301);
+        expect(body.orders[0].status).toBe('paid');
+        const older = (await run(adminListWholesaleOrders, { query: { before: body.orders[300].created_at } })).body;
+        expect(older).toMatchObject({ more: false, orders: [{ number: '0101-A000' }] });
+        expect((await run(adminListWholesaleOrders, { query: { count: 'new' } })).body).toEqual({ count: 0 });
     });
     it('records a list that came as a link, once', async () => {
         expect((await run(adminPlaceWholesaleOrder, { body: order() })).body).toMatchObject({ number: '1222-7K3Q', total: 600 });

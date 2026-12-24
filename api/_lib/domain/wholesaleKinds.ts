@@ -41,4 +41,8 @@ export const sizeOf = (title: string): string | null => { const t = fold(title.s
 /** The design without size and measures: the same picture in three sizes is one design. */
 export const designOf = (title: string): string | null => { const parts = title.split(' · '); return parts.length === 3 ? parts[1] : null; };
 /** "18 × 23 × 10 cm" */
-export const measuresOf = (title: string): string | null => { const last = title.split(' · ').pop() ?? ''; return /\d ?cm$/.test(last) ? last : null; };
+const MEASURES = /(?:^|[\s(])(\d[\d.,/]*(?: ?[×x*] ?\d[\d.,/]*){0,3} ?(?:cm|mm|m))\)?$/i;
+export const measuresOf = (title: string): string | null => {
+    const parts = title.split(' · '), last = parts[parts.length - 1];
+    return parts.length > 1 ? (/\d ?cm$/.test(last) ? last : null) : MEASURES.exec(title)?.[1] ?? null;
+};

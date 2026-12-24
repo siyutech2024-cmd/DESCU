@@ -17,6 +17,14 @@ export interface WholesaleForm {
     step: string;
     box_units: string;
     box_weight: string;
+    /** Pieces inside one unit, when a set is sold as one. */
+    pack: string;
+    /** Internal: what one unit costs, at whom, and what it is called there. */
+    cost: string;
+    supplier: string;
+    sku: string;
+    /** Why somebody has to decide before customers see it; showing it is the decision. */
+    doubt: string;
     in_stock: boolean;
     shown: boolean;
 }
@@ -28,13 +36,13 @@ const three = (list: { min: string; price: string }[]) => [...list, ...Array.fro
 
 export const EMPTY_FORM: WholesaleForm = {
     images: [], note: '', title_es: '', title_zh: '', description_es: '', grp: '', depot: '', shops: [], tiers: three([]),
-    floor: '', step: '', box_units: '', box_weight: '', in_stock: true, shown: true,
+    floor: '', step: '', box_units: '', box_weight: '', pack: '', cost: '', supplier: '', sku: '', doubt: '', in_stock: true, shown: true,
 };
 
 export const formOf = (p: WholesaleProduct): WholesaleForm => ({
     images: p.images ?? [], note: p.note_zh ?? '', title_es: p.title_es, title_zh: p.title_zh ?? '', description_es: p.description_es ?? '',
     grp: p.grp ?? '', depot: p.depot ?? '', shops: (p.shops ?? []) as ShopType[], tiers: three((p.tiers ?? []).map(t => ({ min: typed(t.min), price: typed(t.price) }))),
-    floor: typed(p.floor_price), step: p.step > 1 ? typed(p.step) : '', box_units: typed(p.box_units), box_weight: typed(p.box_weight_kg),
+    floor: typed(p.floor_price), step: p.step > 1 ? typed(p.step) : '', box_units: typed(p.box_units), box_weight: typed(p.box_weight_kg), pack: typed(p.pack), cost: typed(p.cost), supplier: p.supplier ?? '', sku: p.supplier_sku ?? '', doubt: p.doubt ?? '',
     in_stock: p.in_stock, shown: p.status === 'active',
 });
 
@@ -63,6 +71,7 @@ export const inputOf = (form: WholesaleForm, ref: string | null = null): Wholesa
     box_units: Number(form.box_units) || null,
     box_weight_kg: Number(form.box_weight) || null,
     floor_price: Number(form.floor) || null,
+    pack: Number(form.pack) > 1 ? Number(form.pack) : null, cost: Number(form.cost) || null, supplier: form.supplier.trim(), supplier_sku: form.sku.trim(), doubt: form.shown ? '' : form.doubt,
     in_stock: form.in_stock,
     status: form.shown ? 'active' : 'hidden',
 });

@@ -98,6 +98,7 @@ const removeListings = async (userId: string): Promise<void> => {
 const PERSONAL: [table: string, column: string][] = [
     ['favorites', 'user_id'], ['user_addresses', 'user_id'], ['saved_searches', 'user_id'], ['notifications', 'user_id'],
     ['listing_assistants', 'seller_id'], ['blocks', 'blocker_id'], ['identity_verifications', 'user_id'], ['credit_scores', 'user_id'], ['user_profiles', 'user_id'],
+    ['wholesale_partners', 'user_id'],
 ];
 
 export const deleteAccount = async (userId: string): Promise<void> => {

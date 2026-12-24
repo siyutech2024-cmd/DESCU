@@ -167,5 +167,5 @@ export const classify = (names: string | string[], filed = ''): string | null =>
 const FIRST: Record<string, string> = { celulares: 'electronica-otros', hogar: 'hogar-otros', belleza: 'belleza-otros', papeleria: 'papeleria-otros', juguetes: 'juguetes-otros', herramientas: 'ferreteria-otros', ropa: 'ropa-otros' };
 
 /** Where a stored product belongs. */
-export const groupOf = (p: { grp?: string | null; title_es: string; title_zh?: string | null; category?: string | null }): Group =>
-    groupById(p.grp) ?? groupById(classify([p.title_es, p.title_zh ?? ''])) ?? groupById(FIRST[p.category ?? '']) ?? byId.get(OTHER)!;
+export const groupOf = (p: { grp?: string | null; title_es: string; title_zh?: string | null; category?: string | null; filed?: string | null }): Group =>
+    groupById(p.grp) ?? groupById(classify([p.title_es, p.title_zh ?? ''], p.filed ?? '')) ?? groupById(FIRST[p.category ?? '']) ?? byId.get(OTHER)!;

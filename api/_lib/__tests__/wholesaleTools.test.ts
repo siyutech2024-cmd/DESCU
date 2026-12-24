@@ -2,13 +2,17 @@ process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://test.supabase.co
 process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'test-key';
 
 import { db, resetDb } from './helpers/fakeSupabase';
+import { closeWholesale } from './helpers/wholesaleDb';
 import { wholesaleGoods } from './helpers/wholesaleGoods';
 
-jest.mock('../db/supabase', () => ({ supabase: require('./helpers/fakeSupabase').fakeSupabase }));
+jest.mock('../db/supabase', () => ({ supabase: jest.requireActual('./helpers/wholesaleDb').wholesaleSupabase }));
 
 import { buildOrder, orderFromList, readList } from '../domain/wholesaleOrder';
 import { handleMcpMessage } from '../routes/agents';
 import { assortmentOutput, compareOutput, listOutput, searchOutput } from '../services/wholesaleTools';
+
+jest.setTimeout(60_000);
+afterAll(closeWholesale);
 
 const NAMES = ['search_wholesale', 'compare_wholesale', 'suggest_assortment', 'price_wholesale_list'];
 const rpc = async (method: string, params: object = {}): Promise<any> => handleMcpMessage({ jsonrpc: '2.0', id: 1, method, params }, true);

@@ -5,7 +5,7 @@ import { useLanguage } from '@/i18n';
 import { AgentLine, Button } from '@/components/ui/primitives';
 import { WHOLESALE_SHIPPING, byDepot, leastParcels, lineTotal, nextTier, unitPrice, type WholesaleProduct } from './order';
 import { nameOf } from './catalogue';
-import { usePacking } from './ProductFacts';
+import { usePacking, usePer } from './ProductFacts';
 import { ProductPicture } from './ProductPicture';
 import { shopName } from './shops';
 import { Stepper } from './Stepper';
@@ -27,7 +27,7 @@ export const ListView: React.FC<{
 }> = ({ list, money, waiting, sent, onOpen, onBrowse, onDepot, onShare, onClear, onPropose }) => {
     const c = useCopy();
     const { language } = useLanguage();
-    const packing = usePacking();
+    const packing = usePacking(), per = usePer();
     const { lines, order, proposed, suited, shop, budget, gone, taken, before } = list;
     const n = lines.length;
     const back = before && <button type="button" className={link} onClick={list.bringBack}>{before.proposed ? c('Volver a la propuesta', 'Back to the proposal', '恢复刚才的配货') : c(`Volver a mi lista (${before.items.length})`, `Back to my list (${before.items.length})`, `回到我的清单（${before.items.length}）`)}</button>;
@@ -104,8 +104,8 @@ export const ListView: React.FC<{
                             <button type="button" onClick={() => onOpen(p)} aria-label={name} className="h-[76px] flex-shrink-0 rounded-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"><ProductPicture product={p} className="block h-[76px] w-[76px] rounded-2xl" /></button>
                             <div className="min-w-0 flex-1">
                                 <p className="text-[15px] font-semibold leading-5">{name}</p>
-                                <p className="mt-0.5 text-[13px] text-gray-500">{money(unitPrice(p, pieces))} {c('c/u', 'each', '/件')} · {packing(p)}</p>
-                                {next && <p className="mt-0.5 text-[13px] font-semibold text-brand-700">{c(`${next.missing} más y sale a ${money(next.price)}`, `${next.missing} more and it is ${money(next.price)}`, `再加 ${next.missing} 件，单价 ${money(next.price)}`)}</p>}
+                                <p className="mt-0.5 text-[13px] text-gray-500">{money(unitPrice(p, pieces))} {per(p)} · {packing(p)}</p>
+                                {next && <p className="mt-0.5 text-[13px] font-semibold text-brand-700">{c(`${next.missing} más y sale a ${money(next.price)}`, `${next.missing} more and it is ${money(next.price)}`, `再加 ${next.missing} ${p.pack && p.pack > 1 ? '包' : '件'}，单价 ${money(next.price)}`)}</p>}
                                 <div className="mt-2 flex items-center justify-between gap-2">
                                     <Stepper product={p} pieces={pieces} name={name} onChange={v => list.setPieces(p, v)} />
                                     <span className="text-base font-bold">{money(lineTotal(p, pieces))}</span>

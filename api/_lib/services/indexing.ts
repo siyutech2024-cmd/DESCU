@@ -3,8 +3,7 @@ import { supabase } from '../db/supabase.js';
 import { normalizeCategory } from '../domain/categories.js';
 import { ALL_MEXICO_SLUG } from '../seo/cities.js';
 import { BASE_URL, WHOLESALE_PATH, landingPath, wholesaleCategoryPath, wholesalePath } from '../seo/site.js';
-import { allRows, readAll } from './wholesaleCatalogue.js';
-import { itemOf } from '../domain/wholesaleStock.js';
+import { allRows, changedSince, orNothing, readNew } from './wholesaleCatalogue.js';
 
 /**
  * New goods are announced by themselves. IndexNow tells Bing (which ChatGPT search and Copilot build on), Yandex and
@@ -42,7 +41,7 @@ export const announceSoon = (paths: string[]): void => {
 
 /** Everything a change to these products shows on: their own pages, their group, their category and the front page. */
 export const wholesalePages = (products: { code: string; group: string; category: string }[]): string[] =>
-    products.length === 0 ? [] : [...new Set([...products.map(p => wholesalePath(p.code)), ...products.flatMap(p => [wholesaleCategoryPath(p.group), wholesaleCategoryPath(p.category)]), WHOLESALE_PATH])];
+    products.length === 0 ? [] : [...new Set([...products.map(p => wholesalePath(p.code)).slice(0, MOST - 200), ...products.flatMap(p => [wholesaleCategoryPath(p.group), wholesaleCategoryPath(p.category)]), WHOLESALE_PATH])];
 
 export const listingPages = (listing: { id: string; category?: string | null }): string[] =>
     [`/product/${listing.id}`, landingPath(normalizeCategory(listing.category), ALL_MEXICO_SLUG), '/'];
@@ -54,12 +53,13 @@ export const listingPages = (listing: { id: string; category?: string | null }):
 export const announceChanged = async (minutes: number): Promise<number> => {
     const since = new Date(Date.now() - minutes * 60_000).toISOString();
     const listing = 'id, category';
-    const [live, gone, { rows }] = await Promise.all([
+    // Goods somebody added without the app are read first, so that they are found at all.
+    await orNothing(readNew({ now: true }), 0);
+    const [live, gone, goods] = await Promise.all([
         allRows<{ id: string; category: string }>((a, b) => supabase.from('products').select(listing).eq('status', 'active').is('deleted_at', null).gt('listed_at', since).order('id').range(a, b)),
         allRows<{ id: string; category: string }>((a, b) => supabase.from('products').select(listing).in('status', ['sold', 'inactive', 'deleted']).gt('updated_at', since).order('id').range(a, b)),
-        readAll({ now: true }),
+        orNothing(changedSince(since), []),
     ]);
     if (live.error || gone.error) console.error('[IndexNow] listings:', (live.error ?? gone.error)!.message);
-    const goods = rows.filter(r => (r.updated_at ?? r.created_at) > since).map(itemOf);
-    return announce([...live.rows, ...gone.rows].flatMap(listingPages).concat(wholesalePages(goods.map(g => ({ code: g.code, group: g.group, category: g.category })))));
+    return announce([...live.rows, ...gone.rows].flatMap(listingPages).concat(wholesalePages(goods)));
 };

@@ -1,54 +1,20 @@
 process.env.SUPABASE_URL = 'https://test.supabase.co';
 process.env.SUPABASE_ANON_KEY = 'test-key';
 
-import { calls, db, resetDb } from './helpers/fakeSupabase';
+import { resetDb } from './helpers/fakeSupabase';
+import { closeWholesale } from './helpers/wholesaleDb';
 
-jest.mock('../db/supabase', () => ({ supabase: require('./helpers/fakeSupabase').fakeSupabase }));
+jest.mock('../db/supabase', () => ({ supabase: jest.requireActual('./helpers/wholesaleDb').wholesaleSupabase }));
 const told: string[][] = [];
 jest.mock('@vercel/functions', () => ({ waitUntil: (p: Promise<unknown>) => { void p; } }));
 
 import { announce, announceChanged, listingPages, wholesalePages } from '../services/indexing';
-import { forgetCatalogue, readAll } from '../services/wholesaleCatalogue';
+
+jest.setTimeout(60_000);
+afterAll(closeWholesale);
 
 const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const row = (n: number, over = {}) => ({ id: `id-${n}`, code: `M-000${n}`, title_es: `Globo ${n}`, title_zh: '', note_zh: 'secreto', tiers: [{ min: 12, price: 9 }], shops: [], images: [], in_stock: true, status: 'active', created_at: at(500 - n), updated_at: at(300), ...over });
-
-describe('the catalogue kept in memory', () => {
-    const memory = process.env.WHOLESALE_MEMORY_MS;
-    beforeEach(() => { process.env.WHOLESALE_MEMORY_MS = '20000'; forgetCatalogue(); resetDb({ wholesale_products: [row(1), row(2), row(3, { status: 'hidden' })] }); });
-    afterEach(() => { process.env.WHOLESALE_MEMORY_MS = memory; forgetCatalogue(); });
-    const codes = async (ask = {}) => (await readAll(ask)).products.map(p => p.code);
-
-    it('answers from memory, newest first, without what is hidden or internal', async () => {
-        expect(await codes()).toEqual(['M-0002', 'M-0001']);
-        const asked = calls.length;
-        expect(await codes()).toEqual(['M-0002', 'M-0001']);
-        expect(calls.length).toBe(asked);
-        const { rows, products, byCode } = await readAll();
-        expect(rows).toHaveLength(3);
-        expect(JSON.stringify(products)).not.toContain('secreto');
-        expect(byCode.get('M-0001')!.title_es).toBe('Globo 1');
-    });
-    it('the back office sees a change at once, and everything else stays the same object', async () => {
-        const [, untouched] = (await readAll()).products;
-        Object.assign(db.wholesale_products[1], { title_es: 'Globo nuevo', updated_at: at(0) });
-        expect((await readAll()).products[0].title_es).toBe('Globo 2');
-        const now = await readAll({ now: true });
-        expect(now.products[0].title_es).toBe('Globo nuevo');
-        expect(now.products[1]).toBe(untouched);
-    });
-    it('notices new and deleted products', async () => {
-        await readAll();
-        db.wholesale_products.push(row(4, { updated_at: at(0) }));
-        expect(await codes({ now: true })).toEqual(['M-0004', 'M-0002', 'M-0001']);
-        db.wholesale_products.splice(0, 1);
-        expect(await codes({ now: true })).toEqual(['M-0004', 'M-0002']);
-    });
-    it('many at the same time ask the database once', async () => {
-        await Promise.all(Array.from({ length: 20 }, () => readAll()));
-        expect(calls.filter(c => c.table === 'wholesale_products').length).toBeLessThanOrEqual(2);
-    });
-});
 
 describe('telling search engines', () => {
     const env = process.env.VERCEL_ENV, realFetch = globalThis.fetch;

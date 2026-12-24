@@ -6,8 +6,9 @@ import { useLanguage } from '@/i18n';
 import { AgentLine, Button, ChoiceChip, buttonClass, inputClass } from '@/components/ui/primitives';
 import { ALL_CATEGORIES, groupById } from '../../../api/_lib/domain/wholesaleGroups';
 import { KINDS, SIZES } from '../../../api/_lib/domain/wholesaleKinds';
-import { designName, nameOf, sizeLabel } from './catalogue';
-import { minimum, whatsappLink, wholesaleCategoryPath, type WholesaleProduct } from './order';
+import { designName, inSizes, nameOf, sizeLabel } from './catalogue';
+import { minimum, unitOf, whatsappLink, wholesaleCategoryPath, type WholesaleProduct } from './order';
+import { usePer } from './ProductFacts';
 import { ProductPicture, SmallPicture } from './ProductPicture';
 import { Stepper } from './Stepper';
 import type { Choice, Looking, useShelf } from './useShelf';
@@ -32,21 +33,21 @@ const TilePicture: React.FC<{ picture: string | null; selected: boolean }> = ({ 
 const Card: React.FC<{ sizes: WholesaleProduct[]; list: WholesaleList; money: (n: number) => string; onOpen: (p: WholesaleProduct) => void; onPieces: (p: WholesaleProduct, n: number) => void }> = ({ sizes, list, money, onOpen, onPieces }) => {
     const c = useCopy();
     const { language } = useLanguage();
-    const [p, ...more] = sizes, several = more.length > 0;
+    const [p, ...more] = sizes, several = more.length > 0, per = usePer(), unit = unitOf(p, language);
     const onList = sizes.reduce((n, s) => n + (list.order[s.id] ?? 0), 0);
     // The design; its measures stand below, or how many sizes there are.
-    const name = designName(p, language), whole = name === nameOf(p, language);
+    const name = designName(p, language, sizes), size = sizeLabel(p), whole = name === nameOf(p, language) || !size;
     return (
         <li className="flex min-w-0 flex-col">
             <button type="button" onClick={() => onOpen(p)} className="block w-full rounded-[20px] text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                 <ProductPicture product={p} className={`block aspect-square w-full rounded-[20px] ${p.in_stock ? '' : 'opacity-50 grayscale'}`} />
-                <span className="mt-2 block text-base font-bold">{several && <span className="text-[13px] font-medium text-gray-500">{c('desde ', 'from ', '')}</span>}{money(p.tiers[0].price)} <span className="text-[13px] font-medium text-gray-500">{several ? c('c/u', 'each', '/件起') : c('c/u', 'each', '/件')}</span></span>
+                <span className="mt-2 block text-base font-bold">{several && <span className="text-[13px] font-medium text-gray-500">{c('desde ', 'from ', '')}</span>}{money(p.tiers[0].price)} <span className="text-[13px] font-medium text-gray-500">{per(p)}{several && language === 'zh' ? '起' : ''}</span></span>
                 <span className="line-clamp-2 text-sm leading-[19px]">{name}</span>
-                <span className="block text-[13px] text-gray-500">{!p.in_stock ? c('Agotado', 'Out of stock', '缺货') : [c(`Desde ${minimum(p)} piezas`, `From ${minimum(p)} pieces`, `${minimum(p)} 件起`), several ? c(`${sizes.length} tamaños`, `${sizes.length} sizes`, `${sizes.length} 种尺寸`) : whole ? '' : sizeLabel(p, language)].filter(Boolean).join(' · ')}</span>
+                <span className="block text-[13px] text-gray-500">{!p.in_stock ? c('Agotado', 'Out of stock', '缺货') : [c(`Desde ${minimum(p)} ${unit.many(minimum(p))}`, `From ${minimum(p)} ${unit.many(minimum(p))}`, `${minimum(p)} ${unit.many(minimum(p))}起`), several ? (inSizes(sizes) ? c(`${sizes.length} tamaños`, `${sizes.length} sizes`, `${sizes.length} 种尺寸`) : c(`${sizes.length} opciones`, `${sizes.length} options`, `${sizes.length} 种可选`)) : whole ? '' : size].filter(Boolean).join(' · ')}</span>
             </button>
             {p.in_stock && (
                 <div className="mt-auto pt-2">
-                    {several ? <Button size="sm" variant={onList ? 'agent' : 'subtle'} block className="md:!h-11" onClick={() => onOpen(p)}>{onList ? c(`${onList} en tu lista`, `${onList} on your list`, `清单里有 ${onList} 件`) : c('Elegir tamaño', 'Choose a size', '选尺寸')}</Button>
+                    {several ? <Button size="sm" variant={onList ? 'agent' : 'subtle'} block className="md:!h-11" onClick={() => onOpen(p)}>{onList ? c(`${onList} en tu lista`, `${onList} on your list`, `清单里有 ${onList} ${unit.many(onList)}`) : inSizes(sizes) ? c('Elegir tamaño', 'Choose a size', '选尺寸') : c('Elegir', 'Choose', '选款')}</Button>
                         : onList ? <Stepper block product={p} pieces={onList} name={name} onChange={n => onPieces(p, n)} />
                             : <Button size="sm" variant="subtle" block className="md:!h-11" onClick={() => onPieces(p, minimum(p))}>{c('Agregar', 'Add', '加入')}</Button>}
                 </div>

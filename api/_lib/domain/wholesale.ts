@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { SHOP_TYPES } from './shops.js';
-import { GROUP_IDS, categoryById, groupOf } from './wholesaleGroups.js';
-import type { WholesaleProduct } from './wholesaleOrder.js';
+import { GROUP_IDS } from './wholesaleGroups.js';
 
 /** Wholesale (Mayoreo): a catalogue of its own, separate from the second-hand listings. */
 
@@ -39,6 +38,18 @@ export const WholesaleInputSchema = z.object({
     floor_price: z.coerce.number().positive().max(1_000_000).nullable().default(null),
     in_stock: z.boolean().default(true),
     status: z.enum(['active', 'hidden']).default('active'),
+    /** Pieces inside one unit: a card with 4 clips. The price is for the unit. */
+    pack: z.coerce.number().int().positive().max(100_000).nullable().default(null),
+    /** Where the supplier's file has it: helps to find its group. */
+    filed: text(300).default(''),
+    /** The supplier's file says these are one design in several sizes or colours. */
+    family: text(60).nullable().default(null),
+    /** Why somebody has to decide before customers see it. */
+    doubt: text(300).default(''),
+    /** What one unit costs at the supplier, who that is and what it is called there. Internal. */
+    cost: z.coerce.number().min(0).max(1_000_000).nullable().default(null),
+    supplier: text(120).default(''),
+    supplier_sku: text(120).default(''),
 });
 export type WholesaleInput = z.infer<typeof WholesaleInputSchema>;
 
@@ -47,22 +58,5 @@ export interface StoredWholesale {
     id: string; code: string; title_es: string; title_zh: string; description_es: string; note_zh: string; shops: string[]; images: string[];
     tiers: { min: number; price: number }[]; step: number; box_units: number | null; box_weight_kg: number | null; floor_price: number | null;
     in_stock: boolean; status: 'active' | 'hidden'; created_at: string; updated_at?: string; grp?: string | null; depot?: string | null; ref?: string | null;
+    pack?: number | null; filed?: string; family?: string | null; doubt?: string; cost?: number | null; supplier?: string; supplier_sku?: string;
 }
-
-/** Columns a customer may see. floor_price and note_zh are internal and never leave the admin API. */
-export const PUBLIC_COLUMNS = ['id', 'code', 'title_es', 'title_zh', 'description_es', 'images', 'tiers', 'step', 'box_units', 'box_weight_kg', 'in_stock'] as const;
-
-/** The warehouse goods leave from: its own column, or "WH-11" in the internal note. Customers see the number, never the supplier. */
-export const depotOf = (row: { depot?: unknown; note_zh?: unknown }): string | null =>
-    (typeof row.depot === 'string' && row.depot) || /\bWH-0*(\d{1,3})\b/.exec(String(row.note_zh ?? ''))?.[1] || null;
-
-export const publicWholesale = (row: Record<string, unknown>): WholesaleProduct => {
-    const group = groupOf(row as Parameters<typeof groupOf>[0]);
-    const shops = Array.isArray(row.shops) ? row.shops as string[] : [];
-    return {
-        ...Object.fromEntries(PUBLIC_COLUMNS.map(c => [c, row[c] ?? null])),
-        category: group.category, group: group.id, depot: depotOf(row),
-        // Nobody said which shops: those that usually sell this kind of thing.
-        shops: shops.length > 0 ? shops : categoryById(group.category)?.shops ?? [],
-    } as unknown as WholesaleProduct;
-};

@@ -1,17 +1,20 @@
 process.env.SUPABASE_URL = 'https://test.supabase.co';
 process.env.SUPABASE_ANON_KEY = 'test-key';
 
-import { db, fakeSupabase as fake, resetDb, type Row } from './helpers/fakeSupabase';
+import { db, resetDb, type Row } from './helpers/fakeSupabase';
+import { closeWholesale, wholesaleSupabase } from './helpers/wholesaleDb';
 import { wholesaleGoods } from './helpers/wholesaleGoods';
 
 // api/prerender.ts creates its own client; hand it the in-memory fake.
-jest.mock('@supabase/supabase-js', () => ({ createClient: () => require('./helpers/fakeSupabase').fakeSupabase }));
+jest.mock('@supabase/supabase-js', () => ({ createClient: () => jest.requireActual('./helpers/wholesaleDb').wholesaleSupabase }));
 
 import prerender from '../../prerender';
 import { SEO_CITIES, findCity, productInCity } from '../seo/cities';
 import { categoryFromSlug, categoryLabel, howItWorksContent, SITE_FACTS } from '../seo/site';
 
-const fakeSupabase = fake as any;
+jest.setTimeout(60_000);
+afterAll(closeWholesale);
+
 
 const product = (o: Partial<Row>): Row => ({
     id: 'p-1', title: 'iPhone 12', title_es: 'iPhone 12', price: 5000, currency: 'MXN', images: ['https://img/1.jpg'],
@@ -187,9 +190,9 @@ describe('prerender', () => {
 
     it('product page: the same kind of thing comes first among the similar ones', async () => {
         const calls: any[] = [];
-        fakeSupabase.rpc = async (name: string, args: any) => { calls.push([name, args.p_terms]); return { data: [db.products.find(p => p.id === 'cdmx-1'), db.products.find(p => p.id === 'gdl-1')] }; };
+        const rpc = jest.spyOn(wholesaleSupabase, 'rpc').mockImplementation(async (name: string, args: any) => { calls.push([name, args.p_terms]); return { data: [db.products.find(p => p.id === 'cdmx-1'), db.products.find(p => p.id === 'gdl-1')] as any, error: null }; });
         const { body } = await run('/product/cdmx-1');
-        delete fakeSupabase.rpc;
+        rpc.mockRestore();
         expect(calls).toEqual([['search_any', ['iPhone']]]);
         const similar = body.slice(body.indexOf('Artículos similares'));
         expect(similar.indexOf('/product/gdl-1')).toBeLessThan(similar.indexOf('/product/cdmx-2'));

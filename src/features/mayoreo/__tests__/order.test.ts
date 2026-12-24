@@ -39,6 +39,12 @@ test('the message lists codes, prices and total', () => {
     expect(lineTotal(list[0], 48)).toBe(384);
     expect(whatsappLink('hola ñ')).toBe('https://wa.me/525545854886?text=hola%20%C3%B1');
 });
+test('the message says what a pack holds, how many warehouses send, and who recommended us', () => {
+    const list = [product('1', { depot: '7', pack: 4 }), product('2', { depot: '11' })];
+    const text = orderMessage({ products: list, order: { 1: 12, 2: 12 }, shop: 'papelería', city: '', number: '1224-7K3Q', partner: 'K7Q2M', money: n => `$${n}` });
+    expect(text).toContain('• 12 × Producto 1, paquete de 4 (M-1) a $10 = $120');
+    for (const part of ['Pedido 1224-7K3Q', 'Sale de 2 bodegas', 'Me recomendó: K7Q2M']) expect(text).toContain(part);
+});
 test('a list travels in a link and comes back the same', () => {
     const list = [product('0001'), product('0002', { in_stock: false }), product('0003', { tiers: [{ min: 20, price: 5 }], step: 20 })];
     expect(listOf(list, { '0003': 40, '0001': 24 })).toBe('M-0003.40_M-0001.24'); // first added first

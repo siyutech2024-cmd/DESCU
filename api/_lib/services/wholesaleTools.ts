@@ -6,10 +6,10 @@ import { SHOP_TYPES } from '../domain/shops.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { measuresOf } from '../domain/wholesaleKinds.js';
 import {
-    MAX_ITEMS, MAX_LINES, WHOLESALE_SHIPPING, buildOrder, leastParcels, leastShipping, lineTotal, linesOf, listOf, minimum, nextTier, orderFromList, orderTotal, orderable, stepOf, unitPrice, type Order, type WholesaleProduct,
+    MAX_ITEMS, MAX_LINES, WHOLESALE_SHIPPING, leastParcels, leastShipping, lineTotal, linesOf, listOf, minimum, nextTier, orderFromList, orderTotal, orderable, stepOf, unitPrice, type Order, type WholesaleProduct,
 } from '../domain/wholesaleOrder.js';
-import { CARDS, directory, isSlug, shelf } from '../domain/wholesaleShelf.js';
-import { readCatalogue } from './wholesaleCatalogue.js';
+import { isSlug, optionsOf } from '../domain/wholesaleShelf.js';
+import { assortmentOf, directory, goodsBy, lookAt, orNothing } from './wholesaleCatalogue.js';
 
 /**
  * Wholesale (Mayoreo) for ChatGPT: search, compare, propose an order and turn a choice into a list. The whole
@@ -25,7 +25,7 @@ import { readCatalogue } from './wholesaleCatalogue.js';
 const switchedOff = () => process.env.MCP_WHOLESALE === 'off';
 const money = z.number().nonnegative();
 const pieces = z.number().int().min(1).max(100_000);
-const code = z.string().trim().regex(/^[A-Za-z]{1,3}-\d{1,8}$/);
+const code = z.string().trim().regex(/^[A-Za-z]{1,3}-\d{1,9}$/);
 
 const searchInput = z.strictObject({
     q: z.string().trim().min(2).max(80).optional().describe('Product words, best in Spanish ("bolsa regalo flores", "cuaderno"), or a product code such as M-0001. No personal data.'),
@@ -69,6 +69,7 @@ const productOutput = z.strictObject({
     min_quantity: z.number().int(),
     quantity_step: z.number().int(),
     price_tiers: z.array(tier),
+    pieces_per_unit: z.number().int().nullable().describe('When what is sold is a set or a pack: how many pieces are in one. Prices and quantities are of sets'),
     box_units: z.number().int().nullable(),
     box_weight_kg: z.number().nullable(),
     quote: quoteOutput,
@@ -168,6 +169,7 @@ const show = (p: WholesaleProduct, wanted?: number): z.infer<typeof productOutpu
     min_quantity: minimum(p),
     quantity_step: stepOf(p),
     price_tiers: p.tiers.map(t => ({ min_quantity: t.min, unit_price: t.price })),
+    pieces_per_unit: p.pack ?? null,
     box_units: p.box_units,
     box_weight_kg: p.box_weight_kg,
     quote: quote(p, wanted),
@@ -179,75 +181,63 @@ const line = (p: WholesaleProduct, quantity: number): z.infer<typeof lineOutput>
 const listUrl = (products: WholesaleProduct[], order: Order, shop?: string) =>
     `${BASE_URL}${WHOLESALE_PATH}?${shop ? `tienda=${shop}&` : ''}lista=${listOf(products, order)}`;
 
-const seen = new WeakMap<WholesaleProduct, boolean>();
-/** What OpenAI lets a plugin show. Worked out once for each product. */
-const allowed = (p: WholesaleProduct): boolean => {
-    let ok = seen.get(p);
-    if (ok === undefined) seen.set(p, ok = p.tiers?.length > 0 && !hasContact(p.title_es) && !isBarred(`${p.title_es} ${p.description_es ?? ''}`));
-    return ok;
-};
-const offered = async () => (await readCatalogue()).filter(allowed);
+/** What OpenAI lets a plugin show: the same rule the database keeps next to each product for searches (wholesaleIndex.ts). */
+const allowed = (p: WholesaleProduct): boolean => p.tiers?.length > 0 && !hasContact(p.title_es) && !isBarred(`${p.title_es} ${p.description_es ?? ''}`);
+const by = async (codes: string[]) => (await goodsBy(codes)).filter(allowed);
 
 /** What tools/list adds: nothing while there is nothing on sale. A product that runs out does not take them away. */
 export const listWholesaleTools = async (): Promise<ReadOnlyTool[]> => {
     if (switchedOff()) return [];
     try {
-        return (await offered()).length > 0 ? tools : [];
+        return (await orNothing(directory(), [])).length > 0 ? tools : [];
     } catch (err) {
         console.error('[mcp] wholesale catalogue:', (err as Error).message);
         return [];
     }
 };
 
-const suits = (p: WholesaleProduct, shop: string) => p.shops.length === 0 || p.shops.includes(shop);
-
-const search = (products: WholesaleProduct[], a: z.infer<typeof searchInput>): z.infer<typeof searchOutput> => {
-    const possible = products.filter(p => p.in_stock && (!a.shop_type || suits(p, a.shop_type)) && (a.max_unit_price === undefined || unitPrice(p, orderable(p, a.quantity ?? 0)) <= a.max_unit_price));
+const search = async (a: z.infer<typeof searchInput>): Promise<z.infer<typeof searchOutput>> => {
     // The same search as on the page, cut into the pages asked for here.
-    const ask = { slug: a.category, q: a.q, cheap: a.sort === 'cheapest' }, from = (a.page - 1) * a.limit;
-    const first = shelf(possible, ask), cards: WholesaleProduct[][] = [];
-    for (let page = Math.floor(from / CARDS) + 1; page <= Math.min(first.pages, Math.floor((from + a.limit - 1) / CARDS) + 1); page++) cards.push(...(page === 1 ? first : shelf(possible, { ...ask, page })).cards);
-    const start = from - Math.floor(from / CARDS) * CARDS;
+    const look = (page: number) => lookAt({ slug: a.category, q: a.q, cheap: a.sort === 'cheapest', page }, { plugin: true, stock: true, shop: a.shop_type, max: a.max_unit_price, quantity: a.quantity, per: a.limit });
+    const [first, here] = await Promise.all([look(1), a.page > 1 ? look(a.page) : null]), shown = here ?? first;
     // A catalogue with one category starts inside it.
     const ways = (first.category ? first.groups : first.categories) ?? [];
     return {
         currency: 'MXN', requested_quantity: a.quantity ?? null, total_matches: first.designs, exact: !first.near, page: a.page, pages: Math.ceil(first.designs / a.limit),
-        results: cards.slice(start, start + a.limit).map(([p, ...others]) => ({
-            ...show(p, a.quantity),
-            other_sizes: others.map(o => ({ code: o.code, size: measuresOf(o.title_es) ?? o.title_es, min_quantity: minimum(o), unit_price: unitPrice(o, minimum(o)) })),
-        })),
+        results: shown.cards.map(([p, ...others]) => {
+            const names = optionsOf([p, ...others]);
+            return { ...show(p, a.quantity), other_sizes: others.map((o, i) => ({ code: o.code, size: measuresOf(o.title_es) ?? names[i + 1], min_quantity: minimum(o), unit_price: unitPrice(o, minimum(o)) })) };
+        }),
         narrow: ways.length > 1 ? ways.map(w => ({ id: w.id, name: nameOf(w.id), styles: w.designs })) : [],
     };
 };
 
-const compare = (products: WholesaleProduct[], codes: string[], quantity?: number) => {
-    const found = codes.map(code => products.find(p => p.code.toUpperCase() === code)).filter((p): p is WholesaleProduct => !!p);
-    const shown = found.map(p => show(p, quantity));
+const compare = async (codes: string[], quantity?: number) => {
+    const shown = (await by(codes)).map(p => show(p, quantity));
     const least = (of: (p: typeof shown[number]) => number) => (shown.length > 1 ? [...shown].sort((a, b) => of(a) - of(b))[0].code : null);
     return {
         currency: 'MXN' as const, requested_quantity: quantity ?? null, products: shown,
         lowest_unit_price: least(p => p.quote.unit_price), lowest_total: least(p => p.quote.total),
-        not_found: codes.filter(code => !found.some(p => p.code.toUpperCase() === code)),
+        not_found: codes.filter(code => !shown.some(p => p.code.toUpperCase() === code)),
     };
 };
 
-const assortment = (products: WholesaleProduct[], shop: string, budget: number) => {
-    const order = buildOrder(products, shop, budget);
-    const chosen = linesOf(products, order);
-    const total = orderTotal(products, order);
-    const stock = products.filter(p => p.in_stock);
-    const suited = stock.filter(p => suits(p, shop));
-    const first = [...(suited.length > 0 ? suited : stock)].sort((a, b) => lineTotal(a, minimum(a)) - lineTotal(b, minimum(b)))[0];
+const assortment = async (shop: string, budget: number) => {
+    const { products: pool, order, suited } = await assortmentOf(shop, budget), products = pool.filter(p => !order[p.id] || allowed(p));
+    const chosen = linesOf(products, order), total = orderTotal(products, order);
+    const cheapest = chosen.length > 0 ? [] : (await lookAt({ cheap: true }, { plugin: true, stock: true, shop, per: 50 })).cards.flat();
+    const first = [...cheapest].sort((a, b) => lineTotal(a, minimum(a)) - lineTotal(b, minimum(b)))[0];
     return {
-        currency: 'MXN' as const, shop_type: shop, matched_shop: suited.length > 0, budget,
+        currency: 'MXN' as const, shop_type: shop, matched_shop: suited, budget,
         lines: chosen.map(p => line(p, order[p.id])), total, remaining: Math.round((budget - total) * 100) / 100,
         shipping_included: false as const, shipping_from: leastShipping(products, order), parcels_at_least: leastParcels(products, order),
-        smallest_order: chosen.length === 0 && first ? line(first, minimum(first)) : null,
+        smallest_order: first ? line(first, minimum(first)) : null,
         list_url: chosen.length > 0 ? listUrl(products, order, shop) : null,
     };
 };
 
-const price = (products: WholesaleProduct[], asked: Map<string, number>, shop?: string) => {
+const price = async (asked: Map<string, number>, shop?: string) => {
+    const products = await by([...asked.keys()]);
     const { order, missing } = orderFromList(products, [...asked].map(([c, n]) => ({ code: c, pieces: n })));
     const chosen = linesOf(products, order);
     return {
@@ -266,15 +256,14 @@ export const callWholesaleTool = async (name: string, args: unknown): Promise<To
     if (name === 'search_wholesale') {
         const parsed = searchInput.safeParse(args);
         if (!parsed.success || (parsed.data.q && hasContact(parsed.data.q))) return failure('Use product words or a product code, and the listed filters.');
-        const products = await offered();
-        if (parsed.data.category && !isSlug(parsed.data.category)) return failure(`There is no such category. Categories with goods: ${directory(products).map(c => `${c.id} (${nameOf(c.id)})`).join(', ')}.`);
-        return success(search(products, parsed.data));
+        if (parsed.data.category && !isSlug(parsed.data.category)) return failure(`There is no such category. Categories with goods: ${(await directory()).map(c => `${c.id} (${nameOf(c.id)})`).join(', ')}.`);
+        return success(await search(parsed.data));
     }
     if (name === 'compare_wholesale') {
         const parsed = compareInput.safeParse(args);
         const codes = parsed.success ? [...new Set(parsed.data.codes.map(c => c.toUpperCase()))] : [];
         if (!parsed.success || codes.length < 2) return failure('Give 2 to 5 different product codes from search_wholesale, such as M-0001.');
-        const result = compare(await offered(), codes, parsed.data.quantity);
+        const result = await compare(codes, parsed.data.quantity);
         return result.products.length > 0 ? success(result) : failure('None of these codes is on sale now. Search again.');
     }
     if (name === 'price_wholesale_list') {
@@ -283,12 +272,11 @@ export const callWholesaleTool = async (name: string, args: unknown): Promise<To
         // The same product twice is one line with both quantities.
         const asked = new Map<string, number>();
         for (const i of parsed.data.items) asked.set(i.code.toUpperCase(), Math.min(100_000, (asked.get(i.code.toUpperCase()) ?? 0) + i.quantity));
-        const result = price(await offered(), asked, parsed.data.shop_type);
+        const result = await price(asked, parsed.data.shop_type);
         return result.lines.length > 0 ? success(result) : failure('None of these products can be ordered now. Search again.');
     }
     const parsed = assortmentInput.safeParse(args);
     if (!parsed.success) return failure('Give one of the listed shop types and a budget between 100 and 10,000,000 MXN.');
-    const products = await offered();
-    if (!products.some(p => p.in_stock)) return failure('The wholesale catalog has nothing in stock right now.');
-    return success(assortment(products, parsed.data.shop_type, parsed.data.budget_mxn));
+    if (!(await directory()).some(c => c.in_stock > 0)) return failure('The wholesale catalog has nothing in stock right now.');
+    return success(await assortment(parsed.data.shop_type, parsed.data.budget_mxn));
 };

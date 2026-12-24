@@ -16,6 +16,7 @@ import PayoutManagement from './pages/PayoutManagement';
 import { Verifications } from './pages/Verifications';
 import { WholesaleProducts } from './pages/WholesaleProducts';
 import { WholesaleOrders } from './pages/WholesaleOrders';
+import { WholesalePartners } from './pages/WholesalePartners';
 import { WholesalePromo } from './pages/WholesalePromo';
 import { UserReports } from './pages/UserReports';
 import { useAdminLanguage } from './i18n';
@@ -42,6 +43,7 @@ export const AdminApp: React.FC = () => {
                     <Route path="verifications" element={<Verifications />} />
                     <Route path="mayoreo" element={<WholesaleProducts />} />
                     <Route path="mayoreo-promo" element={<WholesalePromo />} />
+                    <Route path="mayoreo-socios" element={<WholesalePartners />} />
                     <Route path="mayoreo-orders" element={<WholesaleOrders />} />
                     <Route path="mayoreo-orders/:id" element={<WholesaleOrders />} />
                     <Route path="user-reports" element={<UserReports />} />

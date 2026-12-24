@@ -42,6 +42,7 @@ const UserProfilePage = React.lazy(() => import('@/pages/UserProfilePage').then(
 const NotificationsPage = React.lazy(() => import('@/pages/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
 const WholesalePage = React.lazy(() => import('@/pages/WholesalePage').then(m => ({ default: m.WholesalePage })));
 const WholesaleProductPage = React.lazy(() => import('@/pages/WholesaleProductPage').then(m => ({ default: m.WholesaleProductPage })));
+const WholesalePartnersPage = React.lazy(() => import('@/pages/WholesalePartnersPage').then(m => ({ default: m.WholesalePartnersPage })));
 const HowItWorksPage = React.lazy(() => import('@/pages/HowItWorksPage').then(m => ({ default: m.HowItWorksPage })));
 const PrivacyPolicyPage = React.lazy(() => import('@/pages/PrivacyPolicyPage'));
 const DeleteAccountPage = React.lazy(() => import('@/pages/DeleteAccountPage').then(m => ({ default: m.DeleteAccountPage })));
@@ -237,6 +238,7 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/notifications" element={<NotificationsPage />} />
                         <Route path="/mayoreo" element={wholesaleElement} />
                         <Route path="/mayoreo/c/:slug" element={wholesaleElement} />
+                        <Route path="/mayoreo/socios" element={<WholesalePartnersPage user={user} onLogin={openLoginModal} />} />
                         <Route path="/mayoreo/:code" element={<WholesaleProductPage />} />
                         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
                         <Route path="/eliminar-cuenta" element={<DeleteAccountPage />} />

@@ -219,7 +219,10 @@ const Editor: React.FC<{ product: WholesaleProduct | null; onClose: () => void; 
                                 </div>
                             ))}
                         </div>
-                        <div className="mt-5"><Field label="底价" htmlFor="w-floor" hint="只有后台能看到，谈价时参考。">{number('w-floor', form.floor, v => set({ floor: v }), 'MX$', '底价', true)}</Field></div>
+                        <div className="mt-5 grid grid-cols-2 gap-2.5">
+                            <Field label="进价" htmlFor="w-cost" hint={Number(form.cost) > 0 && Number(form.tiers[0].price) > 0 ? `毛利 ${Math.round((1 - Number(form.cost) / Number(form.tiers[0].price)) * 100)}%` : '一件的进价，只有后台能看到'}>{number('w-cost', form.cost, v => set({ cost: v }), 'MX$', '进价', true)}</Field>
+                            <Field label="底价" htmlFor="w-floor" hint="只有后台能看到，谈价时参考。">{number('w-floor', form.floor, v => set({ floor: v }), 'MX$', '底价', true)}</Field>
+                        </div>
                         {below >= 0 && <p className="mt-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">有一档价格低于底价，请确认。</p>}
                     </section>
 
@@ -230,12 +233,17 @@ const Editor: React.FC<{ product: WholesaleProduct | null; onClose: () => void; 
                             <Field label="一箱几件" htmlFor="w-box">{number('w-box', form.box_units, v => set({ box_units: v }), '', '一箱几件')}</Field>
                             <Field label="一箱几公斤" htmlFor="w-kg">{number('w-kg', form.box_weight, v => set({ box_weight: v }), '', '一箱几公斤', true)}</Field>
                         </div>
+                        <Field className="mt-5" label="卖的是一套时，一套几件" htmlFor="w-pack" hint="比如一板四个发夹卖一个价，就填四。顾客会看到每包几件。单件卖就空着。">{number('w-pack', form.pack, v => set({ pack: v }), '', '一套几件')}</Field>
                     </section>
 
                     <section>
                         <h2 className="mb-2.5 text-base font-bold">分类</h2>
                         <GroupField value={form.grp} read={classify([form.title_es, form.title_zh])} onPick={grp => set({ grp })} />
                         <Field className="mt-5" label="从哪个仓库发" htmlFor="w-depot" hint="填仓库编号。不同仓库的商品分开发包裹，顾客看得到编号。"><input id="w-depot" value={form.depot} maxLength={12} autoComplete="off" onChange={e => set({ depot: e.target.value })} placeholder="11" className={inputClass} /></Field>
+                        <div className="mt-5 grid grid-cols-2 gap-2.5">
+                            <Field label="供应商" htmlFor="w-supplier" hint="顾客看不到"><input id="w-supplier" value={form.supplier} maxLength={120} autoComplete="off" onChange={e => set({ supplier: e.target.value })} className={inputClass} /></Field>
+                            <Field label="供应商的货号" htmlFor="w-sku" hint="会写在采购单上"><input id="w-sku" value={form.sku} maxLength={120} autoComplete="off" onChange={e => set({ sku: e.target.value })} className={inputClass} /></Field>
+                        </div>
                         <h2 className="mb-2.5 mt-6 text-base font-bold">适合哪些店</h2>
                         <div data-no-translate className="flex flex-wrap gap-2">{SHOPS.map(id => <ChoiceChip key={id} selected={form.shops.includes(id)} onClick={() => set({ shops: form.shops.includes(id) ? form.shops.filter(x => x !== id) : [...form.shops, id] })}>{shopName(id, lang)}</ChoiceChip>)}</div>
                     </section>
@@ -244,6 +252,7 @@ const Editor: React.FC<{ product: WholesaleProduct | null; onClose: () => void; 
                         <Toggle title="有货" note="关掉后显示已售完，不能下单" on={form.in_stock} onChange={in_stock => set({ in_stock })} />
                         <Toggle title="在网站显示" on={form.shown} onChange={shown => set({ shown })} />
                     </section>
+                    {form.doubt && !form.shown && <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold leading-5 text-amber-900">要你先定：<span data-no-translate>{form.doubt}</span>。决定卖，就打开“在网站显示”再保存。</p>}
                     {(never || brand) && <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold leading-5 text-amber-900">{never ? '名称里有不能卖的东西：' : '名称里有别人的品牌或卡通形象，没有授权不要显示：'}<span data-no-translate>{(never ?? brand)!.word}</span></p>}
                     {product && (
                         <div className="space-y-2">
@@ -260,11 +269,17 @@ const Editor: React.FC<{ product: WholesaleProduct | null; onClose: () => void; 
 };
 
 type Show = NonNullable<WholesaleAsk['show']>;
-const SHOWS: { id: Show; name: string }[] = [{ id: 'all', name: '全部' }, { id: 'active', name: '顾客能看到' }, { id: 'hidden', name: '藏着的' }, { id: 'out', name: '缺货' }];
+const SHOWS: { id: Show; name: string }[] = [{ id: 'all', name: '全部' }, { id: 'active', name: '顾客能看到' }, { id: 'hidden', name: '藏着的' }, { id: 'doubt', name: '要先定的' }, { id: 'out', name: '缺货' }];
 const CHANGES: { name: string; change: WholesaleChange }[] = [
     { name: '都显示', change: { status: 'active' } }, { name: '都藏起来', change: { status: 'hidden' } },
     { name: '都有货', change: { in_stock: true } }, { name: '都缺货', change: { in_stock: false } },
 ];
+/** For what waits for a decision. */
+const DECIDE: { name: string; change: WholesaleChange }[] = [
+    { name: '都可以卖，显示出来', change: { status: 'active', settled: true } }, { name: '都不卖，继续藏着', change: { status: 'hidden', settled: true } },
+];
+/** Of the price: 0.88 leaves 12 %. */
+const USUAL = '0.88';
 const PAGE = 50;
 const text = 'min-h-11 font-bold text-brand-700 rounded-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200';
 
@@ -281,7 +296,8 @@ const useSmallCopies = () => {
                 more = page * PAGE < (data?.found ?? 0);
                 setLeft((data?.found ?? 0) - Math.min(page * PAGE, data?.found ?? 0));
                 await inParallel(pictures, 6, async src => {
-                    const small = smallCopy(src);
+                    // Imported pictures come with theirs.
+                    const small = /\/m-[0-9a-f]{20}_/.test(src) ? null : smallCopy(src);
                     if (!small || (await fetch(small, { method: 'HEAD' }).catch(() => null))?.ok) return;
                     const blob = await (await fetch(src)).blob();
                     if (await storeSmallCopy(src, new File([blob], 'x', { type: blob.type }))) made++;
@@ -314,6 +330,7 @@ export const WholesaleProducts: React.FC = () => {
     const [filing, setFiling] = useState(false);
     const [changing, setChanging] = useState(false);
     const [promoting, setPromoting] = useState<Promoted | null>(null);
+    const [pricing, setPricing] = useState<{ by: string; count: number | null; busy: boolean } | null>(null);
     const [sorting, setSorting] = useState<number | null>(null);
     const copies = useSmallCopies();
 
@@ -372,6 +389,26 @@ export const WholesaleProducts: React.FC = () => {
             setChanging(false);
             setAsking(null);
             void load(ask);
+        }
+    };
+    /** New prices from the cost: how many it would change, then really. */
+    const by = Number(pricing?.by) || 0, asked = pricing?.by;
+    useEffect(() => {
+        if (asked === undefined || !(by >= 0.3 && by <= 1)) return;
+        let over = false;
+        const wait = setTimeout(() => { adminApi.repriceWholesale(ask, by).then(({ data }) => { if (!over) setPricing(now => now && { ...now, count: data?.changed ?? null }); }, err => { if (!over) toast.error(getAdminErrorMessage(err, '没有算出来')); }); }, 350);
+        return () => { over = true; clearTimeout(wait); };
+    }, [asked, by, ask]);
+    const reprice = async () => {
+        setPricing(now => now && { ...now, busy: true });
+        try {
+            const { data } = await adminApi.repriceWholesale(ask, by, true);
+            toast.success(`改好了 ${(data?.changed ?? 0).toLocaleString('en-US')} 款的价格`);
+            setPricing(null);
+            void load(ask);
+        } catch (err) {
+            toast.error(getAdminErrorMessage(err, '操作失败'));
+            setPricing(now => now && { ...now, busy: false });
         }
     };
     const setInStock = async (p: WholesaleProduct, in_stock: boolean) => {
@@ -453,7 +490,7 @@ export const WholesaleProducts: React.FC = () => {
                                 </div>
                             )}
                             <div className="mt-3 flex flex-wrap gap-2">
-                                {SHOWS.map(s => <ChoiceChip key={s.id} selected={ask.show === s.id} onClick={() => setAsk(a => ({ ...a, show: s.id }))}>{s.name} <span className="font-normal">{stock.shows[s.id].toLocaleString('en-US')}</span></ChoiceChip>)}
+                                {SHOWS.filter(s => s.id !== 'doubt' || stock.shows.doubt > 0 || ask.show === 'doubt').map(s => <ChoiceChip key={s.id} selected={ask.show === s.id} onClick={() => setAsk(a => ({ ...a, show: s.id }))}>{s.name} <span className="font-normal">{stock.shows[s.id].toLocaleString('en-US')}</span></ChoiceChip>)}
                                 {stock.depots.length > 1 && (
                                     <select aria-label="仓库" value={ask.depot ?? '*'} onChange={e => { const v = e.target.value; setAsk(a => ({ ...a, depot: v === '*' ? undefined : v })); }} className="min-h-[44px] rounded-full border-[1.5px] border-gray-300 bg-white px-4 text-sm font-semibold focus:border-gray-900 focus:outline-none focus:ring-4 focus:ring-brand-100">
                                         <option value="*">全部仓库</option>
@@ -470,8 +507,9 @@ export const WholesaleProducts: React.FC = () => {
                             {stock.found > 0 && (
                                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                                     <span className="text-gray-500">{`这 ${stock.found.toLocaleString('en-US')} 款一起：`}</span>
-                                    {CHANGES.map(x => <button key={x.name} type="button" className={text} onClick={() => setAsking(x)}>{x.name}</button>)}
+                                    {(ask.show === 'doubt' ? DECIDE : CHANGES).map(x => <button key={x.name} type="button" className={text} onClick={() => setAsking(x)}>{x.name}</button>)}
                                     <button type="button" className={text} onClick={() => setFiling(true)}>改分类</button>
+                                    <button type="button" className={text} onClick={() => setPricing({ by: USUAL, count: null, busy: false })}>按进价定价</button>
                                     {slug && <button type="button" className={text} onClick={() => setPromoting({ slug })}>推广这一类</button>}
                                 </div>
                             )}
@@ -485,11 +523,12 @@ export const WholesaleProducts: React.FC = () => {
                                     <span className="min-w-0 flex-1">
                                         <span data-no-translate className="block truncate text-[15px] font-bold">{lang === 'es' ? p.title_es : p.title_zh || p.title_es}</span>
                                         <span data-no-translate className="block truncate text-[13px] text-gray-500">{[lang === 'es' ? p.title_zh : p.title_es, p.code].filter(Boolean).join(' · ')}</span>
-                                        <span className="mt-0.5 block text-sm font-semibold">{p.tiers.map(t => `${t.min}+ ${pesos(t.price)}`).join(' · ')}</span>
+                                        <span className="mt-0.5 block text-sm font-semibold">{p.tiers.map(t => `${t.min}+ ${pesos(t.price)}`).join(' · ')}{p.pack ? <span className="font-normal text-gray-500">{` · 每包 ${p.pack} 件`}</span> : null}</span>
                                         <span className="block truncate text-[13px] text-gray-500">
                                             {p.status === 'hidden' && <span className="font-semibold text-amber-800">顾客看不到 </span>}
-                                            <span data-no-translate>{groupName(p.group)}</span>{p.depot && <span data-no-translate>{lang === 'es' ? ` · bodega ${p.depot}` : ` · ${p.depot} 号仓`}</span>}{p.floor_price ? <span>{` · 底价 ${pesos(p.floor_price)}`}</span> : null}
+                                            <span data-no-translate>{groupName(p.group)}</span>{p.depot && <span data-no-translate>{lang === 'es' ? ` · bodega ${p.depot}` : ` · ${p.depot} 号仓`}</span>}{p.cost ? <span>{` · 进价 ${pesos(Number(p.cost))}`}</span> : null}{p.floor_price ? <span>{` · 底价 ${pesos(p.floor_price)}`}</span> : null}
                                         </span>
+                                        {p.doubt && <span className="block truncate text-[13px] font-semibold text-amber-800">要先定：<span data-no-translate>{p.doubt}</span></span>}
                                     </span>
                                 </button>
                                 <span className="flex w-16 flex-shrink-0 flex-col items-center gap-1"><Switch on={p.in_stock} onChange={on => setInStock(p, on)} label="有货" /><span className="text-center text-[12px] leading-4 text-gray-500">{p.in_stock ? '有货' : '缺货'}</span></span>
@@ -508,8 +547,14 @@ export const WholesaleProducts: React.FC = () => {
             </div>
 
             {importing && <WholesaleImport onClose={() => setImporting(false)} onChanged={() => load(ask)} />}
-            <ConfirmSheet open={!!asking} onClose={() => setAsking(null)} onConfirm={changeAll} busy={changing} title={asking && stock ? `${stock.found} 款${asking.name}？` : ''} description="只改下面列出来的这些商品，之后随时可以改回来。" confirmLabel="确认" cancelLabel="取消" />
+            <ConfirmSheet open={!!asking} onClose={() => setAsking(null)} onConfirm={changeAll} busy={changing} title={asking && stock ? `${stock.found.toLocaleString('en-US')} 款${asking.name}？` : ''} description="只改下面列出来的这些商品，之后随时可以改回来。" confirmLabel="确认" cancelLabel="取消" />
             <GroupSheet open={filing} title={stock ? `${stock.found} 款归到哪一类` : ''} value="" onPick={grp => { setFiling(false); setAsking({ name: `归到${groupName(grp)}`, change: { grp } }); }} onClose={() => setFiling(false)} />
+            <Sheet open={!!pricing} variant="bottom" size="md" onClose={() => setPricing(null)} dismissible={!pricing?.busy} title="按进价定价" closeLabel="关闭" footer={<Button block size="lg" loading={pricing?.busy} disabled={!pricing?.count} onClick={reprice}>{pricing?.count ? `改 ${pricing.count.toLocaleString('en-US')} 款的价格` : '没有要改的'}</Button>}>
+                <div className="space-y-4 pb-4">
+                    <p className="text-[15px] leading-[22px] text-gray-600">卖价 = 进价 ÷ 这个数，往上取整到整比索。只改现在筛选出来的、有进价而且只有一档价格的商品，没有进价的不动。</p>
+                    <Field label="进价除以" htmlFor="wp-by" hint={by > 0 && by < 1 ? `留 ${Math.round((1 - by) * 1000) / 10}% 毛利。进价 10 比索的卖 ${pesos(Math.ceil(10 / by))}。` : '请填零点三到一之间的数'}><input id="wp-by" inputMode="decimal" autoComplete="off" value={pricing?.by ?? ''} onChange={e => { const v = digits(e.target.value, true).slice(0, 5); setPricing(now => now && { ...now, by: v, count: null }); }} className={inputClass} /></Field>
+                </div>
+            </Sheet>
             <PromoSheet of={promoting} onClose={() => setPromoting(null)} />
             {editing && (
                 <Editor

@@ -1,108 +1,132 @@
 import { z } from 'zod';
 import { supabase } from '../db/supabase.js';
-import { HttpError, asyncHandler, conflict, notFound, parseBody, parseParams, parseQuery } from '../lib/http.js';
+import { HttpError, asyncHandler, badRequest, conflict, notFound, parseBody, parseParams, parseQuery } from '../lib/http.js';
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
-import { SHOP_TYPES, WholesaleInputSchema, type StoredWholesale } from '../domain/wholesale.js';
-import { ALL_CATEGORIES, GROUP_IDS, groupById } from '../domain/wholesaleGroups.js';
-import { SHOWS, itemOf, knownRefs, pick, stock, unsorted } from '../domain/wholesaleStock.js';
-import { isMissingTable } from '../services/sellerAssistantService.js';
+import { SHOP_TYPES, WholesaleInputSchema } from '../domain/wholesale.js';
+import { forbidden } from '../domain/wholesaleChecks.js';
+import { ALL_CATEGORIES, GROUP_IDS, OTHER, groupById } from '../domain/wholesaleGroups.js';
+import { NO_STOCK, SHOWS, arranged, type StockItem } from '../domain/wholesaleStock.js';
 import { announceSoon, wholesalePages } from '../services/indexing.js';
-import { readAll } from '../services/wholesaleCatalogue.js';
+import { MIGRATION, absentFrom, changeMany, importRows, indexed, insideOf, isNotInstalled, knownRefs, reprice, stockOf, type Touched } from '../services/wholesaleCatalogue.js';
 
-/** 批发商品: upkeep of the wholesale stock. Thousands of products, so the server narrows, counts and changes them. */
+/** 批发商品: upkeep of the wholesale stock. Any number of products, so the database narrows, counts and changes them. */
 
 const TABLE = 'wholesale_products';
-const notReady = () => new HttpError(503, 'Wholesale tables are not installed (database/migrations/2026-12-22_ai_marketplace.sql)');
+const notReady = () => new HttpError(503, `Wholesale is not installed yet: run ${MIGRATION}`);
 const IdParam = z.object({ id: z.guid() });
 const now = () => new Date().toISOString();
 
 const failed = (error: { code?: string; message?: string } | null) => {
-    if (isMissingTable(error)) throw notReady();
-    // PGRST204 / 42703: a column of 2026-12-23_wholesale_groups.sql is not there yet.
-    if (error && (error.code === 'PGRST204' || error.code === '42703')) throw new HttpError(503, 'Run database/migrations/2026-12-23_wholesale_groups.sql first');
+    if (isNotInstalled(error)) throw notReady();
+    if (error?.code === '23505') throw conflict('Another product has this reference already');
     if (error) throw error;
 };
+const ready = async <T>(work: Promise<T>): Promise<T> => { try { return await work; } catch (err) { if (isNotInstalled(err)) throw notReady(); throw err; } };
 /** What customers can see changed: the search engines hear of it. */
-const tell = (rows: StoredWholesale[]) => announceSoon(wholesalePages(rows.map(itemOf)));
+const tell = (products: Touched[]) => announceSoon(wholesalePages(products));
+/** The product as the back office shows it, after a change. */
+const fresh = async (id: string): Promise<StockItem> => { const [item] = await insideOf({ ids: [id] }); if (!item) throw notFound('Product not found'); return item; };
 
 const slug = z.string().max(60).optional().transform(s => s || undefined);
 const StockSchema = z.object({ show: z.enum(SHOWS).optional(), slug, depot: z.string().max(12).optional(), q: z.string().trim().max(120).optional() });
 
 /** GET /api/admin/mayoreo/products — fifty of what the filters show, with counts for every filter; or exactly ?codes=M-0001,M-0002. */
 export const adminListWholesale = asyncHandler<AdminRequest>(async (req, res) => {
-    const { codes, ...ask } = parseQuery(StockSchema.extend({ page: z.coerce.number().int().min(1).max(5000).default(1), codes: z.string().max(5000).optional() }), req.query);
-    const { ready, rows } = await readAll({ now: true });
-    if (codes !== undefined) {
-        const wanted = new Set(codes.toUpperCase().split(','));
-        return res.json({ ready, products: rows.filter(r => wanted.has(r.code.toUpperCase())).map(itemOf) });
+    const { codes, ...ask } = parseQuery(StockSchema.extend({ page: z.coerce.number().int().min(1).max(20_000).default(1), codes: z.string().max(5000).optional() }), req.query);
+    try {
+        if (codes !== undefined) return res.json({ ready: true, products: await insideOf({ codes: codes.toUpperCase().split(',').filter(Boolean) }) });
+        res.json({ ready: true, ...arranged(await stockOf(ask)) });
+    } catch (err) {
+        if (!isNotInstalled(err)) throw err;
+        res.json({ ready: false, ...NO_STOCK });
     }
-    res.json({ ready, ...stock(rows, ask) });
 });
 
 export const createWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     const input = parseBody(WholesaleInputSchema, req.body);
-    const { data, error } = await supabase.from(TABLE).insert({ ...input, created_by: req.admin!.id }).select().single();
+    const { data, error } = await supabase.from(TABLE).insert({ ...indexed(input), created_by: req.admin!.id }).select('id').single();
     failed(error);
-    tell([data]);
-    res.status(201).json(itemOf(data));
+    const item = await fresh(data!.id);
+    tell([item]);
+    res.status(201).json(item);
 });
 
-/** POST /api/admin/mayoreo/import — up to fifty products in one step: all of them or none. What is there already is not added twice. */
+/** Products in one request. */
+const MOST = 300;
+/**
+ * POST /api/admin/mayoreo/import — a piece of a supplier's file, all of it or none. Every product has the number it carries
+ * there (`ref`): what is new is added; with `renew`, what is there already gets the names, prices and packing of the file and
+ * keeps its code, its group, whether it is shown and in stock (`stock`: the file says that too). `checked`: somebody has gone
+ * through the file already, so its own doubts count; otherwise goods nobody may sell come in hidden.
+ */
 export const importWholesale = asyncHandler<AdminRequest>(async (req, res) => {
-    const { products } = parseBody(z.object({ products: z.array(WholesaleInputSchema).min(1).max(50) }), req.body);
-    const { rows } = await readAll({ now: true });
-    const there = knownRefs(rows, products.map(p => p.ref).filter((r): r is string => !!r));
-    const fresh = products.filter(p => !p.ref || !there.has(p.ref));
-    if (fresh.length === 0) return res.json({ products: [], known: [...there.keys()] });
-    const { data, error } = await supabase.from(TABLE).insert(fresh.map(p => ({ ...p, created_by: req.admin!.id }))).select();
-    failed(error);
-    tell((data ?? []).filter(p => p.status === 'active'));
-    res.status(201).json({ products: (data ?? []).map(itemOf), known: [...there.keys()] });
+    const { products, renew, stock, checked } = parseBody(z.object({
+        products: z.array(WholesaleInputSchema.extend({ ref: z.string().trim().min(1).max(60) })).min(1).max(MOST),
+        renew: z.boolean().default(false), stock: z.boolean().default(false), checked: z.boolean().default(false),
+    }), req.body);
+    if (new Set(products.map(p => p.ref)).size < products.length) throw badRequest('The same reference is in there twice');
+    const known = renew ? [] : (await ready(knownRefs(products.map(p => p.ref)))).map(k => k.ref), there = new Set(known);
+    const rows = products.filter(p => !there.has(p.ref)).map(p => {
+        const never = checked || p.doubt ? null : forbidden(`${p.title_es} ${p.title_zh} ${p.filed}`);
+        return never ? { ...p, status: 'hidden' as const, doubt: `${never.name}（${never.word}）` } : p.doubt && !checked ? { ...p, status: 'hidden' as const } : p;
+    });
+    if (rows.length === 0) return res.json({ added: 0, renewed: 0, products: [], known });
+    const done = await ready(importRows(rows, req.admin!.id, stock));
+    tell(done.products.filter(p => p.status === 'active'));
+    res.status(201).json({ ...done, known });
 });
 
 /** POST /api/admin/mayoreo/known — which numbers of a supplier's file are in the catalogue already, before anything is uploaded. */
 export const knownWholesale = asyncHandler<AdminRequest>(async (req, res) => {
-    const { refs } = parseBody(z.object({ refs: z.array(z.string().max(60)).min(1).max(2000) }), req.body);
-    const { rows } = await readAll({ now: true });
-    res.json({ found: [...knownRefs(rows, refs)].map(([ref, r]) => ({ ref, id: r.id, code: r.code, images: r.images, in_stock: r.in_stock, status: r.status, grp: r.grp ?? null })) });
+    const { refs } = parseBody(z.object({ refs: z.array(z.string().max(60)).min(1).max(5000) }), req.body);
+    res.json({ found: await ready(knownRefs(refs)) });
+});
+
+/** POST /api/admin/mayoreo/absent — after the complete new file of a warehouse: what is not in it any more is sold out. Without `really` it only says how many. */
+export const absentWholesale = asyncHandler<AdminRequest>(async (req, res) => {
+    const { depot, refs, really } = parseBody(z.object({ depot: z.string().min(1).max(12), refs: z.array(z.string().max(60)).min(1).max(60_000), really: z.boolean().default(false) }), req.body);
+    res.json({ count: await ready(absentFrom(depot, refs, really)) });
+});
+
+/** POST /api/admin/mayoreo/reprice — new prices from the cost, for everything the filters show. Without `really` it only says how many would change. */
+export const repriceWholesale = asyncHandler<AdminRequest>(async (req, res) => {
+    const { where, by, really } = parseBody(z.object({ where: StockSchema, by: z.number().min(0.3).max(1), really: z.boolean().default(false) }), req.body);
+    const { changed, products } = await ready(reprice(where, by, really));
+    tell(products);
+    res.json({ changed });
 });
 
 export const updateWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     const { id } = parseParams(IdParam, req.params);
-    const input: Partial<z.infer<typeof WholesaleInputSchema>> = parseBody(WholesaleInputSchema, req.body);
-    // An older page does not know these; what it does not mention stays as it is.
-    for (const key of ['grp', 'depot', 'ref'] as const) if (!(key in req.body)) delete input[key];
-    const { data, error } = await supabase.from(TABLE).update({ ...input, updated_at: now() }).eq('id', id).select().maybeSingle();
+    const input: Record<string, unknown> = parseBody(WholesaleInputSchema, req.body);
+    // What the page does not mention stays as it is.
+    for (const key of Object.keys(input)) if (!(key in req.body)) delete input[key];
+    const { data: before, error: none } = await supabase.from(TABLE).select('*').eq('id', id).maybeSingle();
+    failed(none);
+    if (!before) throw notFound('Product not found');
+    const { shelf_cat, shelf_grp, design, kinds, size_id, heading, words, plugin_ok, indexed_at } = indexed({ ...before, ...input } as never) as Record<string, unknown>;
+    const { error } = await supabase.from(TABLE).update({ ...input, shelf_cat, shelf_grp, design, kinds, size_id, heading, words, plugin_ok, indexed_at, updated_at: now() }).eq('id', id).select('id').maybeSingle();
     failed(error);
-    if (!data) throw notFound('Product not found');
-    tell([data]);
-    res.json(itemOf(data));
+    const item = await fresh(id);
+    // Where it was and where it is now.
+    tell([item, { code: item.code, group: before.shelf_grp ?? item.group, category: before.shelf_cat ?? item.category }]);
+    res.json(item);
 });
 
-const Change = z.object({ in_stock: z.boolean().optional(), status: z.enum(['active', 'hidden']).optional(), grp: z.enum(GROUP_IDS as [string, ...string[]]).optional() });
-const changesSomething = (v: z.infer<typeof Change>) => v.in_stock !== undefined || v.status !== undefined || v.grp !== undefined;
-const AT_ONCE = 200;
+const Change = z.object({ in_stock: z.boolean().optional(), status: z.enum(['active', 'hidden']).optional(), grp: z.enum(GROUP_IDS as [string, ...string[]]).optional(), /** Somebody has looked at it: the doubt is gone. */ settled: z.boolean().optional() });
+const changesSomething = (v: z.infer<typeof Change>) => v.in_stock !== undefined || v.status !== undefined || v.grp !== undefined || !!v.settled;
 
 /**
- * PATCH /api/admin/mayoreo/products — the same change for many: by their ids, or for everything the filters show.
+ * PATCH /api/admin/mayoreo/products — the same change for many: by their ids, or for everything the filters show, however many.
  * `count` is how many the person saw; when it is no longer so many, nothing is changed.
  */
 export const changeManyWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     const { ids, where, count, ...change } = parseBody(
         Change.extend({ ids: z.array(z.guid()).min(1).max(500).optional(), where: StockSchema.optional(), count: z.number().int().positive().optional() })
             .refine(changesSomething, 'Nothing to change').refine(v => !!v.ids !== !!v.where, 'Either ids or where'), req.body);
-    let chosen = ids ?? [];
-    if (where) {
-        chosen = pick((await readAll({ now: true })).rows, where).map(r => r.id);
-        if (chosen.length !== count) throw conflict('The selection has changed');
-    }
-    const chunks = Array.from({ length: Math.ceil(chosen.length / AT_ONCE) }, (_, i) => chosen.slice(i * AT_ONCE, (i + 1) * AT_ONCE));
-    const changed: StoredWholesale[] = [];
-    for (let i = 0; i < chunks.length; i += 4) {
-        const parts = await Promise.all(chunks.slice(i, i + 4).map(part => supabase.from(TABLE).update({ ...change, updated_at: now() }).in('id', part).select()));
-        for (const { data, error } of parts) { failed(error); changed.push(...(data ?? []) as StoredWholesale[]); }
-    }
+    if (where && (await ready(stockOf(where, 1))).found !== count) throw conflict('The selection has changed');
+    const changed = await ready(changeMany(where ? { where } : { ids: ids! }, change));
     tell(changed);
     res.json({ changed: changed.length });
 });
@@ -111,18 +135,16 @@ export const changeManyWholesale = asyncHandler<AdminRequest>(async (req, res) =
 export const changeWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     const { id } = parseParams(IdParam, req.params);
     const change = parseBody(Change.refine(changesSomething, 'Nothing to change'), req.body);
-    const { data, error } = await supabase.from(TABLE).update({ ...change, updated_at: now() }).eq('id', id).select().maybeSingle();
-    failed(error);
-    if (!data) throw notFound('Product not found');
-    tell([data]);
-    res.json(itemOf(data));
+    tell(await ready(changeMany({ ids: [id] }, change)));
+    res.json(await fresh(id));
 });
 
 export const deleteWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     const { id } = parseParams(IdParam, req.params);
-    const { data, error } = await supabase.from(TABLE).delete().eq('id', id).select();
+    const gone = await ready(insideOf({ ids: [id] }));
+    const { error } = await supabase.from(TABLE).delete().eq('id', id);
     failed(error);
-    tell((data ?? []) as StoredWholesale[]);
+    tell(gone);
     res.json({ success: true });
 });
 
@@ -188,8 +210,9 @@ const Sorted = z.object({ products: z.array(z.object({ n: z.coerce.number().int(
  */
 export const sortWholesale = asyncHandler<AdminRequest>(async (_req, res) => {
     if (!isAiConfigured()) throw new HttpError(503, 'AI unavailable');
-    const waiting = unsorted((await readAll({ now: true })).rows);
-    const batch = waiting.slice(0, SORT_BATCH);
+    const { data, count, error } = await supabase.from(TABLE).select('id, title_es, title_zh', { count: 'exact' }).is('grp', null).eq('shelf_grp', OTHER).order('id').limit(SORT_BATCH);
+    failed(error);
+    const batch = (data ?? []) as { id: string; title_es: string; title_zh: string }[];
     if (batch.length === 0) return res.json({ changed: 0, left: 0 });
     const raw = await generateJson({
         contents: {
@@ -212,12 +235,9 @@ ${batch.map((p, i) => `${i + 1}. ${JSON.stringify(`${p.title_es}${p.title_zh ? `
         const product = batch[n - 1], group = groupById(grp);
         if (product && group) groups.set(group.id, [...new Set([...(groups.get(group.id) ?? []), product.id])]);
     }
-    const changed: StoredWholesale[] = [];
-    for (const [grp, ids] of groups) {
-        const { data, error } = await supabase.from(TABLE).update({ grp, updated_at: now() }).in('id', ids).select();
-        failed(error);
-        changed.push(...(data ?? []) as StoredWholesale[]);
-    }
-    tell(changed.filter(p => p.status === 'active'));
-    res.json({ changed: changed.length, left: waiting.length - changed.length });
+    const changed: Touched[] = [];
+    // "otros" is an answer too: such a product is not asked about again.
+    for (const [grp, ids] of groups) changed.push(...await changeMany({ ids }, { grp }));
+    tell(changed);
+    res.json({ changed: changed.length, left: (count ?? 0) - changed.length });
 });

@@ -1,16 +1,25 @@
 import { supabase } from '../db/supabase.js';
-import { publicWholesale, type StoredWholesale } from '../domain/wholesale.js';
-import type { WholesaleProduct } from '../domain/wholesaleOrder.js';
+import { ALL_CATEGORIES, categoryById, groupById } from '../domain/wholesaleGroups.js';
+import { indexOf, soughtBy } from '../domain/wholesaleIndex.js';
+import { KINDS, SIZES } from '../domain/wholesaleKinds.js';
+import { MAX_LINES, buildOrder, linesFor, linesOf, listOf, type Order, type WholesaleProduct } from '../domain/wholesaleOrder.js';
+import { BY_MOTIF, CARDS, FOCUS, NO_DEPOT, TURNS, type Ask, type Choice, type Proposal, type Shelf } from '../domain/wholesaleShelf.js';
+import { STOCK_PAGE, type StockAsk, type StockFound, type StockItem } from '../domain/wholesaleStock.js';
 import { isMissingTable } from './sellerAssistantService.js';
 
-const TABLE = 'wholesale_products';
+/**
+ * The wholesale catalogue lives in the database, however many products it has: searched, counted, sorted and paged there by the
+ * functions of database/migrations/2026-12-24_wholesale_scale.sql. Here they are called by name, and what they answer is
+ * put into the order of the page. Nothing of the catalogue stays in the memory of the server.
+ */
+
 const PAGE = 1000;
 const MAX_ROWS = 50_000;
 
 type Failure = { code?: string; message?: string };
 type Page<T> = PromiseLike<{ data: T[] | unknown; error: Failure | null }>;
 
-/** Every row of a query, page by page: the database answers with a thousand at most. */
+/** Every row of a query of second-hand listings, page by page: the database answers with a thousand at most. */
 export const allRows = async <T>(page: (from: number, to: number) => Page<T>): Promise<{ rows: T[]; error: Failure | null }> => {
     const rows: T[] = [];
     while (rows.length < MAX_ROWS) {
@@ -23,114 +32,224 @@ export const allRows = async <T>(page: (from: number, to: number) => Page<T>): P
     return { rows, error: null };
 };
 
-/**
- * The whole wholesale catalogue, kept in the memory of the server: thousands of products are searched and counted
- * there, and the database is only asked what changed since the last look. Everything that writes sets `updated_at`.
- */
-export interface Catalogue {
-    /** false: the tables are not installed yet. */
-    ready: boolean;
-    /** Everything, also what is hidden, with internal columns: only for the back office. */
-    rows: StoredWholesale[];
-    /** What is on sale, public columns only. What is in stock comes first, then the newest. */
-    products: WholesaleProduct[];
-    byCode: ReadonlyMap<string, WholesaleProduct>;
+/** The functions are not installed: the tables neither, or only their first version. */
+export const isNotInstalled = (error: unknown): boolean =>
+    isMissingTable(error as Failure) || ['PGRST202', '42883', 'PGRST204', '42703'].includes((error as Failure | null)?.code ?? '');
+export const MIGRATION = 'database/migrations/2026-12-24_wholesale_scale.sql';
+
+const call = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T> => {
+    const { data, error } = await supabase.rpc(name, args);
+    if (error) throw error;
+    return data as T;
+};
+
+// ---------- what customers see ----------
+
+/** Nobody said which shops: those that usually sell this kind of thing. */
+const dressed = (p: WholesaleProduct): WholesaleProduct => (p.shops?.length > 0 ? p : { ...p, shops: categoryById(p.category)?.shops ?? [] });
+
+/** Null: not asked for here, between bags and cables a motif says nothing. */
+type Counted = Record<string, { designs: number; picture: string | null }> | null;
+interface Found {
+    products: number; designs: number; page: number; pages: number; near: boolean; category: string | null; group: string | null; cards: WholesaleProduct[][];
+    from?: number | null; to?: number | null; least?: number | null; categories?: Counted; groups?: Counted; kinds?: Counted; sizes?: Counted;
 }
-interface Kept { rows: Map<string, StoredWholesale>; at: number; since: number; catalogue: Catalogue }
+const inOrder = (ids: readonly string[], by?: Counted): Choice[] => ids.flatMap(id => (by?.[id] ? [{ id, designs: Number(by[id].designs), picture: by[id].picture }] : []));
+const CATEGORY_IDS = ALL_CATEGORIES.map(c => c.id);
 
-/** How old the memory may be for customers, in milliseconds; 0 reads everything every time (tests). */
-const fresh = () => Number(process.env.WHOLESALE_MEMORY_MS ?? 20_000);
-/** Somebody may have changed a row by hand, without its date: now and then everything is read again. */
-const WHOLE = 30 * 60_000;
-/** Pages of the table asked for at the same time. */
-const AT_ONCE = 8;
-/** Clocks differ a little, and a row can be written a moment after its date was taken. */
-const OVERLAP = 60_000;
+const placeOf = (slug?: string) => { const group = groupById(slug), category = group?.category ?? categoryById(slug)?.id; return { ...(category ? { cat: category } : {}), ...(group ? { grp: group.id } : {}) }; };
+/** For the assistants: what a plugin may show, in stock, for one kind of shop, up to a price per piece at a quantity. */
+export interface Only { plugin?: boolean; stock?: boolean; shop?: string; max?: number; quantity?: number; per?: number }
 
-const NOTHING: Catalogue = { ready: false, rows: [], products: [], byCode: new Map() };
-let kept: Kept | null = null;
-let reading: Promise<Catalogue> | null = null;
+const shelfOf = (f: Found): Shelf => {
+    const { category, group, products, designs, page, pages, near } = f;
+    const shelf: Shelf = { category, group, products: Number(products), designs: Number(designs), page, pages: Number(pages), near, cards: f.cards.map(card => card.map(dressed)) };
+    if (page > 1) return shelf;
+    return {
+        ...shelf, from: f.from ?? null, to: f.to ?? null, least: f.least ?? null,
+        categories: inOrder(CATEGORY_IDS, f.categories), groups: category ? inOrder(categoryById(category)?.groups.map(g => g.id) ?? [], f.groups) : [],
+        kinds: inOrder(KINDS.map(k => k.id), f.kinds), sizes: inOrder(SIZES.map(k => k.id), f.sizes),
+    };
+};
 
-const shown = new WeakMap<StoredWholesale, WholesaleProduct>();
-const arrange = (rows: Map<string, StoredWholesale>): Catalogue => {
-    const sorted = [...rows.values()].sort((a, b) => Number(b.in_stock) - Number(a.in_stock) || (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0) || (a.code < b.code ? -1 : 1));
-    // The same row stays the same object, so what was worked out about it is kept as well.
-    const products = sorted.filter(r => r.status === 'active').map(r => {
-        const known = shown.get(r);
-        if (known) return known;
-        const p = publicWholesale(r as unknown as Record<string, unknown>);
-        shown.set(r, p);
-        return p;
+/** One screen of what was asked for and, with the first page, the ways to narrow it further. */
+export const lookAt = async (ask: Ask = {}, only: Only = {}): Promise<Shelf> => {
+    await readNew();
+    const sought = soughtBy(ask.q), place = placeOf(ask.slug);
+    const p = {
+        ...place, groups: TURNS, per: only.per ?? CARDS, page: Math.max(1, ask.page ?? 1), ...(ask.cheap ? { cheap: true } : {}),
+        ...(ask.depot === undefined ? {} : { depot: ask.depot === NO_DEPOT ? '' : ask.depot }),
+    };
+    const { per: _per, ...limits } = only, narrowed = Object.values(limits).some(x => x !== undefined && x !== false);
+    if (!sought && !ask.kind && !ask.size && !narrowed) {
+        const found = await call<Found>('wholesale_browse', { p });
+        // Motifs and sizes belong to one kind of thing; between boxes and ribbons they say nothing.
+        if (p.page > 1 || !found.group) return shelfOf(found);
+        const ways = await call<Pick<Found, 'kinds' | 'sizes'>>('wholesale_traits', { p_grp: found.group, p_depot: p.depot ?? null, p_kinds: BY_MOTIF.has(found.category!) });
+        return shelfOf({ ...found, ...ways });
+    }
+    return shelfOf(await call<Found>('wholesale_find', {
+        p: {
+            ...p, ...sought, motifs: [...BY_MOTIF], ...(ask.kind ? { kind: ask.kind } : {}), ...(ask.size ? { size: ask.size } : {}),
+            ...(only.plugin ? { plugin: true } : {}), ...(only.stock ? { stock: true } : {}), ...(only.max === undefined ? {} : { max: only.max, quantity: only.quantity ?? 0 }),
+            ...(only.shop ? { shop: only.shop, shop_cats: ALL_CATEGORIES.filter(c => c.shops.length === 0 || c.shops.some(s => s === only.shop)).map(c => c.id) } : {}),
+        },
+    }));
+};
+
+/** These products as they are today, in this order; what is not on sale is missing. */
+export const goodsBy = async (codes: string[]): Promise<WholesaleProduct[]> =>
+    codes.length === 0 ? [] : (await call<WholesaleProduct[]>('wholesale_goods', { p_codes: codes.map(c => c.toUpperCase()) })).map(dressed);
+
+/** One product, the sizes or colours it comes in, the cheapest first, and others like it. Null: not on sale. */
+export const detailOf = async (code: string, many = 8): Promise<{ product: WholesaleProduct; sizes: WholesaleProduct[]; similar: WholesaleProduct[] } | null> => {
+    const d = await call<{ product: WholesaleProduct; sizes: WholesaleProduct[]; similar: WholesaleProduct[] } | null>('wholesale_detail', { p_code: code.toUpperCase(), p_many: many });
+    return d?.product ? { product: dressed(d.product), sizes: d.sizes.map(dressed), similar: d.similar.map(dressed) } : null;
+};
+
+export interface Held { id: string; designs: number; products: number; in_stock: number; from: number | null; to: number | null; least: number | null; picture: string | null; changed: string }
+export interface HeldCategory extends Held { groups: Held[] }
+/** Categories and groups with something on sale, in the order of the page. */
+export const directory = async (): Promise<HeldCategory[]> => {
+    await readNew();
+    const rows = await call<(Omit<Held, 'id'> & { grp: string; cat: string })[]>('wholesale_directory');
+    return ALL_CATEGORIES.flatMap(c => {
+        const groups = c.groups.flatMap(g => { const r = rows.find(x => x.grp === g.id); if (!r || r.designs === 0) return []; const { grp: _g, cat: _c, ...held } = r; return [{ id: g.id, ...held }]; });
+        if (groups.length === 0) return [];
+        const sum = (of: (h: Held) => number) => groups.reduce((n, h) => n + of(h), 0), most = [...groups].sort((a, b) => b.designs - a.designs);
+        const least = (of: (h: Held) => number | null, pick: (...n: number[]) => number) => { const all = groups.map(of).filter((n): n is number => n !== null); return all.length > 0 ? pick(...all) : null; };
+        return [{
+            id: c.id, designs: sum(h => h.designs), products: sum(h => h.products), in_stock: sum(h => h.in_stock), from: least(h => h.from, Math.min), to: least(h => h.to, Math.max), least: least(h => h.least, Math.min),
+            picture: most.find(h => h.picture)?.picture ?? null, changed: groups.reduce((a, h) => (h.changed > a ? h.changed : a), ''), groups,
+        }];
     });
-    return { ready: true, rows: sorted, products, byCode: new Map(products.map(p => [p.code.toUpperCase(), p])) };
 };
 
-const count = async (): Promise<number> => {
-    const { count: n, error } = await supabase.from(TABLE).select('id', { count: 'exact', head: true });
-    if (error) throw error;
-    return n ?? 0;
-};
-
-const readWhole = async (): Promise<Catalogue> => {
-    const at = Date.now(), total = Math.min(MAX_ROWS, await count());
-    const rows = new Map<string, StoredWholesale>();
-    for (let from = 0; from < Math.max(1, total); from += AT_ONCE * PAGE) {
-        const parts = await Promise.all(Array.from({ length: Math.min(AT_ONCE, Math.ceil((Math.max(1, total) - from) / PAGE)) }, (_, i) =>
-            supabase.from(TABLE).select('*').order('created_at', { ascending: true }).order('id').range(from + i * PAGE, from + (i + 1) * PAGE - 1)));
-        const failed = parts.find(p => p.error);
-        if (failed) throw failed.error;
-        for (const r of parts.flatMap(p => p.data ?? []) as StoredWholesale[]) rows.set(r.id, { ...r });
+/** A few products a first order for this shop and budget can be made of. `suited`: false when nothing is meant for such a shop. */
+export const poolFor = async (shop: string, budget: number, { plugin = false, lines = linesFor(budget) } = {}): Promise<{ products: WholesaleProduct[]; suited: boolean }> => {
+    const there = await directory();
+    const held = new Set(there.flatMap(c => c.groups.filter(g => g.in_stock > 0).map(g => g.id)));
+    const sells = there.filter(c => (categoryById(c.id)?.shops as string[] | undefined)?.includes(shop)).flatMap(c => c.groups.map(g => g.id));
+    const pick = async (groups: string[]) => (groups.length === 0 ? [] : (await call<WholesaleProduct[]>('wholesale_pool', {
+        p_groups: groups, p_share: budget / lines, p_most: budget, p_depots: Math.max(1, Math.floor(budget / 5000)), p_each: groups.length < 4 ? 40 : groups.length < 8 ? 12 : 5, p_shop: shop, p_plugin: plugin,
+    })).map(dressed));
+    // What such a shop lives on; then anything of the categories it usually sells; then whatever there is.
+    for (const groups of [FOCUS[shop] ?? [], sells]) {
+        const products = await pick(groups.filter(g => held.has(g)));
+        if (products.length >= Math.min(lines, 6)) return { products, suited: true };
     }
-    const catalogue = arrange(rows);
-    kept = { rows, at, since: at, catalogue };
-    return catalogue;
+    // A small catalogue: everything somebody said is for such a shop, wherever it stands.
+    const all = await pick([...held]), some = all.filter(p => p.shops.includes(shop));
+    return some.length > 0 ? { products: some, suited: true } : { products: all, suited: false };
+};
+/** A first order for a shop and a budget. */
+export const propose = async (shop: string, budget: number): Promise<Proposal> => {
+    const { products, suited } = await poolFor(shop, budget), order = buildOrder(products, shop, budget, linesFor(budget));
+    return { products: linesOf(products, order), list: listOf(products, order), suited };
+};
+export const assortmentOf = async (shop: string, budget: number): Promise<{ products: WholesaleProduct[]; order: Order; suited: boolean }> => {
+    const { products, suited } = await poolFor(shop, budget, { plugin: true, lines: MAX_LINES });
+    return { products, order: buildOrder(products, shop, budget, MAX_LINES), suited };
 };
 
-const readChanges = async (from: Kept): Promise<Catalogue> => {
-    const at = Date.now();
-    const [{ rows: changed, error }, total] = await Promise.all([
-        allRows<StoredWholesale>((a, b) => supabase.from(TABLE).select('*').gt('updated_at', new Date(from.at - OVERLAP).toISOString()).order('updated_at').order('id').range(a, b)),
-        count(),
-    ]);
-    if (error) throw error;
-    const rows = new Map(from.rows);
-    let different = false;
-    for (const r of changed) {
-        const old = rows.get(r.id);
-        if (old && old.updated_at === r.updated_at) continue;
-        rows.set(r.id, { ...r });
-        different = true;
+// ---------- for search engines, feeds and other machines ----------
+
+/** A product as lists for machines need it. `first`: the lowest number of its design, when it comes in several sizes or colours. */
+export type Piece = Pick<WholesaleProduct, 'code' | 'title_es' | 'title_zh' | 'description_es' | 'images' | 'tiers' | 'step' | 'in_stock' | 'category' | 'group' | 'pack'> & { no: number; changed: string; plugin: boolean; first: number | null };
+/** Everything on sale by number, a thousand at a time; of one category or group, or from one number to another. */
+export async function* everything({ slug, after = 0, to }: { slug?: string; after?: number; to?: number } = {}): AsyncGenerator<Piece[]> {
+    const { cat, grp } = placeOf(slug) as { cat?: string; grp?: string };
+    for (let last = after; ;) {
+        const some = await call<Piece[]>('wholesale_after', { p_after: last, p_many: PAGE, p_to: to ?? null, p_cat: cat ?? null, p_grp: grp ?? null });
+        if (some.length > 0) yield some;
+        if (some.length < PAGE) return;
+        last = some[some.length - 1].no;
     }
-    // Something was deleted: which one only the whole table says.
-    if (rows.size !== Math.min(MAX_ROWS, total)) return readWhole();
-    kept = { rows, at, since: from.since, catalogue: different ? arrange(rows) : from.catalogue };
-    return kept.catalogue;
+}
+export const partsOf = (size: number) => call<{ part: number; goods: number; changed: string }[]>('wholesale_parts', { p_size: size });
+export const newestOf = async (slug: string | undefined, many: number): Promise<{ product: WholesaleProduct; sizes: number; at: string }[]> => {
+    const { cat, grp } = placeOf(slug) as { cat?: string; grp?: string };
+    return (await call<{ card: WholesaleProduct; sizes: number; at: string }[]>('wholesale_newest', { p_cat: grp ? null : cat ?? null, p_grp: grp ?? null, p_many: many })).map(({ card, ...rest }) => ({ product: dressed(card), ...rest }));
+};
+export const changedSince = (since: string) => call<Touched[]>('wholesale_changed', { p_since: since });
+
+// ---------- the back office ----------
+
+export interface Touched { code: string; group: string; category: string }
+const inside = (rows: StockItem[]) => rows.map(r => ({ ...r, category: r.category ?? 'otros', group: r.group ?? 'otros' }));
+const asFilter = ({ show, slug, depot, q }: StockAsk) => ({
+    ...(show && show !== 'all' ? { show } : {}), ...placeOf(slug), ...(depot === undefined ? {} : { depot }), q: (q ?? '').toLowerCase().split(/\s+/).filter(Boolean),
+});
+export const stockOf = async (ask: StockAsk & { page?: number }, per = STOCK_PAGE): Promise<StockFound> => {
+    await readNew({ now: true });
+    const s = await call<StockFound>('wholesale_stock', { p: { ...asFilter(ask), page: ask.page ?? 1, per } });
+    return { ...s, products: inside(s.products) };
+};
+export const insideOf = async ({ codes = [], ids = [] }: { codes?: string[]; ids?: string[] }): Promise<StockItem[]> => inside(await call<StockItem[]>('wholesale_inside', { p_codes: codes, p_ids: ids }));
+
+export interface Known { ref: string; id: string; code: string; images: string[]; in_stock: boolean; status: string; grp: string | null }
+export const knownRefs = (refs: string[]): Promise<Known[]> => (refs.length === 0 ? Promise.resolve([]) : call<Known[]>('wholesale_known', { p_refs: refs }));
+
+type Row = Record<string, unknown> & { title_es: string };
+/** What is written next to a product so that the database finds and counts it. */
+export const indexed = <T extends Row>(row: T): T & Record<string, unknown> => ({ ...row, ...indexOf(row as Parameters<typeof indexOf>[0]), indexed_at: new Date().toISOString() });
+
+export interface Imported { added: number; renewed: number; products: (Touched & { ref: string; fresh: boolean; status: string })[] }
+/** A piece of a supplier's file, each with a `ref`. What is there already gets the names, prices and packing of the file and keeps its code and its place. */
+export const importRows = (rows: Row[], by: string, stock = false): Promise<Imported> => call<Imported>('wholesale_import', { p_rows: rows.map(indexed), p_by: by, p_stock: stock });
+/** What of a warehouse is not in its new, complete file: how many (`really` = false), or all of it sold out. */
+export const absentFrom = (depot: string, refs: string[], really = false): Promise<number> => call<number>('wholesale_absent', { p_depot: depot, p_refs: refs, p_try: !really });
+
+export interface Change { in_stock?: boolean; status?: 'active' | 'hidden'; grp?: string; settled?: boolean }
+/** The same change for these products, or for everything the filters show, however many. */
+export const changeMany = async (which: { ids: string[] } | { where: StockAsk }, change: Change): Promise<Touched[]> => {
+    const set = { ...change, ...(change.grp ? { cat: groupById(change.grp)!.category } : {}) }, changed: Touched[] = [];
+    for (let left = 1; left > 0;) {
+        const done = await call<{ changed: number; left: number; products: Touched[] }>('wholesale_change', { p_ids: 'ids' in which ? which.ids : null, p_where: 'where' in which ? asFilter(which.where) : {}, p_set: set });
+        changed.push(...done.products);
+        left = done.changed === 0 ? 0 : done.left;
+    }
+    return changed;
 };
 
-/** `now`: with every change up to this moment, for the back office. */
-export const readAll = async ({ now = false }: { now?: boolean } = {}): Promise<Catalogue> => {
-    const age = kept ? Date.now() - kept.at : Infinity;
-    if (kept && !now && age < fresh()) return kept.catalogue;
-    if (!reading) {
-        const from = kept && fresh() > 0 && Date.now() - kept.since < WHOLE ? kept : null;
-        reading = (from ? readChanges(from) : readWhole()).finally(() => { reading = null; });
-    } else if (now) {
-        // A look already under way may have started before the change.
-        await reading.catch(() => undefined);
-        return readAll({ now });
-    }
+/** New prices for everything the filters show: what a unit costs ÷ `by`, up to whole pesos. Goods without a known cost keep theirs. */
+export const reprice = async (where: StockAsk, by: number, really = false): Promise<{ changed: number; products: Touched[] }> => {
+    const p_where = asFilter(where);
+    if (!really) return { changed: (await call<{ changed: number }>('wholesale_reprice', { p_where, p_by: by, p_try: true })).changed, products: [] };
+    const products: Touched[] = [];
+    for (let some = 1; some > 0;) { const done = await call<{ changed: number; products: Touched[] }>('wholesale_reprice', { p_where, p_by: by, p_try: false }); some = done.changed; products.push(...done.products); }
+    return { changed: products.length, products };
+};
+
+/** How long a server believes that every name has been read. */
+const READ_FOR = 5 * 60_000;
+let readUntil = 0;
+/**
+ * Reads the names of products somebody added without the app, or before this version: until then no search finds them.
+ * Asks at the first look of a server and then every few minutes; `now`: before anything else.
+ */
+export const readNew = async ({ now = false }: { now?: boolean } = {}): Promise<number> => {
+    if (!now && Date.now() < readUntil) return 0;
+    readUntil = Date.now() + READ_FOR;
+    let read = 0;
     try {
-        return await reading;
+        for (let round = 0; round < 60; round++) {
+            const rows = await call<Row[]>('wholesale_unread', { p_many: 500 });
+            if (rows.length === 0) break;
+            const n = await call<number>('wholesale_read', { p_rows: rows.map(r => ({ ...indexOf(r as Parameters<typeof indexOf>[0]), id: r.id })) });
+            read += n;
+            if (n === 0) break;
+        }
+        if (read > 0) await call('wholesale_recount', { p_now: true });
     } catch (err) {
-        if (isMissingTable(err as Failure)) return NOTHING;
-        // Yesterday's catalogue is better than none, for customers.
-        if (kept && !now) { console.error('[wholesale] could not refresh the catalogue:', (err as Failure).message); return kept.catalogue; }
-        throw err;
+        readUntil = 0;
+        if (isNotInstalled(err)) throw err;
+        console.error('[wholesale] reading new names:', (err as Failure).message);
     }
+    return read;
 };
+/** For tests: as if the server had just started. */
+export const forgetRead = () => { readUntil = 0; };
 
-/** Starts from nothing at the next look. */
-export const forgetCatalogue = () => { kept = null; reading = null; };
-
-/** What Mayoreo has on sale, public columns only. Without the table there is simply nothing on sale. */
-export const readCatalogue = async (): Promise<WholesaleProduct[]> => (await readAll()).products;
+/** An empty answer while the tables are not installed, instead of an error. */
+export const orNothing = async <T, N>(work: Promise<T>, nothing: N): Promise<T | N> => { try { return await work; } catch (err) { if (isNotInstalled(err)) return nothing; throw err; } };

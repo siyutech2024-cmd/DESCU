@@ -1,11 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { categoryById, groupById } from './_lib/domain/wholesaleGroups.js';
 import { minimum, unitPrice } from './_lib/domain/wholesaleOrder.js';
-import { bySizes } from './_lib/domain/wholesaleShelf.js';
 import { escapeXml, formatPrice, truncate } from './_lib/seo/html.js';
 import { BASE_URL, WHOLESALE_PATH, categoryLabel, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
-import { productText, slugTitle } from './_lib/seo/wholesaleText.js';
-import { readAll } from './_lib/services/wholesaleCatalogue.js';
+import { productText, slugTitle, unitOf } from './_lib/seo/wholesaleText.js';
+import { newestOf, orNothing } from './_lib/services/wholesaleCatalogue.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -63,17 +62,14 @@ const secondHand = async (): Promise<string> => {
 const wholesale = async (slug: string): Promise<string | null> => {
     const at = groupById(slug) ?? categoryById(slug);
     if (slug && !at) return null;
-    const { products, rows } = await readAll();
-    const since = new Map(rows.map(r => [r.id, r.created_at]));
-    const newest = bySizes(products.filter(p => p.in_stock && p.tiers.length > 0 && (!slug || p.group === slug || p.category === slug)))
-        .map(sizes => ({ p: sizes[0], sizes: sizes.length, at: since.get(sizes[0].id)! })).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, MOST);
+    const newest = await orNothing(newestOf(slug || undefined, MOST), []);
     const name = slug ? slugTitle(slug, 'es') : '';
     return channel({
         title: `DESCU Mayoreo${name ? `: ${name}` : ''}`, path: slug ? wholesaleCategoryPath(slug) : WHOLESALE_PATH, self: `/rss-mayoreo${slug ? `-${slug}` : ''}.xml`,
         text: `Lo más nuevo ${name ? `en ${name.charAt(0).toLowerCase()}${name.slice(1)} ` : ''}al mayoreo para tiendas en México. Se pide por WhatsApp, sin cuenta.`,
-    }, newest.map(({ p, sizes, at: day }) => ({
-        title: `${p.title_es.replace(/ · /g, ', ')}: ${formatPrice(unitPrice(p, minimum(p)))} c/u al mayoreo`, path: wholesalePath(p.code), category: slugTitle(p.group ?? p.category, 'es'), at: day, image: p.images[0],
-        text: `${productText(p, 'es').desc}${sizes > 1 ? ` Hay ${sizes} tamaños.` : ''}`,
+    }, newest.map(({ product: p, sizes, at: day }) => ({
+        title: `${p.title_es.replace(/ · /g, ', ')}: ${formatPrice(unitPrice(p, minimum(p)))} ${p.pack && p.pack > 1 ? `por ${unitOf(p, 'es').one}` : 'c/u'} al mayoreo`, path: wholesalePath(p.code), category: slugTitle(p.group ?? p.category, 'es'), at: day, image: p.images[0],
+        text: `${productText(p, 'es').desc}${sizes > 1 ? ` Hay ${sizes} opciones.` : ''}`,
     })));
 };
 

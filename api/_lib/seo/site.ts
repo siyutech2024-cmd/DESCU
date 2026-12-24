@@ -15,6 +15,7 @@ export const BASE_URL = 'https://descu.ai';
 export const OG_IMAGE = `${BASE_URL}/og-image.png`;
 export const HOW_IT_WORKS_PATH = '/como-funciona';
 export const WHOLESALE_PATH = '/mayoreo';
+export const WHOLESALE_PARTNERS_PATH = '/mayoreo/socios';
 export const WHOLESALE_WHATSAPP = '525545854886';
 /** Every wholesale product has its own page. */
 export const wholesalePath = (code: string) => `${WHOLESALE_PATH}/${encodeURIComponent(code)}`;

@@ -23,6 +23,8 @@ import { Questions } from '@/features/mayoreo/Questions';
 import { remember } from '@/features/mayoreo/goods';
 import { BUDGETS, FIRST_SHOP, list as listNow, replaceList } from '@/features/mayoreo/listStore';
 import { lastSent, numberFor, recordAgain, sendOrder } from '@/features/mayoreo/sentOrder';
+import { broughtBy } from '@/features/mayoreo/partner';
+import { usePer } from '@/features/mayoreo/ProductFacts';
 import { useShelf, type Looking } from '@/features/mayoreo/useShelf';
 import { useWholesaleList } from '@/features/mayoreo/useWholesaleList';
 import { categoryById, groupById } from '../../api/_lib/domain/wholesaleGroups';
@@ -56,7 +58,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
     const { slug = '' } = useParams();
     const [params, setParams] = useSearchParams();
     const list = useWholesaleList();
-    const { lines, order, total, proposing, propose } = list;
+    const { lines, order, total, proposing, propose } = list, per = usePer();
     const shop = list.shop, budget = list.budget, city = list.city ?? town;
 
     // ---------- What is shown ----------
@@ -159,7 +161,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
     const [sharing, setSharing] = useState<{ path: string; text: string } | null>(null);
     const shopEs = shop ? shopName(shop, 'es') : 'tienda';
     const message = lines.length > 0
-        ? orderMessage({ products: lines, order, shop: shopEs, shopId: shop ?? undefined, city, number, money })
+        ? orderMessage({ products: lines, order, shop: shopEs, shopId: shop ?? undefined, city, number, partner: broughtBy(), money })
         : place ? `Hola, DESCU Mayoreo. Me interesan: ${place.name.es}. ¿Me dan más información?`
             : `Hola, DESCU Mayoreo. Quiero surtir mi ${shopEs}${city ? ` en ${city}` : ''} con ${money(budget)}. ¿Qué me recomiendan?`;
     const send = () => {
@@ -204,9 +206,10 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
     const steps = [
         c('Mandas tu lista por WhatsApp.', 'Send your list on WhatsApp.', '用 WhatsApp 把清单发过来。'),
         c('Te confirmamos existencia, envío y total.', 'We confirm stock, shipping and total.', '我们确认库存、运费和总价。'),
-        c('Acordamos el pago ahí mismo y te lo mandamos por paquetería.', 'We agree on payment there and ship it to you.', '在聊天里商定付款，然后快递发货。'),
+        c('Acordamos el pago ahí mismo y sale por paquetería en 3 días o menos.', 'We agree on payment there and ship it within 3 days.', '在聊天里商定付款，3 天内快递发出。'),
+        c('Si falta algo o llega dañado, mándanos fotos y lo resolvemos.', 'If something is missing or damaged, send photos and we sort it out.', '少货或破损，拍照发过来，我们负责解决。'),
     ];
-    const share = (p: WholesaleProduct) => setSharing({ path: wholesalePath(p.code), text: `${nameOf(p, language)} · ${money(p.tiers[0].price)} ${c('c/u de mayoreo', 'each, wholesale', '/件（批发）')}` });
+    const share = (p: WholesaleProduct) => setSharing({ path: wholesalePath(p.code), text: `${nameOf(p, language)} · ${money(p.tiers[0].price)} ${per(p)} ${c('de mayoreo', 'wholesale', '批发')}` });
     const shareList = () => setSharing({ path: listPath(lines, order, shop ?? undefined), text: c(`Lista de mayoreo: ${lines.length} ${lines.length === 1 ? 'producto' : 'productos'}, ${money(total)}`, `Wholesale list: ${lines.length} ${lines.length === 1 ? 'product' : 'products'}, ${money(total)}`, `批发清单：${lines.length} 种商品，${money(total)}`) });
     const listSentence = view === 'list' && !list.proposed && !wished;
 
@@ -261,6 +264,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
                     ) : (
                         <CatalogueView key={slug} list={list} shelf={shelf} by={by} money={money} onLook={look} onLeave={leave} onOpen={openProduct} onPieces={setPieces}>
                             {whole && whole.designs > 0 && <Questions intro={text.intro} faq={text.faq} />}
+                            <p className="mt-8 max-w-3xl text-[15px] leading-[22px] text-gray-700">{c('¿Conoces tiendas que compran por mayoreo?', 'Do you know shops that buy wholesale?', '认识需要进货的店主？')} <Link to="/mayoreo/socios" onClick={leave} className="font-bold text-brand-700">{c('Recomiéndanos y gana 2% de cada pedido', 'Recommend us and earn 2% of every order', '推荐给他们，每单拿 2% 佣金')}</Link></p>
                         </CatalogueView>
                     )}
                 </>

@@ -2,7 +2,9 @@ import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { WHOLESALE_SHIPPING, amount, lineTotal, minimum, stepOf, unitPrice, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { measuresOf } from '../domain/wholesaleKinds.js';
 import type { ShopType } from '../domain/shops.js';
+import { COMMISSION, IVA, LINK_DAYS, SHIPS_IN_DAYS } from '../domain/wholesaleOrders.js';
 import type { QA, SeoLang } from './site.js';
+export { IVA, SHIPS_IN_DAYS };
 
 /**
  * What the wholesale pages say to search engines and assistants, written from the goods themselves: names, numbers and
@@ -17,11 +19,11 @@ export interface Facts {
     /** The smallest order of any of them, in pieces. */
     least: number | null;
 }
-export const factsOf = (products: WholesaleProduct[], designs = products.length): Facts => {
-    const there = products.filter(p => p.tiers.length > 0);
-    if (there.length === 0) return { designs, from: null, to: null, least: null };
-    const prices = there.map(p => unitPrice(p, minimum(p)));
-    return { designs, from: prices.reduce((a, b) => Math.min(a, b)), to: prices.reduce((a, b) => Math.max(a, b)), least: there.reduce((a, p) => Math.min(a, minimum(p)), Infinity) };
+/** Of several categories or groups together. */
+export const factsOf = (held: Facts[]): Facts => {
+    const all = (of: (f: Facts) => number | null) => held.map(of).filter((n): n is number => n !== null);
+    const from = all(f => f.from), to = all(f => f.to), least = all(f => f.least);
+    return { designs: held.reduce((n, f) => n + f.designs, 0), from: from.length > 0 ? Math.min(...from) : null, to: to.length > 0 ? Math.max(...to) : null, least: least.length > 0 ? Math.min(...least) : null };
 };
 
 /** Names that need their surroundings to be understood, written out as somebody would type them into a search: Spanish, English, Chinese; empty where the short name says it all. */
@@ -93,6 +95,34 @@ export const slugTitle = (slug: string, lang: SeoLang): string => {
     return FULL[at.id]?.[lang === 'es' ? 0 : lang === 'en' ? 1 : 2] || at.name[lang];
 };
 
+/** What every order can count on, the same on all pages: when it leaves, what if something is missing, invoices. */
+const SERVICE: Record<SeoLang, QA[]> = {
+    es: [
+        { q: '¿Cuándo sale mi pedido?', a: `A más tardar ${SHIPS_IN_DAYS} días después de tu pago. Te mandamos por WhatsApp la guía de cada paquete.` },
+        { q: '¿Y si falta algo o llega dañado?', a: 'Mándanos fotos por WhatsApp en cuanto lo recibas. Lo que falte o se pierda en el camino está garantizado: te lo reponemos o te devolvemos lo que pagaste por ello. Si algo llegó dañado, lo resolvemos contigo en el mismo chat.' },
+        { q: '¿Dan factura?', a: 'Sí. Pídela por WhatsApp antes de pagar; se suma el 16% de IVA.' },
+    ],
+    en: [
+        { q: 'When does my order leave?', a: `Within ${SHIPS_IN_DAYS} days of your payment. You get the tracking number of every parcel on WhatsApp.` },
+        { q: 'What if something is missing or arrives damaged?', a: 'Send photos on WhatsApp as soon as you receive it. Whatever is missing or lost on the way is covered: we send it again or refund what you paid for it. If something arrived damaged, we sort it out with you in the same chat.' },
+        { q: 'Can I get an invoice (factura)?', a: 'Yes. Ask for it on WhatsApp before you pay; 16% IVA (sales tax) is added.' },
+    ],
+    zh: [
+        { q: '付款后多久发货？', a: `付款后 ${SHIPS_IN_DAYS} 天内发出，每个包裹的单号都会用 WhatsApp 发给你。` },
+        { q: '少货或破损怎么办？', a: '收到货后马上拍照，用 WhatsApp 联系客服。少发的、寄丢的都有保障：补发，或退还这部分货款。有破损的，客服在同一个对话里和你商量解决。' },
+        { q: '能开发票吗？', a: '可以。付款前在 WhatsApp 说一声，另加 16% IVA。' },
+    ],
+};
+export const serviceFaq = (lang: SeoLang): QA[] => SERVICE[lang];
+
+/** What a price is for: a piece, or a pack with so many in it. */
+export const unitOf = (p: Pick<WholesaleProduct, 'pack'>, lang: SeoLang): { one: string; many: (n: number) => string } => {
+    if (!p.pack || p.pack < 2) return { es: { one: 'pieza', many: (n: number) => (n === 1 ? 'pieza' : 'piezas') }, en: { one: 'piece', many: (n: number) => (n === 1 ? 'piece' : 'pieces') }, zh: { one: '件', many: () => '件' } }[lang];
+    return {
+        es: { one: `paquete de ${p.pack}`, many: (n: number) => (n === 1 ? 'paquete' : 'paquetes') }, en: { one: `pack of ${p.pack}`, many: (n: number) => (n === 1 ? 'pack' : 'packs') }, zh: { one: `包（每包 ${p.pack} 件）`, many: () => '包' },
+    }[lang];
+};
+
 export interface PageText { title: string; heading: string; desc: string; intro: string; faq: QA[] }
 /** /mayoreo/c/{slug} */
 export const categoryText = (slug: string, f: Facts, lang: SeoLang): PageText => {
@@ -107,7 +137,7 @@ export const categoryText = (slug: string, f: Facts, lang: SeoLang): PageText =>
             ...(prices ? [{ q: `How much do ${said} cost wholesale?`, a: `On DESCU they cost ${prices} per piece, depending on size and design. The smallest order starts at ${least} pieces per product.` }] : []),
             { q: 'How do I order?', a: 'Put your list together at descu.ai/mayoreo and send it on WhatsApp. DESCU confirms stock, designs, shipping and total there, and only then you pay. You need no account.' },
             { q: 'Do you ship anywhere in Mexico?', a: `Yes. Shipping is charged separately: ${parcel.price} per parcel of up to ${parcel.kg} kg and ${parcel.cm} cm. Goods from different warehouses travel in different parcels. You pay the real cost, confirmed before you pay.` },
-            ...(shops ? [{ q: 'Who buys them?', a: `Mostly ${shops} that resell them. Anybody can order the smallest quantity.` }] : []),
+            ...SERVICE.en, ...(shops ? [{ q: 'Who buys them?', a: `Mostly ${shops} that resell them. Anybody can order the smallest quantity.` }] : []),
         ],
     };
     if (lang === 'zh') return {
@@ -119,7 +149,7 @@ export const categoryText = (slug: string, f: Facts, lang: SeoLang): PageText =>
             ...(prices ? [{ q: `${name}的批发价是多少？`, a: `在 DESCU 每件 ${prices}，按尺寸和款式不同；每款 ${least} 件起订。` }] : []),
             { q: '怎么下单？', a: '在 descu.ai/mayoreo 配好清单，用 WhatsApp 发给我们。DESCU 先确认库存、花色、运费和总价，之后才付款。不需要注册账号。' },
             { q: '墨西哥全国都能发货吗？', a: `可以。运费另算：每个包裹 ${parcel.price}，最重 ${parcel.kg} 公斤、${parcel.cm} 厘米。不同仓库的商品分开发。按实际运费付款，付款前会确认。` },
-            ...(shops ? [{ q: '哪些店适合卖？', a: `主要是${shops}。谁都可以按起订量下单。` }] : []),
+            ...SERVICE.zh, ...(shops ? [{ q: '哪些店适合卖？', a: `主要是${shops}。谁都可以按起订量下单。` }] : []),
         ],
     };
     return {
@@ -131,54 +161,66 @@ export const categoryText = (slug: string, f: Facts, lang: SeoLang): PageText =>
             ...(prices ? [{ q: `¿Cuánto cuestan ${said} al mayoreo?`, a: `En DESCU cuestan ${f.from === f.to ? prices : `de ${prices}`} por pieza, según el tamaño y el diseño. El pedido mínimo empieza en ${least} piezas por producto.` }] : []),
             { q: '¿Cómo hago un pedido?', a: 'Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp. DESCU te confirma existencia, diseños, envío y total, y hasta entonces pagas. No necesitas cuenta.' },
             { q: '¿Hacen envíos a todo México?', a: `Sí. El envío se cobra aparte: ${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm. Lo de bodegas distintas viaja en paquetes distintos. Pagas el costo real, que se confirma antes.` },
-            ...(shops ? [{ q: '¿Qué tiendas los compran?', a: `Sobre todo ${shops}, para revender. Cualquiera puede pedir la cantidad mínima.` }] : []),
+            ...SERVICE.es, ...(shops ? [{ q: '¿Qué tiendas los compran?', a: `Sobre todo ${shops}, para revender. Cualquiera puede pedir la cantidad mínima.` }] : []),
         ],
     };
 };
 
 const nameIn = (p: WholesaleProduct, lang: SeoLang) => (lang === 'zh' && p.title_zh) || p.title_es;
 /** /mayoreo/{code} */
-export const productText = (p: WholesaleProduct, lang: SeoLang): PageText => {
-    const name = nameIn(p, lang), min = minimum(p), step = stepOf(p), each = pesos(unitPrice(p, min)), total = pesos(lineTotal(p, min)), best = p.tiers[p.tiers.length - 1];
-    const group = p.group ? slugTitle(p.group, lang) : '', size = measuresOf(p.title_es), shops = shopsText(p.shops, lang);
+export const productText = (p: Pick<WholesaleProduct, 'title_es' | 'title_zh' | 'description_es' | 'tiers' | 'step' | 'group' | 'pack'> & { shops?: string[] }, lang: SeoLang): PageText => {
+    const q = p as WholesaleProduct, name = nameIn(q, lang), min = minimum(q), step = stepOf(q), each = pesos(unitPrice(q, min)), total = pesos(lineTotal(q, min)), best = p.tiers[p.tiers.length - 1];
+    const group = p.group ? slugTitle(p.group, lang) : '', size = measuresOf(p.title_es), shops = shopsText(p.shops ?? [], lang), u = unitOf(p, lang), pack = p.pack && p.pack > 1 ? p.pack : null;
     const cheaper = p.tiers.length > 1 ? { price: pesos(best.price), from: best.min } : null;
     const own = (p.description_es ?? '').trim();
-    if (lang === 'en') return {
-        title: `${name}: ${each} each, wholesale | DESCU`,
-        heading: name,
-        desc: `${each} each from ${min} pieces (${total})${cheaper ? `, ${cheaper.price} from ${cheaper.from}` : ''}. ${group}. Order on WhatsApp, shipped within Mexico.`,
-        intro: `${name}, sold wholesale by DESCU in Mexico${group ? ` under ${lower(group)}` : ''}: ${each} each, smallest order ${min} pieces (${total})${step > 1 ? `, then ${step} at a time` : ''}.`,
-        faq: [
-            { q: `What is the wholesale price of ${name}?`, a: `${each} each. The smallest order is ${min} pieces, ${total}.${cheaper ? ` From ${cheaper.from} pieces it is ${cheaper.price} each.` : ''}` },
-            ...(size ? [{ q: 'What size is it?', a: `${size}, width × height × depth where three measures are given.` }] : []),
-            { q: 'How do I order and pay?', a: 'Put your list together at descu.ai/mayoreo and send it on WhatsApp. DESCU confirms stock, designs, shipping and total there, and only then you pay. You need no account.' },
-            { q: 'How much is shipping?', a: `It is charged separately: ${parcel.price} per parcel of up to ${parcel.kg} kg and ${parcel.cm} cm within Mexico. Each warehouse sends at least one parcel. You pay the real cost, confirmed before you pay.` },
-            ...(shops ? [{ q: 'Which shops sell it?', a: `${shops.charAt(0).toUpperCase()}${shops.slice(1)}.` }] : []),
-        ],
-    };
-    if (lang === 'zh') return {
-        title: `${name}，批发每件 ${each} | DESCU`,
-        heading: name,
-        desc: `每件 ${each}，${min} 件起订（${total}）${cheaper ? `，满 ${cheaper.from} 件每件 ${cheaper.price}` : ''}。${group}。用 WhatsApp 下单，墨西哥境内发货。`,
-        intro: `${name}，由 DESCU 在墨西哥批发销售${group ? `，属于${group}` : ''}：每件 ${each}，${min} 件起订（${total}）${step > 1 ? `，之后每次加 ${step} 件` : ''}。`,
-        faq: [
-            { q: `${name}的批发价是多少？`, a: `每件 ${each}，${min} 件起订，共 ${total}。${cheaper ? `满 ${cheaper.from} 件每件 ${cheaper.price}。` : ''}` },
-            ...(size ? [{ q: '尺寸是多少？', a: `${size}，三个数依次是宽、高、厚。` }] : []),
-            { q: '怎么下单和付款？', a: '在 descu.ai/mayoreo 配好清单，用 WhatsApp 发给我们。DESCU 先确认库存、花色、运费和总价，之后才付款。不需要注册账号。' },
-            { q: '运费多少？', a: `运费另算：墨西哥境内每个包裹 ${parcel.price}，最重 ${parcel.kg} 公斤、${parcel.cm} 厘米。每个仓库至少一个包裹，按实际运费付款，付款前会确认。` },
-            ...(shops ? [{ q: '哪些店适合卖？', a: `${shops}。` }] : []),
-        ],
-    };
+    if (lang === 'en') {
+        const per = pack ? `a ${u.one}` : 'each';
+        return {
+            title: `${name}: ${each} ${per}, wholesale | DESCU`,
+            heading: name,
+            desc: `${each} ${per} from ${min} ${u.many(min)} (${total})${cheaper ? `, ${cheaper.price} from ${cheaper.from}` : ''}. ${group}. Order on WhatsApp, shipped within Mexico.`,
+            intro: `${name}, sold wholesale by DESCU in Mexico${group ? ` under ${lower(group)}` : ''}: ${each} ${per}, smallest order ${min} ${u.many(min)} (${total})${step > 1 ? `, then ${step} at a time` : ''}.`,
+            faq: [
+                { q: `What is the wholesale price of ${name}?`, a: `${each} ${per}. The smallest order is ${min} ${u.many(min)}, ${total}.${cheaper ? ` From ${cheaper.from} ${u.many(cheaper.from)} it is ${cheaper.price} each.` : ''}` },
+                ...(pack ? [{ q: 'How many pieces are in a pack?', a: `${pack}. The smallest order, ${min} ${u.many(min)}, is ${amount(min * pack)} pieces.` }] : []),
+                ...(size ? [{ q: 'What size is it?', a: `${size}, width × height × depth where three measures are given.` }] : []),
+                { q: 'How do I order and pay?', a: 'Put your list together at descu.ai/mayoreo and send it on WhatsApp. DESCU confirms stock, designs, shipping and total there, and only then you pay. You need no account.' },
+                { q: 'How much is shipping?', a: `It is charged separately: ${parcel.price} per parcel of up to ${parcel.kg} kg and ${parcel.cm} cm within Mexico. Each warehouse sends at least one parcel. You pay the real cost, confirmed before you pay.` },
+                ...SERVICE.en,
+                ...(shops ? [{ q: 'Which shops sell it?', a: `${shops.charAt(0).toUpperCase()}${shops.slice(1)}.` }] : []),
+            ],
+        };
+    }
+    if (lang === 'zh') {
+        const per = pack ? '每包' : '每件', n = pack ? '包' : '件';
+        return {
+            title: `${name}，批发${per} ${each} | DESCU`,
+            heading: name,
+            desc: `${per} ${each}${pack ? `（一包 ${pack} 件）` : ''}，${min} ${n}起订（${total}）${cheaper ? `，满 ${cheaper.from} ${n}${per} ${cheaper.price}` : ''}。${group}。用 WhatsApp 下单，墨西哥境内发货。`,
+            intro: `${name}，由 DESCU 在墨西哥批发销售${group ? `，属于${group}` : ''}：${per} ${each}${pack ? `（一包 ${pack} 件）` : ''}，${min} ${n}起订（${total}）${step > 1 ? `，之后每次加 ${step} ${n}` : ''}。`,
+            faq: [
+                { q: `${name}的批发价是多少？`, a: `${per} ${each}，${min} ${n}起订，共 ${total}。${cheaper ? `满 ${cheaper.from} ${n}${per} ${cheaper.price}。` : ''}` },
+                ...(pack ? [{ q: '一包有几件？', a: `一包 ${pack} 件，起订 ${min} 包就是 ${amount(min * pack)} 件。` }] : []),
+                ...(size ? [{ q: '尺寸是多少？', a: `${size}，三个数依次是宽、高、厚。` }] : []),
+                { q: '怎么下单和付款？', a: '在 descu.ai/mayoreo 配好清单，用 WhatsApp 发给我们。DESCU 先确认库存、花色、运费和总价，之后才付款。不需要注册账号。' },
+                { q: '运费多少？', a: `运费另算：墨西哥境内每个包裹 ${parcel.price}，最重 ${parcel.kg} 公斤、${parcel.cm} 厘米。每个仓库至少一个包裹，按实际运费付款，付款前会确认。` },
+                ...SERVICE.zh,
+                ...(shops ? [{ q: '哪些店适合卖？', a: `${shops}。` }] : []),
+            ],
+        };
+    }
     return {
-        title: `${name} al mayoreo, ${each} c/u | DESCU`,
+        title: `${name} al mayoreo, ${each} ${pack ? 'por paquete' : 'c/u'} | DESCU`,
         heading: name,
-        desc: `${each} c/u desde ${min} piezas (${total})${cheaper ? `, ${cheaper.price} desde ${cheaper.from}` : ''}. ${own || `${group}. Pide por WhatsApp, envío a todo México.`}`,
-        intro: `${name}, al mayoreo en DESCU${group ? `, en ${lower(group)}` : ''}: ${each} por pieza, pedido mínimo de ${min} piezas (${total})${step > 1 ? ` y después de ${step} en ${step}` : ''}.`,
+        desc: `${each} ${pack ? `por ${u.one}` : 'c/u'} desde ${min} ${u.many(min)} (${total})${cheaper ? `, ${cheaper.price} desde ${cheaper.from}` : ''}. ${own || `${group}. Pide por WhatsApp, envío a todo México.`}`,
+        intro: `${name}, al mayoreo en DESCU${group ? `, en ${lower(group)}` : ''}: ${each} por ${u.one}, pedido mínimo de ${min} ${u.many(min)} (${total})${step > 1 ? ` y después de ${step} en ${step}` : ''}.`,
         faq: [
-            { q: `¿Cuál es el precio de mayoreo de ${name}?`, a: `${each} por pieza. El pedido mínimo es de ${min} piezas, ${total}.${cheaper ? ` Desde ${cheaper.from} piezas baja a ${cheaper.price} cada una.` : ''}` },
+            { q: `¿Cuál es el precio de mayoreo de ${name}?`, a: `${each} por ${u.one}. El pedido mínimo es de ${min} ${u.many(min)}, ${total}.${cheaper ? ` Desde ${cheaper.from} ${u.many(cheaper.from)} baja a ${cheaper.price} cada ${pack ? 'paquete' : 'una'}.` : ''}` },
+            ...(pack ? [{ q: '¿Cuántas piezas trae cada paquete?', a: `${pack}. El pedido mínimo, ${min} ${u.many(min)}, son ${amount(min * pack)} piezas.` }] : []),
             ...(size ? [{ q: '¿Qué medidas tiene?', a: `${size}${size.split('×').length === 3 ? ' (ancho × alto × fondo)' : ''}.` }] : []),
             { q: '¿Cómo hago el pedido y cómo se paga?', a: 'Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp. DESCU te confirma existencia, diseños, envío y total, y hasta entonces pagas. No necesitas cuenta.' },
             { q: '¿Cuánto cuesta el envío?', a: `Se cobra aparte: ${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm dentro de México. Cada bodega manda al menos un paquete. Pagas el costo real, que se confirma antes.` },
+            ...SERVICE.es,
             ...(shops ? [{ q: '¿Qué tiendas lo venden?', a: `${shops.charAt(0).toUpperCase()}${shops.slice(1)}.` }] : []),
         ],
     };
@@ -201,6 +243,7 @@ export const homeText = (categories: { id: string; designs: number }[], f: Facts
             { q: 'What is the smallest order?', a: `Every product says how many pieces it is sold from, starting at ${least}. You can mix products on one list.` },
             { q: 'How do I order and pay?', a: 'Put your list together at descu.ai/mayoreo and send it on WhatsApp (+52 55 4585 4886). DESCU confirms stock, designs, shipping and total there, and only then you pay. You need no account.' },
             { q: 'How much is shipping?', a: `${parcel.price} per parcel of up to ${parcel.kg} kg and ${parcel.cm} cm within Mexico. Goods from different warehouses travel in different parcels. You pay the real cost, confirmed before you pay.` },
+            ...SERVICE.en,
         ],
     };
     if (lang === 'zh') return {
@@ -213,6 +256,7 @@ export const homeText = (categories: { id: string; designs: number }[], f: Facts
             { q: '最少要买多少？', a: `每件商品都写明起订量，最低 ${least} 件。一份清单可以混搭不同商品。` },
             { q: '怎么下单和付款？', a: '在 descu.ai/mayoreo 配好清单，用 WhatsApp（+52 55 4585 4886）发给我们。DESCU 先确认库存、花色、运费和总价，之后才付款。不需要注册账号。' },
             { q: '运费多少？', a: `墨西哥境内每个包裹 ${parcel.price}，最重 ${parcel.kg} 公斤、${parcel.cm} 厘米。不同仓库的商品分开发。按实际运费付款，付款前会确认。` },
+            ...SERVICE.zh,
         ],
     };
     return {
@@ -225,6 +269,48 @@ export const homeText = (categories: { id: string; designs: number }[], f: Facts
             { q: '¿Cuál es el pedido mínimo?', a: `Cada producto dice desde cuántas piezas se vende, a partir de ${least}. Puedes mezclar productos en una misma lista.` },
             { q: '¿Cómo hago el pedido y cómo se paga?', a: 'Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp (+52 55 4585 4886). DESCU te confirma existencia, diseños, envío y total, y hasta entonces pagas. No necesitas cuenta.' },
             { q: '¿Cuánto cuesta el envío?', a: `${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm dentro de México. Lo de bodegas distintas viaja en paquetes distintos. Pagas el costo real, que se confirma antes.` },
+            ...SERVICE.es,
+        ],
+    };
+};
+
+/** /mayoreo/socios */
+export const partnersText = (lang: SeoLang): PageText => {
+    const rate = `${COMMISSION * 100}%`;
+    if (lang === 'en') return {
+        title: `Recommend DESCU Mayoreo and earn ${rate} of every order | DESCU`, heading: `Recommend wholesale goods and earn ${rate}`,
+        desc: `Share your link with shop owners in Mexico. You earn ${rate} of the goods in every order they place, paid every two weeks. Free, no stock and no minimum.`,
+        intro: `Share your link with shop owners. When they order wholesale goods through it, ${rate} of the goods is yours. We take care of the goods, the shipping and the customer.`,
+        faq: [
+            { q: 'What does it cost?', a: 'Nothing. You need a DESCU account, and your link works at once.' },
+            { q: 'Which orders count?', a: `Every wholesale order placed within ${LINK_DAYS} days after somebody opened your link on the same phone. If they open links of several people, the last one counts.` },
+            { q: 'How much do I earn?', a: `${rate} of the goods. Shipping and tax are not part of it, nor is what is cancelled or refunded.` },
+            { q: 'When am I paid?', a: 'Every two weeks, for the orders whose customers have received their goods. We write to you on WhatsApp to arrange the transfer.' },
+            { q: 'Do I see who bought?', a: 'You see the number of the order, its amount and how far it is. The details of the customer stay with us.' },
+        ],
+    };
+    if (lang === 'zh') return {
+        title: `推荐 DESCU 批发，每单拿 ${rate} 佣金 | DESCU`, heading: `推荐批发商品，每单拿 ${rate}`,
+        desc: `把你的链接分享给墨西哥的店主，他们每下一单批发，你拿商品金额的 ${rate}，每两周结算一次。免费加入，不用囤货。`,
+        intro: `把你的链接分享给开店的朋友。他们通过链接下批发单，商品金额的 ${rate} 归你。备货、发货和售后都由我们来做。`,
+        faq: [
+            { q: '要花钱吗？', a: '不用。有 DESCU 账号就行，填好资料，链接马上能用。' },
+            { q: '哪些订单算我的？', a: `别人用手机打开你的链接后，${LINK_DAYS} 天内在同一部手机上下的批发单都算。如果打开过几个人的链接，以最后一个为准。` },
+            { q: '佣金怎么算？', a: `商品金额的 ${rate}，不含运费和税；取消、退款的部分不算。` },
+            { q: '什么时候结算？', a: '每两周一次，结算客户已经收到货的订单。到时我们用 WhatsApp 联系你转账。' },
+            { q: '我能看到客户是谁吗？', a: '你能看到订单号、金额和进度，客户的资料不会显示。' },
+        ],
+    };
+    return {
+        title: `Recomienda DESCU Mayoreo y gana ${rate} de cada pedido | DESCU`, heading: `Recomienda mayoreo y gana ${rate}`,
+        desc: `Comparte tu enlace con dueños de tiendas en México. Ganas ${rate} de los productos de cada pedido que hagan, con pago cada dos semanas. Gratis, sin inventario ni mínimo.`,
+        intro: `Comparte tu enlace con gente que tiene tienda. Cuando pidan mayoreo con él, ${rate} de los productos es para ti. Nosotros nos encargamos de la mercancía, el envío y la atención.`,
+        faq: [
+            { q: '¿Cuánto cuesta?', a: 'Nada. Necesitas una cuenta de DESCU; llenas tus datos y tu enlace funciona de inmediato.' },
+            { q: '¿Qué pedidos cuentan?', a: `Los pedidos de mayoreo que alguien haga hasta ${LINK_DAYS} días después de abrir tu enlace en el mismo teléfono. Si abrió enlaces de varias personas, cuenta el último.` },
+            { q: '¿Cuánto gano?', a: `${rate} del valor de los productos. No incluye envío ni IVA, ni lo que se cancele o se devuelva.` },
+            { q: '¿Cuándo me pagan?', a: 'Cada dos semanas, por los pedidos que el cliente ya recibió. Te escribimos por WhatsApp para hacerte la transferencia.' },
+            { q: '¿Puedo ver quién compró?', a: 'Ves el número del pedido, su valor y en qué va. Los datos del cliente se quedan con nosotros.' },
         ],
     };
 };

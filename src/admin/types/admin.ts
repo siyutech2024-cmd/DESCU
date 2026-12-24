@@ -1,6 +1,6 @@
 import type { PriceTier, ShopType } from '../../../api/_lib/domain/shops';
 import type { Stock, StockItem } from '../../../api/_lib/domain/wholesaleStock';
-import type { OrderLine, OrderStatus } from '../../../api/_lib/domain/wholesaleOrders';
+import type { Issue, OrderLine, OrderStatus, Parcel, Payment } from '../../../api/_lib/domain/wholesaleOrders';
 // 管理员后台类型定义
 
 export interface AdminUser {
@@ -210,7 +210,21 @@ export interface WholesaleInput {
     floor_price: number | null;
     in_stock: boolean;
     status: 'active' | 'hidden';
+    /** Pieces inside one unit, when a set is sold as one. */
+    pack?: number | null;
+    /** Internal: what one unit costs, at whom, and what it is called there. */
+    cost?: number | null;
+    supplier?: string;
+    supplier_sku?: string;
+    doubt?: string;
 }
+/** A product of a supplier's file. What is not said stays as it is, or empty for a new one. */
+export type ImportProduct = Partial<WholesaleInput> & Pick<WholesaleInput, 'title_es' | 'tiers'> & {
+    ref: string;
+    /** Where the supplier's file has it; which products are one design; why somebody has to decide first. */
+    filed?: string; family?: string | null; doubt?: string;
+};
+export interface ImportResult { added: number; renewed: number; products: { ref: string; code: string; fresh: boolean; status: string }[]; known: string[] }
 interface ReportPerson { id: string; name: string | null; email: string | null; avatar_url: string | null }
 /** Something a user reported, with the names needed to decide (GET /api/admin/user-reports). */
 export interface UserReport {
@@ -229,7 +243,7 @@ export interface UserReport {
 export type WholesaleProduct = StockItem;
 export type WholesaleStock = Stock & { ready: boolean };
 export type { StockAsk as WholesaleAsk } from '../../../api/_lib/domain/wholesaleStock';
-export interface WholesaleChange { in_stock?: boolean; status?: 'active' | 'hidden'; grp?: string }
+export interface WholesaleChange { in_stock?: boolean; status?: 'active' | 'hidden'; grp?: string; /** Somebody has decided: the doubt is gone. */ settled?: boolean }
 /** A product of a supplier's file that is in the catalogue already. */
 export interface KnownWholesale { ref: string; id: string; code: string; images: string[]; in_stock: boolean; status: 'active' | 'hidden'; grp: string | null }
 export interface WholesaleOrder {
@@ -237,6 +251,16 @@ export interface WholesaleOrder {
     items: OrderLine[]; total: number; shipping: number | null; customer: string; tracking: string; note: string;
     replaced_by: string | null; /** The first entry says which post or site brought the customer, when that is known. */
     history: { status: OrderStatus; at: string; from?: string }[]; created_at: string; updated_at: string;
+    address?: string; adjust?: number; invoice?: boolean; parcels?: Parcel[]; payments?: Payment[]; issues?: Issue[]; /** By warehouse: when its goods were bought. */ bought?: Record<string, string>;
+    paid_at?: string | null; shipped_at?: string | null; done_at?: string | null; /** Code of the distributor who brought the customer, and the settlement that paid for it. */ partner?: string | null; payout?: string | null;
 }
-export interface WholesaleOrderChange { status?: Exclude<OrderStatus, 'replaced'>; shipping?: number | null; customer?: string; tracking?: string; note?: string; missing?: string[] }
+export interface WholesaleOrderChange {
+    status?: Exclude<OrderStatus, 'replaced'>; shipping?: number | null; customer?: string; address?: string; tracking?: string; note?: string; missing?: string[]; adjust?: number; invoice?: boolean; partner?: string | null;
+    lines?: { code: string; pieces: number; unit_price?: number; missing?: boolean }[]; parcels?: Parcel[]; payments?: Payment[]; issues?: Issue[]; bought?: Record<string, string>;
+}
+export interface WholesalePartner {
+    id: string; code: string; name: string; phone: string; city: string; about: string; status: 'active' | 'paused'; rate: number; note: string; created_at: string;
+    orders: { id: string; number: string; at: string; status: OrderStatus; stage: 'open' | 'earned' | 'paid' | 'lost'; goods: number; commission: number }[];
+    sums: { open: number; earned: number; paid: number }; payouts: { id: string; at: string; amount: number; note: string; orders: { number: string; goods: number; commission: number }[] }[];
+}
 export type WholesaleSuggestion = Pick<WholesaleInput, 'title_es' | 'title_zh' | 'description_es' | 'grp' | 'shops'>;

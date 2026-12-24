@@ -1,152 +1,200 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { FileUp } from 'lucide-react';
+import { FileUp, FolderOpen } from 'lucide-react';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
-import type { KnownWholesale } from '../types/admin';
-import { AgentLine, Button, Switch } from '@/components/ui/primitives';
-import { Sheet } from '@/components/ui/Sheet';
-import { compressImage } from '@/services/utils';
-import { uploadWholesalePicture } from '@/services/smallPicture';
+import type { ImportProduct, KnownWholesale } from '../types/admin';
+import { AgentLine, Button, ChoiceChip, Switch } from '@/components/ui/primitives';
+import { ConfirmSheet, Sheet } from '@/components/ui/Sheet';
+import { storeImported } from '@/services/smallPicture';
 import { unzip } from '../utils/unzip';
-import { inParallel, joinFiles, readImport, type ImportFile, type ImportItem } from '../utils/wholesaleImport';
+import { canOpenFolders, listedFolder, openFolder, type FolderSource } from '../utils/folderSource';
+import { inParallel, joinFiles, readImport, type ImportFile } from '../utils/wholesaleImport';
+import { isSheet, mixed, readSheet, storedName, type SheetRow } from '../utils/wholesaleSheet';
 
-const BATCH = 40;
-const UPLOADS = 6;
+/** Products saved in one request, how many such pieces are on the way at once, and pictures at a time in each. */
+const PIECE = 60, PIECES = 4, PICTURES = 5;
 /** Numbers asked about in one request. */
-const ASK = 1000;
-const KEEP_AS_IS = 220 * 1024;
+const ASK = 2000;
 const isPicture = (f: File) => /\.(jpe?g|png|webp)$/i.test(f.name);
+const count = (n: number) => n.toLocaleString('en-US');
 
-const measure = (file: File) => new Promise<{ width: number; height: number } | undefined>(done => {
-    const src = URL.createObjectURL(file), img = new Image();
-    const end = (size?: { width: number; height: number }) => { URL.revokeObjectURL(src); done(size); };
-    img.onload = () => end({ width: img.naturalWidth, height: img.naturalHeight });
-    img.onerror = () => end();
-    img.src = src;
-});
-const upload = async (file: File): Promise<string> => {
-    const size = await measure(file);
-    if (!size) throw new Error('图片打不开');
-    // Pictures prepared for the catalogue go up untouched; a second compression would only blur them.
-    const ready = file.size <= KEEP_AS_IS && Math.max(size.width, size.height) <= 1200;
-    const small = ready ? file : await compressImage(file, 1200, 0.82, 220);
-    const url = await uploadWholesalePicture(small, ready ? size : await measure(small));
-    if (!url) throw new Error('图片没有上传成功');
-    return url;
-};
-const findKnown = async (items: ImportItem[]): Promise<Map<string, KnownWholesale>> => {
-    const found = new Map<string, KnownWholesale>(), refs = items.map(i => i.ref);
-    for (let i = 0; i < refs.length; i += ASK) for (const k of (await adminApi.findKnownWholesale(refs.slice(i, i + ASK))).data?.found ?? []) found.set(k.ref, k);
+/** What was chosen: products, and where the picture of each is. */
+interface Chosen { from: string; rows: SheetRow[]; refused: { ref: string; why: string }[]; picture: (row: SheetRow) => Promise<File | null>; /** Somebody has gone through this list: its own doubts count. */ checked: boolean; /** A whole table says what a warehouse has; a few files do not. */ whole: boolean }
+
+const findKnown = async (rows: SheetRow[], told: (n: number) => void): Promise<Map<string, KnownWholesale>> => {
+    const found = new Map<string, KnownWholesale>(), refs = rows.map(r => r.product.ref), parts = Array.from({ length: Math.ceil(refs.length / ASK) }, (_, i) => refs.slice(i * ASK, (i + 1) * ASK));
+    let done = 0;
+    await inParallel(parts, 4, async part => { for (const k of (await adminApi.findKnownWholesale(part)).data?.found ?? []) found.set(k.ref, k); told(done += part.length); });
     return found;
 };
+/** The older kind of file: { products: [{ local_id, image_file, form }] }. */
+const fromJson = (file: ImportFile, pictures: ReadonlyMap<string, File>): Chosen => ({
+    from: '', checked: false, whole: false, refused: file.refused, picture: async row => pictures.get(row.picture) ?? null,
+    rows: file.items.map(i => ({ house: i.input.depot ?? '', picture: i.picture, product: { ...i.input, ref: i.ref, doubt: i.doubt } as ImportProduct })),
+});
 
-/** 批量导入: data files and their pictures, chosen together, in .zip files or one after the other. Interrupted, it goes on where it was. */
+/** The computer stays awake while it works. */
+const useAwake = (on: boolean) => {
+    useEffect(() => {
+        if (!on) return;
+        const wake = (navigator as unknown as { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
+        let lock: { release: () => Promise<void> } | null = null, over = false;
+        const hold = () => { if (document.visibilityState === 'visible') wake?.request('screen').then(l => { if (over) void l.release(); else lock = l; }, () => undefined); };
+        const stay = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+        hold();
+        document.addEventListener('visibilitychange', hold);
+        window.addEventListener('beforeunload', stay);
+        return () => { over = true; void lock?.release(); document.removeEventListener('visibilitychange', hold); window.removeEventListener('beforeunload', stay); };
+    }, [on]);
+};
+const minutes = (ms: number) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时 ${m % 60} 分钟`; };
+
+/**
+ * 批量导入: a supplier's table with its folder of pictures, a hundred thousand products if need be; or a few files chosen by hand.
+ * Interrupted, it goes on where it was: what is saved is recognised by its number.
+ */
 export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => void }> = ({ onClose, onChanged }) => {
-    const input = useRef<HTMLInputElement>(null);
-    const [file, setFile] = useState<ImportFile | null>(null);
-    const [have, setHave] = useState<ReadonlyMap<string, KnownWholesale>>(new Map());
-    const [pictures, setPictures] = useState<ReadonlyMap<string, File>>(new Map());
-    const [reading, setReading] = useState(false);
+    const input = useRef<HTMLInputElement>(null), folderInput = useRef<HTMLInputElement>(null);
+    const [chosen, setChosen] = useState<Chosen | null>(null);
+    const [known, setKnown] = useState<ReadonlyMap<string, KnownWholesale>>(new Map());
+    const [json, setJson] = useState<ImportFile | null>(null);
+    const pictures = useRef(new Map<string, File>());
+    const [reading, setReading] = useState('');
     const [problem, setProblem] = useState('');
+    const [houses, setHouses] = useState<string[]>([]);
     const [visible, setVisible] = useState(true);
     const [renew, setRenew] = useState(false);
-    const [run, setRun] = useState<{ total: number; done: number; failed: { ref: string; why: string }[]; going: boolean } | null>(null);
+    const [repicture, setRepicture] = useState(false);
+    const [run, setRun] = useState<{ total: number; done: number; failed: { row: SheetRow; why: string }[]; going: boolean; since: number } | null>(null);
+    const [absent, setAbsent] = useState<{ house: string; count: number }[] | null>(null);
+    const [selling, setSelling] = useState(false);
     const stop = useRef(false);
+    useAwake(!!run?.going);
 
-    const fresh = useMemo(() => file?.items.filter(i => !have.has(i.ref)) ?? [], [file, have]);
-    const todo = renew ? file?.items ?? [] : fresh;
-    const without = todo.filter(i => i.input.images.length === 0 && !pictures.has(i.picture) && !(have.get(i.ref)?.images.length));
-    const doubtful = fresh.filter(i => i.doubt), loose = fresh.filter(i => !i.input.grp), forbidden = file?.refused.filter(r => r.why.startsWith('不能卖')) ?? [], broken = file?.refused.filter(r => !r.why.startsWith('不能卖')) ?? [];
+    const byHouse = useMemo(() => {
+        const all = new Map<string, { n: number; have: number }>();
+        for (const r of chosen?.rows ?? []) { const h = all.get(r.house) ?? { n: 0, have: 0 }; h.n++; if (known.has(r.product.ref)) h.have++; all.set(r.house, h); }
+        return [...all].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }));
+    }, [chosen, known]);
+    const picked = useMemo(() => (houses.length === 0 ? chosen?.rows ?? [] : (chosen?.rows ?? []).filter(r => houses.includes(r.house))), [chosen, houses]);
+    const todo = useMemo(() => mixed(renew ? picked : picked.filter(r => !known.has(r.product.ref))), [picked, renew, known]);
+    const doubtful = useMemo(() => todo.filter(r => r.product.doubt).length, [todo]);
 
-    const choose = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const chosen = Array.from(e.target.files ?? []);
-        e.target.value = '';
-        if (chosen.length === 0) return;
-        setReading(true);
-        setProblem('');
-        try {
-            const files = (await Promise.all(chosen.map(f => (/\.zip$/i.test(f.name) ? unzip(f) : [f])))).flat();
-            const added = files.filter(isPicture);
-            if (added.length > 0) setPictures(now => new Map([...now, ...added.map(f => [f.name, f] as const)]));
-            const data = files.filter(f => /\.json$/i.test(f.name));
-            if (data.length > 0) {
-                let next = run ? null : file;
-                for (const f of data) next = joinFiles(next, readImport(await f.text()));
-                setHave(await findKnown(next!.items));
-                setFile(next);
-                setVisible(next!.items.some(i => i.input.status === 'active'));
-                setRun(null);
-            } else if (added.length === 0) setProblem('请选数据文件（.json）、图片，或者装着它们的压缩包（.zip）');
-        } catch (err) {
-            setProblem(getAdminErrorMessage(err, '文件读不出来'));
-        } finally {
-            setReading(false);
-        }
+    const take = async (next: Chosen) => {
+        setReading('看哪些已经有了');
+        setKnown(await findKnown(next.rows, n => setReading(`看哪些已经有了：${count(n)} / ${count(next.rows.length)}`)));
+        setChosen(next);
+        setHouses([]);
+        setRun(null);
+        setAbsent(null);
     };
+    const working = async (work: () => Promise<void>) => {
+        setProblem('');
+        setReading('正在打开');
+        try { await work(); } catch (err) { setProblem(getAdminErrorMessage(err, '文件读不出来')); } finally { setReading(''); }
+    };
+    const takeFolder = async (source: FolderSource) => {
+        const tables = [];
+        for (const t of await source.tables()) if (isSheet((await t.file.slice(0, 8000).text()).split(/\r?\n/)[0])) tables.push(t);
+        // Of several tables the one that says it is ready.
+        const table = tables.find(t => /可上传|上传|importar/i.test(t.name)) ?? tables.sort((a, b) => b.file.size - a.file.size)[0];
+        if (!table) throw new Error('这个文件夹里没有商品表，请选里面有商品表和图片的文件夹');
+        setReading('正在读商品表');
+        const { rows, refused } = readSheet(await table.file.text());
+        if (rows.length === 0) throw new Error('表里没有可以导入的商品');
+        await take({ from: table.name, rows, refused, checked: true, whole: true, picture: async row => (row.picture ? (await source.file(`图片/${row.picture}`)) ?? source.file(row.picture) : null) });
+    };
+    const chooseFolder = () => {
+        if (!canOpenFolders()) { folderInput.current?.click(); return; }
+        void working(async () => { const source = await openFolder(); if (source) await takeFolder(source); });
+    };
+    const chooseFiles = (files: File[]) => working(async () => {
+        const all = (await Promise.all(files.map(f => (/\.zip$/i.test(f.name) ? unzip(f) : [f])))).flat();
+        for (const f of all.filter(isPicture)) pictures.current.set(f.name, f);
+        const data = all.filter(f => /\.json$/i.test(f.name));
+        let next = json;
+        for (const f of data) next = joinFiles(next, readImport(await f.text()));
+        if (!next) throw new Error(pictures.current.size > 0 ? '图片收到了，再选数据文件（.json）' : '请选数据文件（.json）、图片，或者装着它们的压缩包（.zip）');
+        setJson(next);
+        await take(fromJson(next, pictures.current));
+    });
 
-    const start = async (list: ImportItem[], known: ReadonlyMap<string, KnownWholesale> = have) => {
+    const start = async (rows: SheetRow[]) => {
+        if (!chosen || rows.length === 0) return;
         stop.current = false;
-        const failed: { ref: string; why: string }[] = [];
-        let done = 0;
-        const report = (going: boolean) => setRun({ total: list.length, done, failed: [...failed], going });
-        const fail = (ref: string, err: unknown) => { failed.push({ ref, why: getAdminErrorMessage(err, '没有保存成功') }); };
-        report(true);
-        const pictured = async (i: ImportItem) => (i.input.images.length > 0 ? i.input.images : pictures.has(i.picture) ? [await upload(pictures.get(i.picture)!)] : null);
-
-        // Those of the catalogue: texts, prices and packing are renewed; its group, whether it is in stock and shown stay as they are.
-        const old = list.filter(i => known.has(i.ref));
-        await inParallel(old, 4, async i => {
-            const p = known.get(i.ref)!;
-            try {
-                await adminApi.saveWholesale(p.id, { ...i.input, images: (await pictured(i)) ?? p.images, in_stock: p.in_stock, status: p.status, grp: p.grp ?? i.input.grp });
-                done++;
-            } catch (err) { fail(i.ref, err); }
+        setAbsent(null);
+        const failed: { row: SheetRow; why: string }[] = [], since = Date.now();
+        let done = 0, said = 0;
+        const report = (going: boolean, now = false) => { if (now || Date.now() - said > 250) { said = Date.now(); setRun({ total: rows.length, done, failed: [...failed], going, since }); } };
+        const fail = (row: SheetRow, err: unknown) => { failed.push({ row, why: getAdminErrorMessage(err, '没有保存成功') }); };
+        report(true, true);
+        const pictured = async (row: SheetRow): Promise<string[]> => {
+            // What is there keeps its picture unless new ones are wanted.
+            if (known.has(row.product.ref) && !repicture) return [];
+            if (row.product.images?.length) return row.product.images;
+            const file = await chosen.picture(row);
+            if (!file) throw new Error('没有找到图片');
+            return [await storeImported(file, (bytes, size) => storedName(row.product.ref, bytes, size))];
+        };
+        const parts = Array.from({ length: Math.ceil(rows.length / PIECE) }, (_, i) => rows.slice(i * PIECE, (i + 1) * PIECE));
+        await inParallel(parts, PIECES, async part => {
+            const ready: ImportProduct[] = [], of = new Map<string, SheetRow>();
+            await inParallel(part, PICTURES, async row => {
+                try {
+                    const images = await pictured(row);
+                    ready.push({ ...row.product, images, status: visible && !row.product.doubt ? 'active' : 'hidden' });
+                    of.set(row.product.ref, row);
+                } catch (err) { fail(row, err); }
+            });
+            if (ready.length === 0) return;
+            for (let turn = 0; ; turn++) {
+                try { await adminApi.importWholesale(ready, { renew: true, checked: chosen.checked }); done += ready.length; break; } catch (err) {
+                    // A moment without a connection is not worth an error; a refusal is.
+                    if (turn < 3 && !/^4\d\d/.test(String((err as { status?: number }).status ?? ''))) { await new Promise(wait => setTimeout(wait, 1500 * 2 ** turn)); continue; }
+                    for (const p of ready) fail(of.get(p.ref)!, err);
+                    break;
+                }
+            }
             report(true);
         }, () => stop.current);
-
-        // New ones in batches, the last batch first: the newest is shown first, so the file's order is the page's order.
-        const added = list.filter(i => !known.has(i.ref));
-        for (let to = added.length; to > 0 && !stop.current; to -= Math.min(BATCH, to)) {
-            const batch = added.slice(Math.max(0, to - BATCH), to);
-            const images = new Map<string, string[]>();
-            await inParallel(batch, UPLOADS, async i => {
-                try { images.set(i.ref, (await pictured(i)) ?? []); } catch (err) { fail(i.ref, err); report(true); }
-            });
-            const ready = batch.filter(i => images.has(i.ref));
-            if (ready.length === 0) continue;
-            try {
-                await adminApi.importWholesale(ready.map(i => ({ ...i.input, images: images.get(i.ref)!, status: visible && !i.doubt ? 'active' : 'hidden' })));
-                done += ready.length;
-            } catch (err) { ready.forEach(i => fail(i.ref, err)); }
-            report(true);
-        }
-        report(false);
+        report(false, true);
         onChanged();
+        setKnown(await findKnown(chosen.rows, () => undefined).catch(() => known));
+        if (!stop.current && failed.length === 0 && chosen.whole) await lookForAbsent();
     };
-    /** After a stop: what is saved by now is not done again. */
-    const goOn = async () => {
-        setReading(true);
+    /** After the complete table of a warehouse: goods of ours that are not in it. */
+    const refsOf = (house: string) => (chosen?.rows ?? []).filter(r => r.house === house).map(r => r.product.ref);
+    const depotOf = (house: string) => house.replace(/^WH-?0*/, '');
+    const lookForAbsent = async () => {
+        const found: { house: string; count: number }[] = [];
+        for (const [house] of byHouse) if (houses.length === 0 || houses.includes(house)) { const { data } = await adminApi.absentWholesale(depotOf(house), refsOf(house)).catch(() => ({ data: null })); if (data?.count) found.push({ house, count: data.count }); }
+        setAbsent(found);
+    };
+    const sellOut = async () => {
+        setSelling(true);
         try {
-            const known = await findKnown(file!.items);
-            setHave(known);
-            await start(file!.items.filter(i => !known.has(i.ref)), known);
-        } catch (err) {
-            toast.error(getAdminErrorMessage(err, '没有接上，再点一次'));
-        } finally {
-            setReading(false);
-        }
+            for (const { house } of absent ?? []) await adminApi.absentWholesale(depotOf(house), refsOf(house), true);
+            toast.success('已经标成缺货');
+            setAbsent([]);
+            onChanged();
+        } catch (err) { toast.error(getAdminErrorMessage(err, '操作失败')); } finally { setSelling(false); setAsking(false); }
     };
+    const [asking, setAsking] = useState(false);
 
-    const line = (text: string, n: number, tone = '') => <li className="flex items-baseline justify-between border-t border-gray-200 py-2.5 text-[15px]"><span className="text-gray-600">{text}</span><span className={`font-bold ${tone}`}>{n}</span></li>;
+    const line = (text: string, n: number, tone = '') => <li className="flex items-baseline justify-between border-t border-gray-200 py-2.5 text-[15px]"><span className="text-gray-600">{text}</span><span className={`font-bold ${tone}`}>{count(n)}</span></li>;
     const list = (title: string, items: string[]) => (
         <details className="mt-3 rounded-2xl bg-gray-100 px-4 py-3 text-sm">
             <summary className="cursor-pointer font-semibold">{title}</summary>
             <ul data-no-translate className="mt-2 max-h-48 space-y-1 overflow-y-auto text-[13px] text-gray-600">{items.slice(0, 500).map((x, i) => <li key={i} className="break-words">{x}</li>)}</ul>
         </details>
     );
-    const halted = !!run && !run.going && run.done + run.failed.length < run.total;
-    const share = run ? Math.round(((run.done + run.failed.length) / Math.max(1, run.total)) * 100) : 0;
-    const named = (i: ImportItem) => `${i.ref} ${i.input.title_zh || i.input.title_es}`;
+    const toggle = (id: string, title: string, note: string, on: boolean, set: (on: boolean) => void) => (
+        <div className="flex min-h-[58px] items-center gap-3 border-t border-gray-200 py-1.5"><span className="min-w-0 flex-1"><span id={id} className="block text-[15px] font-semibold">{title}</span><span className="block text-[13px] text-gray-500">{note}</span></span><Switch on={on} onChange={set} labelledBy={id} /></div>
+    );
+    const over = run ? run.done + run.failed.length : 0, halted = !!run && !run.going && over < run.total;
+    const share = run ? Math.floor((over / Math.max(1, run.total)) * 100) : 0;
+    const left = run?.going && over > PIECE ? ((Date.now() - run.since) / over) * (run.total - over) : null;
+    const gone = (absent ?? []).reduce((n, a) => n + a.count, 0);
 
     return (
         <Sheet
@@ -160,50 +208,68 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
             footer={run?.going
                 ? <Button block size="lg" variant="secondary" onClick={() => { stop.current = true; }}>停止</Button>
                 : run
-                    ? halted ? <Button block size="lg" loading={reading} onClick={goOn}>{`接着导入剩下的 ${run.total - run.done - run.failed.length} 款`}</Button> : <div className="flex gap-2.5">{run.failed.length > 0 && <Button size="lg" variant="secondary" className="flex-1" onClick={() => start(file!.items.filter(i => run.failed.some(f => f.ref === i.ref)))}>重试失败的</Button>}<Button size="lg" className="flex-1" onClick={onClose}>完成</Button></div>
-                    : file && todo.length > 0
-                        ? <Button block size="lg" disabled={reading} onClick={() => start(todo)}>{`导入 ${todo.length} 款`}</Button>
+                    ? halted ? <Button block size="lg" loading={!!reading} onClick={() => start(todo)}>接着导入</Button>
+                        : <div className="flex gap-2.5">{run.failed.length > 0 && <Button size="lg" variant="secondary" className="flex-1" onClick={() => start(run.failed.map(f => f.row))}>重试失败的</Button>}<Button size="lg" className="flex-1" onClick={() => (chosen?.whole && todo.length > 0 ? setRun(null) : onClose())}>{chosen?.whole && todo.length > 0 ? '继续导入别的' : '完成'}</Button></div>
+                    : chosen && todo.length > 0
+                        ? <Button block size="lg" disabled={!!reading} onClick={() => start(todo)}>{`导入 ${count(todo.length)} 款`}</Button>
                         : undefined}
         >
-            <input ref={input} type="file" multiple accept=".zip,.json,image/*" className="hidden" aria-label="导入文件" onChange={choose} />
+            <input ref={input} type="file" multiple accept=".zip,.json,image/*" className="hidden" aria-label="导入文件" onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length > 0) void chooseFiles(files); }} />
+            <input ref={folderInput} type="file" multiple {...{ webkitdirectory: '' }} className="hidden" aria-label="导入文件夹" onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length > 0) void working(() => takeFolder(listedFolder(files))); }} />
             {run ? (
                 <div className="pb-4">
                     <AgentLine className={run.going ? 'animate-pulse motion-reduce:animate-none' : ''}>{run.going ? '正在上传图片和保存' : halted ? '停下了，已经导入的都保存好了' : run.failed.length > 0 ? '有几款没有成功' : '导入完成'}</AgentLine>
-                    <p aria-live="polite" className="mt-2 text-3xl font-bold tracking-[-0.02em]">{run.done} <span className="text-lg font-medium text-gray-500">/ {run.total}</span></p>
+                    <p aria-live="polite" className="mt-2 text-3xl font-bold tracking-[-0.02em]">{count(run.done)} <span className="text-lg font-medium text-gray-500">/ {count(run.total)}</span></p>
                     <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100" role="progressbar" aria-valuenow={share} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-gray-900 transition-[width]" style={{ width: `${share}%` }} /></div>
-                    <p className="mt-3 text-sm text-gray-500">{run.going ? '完成之前不要关掉这个页面。中断了也没关系，再选一次同样的文件会接着导入。' : '搜索引擎已经自动收到通知，不用另外提交。'}</p>
-                    {run.failed.length > 0 && list(`没有成功：${run.failed.length} 款`, run.failed.map(f => `${f.ref}：${f.why}`))}
+                    {left !== null && <p className="mt-2 text-[15px] font-semibold">还要大约 {minutes(left)}</p>}
+                    <p className="mt-3 text-sm text-gray-500">{run.going ? '完成之前不要关掉这个页面，电脑不要合上。中断了也没关系，再选一次同样的文件夹会接着导入。' : '搜索引擎已经自动收到通知，不用另外提交。'}</p>
+                    {run.failed.length > 0 && list(`没有成功：${count(run.failed.length)} 款`, run.failed.map(f => `${f.row.product.ref} ${f.row.product.title_zh || f.row.product.title_es}：${f.why}`))}
+                    {gone > 0 && (
+                        <div className="mt-4 rounded-2xl bg-amber-50 px-4 py-3">
+                            <p className="text-sm font-semibold leading-5 text-amber-900">目录里有 {count(gone)} 款不在这张新表里，供应商可能已经不卖了。</p>
+                            <p data-no-translate className="mt-1 text-[13px] text-amber-900">{absent!.map(a => `${a.house}: ${count(a.count)}`).join(' · ')}</p>
+                            <Button size="sm" variant="secondary" className="mt-2.5" onClick={() => setAsking(true)}>把它们标成缺货</Button>
+                        </div>
+                    )}
                 </div>
             ) : (
                 <div className="pb-4">
-                    <p className="text-[15px] leading-[22px] text-gray-600">选数据文件（.json）和图片，或者装着它们的压缩包（.zip）。可以分几次选，图片按文件名对应商品。几千款也可以，建议一个仓库一个仓库地导入。</p>
-                    <Button className="mt-4" variant={file ? 'secondary' : 'primary'} loading={reading} icon={<FileUp size={18} />} onClick={() => input.current?.click()}>{file || pictures.size > 0 ? '再选文件' : '选文件'}</Button>
+                    <p className="text-[15px] leading-[22px] text-gray-600">选供应商清单的文件夹，里面有商品表和图片。十万款也可以，中断了会接着来。</p>
+                    <div className="mt-4 flex flex-wrap gap-2.5">
+                        <Button variant={chosen ? 'secondary' : 'primary'} loading={!!reading} icon={<FolderOpen size={18} />} onClick={chooseFolder}>{chosen?.whole ? '换一个文件夹' : '选文件夹'}</Button>
+                        <Button variant="ghost" disabled={!!reading} icon={<FileUp size={18} />} onClick={() => input.current?.click()}>只选几个文件</Button>
+                    </div>
+                    {reading && <p aria-live="polite" className="mt-3 text-sm font-semibold text-gray-600">{reading}</p>}
                     {problem && <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{problem}</p>}
-                    {(file || pictures.size > 0) && (
-                        <ul className="mt-5 border-b border-gray-200">
-                            {file && line('文件里的商品', file.items.length)}
-                            {line('已选图片', pictures.size)}
-                            {file && line('目录里已经有的', have.size)}
-                            {file && line('没有图片的', without.length, without.length > 0 ? 'text-amber-800' : '')}
-                            {doubtful.length > 0 && line('疑似品牌或卡通形象，先藏着', doubtful.length, 'text-amber-800')}
-                            {loose.length > 0 && line('认不出分类的，导入后让 AI 来分', loose.length)}
-                            {forbidden.length > 0 && line('不能卖的，不会导入', forbidden.length, 'text-red-700')}
-                            {broken.length > 0 && line('数据有问题，不会导入的', broken.length, 'text-red-700')}
-                        </ul>
+                    {chosen && (
+                        <>
+                            <ul className="mt-5 border-b border-gray-200">
+                                {line('表里的商品', chosen.rows.length)}
+                                {line('目录里已经有的', known.size)}
+                                {doubtful > 0 && line('要你先定的，导入后先藏着', doubtful, 'text-amber-800')}
+                                {chosen.refused.length > 0 && line('数据有问题，不会导入的', chosen.refused.length, 'text-red-700')}
+                            </ul>
+                            {chosen.refused.length > 0 && list('看哪些数据有问题', chosen.refused.map(f => `${f.ref}：${f.why}`))}
+                            {byHouse.length > 1 && (
+                                <div className="mt-5">
+                                    <p className="text-[15px] font-semibold">哪些仓库</p>
+                                    <div data-no-translate className="mt-2 flex flex-wrap gap-2">
+                                        {byHouse.map(([house, h]) => <ChoiceChip key={house} selected={houses.includes(house)} onClick={() => setHouses(now => (now.includes(house) ? now.filter(x => x !== house) : [...now, house]))}>{house} <span className="font-normal">{h.have === h.n ? '✓' : count(h.n - h.have)}</span></ChoiceChip>)}
+                                    </div>
+                                    <p className="mt-1.5 text-[13px] text-gray-500">不选就是全部。数字是还没导入的，打勾的已经都有了。</p>
+                                </div>
+                            )}
+                            <div className="mt-5 border-b border-gray-200">
+                                {toggle('wi-visible', '导入后顾客马上能看到', '关掉就先藏着，之后再一起显示', visible, setVisible)}
+                                {known.size > 0 && toggle('wi-renew', '已经有的也更新', '名称、价格和包装按表里的改；编号、分类、有没有货不变', renew, setRenew)}
+                                {known.size > 0 && renew && toggle('wi-pictures', '图片也重新上传', '供应商换了图片才需要', repicture, setRepicture)}
+                            </div>
+                            {todo.length === 0 && <p className="mt-4 text-[15px] font-semibold">这些商品都已经在目录里了。</p>}
+                        </>
                     )}
-                    {without.length > 0 && list('看哪些没有图片', without.map(i => `${i.ref}：${i.picture || '没有写图片名'}`))}
-                    {doubtful.length > 0 && list('看哪些疑似品牌', doubtful.map(i => `${named(i)}：${i.doubt}`))}
-                    {forbidden.length > 0 && list('看哪些不能卖', forbidden.map(f => `${f.ref}：${f.why}`))}
-                    {broken.length > 0 && list('看哪些数据有问题', broken.map(f => `${f.ref}：${f.why}`))}
-                    {file && (
-                        <div className="mt-5 border-b border-gray-200">
-                            <div className="flex min-h-[58px] items-center gap-3 border-t border-gray-200 py-1.5"><span className="min-w-0 flex-1"><span id="wi-visible" className="block text-[15px] font-semibold">导入后顾客马上能看到</span><span className="block text-[13px] text-gray-500">关掉就先藏着，之后再一起显示</span></span><Switch on={visible} onChange={setVisible} labelledBy="wi-visible" /></div>
-                            {have.size > 0 && <div className="flex min-h-[58px] items-center gap-3 border-t border-gray-200 py-1.5"><span className="min-w-0 flex-1"><span id="wi-renew" className="block text-[15px] font-semibold">已经有的也更新</span><span className="block text-[13px] text-gray-500">名称、介绍、价格、包装和图片按文件更新</span></span><Switch on={renew} onChange={setRenew} labelledBy="wi-renew" /></div>}
-                        </div>
-                    )}
-                    {file && todo.length === 0 && <p className="mt-4 text-[15px] font-semibold">{file.items.length > 0 ? '这些商品都已经在目录里了。' : '没有可以导入的商品。'}</p>}
                 </div>
             )}
+            <ConfirmSheet open={asking} onClose={() => setAsking(false)} onConfirm={sellOut} busy={selling} title="标成缺货？" description="顾客还能看到，但不能下单。供应商又有货时，再导入一次新表，或者在商品里打开有货。" confirmLabel="标成缺货" cancelLabel="返回" />
         </Sheet>
     );
 };

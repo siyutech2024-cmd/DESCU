@@ -3,12 +3,13 @@ import { conditionOf } from '../domain/condition.js';
 import { fold, isEverydayGood } from '../domain/pluginGoods.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { measuresOf } from '../domain/wholesaleKinds.js';
+import { branded, forbidden } from '../domain/wholesaleChecks.js';
 import { WHOLESALE_SHIPPING, lineTotal, minimum, type WholesaleProduct } from '../domain/wholesaleOrder.js';
-import { bySizes } from '../domain/wholesaleShelf.js';
+import { byDesign, optionsOf } from '../domain/wholesaleShelf.js';
+import type { Piece } from '../services/wholesaleCatalogue.js';
 import { escapeXml, truncate } from './html.js';
 import { BASE_URL, categoryLabel, wholesalePath } from './site.js';
-import { sizesId } from './wholesaleSchema.js';
-import { productText } from './wholesaleText.js';
+import { productText, unitOf } from './wholesaleText.js';
 
 /**
  * The catalogue in the forms other platforms read by themselves, always with today's prices and stock. Google Merchant
@@ -30,19 +31,29 @@ export interface FeedItem {
     shipping?: number;
 }
 
-export const wholesaleItems = (products: WholesaleProduct[]): FeedItem[] =>
-    bySizes(products.filter(p => p.tiers.length > 0 && p.images[0])).flatMap(all => all.map(p => {
-        const min = minimum(p), group = groupById(p.group), category = categoryById(p.category), size = measuresOf(p.title_es);
-        return {
-            id: p.code, path: wholesalePath(p.code), images: p.images,
-            title: truncate(min > 1 ? `${p.title_es} (${min} piezas)` : p.title_es, 150),
-            description: [productText(p, 'es').intro, (p.description_es ?? '').trim()].filter(Boolean).join(' '),
-            price: lineTotal(p, min), pieces: min, in_stock: p.in_stock, condition: 'new' as const,
-            category: ['Mayoreo', ...(category ? [category.name.es] : []), ...(group && group.id !== category?.id ? [group.name.es] : [])], label: p.group ?? p.category,
-            ...(all.length > 1 && size ? { sizes: { group: sizesId(all), size } } : {}),
-            shipping: WHOLESALE_SHIPPING.parcelMxn,
-        };
-    }));
+/**
+ * What these platforms refuse, and what they count against the whole account: goods that need a licence, and other people's brands
+ * and characters. Such goods are on DESCU all the same; only these feeds leave them out.
+ */
+const refused = (p: Piece): boolean => { const names = `${p.title_es} ${p.title_zh ?? ''}`; return !p.plugin || !!forbidden(names) || !!branded(names); };
+
+/** A piece of the catalogue, as it comes from the database. */
+export const wholesaleItems = (pieces: Piece[]): FeedItem[] =>
+    byDesign(pieces.filter(p => p.tiers.length > 0 && p.images[0] && !refused(p))).flatMap(all => {
+        const options = optionsOf(all);
+        return all.map((p, i) => {
+            const goods = p as unknown as WholesaleProduct, min = minimum(goods), group = groupById(p.group), category = categoryById(p.category), size = measuresOf(p.title_es), pack = p.pack && p.pack > 1 ? p.pack : null;
+            return {
+                id: p.code, path: wholesalePath(p.code), images: p.images,
+                title: truncate(pack ? `${p.title_es} (${min} ${min === 1 ? `paquete de ${pack}` : `paquetes de ${pack}`})` : min > 1 ? `${p.title_es} (${min} ${unitOf(p, 'es').many(min)})` : p.title_es, 150),
+                description: [productText(p, 'es').intro, (p.description_es ?? '').trim()].filter(Boolean).join(' '),
+                price: lineTotal(goods, min), pieces: min * (pack ?? 1), in_stock: p.in_stock, condition: 'new' as const,
+                category: ['Mayoreo', ...(category ? [category.name.es] : []), ...(group && group.id !== category?.id ? [group.name.es] : [])], label: p.group ?? p.category,
+                ...(p.first !== null ? { sizes: { group: `M-${String(p.first).padStart(4, '0')}-G`, size: size ?? (all.length > 1 ? options[i] : p.code) } } : {}),
+                shipping: WHOLESALE_SHIPPING.parcelMxn,
+            };
+        });
+    });
 
 export interface ListingRow {
     id: string; title: string | null; title_es: string | null; description: string | null; description_es: string | null; price: number | string | null; currency: string | null;
@@ -65,11 +76,12 @@ const mxn = (n: number) => `${n.toFixed(2)} MXN`;
 const MOST_IMAGES = 10;
 
 /** Google Merchant Center and Meta. `source` says in the link which of them brought somebody. */
-export const toRss = (items: FeedItem[], { title, source }: { title: string; source: string }): string => {
-    const tag = (name: string, value: string | number | undefined) => (value === undefined || value === '' ? '' : `<${name}>${escapeXml(String(value))}</${name}>`);
-    return `<?xml version="1.0" encoding="UTF-8"?>
+const tag = (name: string, value: string | number | undefined) => (value === undefined || value === '' ? '' : `<${name}>${escapeXml(String(value))}</${name}>`);
+export const rssHead = (title: string): string => `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>${tag('title', title)}<link>${BASE_URL}/</link>${tag('description', title)}
-${items.map(i => `<item>${[
+`;
+export const RSS_FOOT = '</channel></rss>';
+export const rssItems = (items: FeedItem[], source: string): string => items.map(i => `<item>${[
         tag('g:id', i.id), tag('g:title', i.title), tag('g:description', truncate(i.description, 5000)),
         tag('g:link', `${BASE_URL}${i.path}?${new URLSearchParams({ utm_source: source, utm_medium: 'catalogo', utm_campaign: i.label })}`),
         ...i.images.slice(0, MOST_IMAGES + 1).map((url, n) => tag(n === 0 ? 'g:image_link' : 'g:additional_image_link', url)),
@@ -80,9 +92,8 @@ ${items.map(i => `<item>${[
         ...(i.sizes ? [tag('g:item_group_id', i.sizes.group), tag('g:size', i.sizes.size)] : []),
         ...(i.pieces && i.pieces > 1 ? [tag('g:unit_pricing_measure', `${i.pieces} ct`), tag('g:unit_pricing_base_measure', '1 ct')] : []),
         i.shipping === undefined ? '' : `<g:shipping><g:country>MX</g:country>${tag('g:price', mxn(i.shipping))}</g:shipping>`,
-    ].join('')}</item>`).join('\n')}
-</channel></rss>`;
-};
+    ].join('')}</item>\n`).join('');
+export const toRss = (items: FeedItem[], { title, source }: { title: string; source: string }): string => rssHead(title) + rssItems(items, source) + RSS_FOOT;
 
 /** ChatGPT shopping, for what DESCU sells itself: developers.openai.com/commerce/specs/file-upload/products */
 export const toJsonLines = (items: FeedItem[]): string => items.map(i => JSON.stringify({
@@ -92,4 +103,4 @@ export const toJsonLines = (items: FeedItem[]): string => items.map(i => JSON.st
     ...(i.sizes ? { group_id: i.sizes.group, listing_has_variations: true, variant_dict: { Tamaño: i.sizes.size }, size: i.sizes.size } : {}),
     ...(i.shipping === undefined ? {} : { shipping_price: mxn(i.shipping) }),
     target_countries: ['MX'], store_country: 'MX', is_eligible_search: true, is_eligible_checkout: false,
-})).join('\n') + '\n';
+}) + '\n').join('');

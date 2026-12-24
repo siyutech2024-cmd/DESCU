@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
-import { sendText } from './_lib/lib/bigAnswer.js';
-import { listingItems, toJsonLines, toRss, wholesaleItems, type ListingRow } from './_lib/seo/feeds.js';
-import { allRows, readAll } from './_lib/services/wholesaleCatalogue.js';
+import { sendText, streamText } from './_lib/lib/bigAnswer.js';
+import { RSS_FOOT, listingItems, rssHead, rssItems, toJsonLines, toRss, wholesaleItems, type ListingRow } from './_lib/seo/feeds.js';
+import { allRows, everything } from './_lib/services/wholesaleCatalogue.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -30,16 +30,27 @@ const secondHand = async () => {
     return listingItems(rows);
 };
 
+/** The wholesale catalogue, a thousand products at a time. */
+async function* wholesale(source: 'google' | 'facebook' | 'openai'): AsyncGenerator<string> {
+    if (source !== 'openai') yield rssHead('DESCU Mayoreo');
+    for await (const pieces of everything()) yield source === 'openai' ? toJsonLines(wholesaleItems(pieces)) : rssItems(wholesaleItems(pieces), source);
+    if (source !== 'openai') yield RSS_FOOT;
+}
+
 export default async function handler(req: any, res: any) {
     const file = FILES.get(req.query?.file);
     if (!file) return res.status(404).send('Not found');
     try {
-        const items = file.goods === 'mayoreo' ? wholesaleItems((await readAll()).products) : await secondHand();
-        res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400');
         // A list for machines; the pages are what search results should show.
         res.setHeader('X-Robots-Tag', 'noindex');
-        if (file.source === 'openai') return sendText(res, 'application/x-ndjson; charset=utf-8', toJsonLines(items));
-        return sendText(res, 'application/xml; charset=utf-8', toRss(items, { title: file.goods === 'mayoreo' ? 'DESCU Mayoreo' : 'DESCU, segunda mano', source: file.source }));
+        if (file.goods === 'mayoreo') {
+            // Every platform comes about once a day; the whole catalogue is not read again for each of them.
+            res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400');
+            return await streamText(res, file.source === 'openai' ? 'application/x-ndjson; charset=utf-8' : 'application/xml; charset=utf-8', wholesale(file.source));
+        }
+        const items = await secondHand();
+        res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400');
+        return sendText(res, 'application/xml; charset=utf-8', toRss(items, { title: 'DESCU, segunda mano', source: file.source }));
     } catch (err) {
         console.error('[Feed]', err);
         // Without this a platform would take an empty answer for an empty shop.

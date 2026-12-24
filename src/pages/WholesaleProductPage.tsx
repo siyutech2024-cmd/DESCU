@@ -14,7 +14,7 @@ import { ShareSheet } from '@/features/products/components/ShareSheet';
 import { MAX_LIST, lineTotal, minimum, wholesaleCategoryPath, wholesalePath, writeList } from '@/features/mayoreo/order';
 import { nameOf } from '@/features/mayoreo/catalogue';
 import { list as listNow } from '@/features/mayoreo/listStore';
-import { ProductFacts, ProductPhotos, SizeChips } from '@/features/mayoreo/ProductFacts';
+import { ProductFacts, ProductPhotos, SizeChips, usePer } from '@/features/mayoreo/ProductFacts';
 import { ProductPicture } from '@/features/mayoreo/ProductPicture';
 import { Questions } from '@/features/mayoreo/Questions';
 import { Stepper } from '@/features/mayoreo/Stepper';
@@ -32,7 +32,7 @@ export const WholesaleProductPage: React.FC = () => {
     const c = useCopy();
     const { language, t } = useLanguage();
     const { formatCurrency } = useRegion();
-    const money = (n: number) => formatCurrency(n, 'MXN');
+    const money = (n: number) => formatCurrency(n, 'MXN'), per = usePer();
     const navigate = useNavigate();
     const goBack = useBackNavigation('/mayoreo');
     const code = (useParams().code ?? '').toUpperCase();
@@ -98,7 +98,7 @@ export const WholesaleProductPage: React.FC = () => {
             <div className="mt-1 md:mt-3 md:grid md:grid-cols-2 md:gap-10">
                 <ProductPhotos product={product} />
                 <div className="mt-5 min-w-0 md:mt-0">
-                    <p className="text-[32px] font-bold leading-none tracking-[-0.02em]">{each} <span className="text-base font-medium tracking-normal text-gray-500">{c('c/u', 'each', '/件')}</span></p>
+                    <p className="text-[32px] font-bold leading-none tracking-[-0.02em]">{each} <span className="text-base font-medium tracking-normal text-gray-500">{per(product)}</span></p>
                     <h1 className="mt-2 break-words text-xl font-semibold leading-[26px]">{name}</h1>
                     {onList > 0 && <p aria-live="polite" className="mt-1.5 text-[13px] font-semibold text-brand-700">{c(`${onList} en tu lista`, `${onList} on your list`, `清单里有 ${onList} 件`)}</p>}
                     <SizeChips product={product} sizes={detail!.sizes} onSize={p => navigate(wholesalePath(p.code), { replace: true })} />
@@ -115,7 +115,7 @@ export const WholesaleProductPage: React.FC = () => {
                             <li key={p.id} className="min-w-0">
                                 <Link to={wholesalePath(p.code)} className="block rounded-[20px] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                                     <ProductPicture product={p} className="block aspect-square w-full rounded-[20px]" />
-                                    <span className="mt-2 block text-base font-bold">{money(p.tiers[0].price)} <span className="text-[13px] font-medium text-gray-500">{c('c/u', 'each', '/件')}</span></span>
+                                    <span className="mt-2 block text-base font-bold">{money(p.tiers[0].price)} <span className="text-[13px] font-medium text-gray-500">{per(p)}</span></span>
                                     <span className="line-clamp-2 text-sm leading-[19px]">{nameOf(p, language)}</span>
                                 </Link>
                             </li>
@@ -125,7 +125,7 @@ export const WholesaleProductPage: React.FC = () => {
             )}
             {text && <Questions faq={text.faq} />}
             <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-gray-200 bg-white px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 md:hidden">{actions}</div>
-            <ShareSheet open={sharing} onClose={() => setSharing(false)} path={wholesalePath(product.code)} text={`${name} · ${each} ${c('c/u de mayoreo', 'each, wholesale', '/件（批发）')}`} />
+            <ShareSheet open={sharing} onClose={() => setSharing(false)} path={wholesalePath(product.code)} text={`${name} · ${each} ${per(product)} ${c('de mayoreo', 'wholesale', '批发')}`} />
         </main>
     );
 };

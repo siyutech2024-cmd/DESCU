@@ -1,102 +1,218 @@
-import { publicWholesale } from '../domain/wholesale';
-import type { WholesaleProduct } from '../domain/wholesaleOrder';
-import { CARDS, NO_DEPOT, bySizes, directory, isSlug, propose, shelf, similarTo, sizesOf, type Ask } from '../domain/wholesaleShelf';
-import { pick, stock, unsorted } from '../domain/wholesaleStock';
-import type { StoredWholesale } from '../domain/wholesale';
+process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://test.supabase.co';
+process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'test-key';
+
+import { db, resetDb } from './helpers/fakeSupabase';
+import { closeWholesale, sql } from './helpers/wholesaleDb';
+
+jest.mock('../db/supabase', () => ({ supabase: jest.requireActual('./helpers/wholesaleDb').wholesaleSupabase }));
+
+import { indexOf, soughtBy } from '../domain/wholesaleIndex';
+import { CARDS, FOCUS, NO_DEPOT, TURNS, byDesign, commonOf, isSlug, optionsOf, type Ask } from '../domain/wholesaleShelf';
+import { GROUP_IDS } from '../domain/wholesaleGroups';
+import { SHOP_TYPES } from '../domain/shops';
+import { arranged } from '../domain/wholesaleStock';
+import { detailOf, directory, everything, forgetRead, goodsBy, lookAt, newestOf, partsOf, propose, readNew, stockOf } from '../services/wholesaleCatalogue';
+
+jest.setTimeout(60_000);
+afterAll(closeWholesale);
 
 let n = 0;
-const make = (title_es: string, price = 9, over: object = {}): WholesaleProduct => {
+/** The first one is the newest. */
+const make = (title_es: string, price = 9, over: object = {}) => {
     n++;
-    return publicWholesale({ id: `p${n}`, code: `M-${String(n).padStart(4, '0')}`, title_es, title_zh: '', description_es: '', note_zh: '', images: [`${n}.jpg`], tiers: [{ min: 12, price }], step: 12, in_stock: true, status: 'active', created_at: '2026-12-01', ...over });
+    return { code: `M-${String(n).padStart(4, '0')}`, title_es, title_zh: '', description_es: '', note_zh: '', images: [`https://x.mx/${n}.jpg`], tiers: [{ min: 12, price }], step: 12, shops: [], in_stock: true, status: 'active', created_at: new Date(Date.UTC(2026, 11, 20) - n * 60_000).toISOString(), ...over };
 };
 const bag = (size: string, design: string, price: number, over: object = {}) => make(`Bolsa de regalo ${size} · ${design} · 18 × 23 × 10 cm`, price, { title_zh: '小号礼品袋', ...over });
-let goods: WholesaleProduct[];
+/** Codes begin with M-0001 again. */
+const seed = (goods: () => object[]) => { n = 0; resetDb({ wholesale_products: goods() as any[] }); };
 beforeEach(() => {
-    n = 0;
-    goods = [
+    seed(() => [
         bag('grande', 'Unicornios', 15), bag('chica', 'Unicornios', 9), bag('mediana', 'Unicornios', 12), bag('chica', 'Flores de primavera', 9), bag('mediana', 'Ramos de flores', 12), bag('chica', 'Jardín de flores', 9),
         make('Cable USB tipo C de 1 m', 14), make('Cable USB tipo C de 2 m', 19, { depot: '7' }), make('Globo metálico', 3, { in_stock: false }), make('Peluche de oso', 40, { depot: '7' }),
-    ];
+    ]);
 });
-const codes = (ask: Ask) => shelf(goods, ask).cards.map(c => c.map(p => p.code));
+const codes = async (ask: Ask) => (await lookAt(ask)).cards.map(c => c.map(p => p.code));
 
 describe('the shelf', () => {
-    it('finds names in Spanish or Chinese, codes and categories, with or without accents and plurals', () => {
-        expect(codes({ q: 'unicornio' })).toEqual([['M-0002', 'M-0003', 'M-0001']]);
-        expect(codes({ q: 'flor chicas' })).toEqual([['M-0004'], ['M-0006']]);
-        expect(codes({ q: 'JARDIN' })).toEqual([['M-0006']]);
-        expect(codes({ q: 'm-0007' })).toEqual([['M-0007']]);
-        expect(shelf(goods, { q: '礼品袋' }).products).toBe(6);
-        expect(codes({ q: 'electrónica' }).flat()).toEqual(['M-0007', 'M-0008']);
-        expect(shelf(goods, { q: '18x23x10' }).products).toBe(6);
-        expect(shelf(goods, { q: 'bicicleta' })).toMatchObject({ products: 0, near: false, cards: [] });
+    it('finds names in Spanish or Chinese, codes and categories, with or without accents and plurals', async () => {
+        expect(await codes({ q: 'unicornio' })).toEqual([['M-0002', 'M-0003', 'M-0001']]);
+        expect(await codes({ q: 'flor chicas' })).toEqual([['M-0004'], ['M-0006']]);
+        expect(await codes({ q: 'JARDIN' })).toEqual([['M-0006']]);
+        expect(await codes({ q: 'm-0007' })).toEqual([['M-0007']]);
+        expect(await codes({ q: 'M7, m-10' })).toEqual([['M-0007'], ['M-0010']]);
+        expect((await lookAt({ q: '礼品袋' })).products).toBe(6);
+        expect((await codes({ q: 'electrónica' })).flat()).toEqual(['M-0007', 'M-0008']);
+        expect((await lookAt({ q: '18x23x10' })).products).toBe(6);
+        expect(await lookAt({ q: 'bicicleta' })).toMatchObject({ products: 0, cards: [] });
+        // Under another name, from the middle of a word, and misspelled.
+        expect((await codes({ q: 'globo' })).flat()).toEqual(['M-0009']);
+        expect(await lookAt({ q: 'nicornio' })).toMatchObject({ designs: 1, near: false });
+        expect(await lookAt({ q: 'peluhce' })).toMatchObject({ designs: 1, near: true });
     });
-    it('without a match for everything it shows what has most of the words, and says so', () => {
-        expect(shelf(goods, { q: 'cable usb morado' })).toMatchObject({ near: true, products: 2 });
-        expect(shelf(goods, { q: '生日礼品袋' })).toMatchObject({ near: true, products: 6 });
+    it('a short word counts as a word of its own', async () => {
+        seed(() => [make('Cable micro USB'), make('Cable USB tipo C'), make('Diadema de moño'), make('Vela día de muertos')]);
+        expect(await codes({ q: 'cable usb c' })).toEqual([['M-0002']]);
+        expect(await codes({ q: 'día' })).toEqual([['M-0004']]);
     });
-    it('one card per design, its sizes from the cheapest up; what is sold out goes last', () => {
-        expect(codes({ slug: 'bolsas-de-regalo' })).toEqual([['M-0002', 'M-0003', 'M-0001'], ['M-0004'], ['M-0005'], ['M-0006']]);
-        goods[1].in_stock = false;
-        expect(codes({ q: 'unicornios' })).toEqual([['M-0003', 'M-0001', 'M-0002']]);
-        expect(codes({}).slice(-1)).toEqual([['M-0009']]);
+    it('names that begin with the word go first, then longer words, then what only its group says', async () => {
+        seed(() => [make('Termómetro para niños'), make('Vaso con tapa', 9, { title_zh: '保温杯' }), make('Tapa para termo'), make('Termo de acero 600 ml')]);
+        expect(await codes({ q: 'termo' })).toEqual([['M-0004'], ['M-0001'], ['M-0003'], ['M-0002']]);
+    });
+    it('without a match for everything it shows what has most of the words, and says so', async () => {
+        expect(await lookAt({ q: 'cable usb morado' })).toMatchObject({ near: true, products: 2 });
+        expect(await lookAt({ q: '生日礼品袋' })).toMatchObject({ near: true, products: 6 });
+    });
+    it('one card per design, its sizes from the cheapest up; what is sold out goes last', async () => {
+        expect(await codes({ slug: 'bolsas-de-regalo' })).toEqual([['M-0002', 'M-0003', 'M-0001'], ['M-0004'], ['M-0005'], ['M-0006']]);
+        db.wholesale_products.find(p => p.code === 'M-0002')!.in_stock = false;
+        expect(await codes({ q: 'unicornios' })).toEqual([['M-0003', 'M-0001', 'M-0002']]);
+        expect((await codes({})).slice(-1)).toEqual([['M-0009']]);
         // Two warehouses never have the same design, whatever they call it.
-        goods.push(bag('chica', 'Unicornios', 8, { depot: '9' }));
-        expect(shelf(goods, { q: 'unicornios' }).designs).toBe(2);
+        db.wholesale_products.push(bag('chica', 'Unicornios', 8, { depot: '9' }));
+        expect((await lookAt({ q: 'unicornios' })).designs).toBe(2);
     });
-    it('narrows by group, motif, size and warehouse, and offers only what several designs have', () => {
-        const all = shelf(goods, { slug: 'bolsas-de-regalo' });
-        expect(all).toMatchObject({ category: 'regalos', group: 'bolsas-de-regalo', from: 9, to: 15, least: 12, kinds: [{ id: 'flores', designs: 3, picture: '4.jpg' }], sizes: [{ id: 'chica', designs: 3 }] });
-        expect(codes({ slug: 'bolsas-de-regalo', kind: 'flores', size: 'mediana' })).toEqual([['M-0005']]);
-        expect(codes({ depot: '7' }).flat().sort()).toEqual(['M-0008', 'M-0010']);
-        expect(shelf(goods, { depot: NO_DEPOT }).products).toBe(8);
-        expect(shelf(goods, {}).kinds).toEqual([]); // between bags and cables a motif says nothing
+    it('the supplier says which products are one design in several colours', async () => {
+        seed(() => ['rojo', 'azul', 'verde'].map((color, i) => make(`Globo látex color ${color} 25 pzas`, 20 + i, { family: 'WH-21-T1', depot: '21' })));
+        const { cards, designs } = await lookAt();
+        expect(designs).toBe(1);
+        expect(optionsOf(cards[0])).toEqual(['rojo', 'azul', 'verde']);
+        expect((await detailOf('M-0002'))!.sizes.map(p => p.code)).toEqual(['M-0001', 'M-0002', 'M-0003']);
     });
-    it('counts every category for the way on, in the order of the page', () => {
-        expect(shelf(goods, {}).categories!.map(c => [c.id, c.designs])).toEqual([['regalos', 4], ['fiesta', 1], ['juguetes', 1], ['electronica', 2]]);
-        expect(directory(goods).find(c => c.id === 'electronica')!.groups.map(g => [g.id, g.designs])).toEqual([['cables-y-cargadores', 2]]);
+    it('narrows by group, motif, size and warehouse, and offers only what several designs have', async () => {
+        expect(await lookAt({ slug: 'bolsas-de-regalo' })).toMatchObject({ category: 'regalos', group: 'bolsas-de-regalo', from: 9, to: 15, least: 12, kinds: [{ id: 'flores', designs: 3, picture: 'https://x.mx/4.jpg' }], sizes: [{ id: 'chica', designs: 3 }] });
+        const narrowed = await lookAt({ slug: 'bolsas-de-regalo', kind: 'flores', size: 'mediana' });
+        expect(narrowed.cards.flat().map(p => p.code)).toEqual(['M-0005']);
+        expect(narrowed.kinds!.map(k => k.id)).toEqual(['flores']);
+        expect((await codes({ depot: '7' })).flat().sort()).toEqual(['M-0008', 'M-0010']);
+        expect((await lookAt({ depot: NO_DEPOT })).products).toBe(8);
+        expect((await lookAt({})).kinds).toEqual([]); // between bags and cables a motif says nothing
+    });
+    it('counts every category for the way on, in the order of the page', async () => {
+        expect((await lookAt({})).categories!.map(c => [c.id, c.designs])).toEqual([['regalos', 4], ['fiesta', 1], ['juguetes', 1], ['electronica', 2]]);
+        expect((await lookAt({ q: 'cable' })).categories!.map(c => [c.id, c.designs])).toEqual([['electronica', 2]]);
+        const held = await directory();
+        expect(held.find(c => c.id === 'electronica')).toMatchObject({ designs: 2, products: 2, from: 14, to: 19, least: 12, groups: [{ id: 'cables-y-cargadores', designs: 2 }] });
         // A catalogue with one category starts inside it.
-        expect(shelf(goods.slice(0, 6))).toMatchObject({ category: 'regalos', group: 'bolsas-de-regalo' });
+        seed(() => db.wholesale_products.filter(p => p.title_es.startsWith('Bolsa')));
+        expect(await lookAt()).toMatchObject({ category: 'regalos', group: 'bolsas-de-regalo' });
         expect([isSlug('regalos'), isSlug('globos'), isSlug('nada')]).toEqual([true, true, false]);
     });
-    it('cheapest first, one screen at a time, every design once', () => {
-        goods = Array.from({ length: 60 }, (_, i) => make(`Globo ${i}`, 60 - i));
-        const pages = [1, 2, 3].map(page => shelf(goods, { cheap: true, page }));
+    it('cheapest first, one screen at a time, every design once', async () => {
+        seed(() => Array.from({ length: 60 }, (_, i) => make(`Globo ${i}`, 60 - i)));
+        const pages = await Promise.all([1, 2, 3].map(page => lookAt({ cheap: true, page })));
         expect(pages.map(p => p.cards.length)).toEqual([CARDS, CARDS, 12]);
         expect(pages[0]).toMatchObject({ pages: 3, designs: 60 });
         expect(pages.flatMap(p => p.cards.map(c => c[0].tiers[0].price))).toEqual(Array.from({ length: 60 }, (_, i) => i + 1));
-        expect(shelf(goods, { page: 9 }).cards).toEqual([]);
+        expect((await lookAt({ page: 9 })).cards).toEqual([]);
         expect(pages[1].categories).toBeUndefined();
+        const newest = await Promise.all([1, 2, 3].map(page => lookAt({ page })));
+        expect(new Set(newest.flatMap(p => p.cards.map(c => c[0].code))).size).toBe(60);
+        expect(newest[0].cards[0][0].code).toBe('M-0001');
     });
-    it('sizes of a design and others of its kind', () => {
-        expect(sizesOf(goods, goods[0]).map(p => p.code)).toEqual(['M-0002', 'M-0003', 'M-0001']);
-        expect(sizesOf(goods, goods[6]).map(p => p.code)).toEqual(['M-0007']);
-        expect(bySizes(goods).find(l => l.length > 1)!.map(p => p.code)).toEqual(['M-0002', 'M-0003', 'M-0001']);
-        expect(similarTo(goods, goods[3]).map(p => p.code)).toEqual(['M-0005', 'M-0006', 'M-0002']); // flowers first
+    it('goods of all kinds take turns, so that the first screen shows how much there is', async () => {
+        seed(() => [...Array.from({ length: 30 }, (_, i) => make(`Globo ${i}`)), ...Array.from({ length: 30 }, (_, i) => make(`Mochila ${i}`)), make('Perfume')]);
+        const first = (await lookAt()).cards.map(c => c[0].group);
+        expect(first.slice(0, 5)).toEqual(['globos', 'mochilas', 'perfumes', 'globos', 'mochilas']);
+        const all = await Promise.all([1, 2, 3].map(page => codes({ page })));
+        expect(new Set(all.flat(2)).size).toBe(61);
     });
-    it('proposes a list for a shop and a budget, also when nothing is meant for that shop', () => {
-        const party = propose(goods, 'fiestas', 1000);
+    it('sizes of a design and others of its kind', async () => {
+        const one = (await detailOf('m-0001'))!;
+        expect(one.sizes.map(p => p.code)).toEqual(['M-0002', 'M-0003', 'M-0001']);
+        expect((await detailOf('M-0007'))!.sizes.map(p => p.code)).toEqual(['M-0007']);
+        expect((await detailOf('M-0004'))!.similar.map(p => p.code).slice(0, 2).sort()).toEqual(['M-0005', 'M-0006']); // flowers first
+        expect(await detailOf('M-9999')).toBeNull();
+        expect((await goodsBy(['M-0003', 'm-0001', 'M-0777'])).map(p => p.code)).toEqual(['M-0003', 'M-0001']);
+    });
+    it('proposes a list for a shop and a budget, also when nothing is meant for that shop', async () => {
+        const party = await propose('fiestas', 1000);
         expect(party.suited).toBe(true);
         expect(party.list).toMatch(/^M-\d{4}\.\d+(_M-\d{4}\.\d+)*$/);
-        expect(propose(goods, 'mascotas', 1000)).toMatchObject({ suited: false });
-        expect(propose([], 'papeleria', 1000)).toEqual({ products: [], list: '', suited: false });
+        expect(await propose('mascotas', 1000)).toMatchObject({ suited: false });
+        seed(() => []);
+        expect(await propose('papeleria', 1000)).toEqual({ products: [], list: '', suited: false });
+    });
+    it('a first order is made of what such a shop lives on, of as few warehouses as the money is worth', async () => {
+        const kinds = ['Cuaderno', 'Pluma azul', 'Tijeras', 'Calcomanía', 'Bolsa de regalo', 'Listón', 'Globo'], goods: object[] = [];
+        for (const depot of ['1', '2', '3']) for (const kind of kinds) for (let i = 0; i < 6; i++) goods.push(make(`${kind} ${i}`, 10 + i, { depot }));
+        for (let i = 0; i < 40; i++) goods.push(make(`Perfume ${i}`, 10, { depot: '1' }));
+        seed(() => goods);
+        const small = await propose('papeleria', 3000);
+        expect(new Set(small.products.map(p => p.depot)).size).toBe(1);
+        expect(small.products.some(p => p.group === 'perfumes')).toBe(false);
+        expect(new Set(small.products.map(p => p.group)).size).toBeGreaterThan(5);
+        expect(new Set((await propose('papeleria', 12_000)).products.map(p => p.depot)).size).toBe(2);
+    });
+});
+
+describe('what is written next to a product', () => {
+    it('knows every group and every shop', () => {
+        expect([...TURNS].sort()).toEqual([...GROUP_IDS].sort());
+        expect(Object.keys(FOCUS).sort()).toEqual([...SHOP_TYPES].sort());
+        for (const groups of Object.values(FOCUS)) for (const g of groups) expect(GROUP_IDS).toContain(g);
+    });
+    it('cuts names into words both ways', () => {
+        const { words, heading } = indexOf({ title_es: 'Moño para niña 30 × 40 cm', title_zh: '生日礼品袋' });
+        expect(words).toBe(' mono para nina 30x40 cm 生日 日礼 礼品 品袋 袋 ');
+        expect(heading).toBe(' mono para nina 30x40 cm | 生日礼品袋 ');
+        expect(soughtBy('  de la ')!.words.map(w => w.like[0])).toEqual(['% de %', '% la %']);
+        expect(soughtBy('')).toBeNull();
+        expect(soughtBy("100% _' algodón")!.words.map(w => w.like[0])).toEqual(['% 100 %', '% algodon%']);
+    });
+    it('tells options apart, and what they have in common', () => {
+        const names = (...all: string[]) => all.map((title_es, i) => ({ code: `M-${i}`, title_es }));
+        expect(optionsOf(names('Vaso color azul marino 500 ml', 'Vaso color rojo 500 ml'))).toEqual(['azul marino', 'rojo']);
+        expect(commonOf(names('Vaso color azul marino 500 ml', 'Vaso color rojo 500 ml'))).toBe('Vaso 500 ml');
+        expect(optionsOf(names('Caja 10 × 20 cm', 'Caja 10 × 30 cm'))).toEqual(['10 × 20 cm', '10 × 30 cm']);
+        expect(optionsOf(names('Caja', 'Caja'))).toEqual(['M-0', 'M-1']);
+        expect(byDesign([{ code: 'a', first: 1 }, { code: 'b', first: null }, { code: 'c', first: 1 }]).map(l => l.map(p => p.code))).toEqual([['a', 'c'], ['b']]);
+    });
+});
+
+describe('for other machines', () => {
+    it('everything by number, and the day something changed', async () => {
+        const all: string[] = [], first: (number | null)[] = [];
+        for await (const some of everything()) { all.push(...some.map(p => p.code)); first.push(...some.map(p => p.first)); }
+        expect(all).toEqual(Array.from({ length: 10 }, (_, i) => `M-${String(i + 1).padStart(4, '0')}`));
+        expect(first.slice(0, 4)).toEqual([1, 1, 1, null]);
+        const some: string[] = [];
+        for await (const part of everything({ slug: 'electronica' })) some.push(...part.map(p => p.code));
+        expect(some).toEqual(['M-0007', 'M-0008']);
+        expect(await partsOf(4)).toMatchObject([{ part: 1, goods: 4 }, { part: 2, goods: 4 }, { part: 3, goods: 2 }]);
+        expect((await newestOf(undefined, 3)).map(x => [x.product.code, x.sizes])).toEqual([['M-0002', 3], ['M-0004', 1], ['M-0005', 1]]);
     });
 });
 
 describe('the stock of the back office', () => {
-    const rows = [
-        { id: '1', code: 'M-0001', title_es: 'Bolsa de regalo', title_zh: '礼品袋', note_zh: 'WH-11 | DS-1', status: 'active', in_stock: true },
-        { id: '2', code: 'M-0002', title_es: 'Sw071', title_zh: '', note_zh: '', depot: '7', status: 'hidden', in_stock: true },
-        { id: '3', code: 'M-0003', title_es: 'Globo', title_zh: '气球', note_zh: '', depot: '7', status: 'active', in_stock: false },
-    ].map(r => ({ description_es: '', shops: [], images: [], tiers: [{ min: 1, price: 1 }], step: 1, box_units: null, box_weight_kg: null, floor_price: null, created_at: '2026-12-01', ...r })) as StoredWholesale[];
-    it('counts for every filter, and changes exactly what it shows', () => {
-        const all = stock(rows, {});
-        expect(all).toMatchObject({ total: 3, found: 3, shows: { all: 3, active: 2, hidden: 1, out: 1 }, unsorted: 1 });
+    beforeEach(() => seed(() => [
+        { code: 'M-0001', title_es: 'Bolsa de regalo', title_zh: '礼品袋', note_zh: 'WH-11 | DS-1', depot: '11', supplier_sku: 'KK-77' },
+        { code: 'M-0002', title_es: 'Sw071', depot: '7', status: 'hidden', doubt: '疑似品牌' },
+        { code: 'M-0003', title_es: 'Globo', title_zh: '气球', depot: '7', in_stock: false },
+    ].map((r, i) => ({ title_zh: '', note_zh: '', description_es: '', shops: [], images: [], tiers: [{ min: 1, price: 1 }], step: 1, in_stock: true, status: 'active', created_at: `2026-12-0${3 - i}`, ...r }))));
+    const found = async (ask: object) => (await stockOf(ask)).products.map(p => p.code);
+    it('counts for every filter, and changes exactly what it shows', async () => {
+        const all = arranged(await stockOf({}));
+        expect(all).toMatchObject({ total: 3, found: 3, shows: { all: 3, active: 2, hidden: 1, out: 1, doubt: 1 }, unsorted: 1 });
         expect(all.depots.map(d => [d.id, d.count])).toEqual([['7', 2], ['11', 1]]);
         expect(all.categories.map(c => [c.id, c.count])).toEqual([['regalos', 1], ['fiesta', 1], ['otros', 1]]);
-        expect(stock(rows, { depot: '7', show: 'out' }).products.map(p => p.code)).toEqual(['M-0003']);
-        expect(pick(rows, { q: 'ds-1' }).map(r => r.id)).toEqual(['1']);
-        expect(pick(rows, { slug: 'globos' }).map(r => r.id)).toEqual(['3']);
-        expect(unsorted(rows).map(r => r.id)).toEqual(['2']);
+        expect(await found({ depot: '7', show: 'out' })).toEqual(['M-0003']);
+        expect(await found({ q: 'ds-1' })).toEqual(['M-0001']);
+        expect(await found({ q: 'kk-77 礼品' })).toEqual(['M-0001']);
+        expect(await found({ slug: 'globos' })).toEqual(['M-0003']);
+        expect(await found({ show: 'doubt' })).toEqual(['M-0002']);
+        // Signs with a meaning of their own in a database are only signs.
+        expect(await found({ q: "%_'\\" })).toEqual([]);
+    });
+    it('reads what somebody wrote into the database by hand', async () => {
+        await lookAt();
+        await sql(`insert into wholesale_products (title_es, tiers) values ('Lámpara de mesa', '[{"min": 6, "price": 80}]')`);
+        expect((await lookAt({ q: 'lampara' })).designs).toBe(0);
+        forgetRead();
+        expect(await readNew()).toBe(1);
+        expect((await lookAt({ q: 'lampara' })).cards[0][0]).toMatchObject({ group: 'luces', category: 'electronica' });
+        // A name changed by hand is read again as well.
+        await sql(`update wholesale_products set title_es = 'Mochila' where title_es = 'Lámpara de mesa'`);
+        await readNew({ now: true });
+        expect((await lookAt({ q: 'mochila' })).designs).toBe(1);
     });
 });

@@ -1,6 +1,5 @@
 import { ALL_CATEGORIES } from '../../../../api/_lib/domain/wholesaleGroups';
-import type { WholesaleProduct } from '../../../../api/_lib/domain/wholesaleOrder';
-import { propose } from '../../../../api/_lib/domain/wholesaleShelf';
+import { buildOrder, linesOf, listOf, type WholesaleProduct } from '../../../../api/_lib/domain/wholesaleOrder';
 import { sourceName } from '../../../features/mayoreo/platforms';
 import { CHANNELS, labelOf, productPosts, promoLink, shopPath, shopPosts, slugPath, slugPosts } from '../promo';
 
@@ -22,7 +21,7 @@ test('posts carry today’s prices and the link, each worded differently', () =>
     for (const c of ALL_CATEGORIES) for (const p of slugPosts(c.id, { designs: 30, from: 9, to: 15, least: 12 }, `https://descu.ai${slugPath(c.id)}`)) { expect(p).toContain('$9 MXN'); expect(p).not.toMatch(whole); }
 });
 test('a post for a kind of shop lists what the page will propose', () => {
-    const goods = Array.from({ length: 9 }, (_, i) => product(i + 1)), { products, list } = propose(goods, 'papeleria', 1000);
+    const goods = Array.from({ length: 9 }, (_, i) => product(i + 1)), order = buildOrder(goods, 'papeleria', 1000), products = linesOf(goods, order), list = listOf(goods, order);
     const [first, ...others] = shopPosts('papeleria', 1000, products, list, 'LINK');
     expect(first).toMatch(/^¿Tienes papelería\? Con \$1,000 MXN te alcanza para 9 productos:\n• 12 × Bolsa de regalo chica, Motivo \d, 18 × 23 × 10 cm: \$108 MXN\n/);
     expect(first).toContain('… y 4 más');
