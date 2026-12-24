@@ -8,6 +8,7 @@ import { forbidden } from '../domain/wholesaleChecks.js';
 import { ALL_CATEGORIES, GROUP_IDS, OTHER, filedAs, groupById } from '../domain/wholesaleGroups.js';
 import { NO_STOCK, SHOWS, arranged, type StockItem } from '../domain/wholesaleStock.js';
 import { announceSoon, wholesalePages } from '../services/indexing.js';
+import { bringAll } from '../services/wholesalePictures.js';
 import { MIGRATION, absentFrom, changeMany, importRows, indexed, insideOf, isNotInstalled, knownRefs, reprice, stockOf, type Touched } from '../services/wholesaleCatalogue.js';
 
 /** 批发商品: upkeep of the wholesale stock. Any number of products, so the database narrows, counts and changes them. */
@@ -64,7 +65,7 @@ const FEW = 20;
  */
 export const importWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     const { products, renew, stock, checked } = parseBody(z.object({
-        products: z.array(WholesaleInputSchema.extend({ ref: z.string().trim().min(1).max(60) })).min(1).max(MOST),
+        products: z.array(WholesaleInputSchema.extend({ ref: z.string().trim().min(1).max(60), /** What to take off its picture (wholesalePictures.ts). */ retouch: z.string().max(150_000).default('') })).min(1).max(MOST),
         renew: z.boolean().default(false), stock: z.boolean().default(false), checked: z.boolean().default(false),
     }), req.body);
     if (new Set(products.map(p => p.ref)).size < products.length) throw badRequest('The same reference is in there twice');
@@ -73,11 +74,13 @@ export const importWholesale = asyncHandler<AdminRequest>(async (req, res) => {
         const never = checked || p.doubt ? null : forbidden(`${p.title_es} ${p.title_zh} ${filedAs(p.filed)}`);
         return never ? { ...p, status: 'hidden' as const, doubt: `${never.name}（${never.word}）` } : p.doubt && !checked ? { ...p, status: 'hidden' as const } : p;
     });
-    if (rows.length === 0) return res.json({ added: 0, renewed: 0, products: [], known });
-    const done = await ready(importRows(rows, req.admin!.id, stock));
+    // Pictures the table only gives the address of are copied into our storage first.
+    const { ready: whole, failed } = await bringAll(rows);
+    if (whole.length === 0) return res.json({ added: 0, renewed: 0, products: [], known, failed });
+    const done = await ready(importRows(whole, req.admin!.id, stock));
     // Of a hundred thousand the hourly round tells the search engines at once, not every piece by itself.
     if (done.products.length <= FEW) tell(done.products.filter(p => p.status === 'active'));
-    res.status(201).json({ ...done, known });
+    res.status(201).json({ ...done, known, failed });
 });
 
 /** POST /api/admin/mayoreo/known — which numbers of a supplier's file are in the catalogue already, before anything is uploaded. */

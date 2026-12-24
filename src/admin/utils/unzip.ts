@@ -1,7 +1,7 @@
 /** Opens a .zip in the browser: enough for a folder of pictures and a data file, without a library. */
 const u16 = (v: DataView, at: number) => v.getUint16(at, true);
 const u32 = (v: DataView, at: number) => v.getUint32(at, true);
-const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', json: 'application/json' };
+const TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', json: 'application/json', csv: 'text/csv' };
 
 export const unzip = async (zip: Blob): Promise<File[]> => {
     const bytes = await zip.arrayBuffer();

@@ -369,6 +369,7 @@ export const ADMIN_ES: ReadonlyArray<readonly [string, string]> = [
     ["还没有订单。", "Todavía no hay pedidos."],
     ["网站认领代码", "Códigos para reclamar el sitio"],
     ["正在读商品表", "Leyendo la tabla"],
+    ["份商品表", "tablas de productos"],
     ["没有找到图片", "No se encontró la foto"],
     ["已经标成缺货", "Marcados como agotados"],
     ["继续导入别的", "Importar lo demás"],

@@ -14,6 +14,8 @@ import { isSheet, mixed, readSheet, storedName, type SheetRow } from '../utils/w
 
 /** Products saved in one request, how many such pieces are on the way at once, and pictures at a time in each. */
 const PIECE = 60, PIECES = 4, PICTURES = 5;
+/** Pieces at once when the server fetches the pictures itself: nothing goes over the line here. */
+const FETCHED = 6;
 /** Numbers asked about in one request. */
 const ASK = 2000;
 /** So many failures in a row are not the fault of the products: better to stop and look. */
@@ -24,7 +26,7 @@ const isPicture = (f: File) => /\.(jpe?g|png|webp)$/i.test(f.name);
 const count = (n: number) => n.toLocaleString('en-US');
 
 /** What was chosen: products, and where the picture of each is. */
-interface Chosen { from: string; rows: SheetRow[]; refused: { ref: string; why: string }[]; picture: (row: SheetRow) => Promise<File | null>; /** Somebody has gone through this list: its own doubts count. */ checked: boolean; /** A whole table says what a warehouse has; a few files do not. */ whole: boolean }
+interface Chosen { from: string; rows: SheetRow[]; refused: { ref: string; why: string }[]; picture: (row: SheetRow) => Promise<File | null>; /** Somebody has gone through this list: its own doubts count. */ checked: boolean; /** A whole table says what a warehouse has; a few files do not. */ whole: boolean; /** The table gives addresses, and there is no folder: the server fetches the pictures. */ fetched?: boolean }
 
 const findKnown = async (rows: SheetRow[], told: (n: number) => void): Promise<Map<string, KnownWholesale>> => {
     const found = new Map<string, KnownWholesale>(), refs = rows.map(r => r.product.ref), parts = Array.from({ length: Math.ceil(refs.length / ASK) }, (_, i) => refs.slice(i * ASK, (i + 1) * ASK));
@@ -115,6 +117,18 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
         if (rows.length === 0) throw new Error('表里没有可以导入的商品');
         await take({ from: table.name, rows, refused, checked: true, whole: true, picture: async row => (row.picture ? (await source.file(`图片/${row.picture}`)) ?? source.file(row.picture) : null) });
     };
+    /** Tables by themselves, one or several: they say where the pictures are. */
+    const takeTables = async (files: File[]) => {
+        const rows = new Map<string, SheetRow>(), refused: Chosen['refused'] = [];
+        for (const [i, file] of files.entries()) {
+            setReading(files.length > 1 ? `正在读商品表 ${i + 1} / ${files.length}` : '正在读商品表');
+            const sheet = readSheet(await file.text());
+            for (const row of sheet.rows) rows.set(row.product.ref, row);
+            refused.push(...sheet.refused);
+        }
+        if (rows.size === 0) throw new Error('表里没有可以导入的商品');
+        await take({ from: files.length > 1 ? `${files.length} 份商品表` : files[0].name, rows: [...rows.values()], refused, checked: true, whole: false, fetched: true, picture: async row => pictures.current.get(row.picture.split('/').pop() ?? '') ?? null });
+    };
     const chooseFolder = () => {
         if (!canOpenFolders()) { folderInput.current?.click(); return; }
         void working(async () => { const source = await openFolder(); if (source) await takeFolder(source); });
@@ -122,6 +136,8 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
     const chooseFiles = (files: File[]) => working(async () => {
         const all = (await Promise.all(files.map(f => (/\.zip$/i.test(f.name) ? unzip(f) : [f])))).flat();
         for (const f of all.filter(isPicture)) pictures.current.set(f.name, f);
+        const tables = all.filter(f => /\.csv$/i.test(f.name));
+        if (tables.length > 0) { await takeTables(tables); return; }
         const data = all.filter(f => /\.json$/i.test(f.name));
         let next = json;
         for (const f of data) next = joinFiles(next, readImport(await f.text()));
@@ -148,15 +164,16 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
         const pictured = async (row: SheetRow): Promise<string[]> => {
             // What is there keeps its picture unless new ones are wanted.
             if (known.has(row.product.ref) && !repicture) return [];
-            if (row.product.images?.length) return row.product.images;
             const file = await chosen.picture(row);
+            // An address in the table: the server copies the picture from there.
+            if (!file && row.product.images?.length) return row.product.images;
             if (!file) throw new Error('没有找到图片');
             const url = await storeImported(file, (bytes, size) => storedName(row.product.ref, bytes, size), () => stop.current);
             lastSent.current = Date.now();
             return [url];
         };
         const parts = Array.from({ length: Math.ceil(rows.length / PIECE) }, (_, i) => rows.slice(i * PIECE, (i + 1) * PIECE));
-        await inParallel(parts, PIECES, async part => {
+        await inParallel(parts, chosen.fetched ? FETCHED : PIECES, async part => {
             const ready: ImportProduct[] = [], of = new Map<string, SheetRow>();
             await inParallel(part, PICTURES, async row => {
                 try {
@@ -167,10 +184,11 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
             });
             if (ready.length === 0) return;
             try {
-                await patiently(() => adminApi.importWholesale(ready, { renew: true, checked: chosen.checked }), () => stop.current);
-                done += ready.length;
-                inARow = 0;
+                const { data } = await patiently(() => adminApi.importWholesale(ready, { renew: true, checked: chosen.checked }), () => stop.current), without = data?.failed ?? [];
                 lastSent.current = Date.now();
+                done += ready.length - without.length;
+                if (without.length < ready.length) inARow = 0;
+                for (const { ref, why } of without) fail(of.get(ref)!, new Error(why));
             } catch (err) { for (const p of ready) fail(of.get(p.ref)!, err); }
             report(true);
         }, () => stop.current);
@@ -231,7 +249,7 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
                         ? <Button block size="lg" disabled={!!reading} onClick={() => start(todo)}>{`导入 ${count(todo.length)} 款`}</Button>
                         : undefined}
         >
-            <input ref={input} type="file" multiple accept=".zip,.json,image/*" className="hidden" aria-label="导入文件" onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length > 0) void chooseFiles(files); }} />
+            <input ref={input} type="file" multiple accept=".zip,.json,.csv,image/*" className="hidden" aria-label="导入文件" onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length > 0) void chooseFiles(files); }} />
             <input ref={folderInput} type="file" multiple {...{ webkitdirectory: '' }} className="hidden" aria-label="导入文件夹" onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length > 0) void working(() => takeFolder(listedFolder(files))); }} />
             {run ? (
                 <div className="pb-4">

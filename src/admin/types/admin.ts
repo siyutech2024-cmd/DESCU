@@ -225,8 +225,10 @@ export type ImportProduct = Partial<WholesaleInput> & Pick<WholesaleInput, 'titl
     ref: string;
     /** Where the supplier's file has it; which products are one design; why somebody has to decide first. */
     filed?: string; family?: string | null; doubt?: string;
+    /** What the server takes off the picture before it keeps it: the supplier's name, number and notes. */
+    retouch?: string;
 };
-export interface ImportResult { added: number; renewed: number; products: { ref: string; code: string; fresh: boolean; status: string }[]; known: string[] }
+export interface ImportResult { added: number; renewed: number; products: { ref: string; code: string; fresh: boolean; status: string }[]; known: string[]; /** Their picture could not be had. */ failed: { ref: string; why: string }[] }
 interface ReportPerson { id: string; name: string | null; email: string | null; avatar_url: string | null }
 /** Something a user reported, with the names needed to decide (GET /api/admin/user-reports). */
 export interface UserReport {

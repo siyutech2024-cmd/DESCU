@@ -61,7 +61,7 @@ export const readSheet = (text: string): SheetFile => {
         const why = !ref ? '没有编号' : seen.has(ref) ? '编号重复' : title_es.length < 2 ? '没有西语名称' : !min ? '起订数不是整数' : !price || price <= 0 ? '没有卖价' : '';
         if (why) { refused.push({ ref: ref || `第 ${i + 2} 行`, why }); return; }
         seen.add(ref);
-        const doubt = say('doubt').slice(0, 300);
+        const doubt = say('doubt').slice(0, 300), address = say('address');
         rows.push({
             house, picture: say('picture'),
             product: {
@@ -69,7 +69,7 @@ export const readSheet = (text: string): SheetFile => {
                 tiers: [{ min: min!, price: price! }], step: min!, box_units: box, box_weight_kg: weight && weight > 0 ? weight : null, pack: pack && pack > 1 ? pack : null,
                 filed: file(say('group'), say('filed')).slice(0, 300), family: say('family').slice(0, 60) || null, doubt, status: doubt ? 'hidden' : 'active',
                 cost: cost !== null && cost > 0 ? Math.round(cost * 100) / 100 : null, supplier: say('supplier').slice(0, 120), supplier_sku: say('sku').slice(0, 120),
-                in_stock: !/^(0|无|没有|缺货|no|false)$/i.test(say('stock')),
+                in_stock: !/^(0|无|没有|缺货|no|false)$/i.test(say('stock')), ...(/^https:\/\//.test(address) ? { images: [address], retouch: say('retouch') } : {}),
             },
         });
     });

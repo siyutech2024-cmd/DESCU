@@ -73,7 +73,7 @@ describe('many wholesale products at once', () => {
         const again = await send(importWholesale, { products: [product(1, { title_es: 'Otra cosa' }), product(3)] });
         expect(again.body).toMatchObject({ added: 1, renewed: 0, known: ['DS-1'] });
         expect(titles()).toEqual(['Bolsa de regalo 1', 'Bolsa de regalo 3']);
-        expect((await send(importWholesale, { products: [product(1)] })).body).toEqual({ added: 0, renewed: 0, products: [], known: ['DS-1'] });
+        expect((await send(importWholesale, { products: [product(1)] })).body).toEqual({ added: 0, renewed: 0, products: [], known: ['DS-1'], failed: [] });
         // Hidden, sold out and filed by hand: that stays, and so does the picture; names, prices and packing are the file's.
         Object.assign(db.wholesale_products.find(p => p.code === code)!, { status: 'hidden', in_stock: false, grp: 'globos', images: ['https://x.mx/1.jpg'] });
         const renewed = await send(importWholesale, { products: [product(1, { title_es: 'Bolsa nueva', tiers: [{ min: 6, price: 11 }], pack: 4, cost: 9.5 })], renew: true });
