@@ -1,7 +1,6 @@
 -- 2026-12-24 · Wholesale for hundreds of thousands of products
 -- The catalogue is searched, counted, sorted and paged in the database instead of being read into the server's memory.
--- Additive only: new columns, two small tables, indexes and functions. No product changes its code, name, price, stock
--- or place. (Two empty columns are filled in: the reference that so far only stood in the internal note.)
+-- Additive only: new columns, two small tables, indexes and functions. Nothing that a product says today is changed or filled in.
 -- Run it before the version of the app that uses it goes live; the older version goes on working with it.
 
 begin;
@@ -47,27 +46,29 @@ alter table public.wholesale_products
   add column if not exists price   numeric generated always as ((tiers->0->>'price')::numeric) stored,
   add column if not exists least   integer generated always as ((tiers->0->>'min')::integer) stored,
   add column if not exists code_no bigint  generated always as (nullif(regexp_replace(code, '\D', '', 'g'), '')::bigint) stored;
+-- The first products say their warehouse (WH-11) and their reference (DS-MX-…) only in the internal note. Nothing is written into
+-- them: `house` and `mark` are worked out by the database and say it for all of them. `depot` and `ref` are what somebody filled in.
+alter table public.wholesale_products
+  add column if not exists house text generated always as (coalesce(depot, ltrim(substring(note_zh from '\mWH-(\d{1,3})\M'), '0'))) stored,
+  add column if not exists mark  text generated always as (coalesce(ref, substring(note_zh from 'DS-MX-\d+'))) stored;
 -- Two warehouses never have the same design, however they call it; nor have bags and boxes.
 alter table public.wholesale_products
-  add column if not exists design_key text generated always as
-    (case when design is null then null else coalesce(shelf_grp, '') || '|' || coalesce(depot, '') || '|' || design end) stored;
-
-update public.wholesale_products set ref = substring(note_zh from 'DS-MX-\d+') where ref is null and note_zh ~ 'DS-MX-\d+';
-update public.wholesale_products set depot = ltrim(substring(note_zh from 'WH-(\d{1,3})'), '0') where depot is null and note_zh ~ '\mWH-\d{1,3}\M';
+  add column if not exists design_key text generated always as (case when design is null then null else
+    coalesce(shelf_grp, '') || '|' || coalesce(depot, ltrim(substring(note_zh from '\mWH-(\d{1,3})\M'), '0'), '') || '|' || design end) stored;
 
 -- 3. Indexes
 create index if not exists idx_wholesale_words   on public.wholesale_products using gin (words extensions.gin_trgm_ops) where status = 'active';
 create index if not exists idx_wholesale_group   on public.wholesale_products (shelf_grp, in_stock desc, created_at desc, id) where status = 'active' and lead;
-create index if not exists idx_wholesale_depot   on public.wholesale_products (depot, shelf_grp, in_stock desc, created_at desc, id) where status = 'active' and lead;
+create index if not exists idx_wholesale_depot   on public.wholesale_products (house, shelf_grp, in_stock desc, created_at desc, id) where status = 'active' and lead;
 create index if not exists idx_wholesale_newest  on public.wholesale_products (created_at desc, id);
 create index if not exists idx_wholesale_design  on public.wholesale_products (design_key) where design_key is not null;
 create index if not exists idx_wholesale_code_no on public.wholesale_products (code_no);
 create index if not exists idx_wholesale_unread  on public.wholesale_products (id) where indexed_at is null;
 -- The same product of a supplier's file is there once, also when two imports run at the same time.
 do $$ begin
-  if not exists (select 1 from public.wholesale_products where ref is not null group by ref having count(*) > 1) then
-    create unique index if not exists uq_wholesale_ref on public.wholesale_products (ref);
-  else raise exception 'Some products share a ref: solve that first (select ref, array_agg(code) from wholesale_products where ref is not null group by ref having count(*) > 1)';
+  if not exists (select 1 from public.wholesale_products where mark is not null group by mark having count(*) > 1) then
+    create unique index if not exists uq_wholesale_mark on public.wholesale_products (mark);
+  else raise exception 'Some products share a ref: solve that first (select mark, array_agg(code) from wholesale_products where mark is not null group by mark having count(*) > 1)';
   end if;
 end $$;
 
@@ -96,7 +97,7 @@ end $$;
 drop trigger if exists wholesale_touched on public.wholesale_products;
 -- Not for `lead`, which counting itself sets.
 create trigger wholesale_touched
-  after insert or delete or update of status, in_stock, tiers, shelf_grp, shelf_cat, depot, design, images, title_es on public.wholesale_products
+  after insert or delete or update of status, in_stock, tiers, shelf_grp, shelf_cat, house, design, images, title_es on public.wholesale_products
   for each statement execute function public.wholesale_touched();
 
 create index if not exists idx_wholesale_updated on public.wholesale_products (updated_at);
@@ -123,11 +124,11 @@ begin
   where w.design_key = f.design_key and w.lead is distinct from (w.id = f.id);
   delete from wholesale_counts;
   insert into wholesale_counts (grp, cat, depot, designs, products, in_stock, price_from, price_to, least, picture, changed)
-  select shelf_grp, min(shelf_cat), coalesce(depot, ''), count(*) filter (where lead), count(*), count(*) filter (where in_stock), min(price), max(price), min(least),
+  select shelf_grp, min(shelf_cat), coalesce(house, ''), count(*) filter (where lead), count(*), count(*) filter (where in_stock), min(price), max(price), min(least),
     (array_agg(images[1] order by in_stock desc, created_at desc, id) filter (where lead and images[1] is not null))[1], max(updated_at)
   from wholesale_products
   where status = 'active' and price is not null and shelf_grp is not null
-  group by shelf_grp, coalesce(depot, '');
+  group by shelf_grp, coalesce(house, '');
   return true;
 end $$;
 
@@ -138,7 +139,7 @@ create or replace function public.wholesale_card(w public.wholesale_products) re
 language sql stable set search_path = public as $$
   select jsonb_build_object('id', w.id, 'code', w.code, 'title_es', w.title_es, 'title_zh', w.title_zh, 'description_es', w.description_es,
     'images', to_jsonb(w.images), 'tiers', w.tiers, 'step', w.step, 'box_units', w.box_units, 'box_weight_kg', w.box_weight_kg, 'pack', w.pack,
-    'in_stock', w.in_stock, 'category', w.shelf_cat, 'group', w.shelf_grp, 'depot', w.depot, 'shops', to_jsonb(w.shops))
+    'in_stock', w.in_stock, 'category', w.shelf_cat, 'group', w.shelf_grp, 'depot', w.house, 'shops', to_jsonb(w.shops))
 $$;
 
 /* Conditions of a search: every word, in one of its spellings or as the name of a group. [{"like": ["% aret%"], "grp": ["aretes"]}, …] */
@@ -153,8 +154,8 @@ $$;
 
 /**
  * Searching and narrowing. p: cat, grp, kind, size, depot, cheap, page, per; codes (exactly these products); words, wide, pieces
- * (see wholesale_said), plain (the words as said), start (how a name begins that is meant: [[" bolsa %"], [" bolsa%"]], the best
- * first); groups (all group ids in the order goods are mixed); motifs (categories where the motif is what one chooses by); and
+ * (see wholesale_said), plain (the words as said), home (groups the search is the name of), start (how a name begins that is
+ * meant: [[" bolsa %"], [" bolsa%"]], the best first); groups (all group ids in the order goods are mixed); motifs (categories where the motif is what one chooses by); and
  * for the assistants plugin, stock, shop + shop_cats, max + quantity.
  */
 create or replace function public.wholesale_find(p jsonb) returns jsonb
@@ -175,7 +176,7 @@ begin
   if v_cat is null then select min(cat) into v_cat from wholesale_counts having count(distinct cat) = 1; end if;
   if v_grp is null and v_cat is not null then select min(grp) into v_grp from wholesale_counts where cat = v_cat having count(distinct grp) = 1; end if;
 
-  if p ? 'depot' then v_where := v_where || format(' and coalesce(w.depot, '''') = %L', p->>'depot'); end if;
+  if p ? 'depot' then v_where := v_where || format(' and coalesce(w.house, '''') = %L', p->>'depot'); end if;
   if (p->>'plugin')::boolean then v_where := v_where || ' and w.plugin_ok'; end if;
   if (p->>'stock')::boolean then v_where := v_where || ' and w.in_stock'; end if;
   if p ? 'shop' then
@@ -216,9 +217,11 @@ begin
       end if;
     end if;
     if v_rank = '0' then
-      -- Names that begin with the word, names that have all the words, then what only its group says.
-      select 'case ' || coalesce(string_agg(format('when %s then %s', (select string_agg(format('w.heading like %L', x), ' or ') from jsonb_array_elements_text(e) x), n - 1), ' ' order by n), '')
-        || format(' when %s then 8 else 9 end', replace(wholesale_said((select jsonb_agg(y.said - 'grp') from jsonb_array_elements(p->'words') y(said))), 'w.words', 'w.heading'))
+      -- Names that have all the words before what only its group says; of these, goods of the group that is called so ("mochila":
+      -- school bags before bags to carry a cat); then names that begin with the word.
+      select format('case when %s then 0 else 100 end', replace(wholesale_said((select jsonb_agg(y.said - 'grp') from jsonb_array_elements(p->'words') y(said))), 'w.words', 'w.heading'))
+        || case when jsonb_array_length(coalesce(p->'home', '[]')) > 0 then format(' + case when w.shelf_grp = any (%L::text[]) then 0 else 10 end', array(select jsonb_array_elements_text(p->'home'))) else '' end
+        || ' + case ' || coalesce(string_agg(format('when %s then %s', (select string_agg(format('w.heading like %L', x), ' or ') from jsonb_array_elements_text(e) x), n - 1), ' ' order by n), 'when false then 0') || ' else 9 end'
         into v_rank from jsonb_array_elements(p->'start') with ordinality s(e, n);
     end if;
     v_where := v_where || ' and ' || v_said;
@@ -283,7 +286,7 @@ begin
     select jsonb_agg(card order by n) into v_cards from (
       select row_number() over (order by w.in_stock desc, w.price, w.created_at desc, w.id) n, w.id from wholesale_products w
       where w.status = 'active' and w.lead and w.price is not null and w.shelf_grp = any (array(select distinct grp from wholesale_counts where (v_cat is null or cat = v_cat) and (v_grp is null or grp = v_grp)))
-        and (v_depot is null or coalesce(w.depot, '') = v_depot)
+        and (v_depot is null or coalesce(w.house, '') = v_depot)
       order by w.in_stock desc, w.price, w.created_at desc, w.id limit v_per offset v_skip) x, lateral wholesale_sizes(x.id) card;
   else
     -- One of every group in turn, so that the first screens show how much there is.
@@ -293,7 +296,7 @@ begin
       cross join lateral (
         select w.id, w.in_stock, row_number() over (partition by w.in_stock order by w.created_at desc, w.id) rn
         from (select id, in_stock, created_at from wholesale_products s
-              where s.status = 'active' and s.lead and s.shelf_grp = g.grp and s.price is not null and (v_depot is null or coalesce(s.depot, '') = v_depot)
+              where s.status = 'active' and s.lead and s.shelf_grp = g.grp and s.price is not null and (v_depot is null or coalesce(s.house, '') = v_depot)
               order by s.in_stock desc, s.created_at desc, s.id limit v_skip + v_per) w
       ) x
       order by 2 limit v_per offset v_skip) y, lateral wholesale_sizes(y.id) card;
@@ -328,7 +331,7 @@ create or replace function public.wholesale_traits(p_grp text, p_depot text, p_k
 language sql stable set search_path = public as $$
   with m as materialized (
     select coalesce(w.design_key, w.id::text) d, w.kinds k, w.size_id s, w.images[1] im, w.in_stock st, w.created_at at from wholesale_products w
-    where w.status = 'active' and w.price is not null and w.shelf_grp = p_grp and (p_depot is null or coalesce(w.depot, '') = p_depot) and (w.size_id is not null or (p_kinds and w.kinds <> '{}')))
+    where w.status = 'active' and w.price is not null and w.shelf_grp = p_grp and (p_depot is null or coalesce(w.house, '') = p_depot) and (w.size_id is not null or (p_kinds and w.kinds <> '{}')))
   select jsonb_build_object(
     'kinds', case when p_kinds then coalesce((select jsonb_object_agg(x, jsonb_build_object('designs', n, 'picture', im)) from (
       select x, count(distinct d) n, (array_agg(im order by (k[1] = x) desc, st desc, at desc) filter (where im is not null))[1] im from m, unnest(k) x group by x having count(distinct d) > 2) t), '{}') else '{}' end,
@@ -382,7 +385,7 @@ language sql volatile set search_path = public set statement_timeout = '20s' as 
     select x.id, x.n, h.depot, g.o from houses h cross join unnest(p_groups) with ordinality g(grp, o)
     cross join lateral (
       select w.id, row_number() over (order by abs(w.price * w.least - p_share), w.created_at desc, w.id) n from wholesale_products w
-      where w.status = 'active' and w.lead and w.in_stock and coalesce(w.depot, '') = h.depot and w.shelf_grp = g.grp and w.price * w.least <= p_most
+      where w.status = 'active' and w.lead and w.in_stock and coalesce(w.house, '') = h.depot and w.shelf_grp = g.grp and w.price * w.least <= p_most
         and (p_shop is null or w.shops = '{}' or w.shops @> array[p_shop]) and (not p_plugin or w.plugin_ok)
       order by 2 limit p_each) x)
   select coalesce(jsonb_agg(wholesale_card(w) order by c.n, c.o, c.depot), '[]') from chosen c join wholesale_products w on w.id = c.id
@@ -428,11 +431,12 @@ language sql immutable set search_path = public as $$
   select concat_ws(' and ', 'true',
     case when p_part in ('all', 'show') then case p->>'show' when 'active' then 'w.status = ''active''' when 'hidden' then 'w.status = ''hidden''' when 'out' then 'not w.in_stock' when 'doubt' then 'w.doubt <> ''''' end end,
     case when p_part not in ('all', 'slug') then null when p ? 'grp' then format('w.shelf_grp = %L', p->>'grp') when p ? 'cat' then format('w.shelf_cat = %L', p->>'cat') end,
-    case when p_part in ('all', 'depot') and p ? 'depot' then format('coalesce(w.depot, '''') = %L', p->>'depot') end,
-    case when p_part in ('all', 'words') then (select string_agg(format('lower(concat_ws('' '', w.title_zh, w.title_es, w.code, w.ref, w.supplier, w.supplier_sku, w.note_zh, w.doubt)) like %L', '%' || replace(replace(replace(lower(x), '\', '\\'), '%', '\%'), '_', '\_') || '%'), ' and ') from jsonb_array_elements_text(coalesce(p->'q', '[]')) x) end)
+    case when p_part in ('all', 'depot') and p ? 'depot' then format('coalesce(w.house, '''') = %L', p->>'depot') end,
+    case when p_part in ('all', 'words') then (select string_agg(format('lower(concat_ws('' '', w.title_zh, w.title_es, w.code, w.mark, w.supplier, w.supplier_sku, w.note_zh, w.doubt)) like %L', '%' || replace(replace(replace(lower(x), '\', '\\'), '%', '\%'), '_', '\_') || '%'), ' and ') from jsonb_array_elements_text(coalesce(p->'q', '[]')) x) end)
 $$;
 create or replace function public.wholesale_row(w public.wholesale_products) returns jsonb
-language sql stable set search_path = public as $$ select to_jsonb(w) - array['words', 'heading', 'kinds', 'size_id', 'design_key', 'design', 'lead', 'indexed_at', 'code_no', 'price', 'least', 'plugin_ok'] || jsonb_build_object('category', w.shelf_cat, 'group', w.shelf_grp) $$;
+language sql stable set search_path = public as $$ select to_jsonb(w) - array['words', 'heading', 'kinds', 'size_id', 'design_key', 'design', 'lead', 'indexed_at', 'code_no', 'price', 'least', 'plugin_ok', 'house', 'mark']
+  || jsonb_build_object('category', w.shelf_cat, 'group', w.shelf_grp, 'depot', w.house, 'ref', w.mark) $$;
 
 /* Fifty of what the filters show; every filter counts within the others, so a number on a button is what pressing it shows. */
 create or replace function public.wholesale_stock(p jsonb) returns jsonb
@@ -440,14 +444,14 @@ language plpgsql stable set search_path = public set statement_timeout = '30s' a
 declare v_out jsonb; v_per integer := least(greatest(coalesce((p->>'per')::integer, 50), 1), 200); v_page integer := greatest(coalesce((p->>'page')::integer, 1), 1);
 begin
   execute format($q$
-    with w as materialized (select w.id, w.status, w.in_stock, w.doubt, w.shelf_grp, w.shelf_cat, w.depot, w.created_at from wholesale_products w where %1$s),
+    with w as materialized (select w.id, w.status, w.in_stock, w.doubt, w.shelf_grp, w.shelf_cat, w.house, w.created_at from wholesale_products w where %1$s),
     page as (select id, row_number() over (order by created_at desc, id) n from w where %2$s and %3$s and %4$s order by created_at desc, id limit %5$s offset %6$s)
     select jsonb_build_object(
       'total', (select count(*) from wholesale_products),
       'unsorted', (select count(*) from wholesale_products where grp is null and shelf_grp = 'otros'),
       'shows', (select jsonb_build_object('all', count(*), 'active', count(*) filter (where status = 'active'), 'hidden', count(*) filter (where status = 'hidden'), 'out', count(*) filter (where not in_stock), 'doubt', count(*) filter (where doubt <> '')) from w where %3$s and %4$s),
       'groups', coalesce((select jsonb_object_agg(g, n) from (select coalesce(shelf_grp, 'otros') g, count(*) n from w where %2$s and %4$s group by 1) t), '{}'),
-      'depots', coalesce((select jsonb_agg(jsonb_build_object('id', d, 'count', n)) from (select coalesce(depot, '') d, count(*) n from w where %2$s and %3$s group by 1) t), '[]'),
+      'depots', coalesce((select jsonb_agg(jsonb_build_object('id', d, 'count', n)) from (select coalesce(house, '') d, count(*) n from w where %2$s and %3$s group by 1) t), '[]'),
       'found', (select count(*) from w where %2$s and %3$s and %4$s),
       'products', coalesce((select jsonb_agg(wholesale_row(x) order by page.n) from page join wholesale_products x on x.id = page.id), '[]'))
   $q$, wholesale_filter(p, 'words'), wholesale_filter(p, 'show'), wholesale_filter(p, 'slug'), wholesale_filter(p, 'depot'), v_per, (v_page - 1) * v_per) into v_out;
@@ -463,8 +467,8 @@ $$;
 /* Which references of a supplier's file are there already. */
 create or replace function public.wholesale_known(p_refs text[]) returns jsonb
 language sql stable set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('ref', ref, 'id', id, 'code', code, 'images', to_jsonb(images), 'in_stock', in_stock, 'status', status, 'grp', grp)), '[]')
-  from wholesale_products where ref = any (p_refs)
+  select coalesce(jsonb_agg(jsonb_build_object('ref', mark, 'id', id, 'code', code, 'images', to_jsonb(images), 'in_stock', in_stock, 'status', status, 'grp', grp)), '[]')
+  from wholesale_products where mark = any (p_refs)
 $$;
 
 /**
@@ -531,7 +535,8 @@ language sql volatile set search_path = public set statement_timeout = '60s' as 
     select title_es, coalesce(title_zh, ''), coalesce(description_es, ''), coalesce(note_zh, ''), grp, depot, ref, coalesce(shops, '{}'), coalesce(images, '{}'), tiers, coalesce(step, 1), box_units, box_weight_kg, floor_price,
       coalesce(in_stock, true), coalesce(status, 'active'), coalesce(filed, ''), shelf_cat, shelf_grp, family, design, coalesce(kinds, '{}'), size_id, coalesce(heading, ''), coalesce(words, ''), coalesce(plugin_ok, false), now(), pack, coalesce(doubt, ''), cost, coalesce(supplier, ''), coalesce(supplier_sku, ''), p_by, now() - n * interval '1 millisecond'  -- the first of the file is the newest
     from said order by n
-    on conflict (ref) do update set
+    on conflict (mark) do update set
+      ref = coalesce(w.ref, excluded.ref),
       title_es = excluded.title_es, title_zh = excluded.title_zh, description_es = coalesce(nullif(excluded.description_es, ''), w.description_es), note_zh = coalesce(nullif(excluded.note_zh, ''), w.note_zh),
       depot = excluded.depot, images = case when excluded.images = '{}' then w.images else excluded.images end, tiers = excluded.tiers, step = excluded.step,
       box_units = excluded.box_units, box_weight_kg = coalesce(excluded.box_weight_kg, w.box_weight_kg), floor_price = coalesce(excluded.floor_price, w.floor_price), pack = excluded.pack, cost = excluded.cost,
@@ -540,7 +545,7 @@ language sql volatile set search_path = public set statement_timeout = '60s' as 
       -- A group chosen by hand stays.
       grp = coalesce(w.grp, excluded.grp), shelf_cat = case when w.grp is null then excluded.shelf_cat else w.shelf_cat end, shelf_grp = case when w.grp is null then excluded.shelf_grp else w.shelf_grp end, family = excluded.family, design = excluded.design, kinds = excluded.kinds, size_id = excluded.size_id,
       heading = excluded.heading, words = excluded.words, plugin_ok = excluded.plugin_ok, indexed_at = now(), updated_at = now()
-    returning w.ref, w.code, w.status, w.shelf_grp, w.shelf_cat, (xmax = 0) as fresh)
+    returning w.mark as ref, w.code, w.status, w.shelf_grp, w.shelf_cat, (xmax = 0) as fresh)
   select jsonb_build_object('added', (select count(*) from put where fresh), 'renewed', (select count(*) from put where not fresh),
     'products', coalesce((select jsonb_agg(jsonb_build_object('ref', ref, 'code', code, 'group', shelf_grp, 'category', shelf_cat, 'fresh', fresh, 'status', status)) from put), '[]'))
 $$;
@@ -549,8 +554,8 @@ create or replace function public.wholesale_absent(p_depot text, p_refs text[], 
 language plpgsql volatile set search_path = public set statement_timeout = '60s' as $$
 declare n integer;
 begin
-  if p_try then select count(*) into n from wholesale_products where depot = p_depot and in_stock and ref is not null and ref not in (select unnest(p_refs));
-  else update wholesale_products set in_stock = false, updated_at = now() where depot = p_depot and in_stock and ref is not null and ref not in (select unnest(p_refs)); get diagnostics n = row_count; end if;
+  if p_try then select count(*) into n from wholesale_products where house = p_depot and in_stock and mark is not null and mark not in (select unnest(p_refs));
+  else update wholesale_products set in_stock = false, updated_at = now() where house = p_depot and in_stock and mark is not null and mark not in (select unnest(p_refs)); get diagnostics n = row_count; end if;
   return n;
 end $$;
 

@@ -24,6 +24,10 @@ test('columns made for the shop count before the supplier’s own; what they lea
     const { rows } = readSheet([HEAD, line({ 最低包装数: '2.5', 上架起订数: '1', 上架单价: '455', 上架进价: '400.4' }), line({ 友购商品ID: '124', 上架每份几件: '4' })].join('\n'));
     expect(rows.map(r => [r.product.tiers[0], r.product.cost, r.product.pack])).toEqual([[{ min: 1, price: 455 }, 400.4, null], [{ min: 12, price: 10 }, 8.8, 4]]);
 });
+test('the table may say the group itself', () => {
+    const { rows } = readSheet([`${HEAD},上架小类`, `${line()},globos`, `${line({ 友购商品ID: '124' })},no-existe`, `${line({ 友购商品ID: '125' })},`].join('\n'));
+    expect(rows.map(r => r.product.filed)).toEqual(['=globos 派对/气球', '派对/气球', '派对/气球']);
+});
 test('what has to be decided first comes in hidden, and unusable lines are named', () => {
     const { rows, refused } = readSheet([HEAD, line({ 上架前要先定: '打火机' }), line(), line({ 友购商品ID: '2', 西语名: '' }), line({ 友购商品ID: '3', 最低包装数: '2.5' }), line({ 友购商品ID: '4', 每件卖价: '0' }), line({ 友购商品ID: '' })].join('\n'));
     expect(rows.map(r => [r.product.ref, r.product.status, r.product.doubt])).toEqual([['WH-07-123', 'hidden', '打火机']]);

@@ -40,7 +40,7 @@ export const closeWholesale = async () => { await worker?.terminate(); worker = 
 export const sql = async (text: string, params: unknown[] = []): Promise<Row[]> => { await copyIn(); return send(text, params); };
 
 /** Columns the database works out itself. */
-const MADE = new Set(['price', 'least', 'code_no', 'design_key', 'category']);
+const MADE = new Set(['price', 'least', 'code_no', 'design_key', 'category', 'house', 'mark']);
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 let copied = '', named = 0;
 /** What the test put into the array goes into the table, and is read as the app reads it. Several calls at the same time wait for each other. */

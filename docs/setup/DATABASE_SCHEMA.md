@@ -13,6 +13,8 @@
 
 | 脚本 | 新增内容 |
 | --- | --- |
+| `2026-12-24_wholesale_scale.sql` | 批发目录改在数据库里搜索、计数、排序、分页，十万款以上也一样快。`wholesale_products` 加 23 列；表 `wholesale_counts`、`wholesale_state`；扩展 `pg_trgm`；`wholesale_` 开头的函数和两个触发器；商品编号过了 M-9999 接着往下排。旧商品一个字没有改写 |
+| `2026-12-24_wholesale_orders_loop.sql` | 批发订单从收款到售后：`wholesale_orders` 加 12 列；表 `wholesale_partners`（分销商）、`wholesale_payouts`（佣金结算）；函数 `wholesale_pay_partner`。旧订单没有改写 |
 | `2026-12-23_wholesale_groups.sql` | `wholesale_products.grp`、`depot`、`ref` 和两个索引；旧数据没有改写 |
 | `2026-12-22_wholesale_orders.sql` | 表 `wholesale_orders`（批发订单） |
 | `2026-12-22_search_any.sql` | 函数 `search_any`：一次按多个词、多种语言搜索，商品本身排在“只是提到它”的前面。网站搜索和 ChatGPT 接口都用它 |
@@ -26,7 +28,7 @@
 | `2026-09-04_week1.sql` | 表 `stripe_events`、`blocks`；`reports.description`；函数 `conversation_last_messages` |
 | `2026-09-03_security_hardening.sql` | 权限和 RLS 加固；触发器 `products_guard_seller_updates` |
 
-以上对象在 2026-12-23 都已确认存在于生产库。ChatGPT 插件 1.1.0 和 1.2.0 **都没有新增任何表、字段或函数**：接口只读，批发清单写在链接里。客户在 descu.ai 上点“用 WhatsApp 下单”时，网站才把清单记进 `wholesale_orders`。
+以上对象都已确认存在于生产库。12-24 的两份必须**先执行脚本，再上线新版网站**；旧版网站在脚本执行后照常工作。ChatGPT 插件 1.1.0 和 1.2.0 **都没有新增任何表、字段或函数**：接口只读，批发清单写在链接里。客户在 descu.ai 上点“用 WhatsApp 下单”时，网站才把清单记进 `wholesale_orders`。
 
 ## ChatGPT 接口用到的表
 
@@ -75,7 +77,7 @@
 
 ## 批发
 
-**`wholesale_products`** 批发商品，22 个字段（12-22 新增，12-23 加了三列）
+**`wholesale_products`** 批发商品，45 个字段（12-22 新增，12-23 加了三列，12-24 加了 23 列）
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -85,7 +87,7 @@
 | note_zh | text | 内部备注，**私密** |
 | grp | text | 小类，如 `bolsas-de-regalo`；人工或 AI 选的。空着就按名称自动判断。全部小类在 `api/_lib/domain/wholesaleGroups.ts`，编号就是网址，不能改名或挪作他用 |
 | depot | text | 发货仓库的编号，如 `11`；空着就看内部备注里的 `WH-11`。顾客看得到编号，看不到供应商 |
-| ref | text | 供应商文件里的货号，**私密**；再次导入时靠它认出已有的商品 |
+| ref | text | 供应商文件里的编号（如 `DS-MX-00877`），**私密**；再次导入时靠它认出已有的商品 |
 | category | text | 第一版的分类，新商品不再写；只有名称认不出小类时才参考 |
 | shops | text[] | 适合的店：abarrotes、papeleria、regalos、fiestas、jugueteria、belleza、ropa、hogar、celulares、mascotas、ferreteria、mercado；空数组表示按大类推断 |
 | images | text[] | 图片地址 |
@@ -96,8 +98,27 @@
 | in_stock | bool | 是否有货 |
 | status | text | active 展示、hidden 隐藏 |
 | created_by, created_at, updated_at | uuid, timestamptz | 谁在什么时候建的 |
+| pack | int4 | 一份里有几件（一张卡 4 个发夹）；一对、一双不填 |
+| doubt | text | 上架前要先定的原因；有内容时商品一般是 hidden，后台“要先定”里能看到 |
+| cost, supplier, supplier_sku | numeric, text | 每件进价、供应商、供应商货号，**私密** |
+| filed, family | text | 供应商把它放在哪一类、哪些是同一款；只用来判断小类和合并款式，不显示 |
+| shelf_cat, shelf_grp, design, kinds, size_id, heading, words, plugin_ok, indexed_at | | 网站从名称里读出来的：大类、小类、同款、图案、尺寸、搜索用的词、助手插件能不能显示。规则在 `api/_lib/domain/wholesaleIndex.ts`；改了规则后把 `indexed_at` 清空，网站会自己重读 |
+| lead | bool | 同一款几个尺寸里代表它出现在列表里的那个（有货的里面最便宜的） |
+| price, least, code_no, design_key, house, mark | 自动计算 | 数据库按其他列算出来的，不能写。`house` 是仓库号、`mark` 是供应商编号：最早的 476 款只在内部备注里写了 `WH-11`、`DS-MX-…`，靠这两列一样能认出来，不用改写旧数据 |
+
+**`wholesale_counts`、`wholesale_state`** 每个小类、每个仓库有多少款（**12-24 新增**）：商品有变化后 30 秒内由 `wholesale_recount` 重新数，列表页和分类数字直接读它
+
+> 后台、网站、站点地图、商品源、ChatGPT 接口都只调用 `wholesale_` 开头的函数，不再把整个目录读进内存。这些函数只有服务端密钥能调用。十万款时表和索引约 160 MB，搜索中位数约 15 毫秒
 
 **`wholesale_orders`** 批发订单（**12-22 新增**）：客户点“用 WhatsApp 下单”时自动记一条，订单号和他发来的消息里的一样。id uuid、number text 唯一（如 `1222-7K3Q`：墨西哥日期加四位字符，由客户手机生成）、status text（new 新订单、confirmed 等付款、paid 待发货、shipped 已发货、done 完成、cancelled 取消、replaced 客户改单）、shop text、city text、language text、items jsonb（编号、名称、件数、单价、小计、仓库号；缺货的带 `missing`）、total numeric（下单时的商品总价，服务器按当天价格计算）、shipping numeric（人工填的运费）、customer text、tracking text、note text、replaced_by text、history jsonb（每次状态变化；第一条的 `from` 是客户从哪条推广或哪个网站来的）、created_at、updated_at。只有服务端和后台能读写
+
+12-24 加的列：address（收货地址）、adjust（优惠或另加）、invoice（要发票，另加 16% IVA）、parcels jsonb（每个仓库几个包裹、快递公司、单号）、payments jsonb（每笔收款，不存账号）、issues jsonb（售后：少货、破损、发错，补发、退款或抵扣）、bought jsonb（哪个仓库的货买好了）、paid_at、shipped_at、done_at、partner（分销商编号）、payout（在哪次结算里付过佣金）
+
+**`wholesale_partners`** 分销商（**12-24 新增**）：id uuid、code text 唯一（五位，写在链接 `descu.ai/mayoreo?socio=K7Q2M` 里）、user_id uuid 唯一、name、phone、city、about text、status text（active、paused）、rate numeric（默认 0.02）、note text、created_at、updated_at
+
+**`wholesale_payouts`** 佣金结算（**12-24 新增**）：id uuid、partner text、amount numeric、orders jsonb（订单号、商品金额、佣金）、note text、paid_by uuid、created_at。只记账，不转钱，不存账号
+
+> 佣金 = 商品金额（减去退款，不含运费和 IVA）× 2%。客户收到货、没有未解决的售后，才进入可以结算；每两周一次
 
 > 运费按仓库算：每个仓库至少一个包裹，每个包裹 300 比索，最重 25 公斤、40 × 40 × 60 cm，按实际运费收。仓库号在 `depot` 列，旧商品取内部备注里的 `WH-11`；对顾客只显示数字，不显示供应商。规则在 `api/_lib/domain/wholesaleOrder.ts` 的 `byDepot`、`leastParcels`
 

@@ -5,7 +5,7 @@ import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { SHOP_TYPES, WholesaleInputSchema } from '../domain/wholesale.js';
 import { forbidden } from '../domain/wholesaleChecks.js';
-import { ALL_CATEGORIES, GROUP_IDS, OTHER, groupById } from '../domain/wholesaleGroups.js';
+import { ALL_CATEGORIES, GROUP_IDS, OTHER, filedAs, groupById } from '../domain/wholesaleGroups.js';
 import { NO_STOCK, SHOWS, arranged, type StockItem } from '../domain/wholesaleStock.js';
 import { announceSoon, wholesalePages } from '../services/indexing.js';
 import { MIGRATION, absentFrom, changeMany, importRows, indexed, insideOf, isNotInstalled, knownRefs, reprice, stockOf, type Touched } from '../services/wholesaleCatalogue.js';
@@ -68,7 +68,7 @@ export const importWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     if (new Set(products.map(p => p.ref)).size < products.length) throw badRequest('The same reference is in there twice');
     const known = renew ? [] : (await ready(knownRefs(products.map(p => p.ref)))).map(k => k.ref), there = new Set(known);
     const rows = products.filter(p => !there.has(p.ref)).map(p => {
-        const never = checked || p.doubt ? null : forbidden(`${p.title_es} ${p.title_zh} ${p.filed}`);
+        const never = checked || p.doubt ? null : forbidden(`${p.title_es} ${p.title_zh} ${filedAs(p.filed)}`);
         return never ? { ...p, status: 'hidden' as const, doubt: `${never.name}（${never.word}）` } : p.doubt && !checked ? { ...p, status: 'hidden' as const } : p;
     });
     if (rows.length === 0) return res.json({ added: 0, renewed: 0, products: [], known });

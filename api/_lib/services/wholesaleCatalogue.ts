@@ -88,22 +88,31 @@ export const lookAt = async (ask: Ask = {}, only: Only = {}): Promise<Shelf> => 
         const ways = await call<Pick<Found, 'kinds' | 'sizes'>>('wholesale_traits', { p_grp: found.group, p_depot: p.depot ?? null, p_kinds: BY_MOTIF.has(found.category!) });
         return shelfOf({ ...found, ...ways });
     }
-    return shelfOf(await call<Found>('wholesale_find', {
+    const shelf = shelfOf(await call<Found>('wholesale_find', {
         p: {
             ...p, ...sought, motifs: [...BY_MOTIF], ...(ask.kind ? { kind: ask.kind } : {}), ...(ask.size ? { size: ask.size } : {}),
             ...(only.plugin ? { plugin: true } : {}), ...(only.stock ? { stock: true } : {}), ...(only.max === undefined ? {} : { max: only.max, quantity: only.quantity ?? 0 }),
             ...(only.shop ? { shop: only.shop, shop_cats: ALL_CATEGORIES.filter(c => c.shops.length === 0 || c.shops.some(s => s === only.shop)).map(c => c.id) } : {}),
         },
     }));
+    // After a search the way on that holds most of it comes first: "mochila" is bags, and three of nine hundred are gift bags.
+    if (sought) for (const ways of [shelf.categories, shelf.groups]) ways?.sort((a, b) => b.designs - a.designs);
+    return shelf;
 };
 
 /** These products as they are today, in this order; what is not on sale is missing. */
-export const goodsBy = async (codes: string[]): Promise<WholesaleProduct[]> =>
-    codes.length === 0 ? [] : (await call<WholesaleProduct[]>('wholesale_goods', { p_codes: codes.map(c => c.toUpperCase()) })).map(dressed);
+export const goodsBy = async (codes: string[]): Promise<WholesaleProduct[]> => {
+    if (codes.length === 0) return [];
+    const look = () => call<WholesaleProduct[]>('wholesale_goods', { p_codes: codes.map(c => c.toUpperCase()) });
+    const goods = await look();
+    // One is missing: perhaps nobody has read its name yet.
+    return (goods.length < codes.length && await readNew() > 0 ? await look() : goods).map(dressed);
+};
 
 /** One product, the sizes or colours it comes in, the cheapest first, and others like it. Null: not on sale. */
 export const detailOf = async (code: string, many = 8): Promise<{ product: WholesaleProduct; sizes: WholesaleProduct[]; similar: WholesaleProduct[] } | null> => {
-    const d = await call<{ product: WholesaleProduct; sizes: WholesaleProduct[]; similar: WholesaleProduct[] } | null>('wholesale_detail', { p_code: code.toUpperCase(), p_many: many });
+    const look = () => call<{ product: WholesaleProduct; sizes: WholesaleProduct[]; similar: WholesaleProduct[] } | null>('wholesale_detail', { p_code: code.toUpperCase(), p_many: many });
+    const d = await look() ?? (await readNew() > 0 ? await look() : null);
     return d?.product ? { product: dressed(d.product), sizes: d.sizes.map(dressed), similar: d.similar.map(dressed) } : null;
 };
 

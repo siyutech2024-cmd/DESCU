@@ -1,9 +1,10 @@
 import type { ImportProduct } from '../types/admin';
+import { file } from '../../../api/_lib/domain/wholesaleGroups';
 import columns from './wholesaleColumns.json';
 
 /**
  * A supplier's list as a table (.csv) with a folder of pictures next to it. The columns are found by their names, so their order
- * does not matter and others may stand between them; the same table can be chosen again after a price change. No dependencies.
+ * does not matter and others may stand between them; the same table can be chosen again after a price change.
  */
 export interface SheetRow {
     /** The warehouse as the table calls it: "WH-07". */
@@ -66,7 +67,7 @@ export const readSheet = (text: string): SheetFile => {
             product: {
                 ref, title_es, title_zh: say('title_zh').slice(0, 120), description_es: say('description_es').slice(0, 600), depot: house.replace(/^WH-?0*/, '').slice(0, 12) || null,
                 tiers: [{ min: min!, price: price! }], step: min!, box_units: box, box_weight_kg: weight && weight > 0 ? weight : null, pack: pack && pack > 1 ? pack : null,
-                filed: say('filed').slice(0, 300), family: say('family').slice(0, 60) || null, doubt, status: doubt ? 'hidden' : 'active',
+                filed: file(say('group'), say('filed')).slice(0, 300), family: say('family').slice(0, 60) || null, doubt, status: doubt ? 'hidden' : 'active',
                 cost: cost !== null && cost > 0 ? Math.round(cost * 100) / 100 : null, supplier: say('supplier').slice(0, 120), supplier_sku: say('sku').slice(0, 120),
                 in_stock: !/^(0|无|没有|缺货|no|false)$/i.test(say('stock')),
             },

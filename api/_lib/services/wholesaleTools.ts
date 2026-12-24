@@ -25,7 +25,7 @@ import { assortmentOf, directory, goodsBy, lookAt, orNothing } from './wholesale
 const switchedOff = () => process.env.MCP_WHOLESALE === 'off';
 const money = z.number().nonnegative();
 const pieces = z.number().int().min(1).max(100_000);
-const code = z.string().trim().regex(/^[A-Za-z]{1,3}-\d{1,9}$/);
+const code = z.string().trim().regex(/^[A-Za-z]{1,3}-\d{1,8}$/);
 
 const searchInput = z.strictObject({
     q: z.string().trim().min(2).max(80).optional().describe('Product words, best in Spanish ("bolsa regalo flores", "cuaderno"), or a product code such as M-0001. No personal data.'),
@@ -69,7 +69,6 @@ const productOutput = z.strictObject({
     min_quantity: z.number().int(),
     quantity_step: z.number().int(),
     price_tiers: z.array(tier),
-    pieces_per_unit: z.number().int().nullable().describe('When what is sold is a set or a pack: how many pieces are in one. Prices and quantities are of sets'),
     box_units: z.number().int().nullable(),
     box_weight_kg: z.number().nullable(),
     quote: quoteOutput,
@@ -151,6 +150,8 @@ const nameOf = (slug: string): string => {
     const group = groupById(slug), category = categoryById(group?.category ?? slug);
     return [category?.name.en, group && group.id !== category?.id ? group.name.en : null].filter(Boolean).join(' > ');
 };
+/** A set sold as one says how many are in it. In the name: what a tool returns stays as OpenAI has approved it, field by field. */
+const titled = (p: WholesaleProduct) => (p.pack && p.pack > 1 ? `${p.title_es}, paquete de ${p.pack}` : p.title_es);
 const urlOf = (p: WholesaleProduct) => `${BASE_URL}${wholesalePath(p.code)}`;
 const quote = (p: WholesaleProduct, wanted?: number) => {
     const quantity = orderable(p, wanted ?? 0);
@@ -159,7 +160,7 @@ const quote = (p: WholesaleProduct, wanted?: number) => {
 };
 const show = (p: WholesaleProduct, wanted?: number): z.infer<typeof productOutput> => ({
     code: p.code,
-    title: p.title_es,
+    title: titled(p),
     description: p.description_es && !hasContact(p.description_es) ? p.description_es : null,
     category: p.group ?? p.category,
     category_name: nameOf(p.group ?? p.category),
@@ -169,13 +170,12 @@ const show = (p: WholesaleProduct, wanted?: number): z.infer<typeof productOutpu
     min_quantity: minimum(p),
     quantity_step: stepOf(p),
     price_tiers: p.tiers.map(t => ({ min_quantity: t.min, unit_price: t.price })),
-    pieces_per_unit: p.pack ?? null,
     box_units: p.box_units,
     box_weight_kg: p.box_weight_kg,
     quote: quote(p, wanted),
 });
 const line = (p: WholesaleProduct, quantity: number): z.infer<typeof lineOutput> =>
-    ({ code: p.code, title: p.title_es, url: urlOf(p), quantity, unit_price: unitPrice(p, quantity), line_total: lineTotal(p, quantity) });
+    ({ code: p.code, title: titled(p), url: urlOf(p), quantity, unit_price: unitPrice(p, quantity), line_total: lineTotal(p, quantity) });
 
 /** The page with these products and quantities; the shop is only there to word the request. */
 const listUrl = (products: WholesaleProduct[], order: Order, shop?: string) =>

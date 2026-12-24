@@ -20,12 +20,6 @@ alter table public.wholesale_orders
   add column if not exists done_at    timestamptz,
   add column if not exists partner  text,                                -- code of the distributor whose link brought the customer
   add column if not exists payout   uuid;                                -- the settlement this order's commission was paid in
--- Orders from before: the history says when.
-update public.wholesale_orders o set
-  paid_at    = coalesce(paid_at,    (select max((h->>'at')::timestamptz) from jsonb_array_elements(o.history) h where h->>'status' = 'paid')),
-  shipped_at = coalesce(shipped_at, (select max((h->>'at')::timestamptz) from jsonb_array_elements(o.history) h where h->>'status' = 'shipped')),
-  done_at    = coalesce(done_at,    (select max((h->>'at')::timestamptz) from jsonb_array_elements(o.history) h where h->>'status' = 'done'))
-where status in ('paid', 'shipped', 'done') and paid_at is null;
 create index if not exists idx_wholesale_orders_open    on public.wholesale_orders(status, created_at desc) where status not in ('done', 'cancelled', 'replaced');
 create index if not exists idx_wholesale_orders_partner on public.wholesale_orders(partner, created_at desc) where partner is not null;
 

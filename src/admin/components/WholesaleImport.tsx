@@ -261,7 +261,7 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
                             )}
                             <div className="mt-5 border-b border-gray-200">
                                 {toggle('wi-visible', '导入后顾客马上能看到', '关掉就先藏着，之后再一起显示', visible, setVisible)}
-                                {known.size > 0 && toggle('wi-renew', '已经有的也更新', '名称、价格和包装按表里的改；编号、分类、有没有货不变', renew, setRenew)}
+                                {known.size > 0 && toggle('wi-renew', '已经有的也更新', '名称、价格、包装和分类按表里的改；编号、有没有货、你自己改过的分类不变', renew, setRenew)}
                                 {known.size > 0 && renew && toggle('wi-pictures', '图片也重新上传', '供应商换了图片才需要', repicture, setRepicture)}
                             </div>
                             {todo.length === 0 && <p className="mt-4 text-[15px] font-semibold">这些商品都已经在目录里了。</p>}

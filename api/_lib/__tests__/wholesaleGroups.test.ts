@@ -1,4 +1,4 @@
-import { ALL_CATEGORIES, GROUP_IDS, OTHER, categoryById, classify, groupById, groupOf } from '../domain/wholesaleGroups';
+import { ALL_CATEGORIES, GROUP_IDS, OTHER, categoryById, classify, file, filedAs, groupById, groupOf } from '../domain/wholesaleGroups';
 import { branded, forbidden } from '../domain/wholesaleChecks';
 
 describe('categories and groups', () => {
@@ -14,12 +14,23 @@ describe('categories and groups', () => {
         ['Lápiz con borrador', 'plumas-y-colores'], ['Cable USB tipo C de 1 m', 'cables-y-cargadores'], ['Audífonos inalámbricos', 'audifonos-y-bocinas'], ['Peluche de oso 30 cm', 'peluches'], ['Rompecabezas de 100 piezas', 'didacticos'],
         ['Coleta de liga para el cabello', 'para-el-cabello'], ['Aretes de perla', 'aretes'], ['Esmalte de uñas', 'unas'], ['Termo de acero de 1 L', 'vasos-y-termos'], ['Correa para perro', 'correas-y-collares'], ['Pelota para gato', 'juguetes-para-mascotas'],
         ['Juego de desarmadores', 'herramientas'], ['Calcetines de algodón', 'calcetines'], ['Encendedor recargable', 'encendedores'], ['Galletas de avena', 'dulces-y-botanas'], ['Toalla de microfibra', 'toallas'],
+        ['Mancuernas de 2 kg', 'ejercicio'], ['Mamila con popote 240 ml', 'bebes'], ['Piso de vinilo autoadhesivo', 'pisos-y-paneles'], ['Piercing de acero inoxidable', 'aretes'], ['Botella para viaje 50 ml', 'viaje'], ['Peluche Mamá osa', 'peluches'],
     ])('%s → %s', (name, group) => { expect(classify(name)).toBe(group); });
     it.each([['礼品袋', 'bolsas-de-regalo'], ['生日气球', 'globos'], ['毛绒玩具', 'peluches'], ['蓝牙耳机', 'audifonos-y-bocinas'], ['狗玩具球', 'juguetes-para-mascotas'], ['手机支架', 'soportes-y-fundas']])('%s → %s', (name, group) => { expect(classify(['', name])).toBe(group); });
     it('what the supplier filed it under counts only when the names say nothing', () => {
         expect(classify('Sw071')).toBeNull();
         expect(classify('Sw071', '发饰 › 抓夹')).toBe('para-el-cabello');
         expect(classify('Peluche de oso', '发饰')).toBe('peluches');
+    });
+    it('a list that says the group itself is believed, unless there is no such group', () => {
+        const filed = file('globos', '气球 › 数字');
+        expect([filed, filedAs(filed), filedAs('气球 › 数字')]).toEqual(['=globos 气球 › 数字', '气球 › 数字', '气球 › 数字']);
+        expect(classify('Peluche de oso', filed)).toBe('globos');
+        expect(classify('Sw071', file('pisos-y-paneles', ''))).toBe('pisos-y-paneles');
+        expect(file('no-existe', '发饰 › 抓夹')).toBe('发饰 › 抓夹');
+        expect(classify('Sw071', '=no-existe 发饰 › 抓夹')).toBe('para-el-cabello');
+        expect(groupOf({ grp: 'velas-de-pastel', title_es: 'Peluche', filed }).id).toBe('velas-de-pastel');
+        expect(groupOf({ title_es: 'Peluche', filed }).id).toBe('globos');
     });
     it('by hand, by name, by the old category, or among the rest', () => {
         expect(groupOf({ grp: 'velas-de-pastel', title_es: 'Peluche' }).id).toBe('velas-de-pastel');

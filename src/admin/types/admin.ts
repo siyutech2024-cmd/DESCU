@@ -217,6 +217,8 @@ export interface WholesaleInput {
     supplier?: string;
     supplier_sku?: string;
     doubt?: string;
+    /** Where the supplier's file has it; "=group …" when the file names the group itself. */
+    filed?: string;
 }
 /** A product of a supplier's file. What is not said stays as it is, or empty for a new one. */
 export type ImportProduct = Partial<WholesaleInput> & Pick<WholesaleInput, 'title_es' | 'tiers'> & {

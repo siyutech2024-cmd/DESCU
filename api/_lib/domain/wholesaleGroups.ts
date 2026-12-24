@@ -34,15 +34,15 @@ export const CATEGORIES: readonly Category[] = [
         group('papel-y-monos', 'Papel, moños y listones', 'Paper, bows and ribbon', '包装纸和丝带', /papel (de |para )?(regalo|envolver|envoltura|china)|\bmonos? (de |para )?regalo|\bliston|礼物纸|礼品纸|包装纸|花结|丝带|缎带|拉菲草|雪梨纸|包花纸|鲜花包装/),
     ]),
     category('fiesta', 'Fiesta', 'Party', '派对', ['fiestas', 'papeleria', 'regalos', 'mercado'], [
-        group('globos', 'Globos', 'Balloons', '气球', /\bglobos?\b|气球|铝膜|拱门|balloon/),
+        group('globos', 'Globos', 'Balloons', '气球', /\bglobos?\b|气球(?!礼炮|灯|台灯|泵)|铝膜(?!.*(纸|袋|桌布|包|水晶泥|彩纸))|拱门(?!造型)|balloon/),
         group('velas-de-pastel', 'Velas y adornos de pastel', 'Cake candles and toppers', '蛋糕蜡烛和插件', /\bvelas?\b.*(cumple|pastel|numero|birthday)|topper|adorno.*pastel|\bcake\b|蛋糕插|插牌|生日蜡烛|数字蜡烛|蛋糕装饰|蛋糕插件|蛋糕架|冷烟花/),
         group('platos-y-vasos-de-fiesta', 'Platos y vasos de papel', 'Paper plates and cups', '纸盘纸杯', /desechable|servilleta|(plato|vaso)s? (de )?(papel|carton|fiesta)|popote|纸盘|纸杯|纸巾|吸管|一次性|桌裙/),
         group('decoracion-de-fiesta', 'Adornos de fiesta', 'Party decorations', '派对装饰', /guirnalda|banderin|cortina (metalica|de lluvia|decorativa)|confeti|pinata|\bfiesta|party|happy birthday|feliz cumple|雨丝帘|拉旗|拉花|派对|生日帽|生日(?!礼)|礼炮|彩带|背景布|横幅|荧光棒|发光头/),
     ]),
     category('papeleria', 'Papelería', 'Stationery', '文具', ['papeleria', 'abarrotes', 'mercado'], [
         group('cuadernos', 'Cuadernos y libretas', 'Notebooks', '本子', /cuaderno|libreta|\bagenda|notas adhesivas|block de|notebook|笔记本(?!电脑)|本子|记事本|便签|便利贴|日记本|手账|练习本|账本/),
-        group('manualidades', 'Manualidades', 'Crafts', '手工材料', /foami|goma eva|pintura (de |con |por )?(diamante|numero)|manualidad|calcomania|pegatina|sticker|estampa|\bwashi|海绵纸|钻石画|数字油画|贴纸|贴画|手工|\bdiy\b|泡沫球|毛根|串珠|水钻|粘土|橡皮泥|亮片|画布|画框布|画架|lienzo|libros? (de |para )?colorear|彩画本|涂色|填色/),
-        group('plumas-y-colores', 'Plumas y colores', 'Pens and colours', '笔和画材', /\bplumas?\b|boligrafo|^(?!.*estuche).*\blapi(z|ces)\b|marcador|\bplumon|crayon|crayola|acuarela|pincel|resaltador|colores? (de |para )|圆珠笔|中性笔|铅笔|彩笔|马克笔|蜡笔|水彩|荧光笔|画笔|水笔|签字笔|白板笔|颜料|笔芯|钢笔/),
+        group('manualidades', 'Manualidades', 'Crafts', '手工材料', /foami|goma eva|pintura (de |con |por )?(diamante|numero)|manualidad|calcomania|pegatina|sticker|\bestampas?\b|\bwashi|limpiapipas|limpia pipas|扭扭棒|毛条(?!流沙)|\bcuentas (de|con)|单孔珠|木珠|\bbotones\b|纽扣|\bpompon(es)?\b|海绵纸|钻石画|数字油画|贴纸|贴画|手工|\bdiy\b|泡沫球|毛根|串珠|水钻|粘土|橡皮泥|亮片|画布|画框布|画架|lienzo|libros? (de |para )?colorear|彩画本|涂色|填色/),
+        group('plumas-y-colores', 'Plumas y colores', 'Pens and colours', '笔和画材', /\bplumas?\b(?!.*(decorativ|atrapasue))|boligrafo|^(?!.*estuche).*\blapi(z|ces)\b|marcador|\bplumon|crayon|crayola|acuarela|pincel|resaltador|colores? (de |para )|圆珠笔|中性笔|铅笔|彩笔|马克笔|蜡笔|水彩|荧光笔|画笔|水笔|签字笔|白板笔|颜料|笔芯|钢笔/),
         group('utiles', 'Útiles escolares y oficina', 'School and office', '学习办公', /estuche.*(lapi|escolar)|lapicera|\btijera|pegamento|\bregla|sacapunta|borrador|engrapa|\bclip|folder|carpeta|calculadora|perforadora|cinta adhesiva|corrector liquido|笔袋|笔盒|笔筒|剪刀|胶水|胶棒|尺子|直尺|卷笔刀|转笔刀|橡皮擦|订书|文件|计算器|文具|胶带|修正带|白板|书签|书套|印章|打孔/),
     ]),
     category('juguetes', 'Juguetes', 'Toys', '玩具', ['jugueteria', 'regalos', 'papeleria', 'mercado'], [
@@ -52,11 +52,12 @@ export const CATEGORIES: readonly Category[] = [
         group('figuras', 'Figuras y sorpresas', 'Figures and surprises', '手办盲盒', /\bfiguras?\b|coleccionable|caja sorpresa|blind box|手办|盲盒|模型(?!车)|圣斗士|奥特曼|扭蛋|机器人|变形/),
         group('munecas', 'Muñecas y casitas', 'Dolls and playsets', '娃娃过家家', /\bmunec|casita|cocinita|juego de (te|cocina|doctor|belleza)|bebe reborn|过家家|芭比|娃娃|医具|仿真厨房|化妆玩具|公主玩具|推车玩具|收银/),
         group('aire-libre', 'Pelotas, burbujas y aire libre', 'Balls, bubbles and outdoor', '球类和户外', /\bpelota|\bbalon|burbujas|pistola de agua|alberca|inflable|papalote|cuerda (de |para )saltar|patines|patineta|足球|篮球|排球|皮球|泡泡(水|机|枪|棒|玩|相机)|吹泡|水枪|泳池|泳圈|充气(玩|泳|池|船|床|球|锤|棒)|风筝|跳绳|飞盘|沙滩|滑板|轮滑|羽毛球|乒乓|弓箭|陀螺|溜溜球|游泳/),
+        group('bebes', 'Para bebés', 'For babies', '婴儿用品', /biberon|\bmamila|\bchupon|\bsonaja|mordedera|\bpanal(es)?\b|carriola|\bbabero|para bebes?\b|奶瓶|奶嘴|摇铃|牙胶|婴儿(?!粉|蓝|色)|喂奶|吸奶|围兜|口水巾|尿不湿/),
         group('carritos', 'Carritos y vehículos', 'Toy vehicles', '玩具车', /carrit|\bcarros? (de |a )?(juguete|control|friccion)|camion|helicoptero|\bavion|\btren\b|\bdron|excavadora|玩具车|遥控(车|飞|坦|船|工程|拖车|越野|玩具|赛车)|惯性|回力|合金车|工程车|车模|小火车|坦克|挖掘机|消防车|警车|赛车|跑车|越野车|飞机|直升机/),
     ], undefined, /juguete|\btoys?\b|玩具|儿童玩|女孩玩|男孩玩/),
     category('accesorios', 'Accesorios y bisutería', 'Accessories and jewellery', '饰品配件', ['belleza', 'ropa', 'regalos', 'mercado'], [
         group('para-el-cabello', 'Para el cabello', 'Hair accessories', '发饰', /coletero|cintillo|horquilla|hornilla|peineta|banda (para |de )?(el )?(cabello|pelo)|\bpinzas? (para |de )?(el )?(cabello|pelo|dama)|broche|\bligas?\b|\bdiadema|\bdonas?\b|scrunch|pasador|turbante|para (el )?(cabello|pelo)\b(?!.*(shampoo|tinte|plancha|cepillo))|extension(es)? de (cabello|pelo)|peluca|抓夹|爪夹|鱼夹|发夹|头扣|发扣|插梳|米粉梳|大肠圈|头带|万能巾|发圈|皮筋|头绳|发绳|发箍|头箍|边夹|bb ?夹|对夹|对扁夹|一字夹|鸭嘴夹|头饰|发饰|发带|丸子头|盘发|发簪|发插|头花|香蕉夹|刘海|假发|接发|脏辫|发网|发冠|皇冠/),
-        group('aretes', 'Aretes', 'Earrings', '耳环', /\baretes?\b|arracada|pendientes?|broquel|earring|耳环|耳钉|耳坠|耳饰|耳夹|耳扣|耳线|耳骨/),
+        group('aretes', 'Aretes y piercings', 'Earrings and piercings', '耳环和穿刺', /\bpiercing|\bear cuff|鼻钉|舌钉|唇钉|脐钉|\baretes?\b|arracada|(?:^|[^n] |[^e]n )pendientes?|broquel|earring|耳环|耳钉|耳坠|耳饰|耳夹|耳扣|耳线|耳骨/),
         group('relojes', 'Relojes', 'Watches', '手表', /reloj(?!.*(pared|despertador|mesa))|smart ?watch|手表|腕表|电子表|石英表|时装表|表带/),
         group('collares-y-pulseras', 'Collares, pulseras y anillos', 'Necklaces, bracelets and rings', '项链手链戒指', /\bcollar|pulsera|brazalete|\banillo|\bdijes?\b|gargantilla|tobillera|rosario|joyeria|bisuteria|cadena|项链|手链|手镯|戒指|吊坠|脚链|手串|手绳|锁骨链|套链|手环|手臂环|臂镯|首饰(?!盒|架|收纳)|饰品|胸针|身体链/),
         group('lentes', 'Lentes', 'Glasses', '眼镜', /\blentes?\b|\bgafas|anteojos|眼镜|墨镜|太阳镜|老花|镜框|平光镜/),
@@ -65,15 +66,16 @@ export const CATEGORIES: readonly Category[] = [
     ]),
     category('belleza', 'Belleza y cuidado', 'Beauty and care', '美妆护理', ['belleza', 'mercado', 'abarrotes'], [
         group('unas', 'Uñas', 'Nails', '美甲', /\bunas?\b|esmalte|gelish|manicur|pedicur|甲油|美甲|穿戴甲|指甲|甲片|光疗|修甲|甲贴|nail|脚刨|磨脚|刮脚|去死皮|cuticula/),
-        group('perfumes', 'Perfumes', 'Perfumes', '香水', /perfume|fragancia|\bcolonia|eau de|body (mist|splash|spray)|香水|香体|香氛喷雾|身体喷雾|香膏|分装瓶/),
+        group('perfumes', 'Perfumes', 'Perfumes', '香水', /perfume|fragancia|\bcolonia|eau de|body (mist|splash|spray)|香水|香体|香氛喷雾|身体喷雾|香膏/),
         group('brochas-y-espejos', 'Brochas, espejos y cosmetiqueras', 'Brushes, mirrors and cases', '化妆工具和收纳', /\bbrochas? (de |para )?(maquill|belleza)|herramienta de belleza|esponja (de |para )maquill|\bespejos?\b(?!.*(pared|bano|auto|carro))|cosmetiquera|neceser|cepillo (de |para )?(el )?(cabello|pelo)|\bpeines?\b|enchinador|rizador de pestan|化妆刷|粉扑|美妆蛋|化妆镜|小镜子|镜子|化妆包|化妆箱|化妆袋|化妆盒|化妆棉|睫毛夹|梳子|气垫梳|卷发筒|修眉|眉刀|眉夹|美容工具|化妆工具|洗脸巾|按摩梳/),
         group('maquillaje', 'Maquillaje', 'Make-up', '彩妆', /maquill|labial|\blip|\bgloss|\brubor|sombras?|delineador|rimel|pestana|\bcorrector|polvo (compacto|suelto|traslucido)|\bbase (liquida|de)|iluminador|\bcejas?|contorno|口红|唇釉|唇|眼影|腮红|眼线|睫毛|粉饼|粉底|气垫|遮瑕|高光|修容|眉|定妆|散粉|彩妆|闪粉|卸妆|脸贴|纹身/),
         group('cabello', 'Cabello y barbería', 'Hair and barber', '美发理发', /\btintes?\b|shampoo|acondicionador|plancha (de |para )?(el )?(cabello|pelo)|\bsecadora|\brizador|keratina|capilar|\bcera\b.*(cabello|pelo)|rastrillo|rasurad|\bbarba|barber|cortadora de pelo|afeitad|染发|洗发|护发|发膜|发蜡|直发|卷发|吹风机|剃须|理发|剃刀|啫喱|生发|美发/),
         group('cuidado-de-la-piel', 'Cuidado de la piel', 'Skin care', '护肤', /mascarilla|\bcremas?\b|\bserum|\bjabon|exfoliant|protector solar|bloqueador|toallitas|gel de bano|aceite corporal|desodorante|parche|面膜|脚膜|手膜|面霜|精华|护肤|洗面奶|洁面|磨砂|身体乳|护手霜|防晒|湿巾|皂(?!盒|液|架)|沐浴露|浴盐|眼膜|唇膜|鼻贴|药膏|膏药|乳液|爽肤|祛痘|美白|脱毛|牙膏|漱口|足贴|止汗/),
+        group('ejercicio', 'Ejercicio y deporte', 'Exercise and sport', '运动健身', /mancuerna|\bpesas?\b|\byoga|\bliga.*ejercicio|banda.*(resistencia|ejercicio)|\bejercici|gimnasi|hula hula|abdominal(es)?|dominadas|哑铃|拉力器|拉力绳|握力|健腹|瑜伽|健身(?!包)|呼啦圈|沙袋|俯卧撑|仰卧/),
         group('cuidado-personal', 'Cuidado personal', 'Personal care', '个人护理', /cepillo de dientes|hilo dental|masaj|faja|rodillera|\bferula|cubreboca|pastillero|bolas? de algodon|hisopo|\bbaston|拐杖|牙刷|牙线|按摩|护膝|护腰|护腕|口罩|药盒|棉签|棉柔|耳塞|眼罩|体温/),
     ]),
     category('hogar', 'Hogar y cocina', 'Home and kitchen', '家居厨房', ['hogar', 'abarrotes', 'mercado'], [
-        group('vasos-y-termos', 'Vasos y termos', 'Cups and flasks', '杯壶', /\btermos?\b|\bvasos?\b|\btazas?\b|\bbotellas?\b|\bcilindro|\bcopas?\b|\btarros?\b|\bjarras?\b|\bmug\b|tumbler|杯|水壶|保温|水瓶|冷水壶|茶壶|酒壶/),
+        group('vasos-y-termos', 'Vasos y termos', 'Cups and flasks', '杯壶', /\btermos?\b|\bvasos?\b|\btazas?\b|\bbotellas?\b|\bcilindro|\bcopas?\b|\btarros?\b|\bjarras?\b|\bmug\b|tumbler|(?:^|[^罩])杯(?!罩)|水壶|保温|水瓶|冷水壶|茶壶|酒壶/),
         group('bano', 'Baño', 'Bathroom', '浴室用品', /\bbano\b|regadera|jabonera|toallero|\binodoro|\bwc\b|sanitario|浴室|卫浴|马桶|花洒|浴帘|搓澡|牙刷架|皂盒|皂液|淋浴|防滑垫|水龙头|厕|地漏|洗漱/),
         group('limpieza', 'Limpieza', 'Cleaning', '清洁用品', /limpi|escoba|trapeador|\bjalador|\besponja|\bfibra\b|recogedor|plumero|\bcubeta|quita ?pelusa|lavadora|lavander|清洁|拖把|扫把|抹布|海绵(?!纸)|刷子|钢丝球|除尘|扫帚|水桶|洗衣|垃圾桶|垃圾袋|粘毛|百洁|鸡毛掸|除味|basura/),
         group('organizadores', 'Organizadores y repisas', 'Storage and shelves', '收纳置物', /organizador|\brepisa|estante|\bcanasta|caja (de |para )?(almacen|guardar)|perchero|\bgancho|zapatera|contenedor|\bcesto|收纳|置物架|挂钩|衣架|篮|储物|架子|鞋架|挂架|整理箱|抽屉|层架|晾衣/),
@@ -96,7 +98,7 @@ export const CATEGORIES: readonly Category[] = [
     category('bolsas', 'Bolsas y mochilas', 'Bags and backpacks', '箱包', ['ropa', 'regalos', 'mercado'], [
         group('mochilas', 'Mochilas', 'Backpacks', '双肩包', /mochila|双肩包|书包|背包|backpack/),
         group('carteras', 'Carteras y monederos', 'Wallets and purses', '钱包', /\bcarteras?\b|monedero|billetera|tarjetero|钱包|零钱包|卡包|卡套|钱夹/),
-        group('viaje', 'Maletas y viaje', 'Luggage and travel', '行李旅行', /\bmaleta|equipaje|de viaje|行李|旅行|拉杆箱|登机|健身包/),
+        group('viaje', 'Maletas y viaje', 'Luggage and travel', '行李旅行', /\bmaleta|equipaje|de viaje|botellas? (de|para) viaje|分装瓶|行李|旅行|拉杆箱|登机|健身包/),
         group('bolsas-de-mano', 'Bolsas de mano', 'Handbags', '手提包', /bolsas? (de |para )?(mano|mujer|dama|hombro|playa|tela|moda)|bolsa (cruzada|casual|tote|bandolera)|\bbolsos?\b|cangurera|手提包|单肩包|斜挎包|女包|托特|胸包|腰包|手拿包|挎包|包包|手机包|帆布袋|水桶包|购物袋/),
     ]),
     category('ropa', 'Ropa y calzado', 'Clothes and shoes', '服装鞋帽', ['ropa', 'mercado'], [
@@ -122,8 +124,9 @@ export const CATEGORIES: readonly Category[] = [
     ], PET, PET),
     category('ferreteria', 'Ferretería, auto y jardín', 'Hardware, car and garden', '五金汽配园艺', ['ferreteria', 'mercado'], [
         group('auto', 'Para el auto y la moto', 'Car and motorbike', '汽车摩托用品', /\bauto(movil|s)?\b|para (el )?(carro|coche)|\bparasol|\bvolante|\bmotos?\b|motociclet|车载|汽车|车用|方向盘|摩托|遮阳挡|洗车|雨刮|parabrisa|头盔|bicicleta|自行车|单车/),
+        group('pisos-y-paneles', 'Pisos y paneles', 'Floors and wall panels', '地板墙板', /\bpisos? (de |en |spc|pvc|vinil|laminad|autoadh)|lambrin|\bpanel(es)? (de |para )?(pared|pvc|wpc|uv)|\bzocalo|地板(?!刷|清|蜡|擦)|墙板|格栅|踢脚线|石塑|碳晶板|文化石|铝塑板/),
         group('pinturas', 'Pinturas y adhesivos', 'Paints and adhesives', '油漆胶类', /(spray|aerosol) de pintura|pinturas? (en |de )?(spray|aerosol|vinil|aceite|pared)|\baerosol|\brodillo (de|para) pint|\bsilicon\b|\bresistol|kola loka|喷漆|油漆|油漆滚筒|玻璃胶|热熔胶|胶枪|强力胶|502|密封胶|防水胶|双面胶|泡棉胶|super glue/),
-        group('senalamientos', 'Señalamientos', 'Signs', '指示牌', /senalamiento|\bletrero|指示牌|标识牌|标牌|警示|门牌/),
+        group('senalamientos', 'Señalamientos', 'Signs', '指示牌', /senalamiento|\bletrero|指示牌|标识牌|标牌|警示牌?|门牌|prohibido|no fumar/),
         group('jardin-y-pesca', 'Jardín y pesca', 'Garden and fishing', '园艺渔具', /jardin|manguera|maceta|\briego|\bpesca|anzuelo|\bplantas?\b(?! artificial)|花园|浇水|喷壶|花盆|渔|鱼竿|鱼钩|鱼线|园艺|水管/),
         group('herramientas', 'Herramientas y cerrajería', 'Tools and locks', '工具锁具', /herramienta|desarmador|destornillador|martillo|\bllaves? (inglesa|allen|ajustable|de tuerca)|\bpinzas?\b|taladro|cinta metrica|flexometro|candado|cerradura|\brueda|\btornillo|\bclavos?\b|\bcutter|\bnavaja|\bbroca|\bsierra|\bescalera|\bcuerda\b|\bsoga|bisagra|mensula|三角铁|escuadra|fusible|保险丝|螺丝|钳|锤|扳手|电钻|钻头|卷尺|工具|锁|轮|刀片|美工刀|折叠刀|锯|梯|五金|铰链|合页|绳索|扎带|焊|水平尺/),
     ]),
@@ -136,7 +139,7 @@ export const CATEGORIES: readonly Category[] = [
 
 /** In which order the rules are tried: groups whose words decide at once, then the categories with the least ambiguous ones. */
 const ORDER = [
-    'mascotas', 'senalamientos', 'encendedores', 'fiesta', 'accesorios', 'regalos', 'belleza', 'pinturas', 'jardin-y-pesca', 'papeleria', 'juguetes', 'auto',
+    'mascotas', 'senalamientos', 'encendedores', 'pisos-y-paneles', 'bebes', 'fiesta', 'accesorios', 'regalos', 'belleza', 'pinturas', 'jardin-y-pesca', 'papeleria', 'juguetes', 'auto',
     'bolsas', 'ropa', 'blancos', 'electronica', 'hogar', 'ferreteria', 'alimentos',
 ];
 const categoryIn = new Map(CATEGORIES.flatMap(c => c.groups.map(g => [g.id, c.id] as const)));
@@ -157,9 +160,17 @@ const read = (text: string, all: string): string | null => (text.trim() ? rules.
 
 /** "Bolsa de regalo chica · Globos · 18 × 23 cm": the first part says what it is, the second only what is on it. */
 const itself = (name: string) => (name.includes(' · ') ? name.split(' · ')[0] : name);
-/** The group the names give away; then what the supplier filed it under. Null when neither says. */
+/** A supplier's list may say itself where a product belongs: "=globos 气球 › 数字". */
+const OWN = /^=([a-z-]+)(?: |$)/;
+/** What the supplier filed it under, without that. */
+export const filedAs = (filed: string): string => filed.replace(OWN, '');
+export const file = (group: string, filed: string): string => (byId.has(group) ? `=${group} ${filed}`.trim() : filed);
+/** The group its list names; the group the names give away; then what the supplier filed it under. Null when nothing says. */
 export const classify = (names: string | string[], filed = ''): string | null => {
-    const said = fold([names].flat().map(itself).join(' ')), shelf = fold(filed).replace(/nueva carpeta/g, ''), all = `${said} ${shelf}`;
+    const own = OWN.exec(filed)?.[1];
+    if (own && byId.has(own)) return own;
+    // "color café" is no drink and "color chocolate" no sweet.
+    const said = fold([names].flat().map(itself).join(' ')).replace(/\bcolor(es)? \w+/g, ' '), shelf = fold(filedAs(filed)).replace(/nueva carpeta/g, ''), all = `${said} ${shelf}`;
     return read(said, all) ?? read(shelf, all);
 };
 

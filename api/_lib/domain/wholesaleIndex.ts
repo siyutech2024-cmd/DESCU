@@ -37,7 +37,7 @@ export const indexOf = (p: Named): Indexed => {
 };
 
 /** Words that say nothing about the goods. "uñas" is not one of them, "unas" is: see `wordsOf`. */
-const EMPTY = new Set('a al an and con de del el en for in la las los mi of para por que sin the to un una unas unos with y'.split(' '));
+const EMPTY = new Set('a al an and con de del el en for in la las los mi of para por pulgada pulgadas que sin the to un una unas unos with y'.split(' '));
 
 /** The same thing under another name: suppliers write in the Spanish of many countries. Folded, singular. */
 const ALIKE: readonly string[][] = [
@@ -82,14 +82,18 @@ export interface Sought {
     plain?: string[];
     /** How the names begin that are certainly meant, the best first: the word itself, then longer ones. */
     start: string[][];
+    /** The groups that are called what was typed: "bolsa de regalo" is bolsas-de-regalo, not every bag. */
+    home?: string[];
 }
 
-/** Groups by the words of their names and of their category's, in every language. */
-const named: { id: string; words: string[]; zh: string }[] = ALL_CATEGORIES.flatMap(c => c.groups.map(g => ({
-    id: g.id, zh: `${g.name.zh} ${c.name.zh}`,
-    words: [...new Set(latin(fold([g.name.es, g.name.en, c.name.es, c.name.en].join(' '))).filter(w => !EMPTY.has(w) && !/^(otros|other|mas|more|productos?|products?)$/.test(w)))],
-})));
-const groupsNamed = (spellings: string[]): string[] => named.filter(g => spellings.some(s => (isHan(s) ? g.zh.includes(s) : s.length > 2 && g.words.some(w => w.startsWith(s))))).map(g => g.id);
+interface Called { id: string; words: string[]; zh: string }
+const called = (id: string, ...names: { es: string; en: string; zh: string }[]): Called => ({
+    id, zh: names.map(n => n.zh).join(' '),
+    words: [...new Set(latin(fold(names.flatMap(n => [n.es, n.en]).join(' '))).filter(w => !EMPTY.has(w) && !/^(otros|other|mas|more|productos?|products?)$/.test(w)))],
+});
+/** Groups by the words of their names and of their category's, in every language; and by those of their own name only. */
+const NAMED = ALL_CATEGORIES.flatMap(c => c.groups.map(g => called(g.id, g.name, c.name))), OWN = ALL_CATEGORIES.flatMap(c => c.groups.map(g => called(g.id, g.name)));
+const groupsNamed = (spellings: string[], all: Called[] = NAMED): string[] => all.filter(g => spellings.some(s => (isHan(s) ? g.zh.includes(s) : s.length > 2 && g.words.some(w => w.startsWith(s))))).map(g => g.id);
 
 const word = (w: string): Word => {
     if (isHan(w)) return { like: [w.length === 1 ? `% ${w}%` : `% ${w} %`] };
@@ -113,15 +117,17 @@ export const soughtBy = (q: string | undefined): Sought | null => {
     if (codes.length > 0) return { codes, words: [], start: [] };
     const said = wordsOf(q ?? '');
     if (said.length === 0) return null;
-    // A long run of Chinese is all its pairs.
-    const cut = said.flatMap(w => (isHan(w) && w.length > 2 ? pairs(w).slice(0, -1) : [w]));
+    // A long run of Chinese, two signs at a time: 生日蜡烛 is 生日 and 蜡烛, also where 数字 stands between them.
+    const cut = [...new Set(said.flatMap(w => (isHan(w) && w.length > 2 ? [...Array.from({ length: Math.floor(w.length / 2) }, (_, i) => w.slice(2 * i, 2 * i + 2)), w.slice(-2)] : [w])))];
     const words = cut.map((w): Word => {
         const one = word(w), grp = groupsNamed(isHan(w) ? [w] : singular(w));
         return grp.length > 0 ? { ...one, grp } : one;
     });
     const long = cut.filter(w => !isHan(w) && w.length > 2), first = said[0];
+    // The groups every word that names one agrees on; else those of the first, which in Spanish is the thing itself.
+    const homes = cut.map(w => groupsNamed(isHan(w) ? [w] : singular(w), OWN)).filter(g => g.length > 0), agreed = (homes[0] ?? []).filter(id => homes.every(h => h.includes(id))), home = agreed.length > 0 ? agreed : homes[0] ?? [];
     return {
-        words,
+        words, ...(home.length > 0 ? { home } : {}),
         ...(long.length > 0 ? { wide: cut.map((w, i) => (isHan(w) || w.length < 3 ? words[i] : { ...words[i], like: singular(w).map(s => `%${s}%`) })) } : {}),
         ...(words.length > 1 ? { pieces: words } : {}),
         ...(long.some(w => w.length > 3 && !/\d/.test(w)) ? { plain: long.filter(w => w.length > 3 && !/\d/.test(w)) } : {}),

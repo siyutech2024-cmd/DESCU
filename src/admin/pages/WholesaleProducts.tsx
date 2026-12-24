@@ -238,7 +238,7 @@ const Editor: React.FC<{ product: WholesaleProduct | null; onClose: () => void; 
 
                     <section>
                         <h2 className="mb-2.5 text-base font-bold">分类</h2>
-                        <GroupField value={form.grp} read={classify([form.title_es, form.title_zh])} onPick={grp => set({ grp })} />
+                        <GroupField value={form.grp} read={classify([form.title_es, form.title_zh], product?.filed)} onPick={grp => set({ grp })} />
                         <Field className="mt-5" label="从哪个仓库发" htmlFor="w-depot" hint="填仓库编号。不同仓库的商品分开发包裹，顾客看得到编号。"><input id="w-depot" value={form.depot} maxLength={12} autoComplete="off" onChange={e => set({ depot: e.target.value })} placeholder="11" className={inputClass} /></Field>
                         <div className="mt-5 grid grid-cols-2 gap-2.5">
                             <Field label="供应商" htmlFor="w-supplier" hint="顾客看不到"><input id="w-supplier" value={form.supplier} maxLength={120} autoComplete="off" onChange={e => set({ supplier: e.target.value })} className={inputClass} /></Field>

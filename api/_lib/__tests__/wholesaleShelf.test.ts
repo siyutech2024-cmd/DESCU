@@ -11,7 +11,7 @@ import { CARDS, FOCUS, NO_DEPOT, TURNS, byDesign, commonOf, isSlug, optionsOf, t
 import { GROUP_IDS } from '../domain/wholesaleGroups';
 import { SHOP_TYPES } from '../domain/shops';
 import { arranged } from '../domain/wholesaleStock';
-import { detailOf, directory, everything, forgetRead, goodsBy, lookAt, newestOf, partsOf, propose, readNew, stockOf } from '../services/wholesaleCatalogue';
+import { detailOf, directory, everything, forgetRead, goodsBy, knownRefs, lookAt, newestOf, partsOf, propose, readNew, stockOf } from '../services/wholesaleCatalogue';
 
 jest.setTimeout(60_000);
 afterAll(closeWholesale);
@@ -54,13 +54,19 @@ describe('the shelf', () => {
         expect(await codes({ q: 'cable usb c' })).toEqual([['M-0002']]);
         expect(await codes({ q: 'día' })).toEqual([['M-0004']]);
     });
-    it('names that begin with the word go first, then longer words, then what only its group says', async () => {
+    it('what is meant goes first: the group that is called so, names that begin with the word, then what only its group says', async () => {
         seed(() => [make('Termómetro para niños'), make('Vaso con tapa', 9, { title_zh: '保温杯' }), make('Tapa para termo'), make('Termo de acero 600 ml')]);
-        expect(await codes({ q: 'termo' })).toEqual([['M-0004'], ['M-0001'], ['M-0003'], ['M-0002']]);
+        expect(await codes({ q: 'termo' })).toEqual([['M-0004'], ['M-0003'], ['M-0001'], ['M-0002']]);
+        seed(() => [make('Mochila transportadora para mascotas', 9, { filed: '宠物包' }), make('Bolsa no tejida'), make('Mochila escolar'), make('Bolsa de regalo grande')]);
+        expect(await codes({ q: 'mochila' })).toEqual([['M-0003'], ['M-0001']]);
+        expect((await codes({ q: 'bolsa de regalo' }))[0]).toEqual(['M-0004']);
+        expect(soughtBy('bolsa de regalo')!.home).toEqual(['bolsas-de-regalo']);
+        expect(soughtBy('unicornio')!.home).toBeUndefined();
     });
     it('without a match for everything it shows what has most of the words, and says so', async () => {
         expect(await lookAt({ q: 'cable usb morado' })).toMatchObject({ near: true, products: 2 });
         expect(await lookAt({ q: '生日礼品袋' })).toMatchObject({ near: true, products: 6 });
+        expect(soughtBy('生日礼品袋')!.words.map(w => w.like[0])).toEqual(['% 生日 %', '% 礼品 %', '% 品袋 %']);
     });
     it('one card per design, its sizes from the cheapest up; what is sold out goes last', async () => {
         expect(await codes({ slug: 'bolsas-de-regalo' })).toEqual([['M-0002', 'M-0003', 'M-0001'], ['M-0004'], ['M-0005'], ['M-0006']]);
@@ -202,6 +208,18 @@ describe('the stock of the back office', () => {
         expect(await found({ show: 'doubt' })).toEqual(['M-0002']);
         // Signs with a meaning of their own in a database are only signs.
         expect(await found({ q: "%_'\\" })).toEqual([]);
+    });
+    it('knows the warehouse and the reference of the first products from their note, and writes nothing into them', async () => {
+        await lookAt();
+        await sql(`insert into wholesale_products (code, title_es, note_zh, tiers) values ('M-0900', 'Lámpara de mesa', 'WH-09 | DS-MX-00077 | 友购 | 进价 60', '[{"min": 6, "price": 80}]')`);
+        forgetRead();
+        // Its own page is the first that a new server is asked for.
+        expect((await detailOf('m-0900'))?.product).toMatchObject({ code: 'M-0900', depot: '9', group: 'luces' });
+        expect(await goodsBy(['M-0900'])).toHaveLength(1);
+        expect((await lookAt({ depot: '9' })).designs).toBe(1);
+        expect((await knownRefs(['DS-MX-00077'])).map(k => k.code)).toEqual(['M-0900']);
+        expect((await stockOf({ depot: '9' })).products[0]).toMatchObject({ depot: '9', ref: 'DS-MX-00077' });
+        expect(await sql(`select depot, ref, title_es from wholesale_products where code = 'M-0900'`)).toEqual([{ depot: null, ref: null, title_es: 'Lámpara de mesa' }]);
     });
     it('reads what somebody wrote into the database by hand', async () => {
         await lookAt();

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
@@ -146,11 +146,19 @@ export const WholesaleOrderDetail: React.FC<{
     const [open, setOpen] = useState<'lines' | 'payment' | 'cancel' | 'delete' | 'unpaid' | null>(null);
     const [issue, setIssue] = useState<Issue | 'new' | null>(null);
 
-    const save = async (change: WholesaleOrderChange): Promise<boolean> => {
+    // One change after the other: leaving a field and pressing a button right after it are two, and the second has to know the first.
+    const seen = useRef(o.updated_at), turn = useRef<Promise<unknown>>(Promise.resolve());
+    useEffect(() => { seen.current = o.updated_at; }, [o.updated_at]);
+    const save = (change: WholesaleOrderChange): Promise<boolean> => {
+        const mine = turn.current.then(() => saveNow(change));
+        turn.current = mine;
+        return mine;
+    };
+    const saveNow = async (change: WholesaleOrderChange): Promise<boolean> => {
         setBusy(true);
         try {
-            const { data } = await adminApi.updateWholesaleOrder(o.id, { ...change, seen: o.updated_at });
-            if (data) onChanged(data);
+            const { data } = await adminApi.updateWholesaleOrder(o.id, { ...change, seen: seen.current });
+            if (data) { seen.current = data.updated_at; onChanged(data); }
             return true;
         } catch (err) {
             if ((err as { status?: number }).status === 409) { toast.error('别人刚改过这个订单，已经换成最新的，请再试一次'); onReload(); } else toast.error(getAdminErrorMessage(err, '没有保存成功'));
