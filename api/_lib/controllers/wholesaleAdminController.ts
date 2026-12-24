@@ -54,6 +54,8 @@ export const createWholesale = asyncHandler<AdminRequest>(async (req, res) => {
 
 /** Products in one request. */
 const MOST = 300;
+/** So many are news of their own. */
+const FEW = 20;
 /**
  * POST /api/admin/mayoreo/import — a piece of a supplier's file, all of it or none. Every product has the number it carries
  * there (`ref`): what is new is added; with `renew`, what is there already gets the names, prices and packing of the file and
@@ -73,7 +75,8 @@ export const importWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     });
     if (rows.length === 0) return res.json({ added: 0, renewed: 0, products: [], known });
     const done = await ready(importRows(rows, req.admin!.id, stock));
-    tell(done.products.filter(p => p.status === 'active'));
+    // Of a hundred thousand the hourly round tells the search engines at once, not every piece by itself.
+    if (done.products.length <= FEW) tell(done.products.filter(p => p.status === 'active'));
     res.status(201).json({ ...done, known });
 });
 

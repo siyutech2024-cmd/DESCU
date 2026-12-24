@@ -180,7 +180,7 @@ export const newestOf = async (slug: string | undefined, many: number): Promise<
     const { cat, grp } = placeOf(slug) as { cat?: string; grp?: string };
     return (await call<{ card: WholesaleProduct; sizes: number; at: string }[]>('wholesale_newest', { p_cat: grp ? null : cat ?? null, p_grp: grp ?? null, p_many: many })).map(({ card, ...rest }) => ({ product: dressed(card), ...rest }));
 };
-export const changedSince = (since: string) => call<Touched[]>('wholesale_changed', { p_since: since });
+export const changedSince = (since: string) => call<Touched[]>('wholesale_changed', { p_since: since, p_many: 200_000 });
 
 // ---------- the back office ----------
 

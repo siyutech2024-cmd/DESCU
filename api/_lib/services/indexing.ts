@@ -16,10 +16,7 @@ const MOST = 10_000;
 
 const live = () => process.env.VERCEL_ENV === 'production';
 
-/** Addresses without the domain. Returns how many were taken; a failure is only logged, the next hourly round repeats it. */
-export const announce = async (paths: string[]): Promise<number> => {
-    const urlList = [...new Set(paths)].slice(0, MOST).map(p => `${BASE_URL}${p}`);
-    if (urlList.length === 0 || !live()) return 0;
+const send = async (urlList: string[]): Promise<number> => {
     try {
         const res = await fetch('https://api.indexnow.org/indexnow', {
             method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, signal: AbortSignal.timeout(10_000),
@@ -32,6 +29,14 @@ export const announce = async (paths: string[]): Promise<number> => {
         return 0;
     }
 };
+/** Addresses without the domain, however many. Returns how many were taken; a failure is only logged, the next hourly round repeats it. */
+export const announce = async (paths: string[]): Promise<number> => {
+    const all = [...new Set(paths)].map(p => `${BASE_URL}${p}`);
+    if (!live()) return 0;
+    let taken = 0;
+    for (let i = 0; i < all.length; i += MOST) taken += await send(all.slice(i, i + MOST));
+    return taken;
+};
 
 /** The same after the answer was sent, so nobody waits for it. */
 export const announceSoon = (paths: string[]): void => {
@@ -41,7 +46,7 @@ export const announceSoon = (paths: string[]): void => {
 
 /** Everything a change to these products shows on: their own pages, their group, their category and the front page. */
 export const wholesalePages = (products: { code: string; group: string; category: string }[]): string[] =>
-    products.length === 0 ? [] : [...new Set([...products.map(p => wholesalePath(p.code)).slice(0, MOST - 200), ...products.flatMap(p => [wholesaleCategoryPath(p.group), wholesaleCategoryPath(p.category)]), WHOLESALE_PATH])];
+    products.length === 0 ? [] : [...new Set([...products.map(p => wholesalePath(p.code)), ...products.flatMap(p => [wholesaleCategoryPath(p.group), wholesaleCategoryPath(p.category)]), WHOLESALE_PATH])];
 
 export const listingPages = (listing: { id: string; category?: string | null }): string[] =>
     [`/product/${listing.id}`, landingPath(normalizeCategory(listing.category), ALL_MEXICO_SLUG), '/'];

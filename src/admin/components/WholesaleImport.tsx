@@ -5,6 +5,7 @@ import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import type { ImportProduct, KnownWholesale } from '../types/admin';
 import { AgentLine, Button, ChoiceChip, Switch } from '@/components/ui/primitives';
 import { ConfirmSheet, Sheet } from '@/components/ui/Sheet';
+import { patiently } from '@/lib/patiently';
 import { storeImported } from '@/services/smallPicture';
 import { unzip } from '../utils/unzip';
 import { canOpenFolders, listedFolder, openFolder, type FolderSource } from '../utils/folderSource';
@@ -15,6 +16,10 @@ import { isSheet, mixed, readSheet, storedName, type SheetRow } from '../utils/w
 const PIECE = 60, PIECES = 4, PICTURES = 5;
 /** Numbers asked about in one request. */
 const ASK = 2000;
+/** So many failures in a row are not the fault of the products: better to stop and look. */
+const ENOUGH = 300;
+/** Nothing went through for so long: the person is told that it waits. */
+const QUIET = 30_000;
 const isPicture = (f: File) => /\.(jpe?g|png|webp)$/i.test(f.name);
 const count = (n: number) => n.toLocaleString('en-US');
 
@@ -65,11 +70,17 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
     const [visible, setVisible] = useState(true);
     const [renew, setRenew] = useState(false);
     const [repicture, setRepicture] = useState(false);
-    const [run, setRun] = useState<{ total: number; done: number; failed: { row: SheetRow; why: string }[]; going: boolean; since: number } | null>(null);
+    const [run, setRun] = useState<{ total: number; done: number; failed: { row: SheetRow; why: string }[]; going: boolean; since: number; gaveUp?: boolean } | null>(null);
     const [absent, setAbsent] = useState<{ house: string; count: number }[] | null>(null);
     const [selling, setSelling] = useState(false);
-    const stop = useRef(false);
+    const stop = useRef(false), lastSent = useRef(0);
+    const [quiet, setQuiet] = useState(false);
     useAwake(!!run?.going);
+    useEffect(() => {
+        if (!run?.going) { setQuiet(false); return; }
+        const look = setInterval(() => setQuiet(!navigator.onLine || Date.now() - lastSent.current > QUIET), 3000);
+        return () => clearInterval(look);
+    }, [run?.going]);
 
     const byHouse = useMemo(() => {
         const all = new Map<string, { n: number; have: number }>();
@@ -124,9 +135,15 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
         stop.current = false;
         setAbsent(null);
         const failed: { row: SheetRow; why: string }[] = [], since = Date.now();
-        let done = 0, said = 0;
-        const report = (going: boolean, now = false) => { if (now || Date.now() - said > 250) { said = Date.now(); setRun({ total: rows.length, done, failed: [...failed], going, since }); } };
-        const fail = (row: SheetRow, err: unknown) => { failed.push({ row, why: getAdminErrorMessage(err, '没有保存成功') }); };
+        let done = 0, said = 0, inARow = 0, gaveUp = false;
+        lastSent.current = Date.now();
+        const report = (going: boolean, now = false) => { if (now || Date.now() - said > 250) { said = Date.now(); setRun({ total: rows.length, done, failed: [...failed], going, since, gaveUp }); } };
+        const fail = (row: SheetRow, err: unknown) => {
+            // Interrupted by the person: not a failure, it is simply still to do.
+            if (stop.current) return;
+            failed.push({ row, why: getAdminErrorMessage(err, '没有保存成功') });
+            if (++inARow >= ENOUGH) { gaveUp = true; stop.current = true; }
+        };
         report(true, true);
         const pictured = async (row: SheetRow): Promise<string[]> => {
             // What is there keeps its picture unless new ones are wanted.
@@ -134,7 +151,9 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
             if (row.product.images?.length) return row.product.images;
             const file = await chosen.picture(row);
             if (!file) throw new Error('没有找到图片');
-            return [await storeImported(file, (bytes, size) => storedName(row.product.ref, bytes, size))];
+            const url = await storeImported(file, (bytes, size) => storedName(row.product.ref, bytes, size), () => stop.current);
+            lastSent.current = Date.now();
+            return [url];
         };
         const parts = Array.from({ length: Math.ceil(rows.length / PIECE) }, (_, i) => rows.slice(i * PIECE, (i + 1) * PIECE));
         await inParallel(parts, PIECES, async part => {
@@ -147,14 +166,12 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
                 } catch (err) { fail(row, err); }
             });
             if (ready.length === 0) return;
-            for (let turn = 0; ; turn++) {
-                try { await adminApi.importWholesale(ready, { renew: true, checked: chosen.checked }); done += ready.length; break; } catch (err) {
-                    // A moment without a connection is not worth an error; a refusal is.
-                    if (turn < 3 && !/^4\d\d/.test(String((err as { status?: number }).status ?? ''))) { await new Promise(wait => setTimeout(wait, 1500 * 2 ** turn)); continue; }
-                    for (const p of ready) fail(of.get(p.ref)!, err);
-                    break;
-                }
-            }
+            try {
+                await patiently(() => adminApi.importWholesale(ready, { renew: true, checked: chosen.checked }), () => stop.current);
+                done += ready.length;
+                inARow = 0;
+                lastSent.current = Date.now();
+            } catch (err) { for (const p of ready) fail(of.get(p.ref)!, err); }
             report(true);
         }, () => stop.current);
         report(false, true);
@@ -218,11 +235,12 @@ export const WholesaleImport: React.FC<{ onClose: () => void; onChanged: () => v
             <input ref={folderInput} type="file" multiple {...{ webkitdirectory: '' }} className="hidden" aria-label="导入文件夹" onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length > 0) void working(() => takeFolder(listedFolder(files))); }} />
             {run ? (
                 <div className="pb-4">
-                    <AgentLine className={run.going ? 'animate-pulse motion-reduce:animate-none' : ''}>{run.going ? '正在上传图片和保存' : halted ? '停下了，已经导入的都保存好了' : run.failed.length > 0 ? '有几款没有成功' : '导入完成'}</AgentLine>
+                    <AgentLine className={run.going ? 'animate-pulse motion-reduce:animate-none' : ''}>{run.going ? '正在上传图片和保存' : run.gaveUp ? '连续很多款没有成功，先停下了' : halted ? '停下了，已经导入的都保存好了' : run.failed.length > 0 ? '有几款没有成功' : '导入完成'}</AgentLine>
                     <p aria-live="polite" className="mt-2 text-3xl font-bold tracking-[-0.02em]">{count(run.done)} <span className="text-lg font-medium text-gray-500">/ {count(run.total)}</span></p>
                     <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100" role="progressbar" aria-valuenow={share} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-gray-900 transition-[width]" style={{ width: `${share}%` }} /></div>
-                    {left !== null && <p className="mt-2 text-[15px] font-semibold">还要大约 {minutes(left)}</p>}
-                    <p className="mt-3 text-sm text-gray-500">{run.going ? '完成之前不要关掉这个页面，电脑不要合上。中断了也没关系，再选一次同样的文件夹会接着导入。' : '搜索引擎已经自动收到通知，不用另外提交。'}</p>
+                    {quiet ? <p role="status" className="mt-2 text-[15px] font-semibold text-amber-800">网络断了或者很慢。恢复以后会自动接着传，不用重来。</p>
+                        : left !== null && <p className="mt-2 text-[15px] font-semibold">还要大约 {minutes(left)}</p>}
+                    <p className="mt-3 text-sm text-gray-500">{run.going ? '完成之前不要关掉这个页面，电脑不要合上。中断了也没关系，再选一次同样的文件夹会接着导入。' : '搜索引擎一小时内会自动收到通知，不用另外提交。'}</p>
                     {run.failed.length > 0 && list(`没有成功：${count(run.failed.length)} 款`, run.failed.map(f => `${f.row.product.ref} ${f.row.product.title_zh || f.row.product.title_es}：${f.why}`))}
                     {gone > 0 && (
                         <div className="mt-4 rounded-2xl bg-amber-50 px-4 py-3">

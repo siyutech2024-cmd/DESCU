@@ -1,6 +1,7 @@
 import { supabase, uploadProductImage } from './supabase';
 import { STORED_PICTURE } from './imageOptimizer';
 import { compressImage } from './utils';
+import { patiently } from '@/lib/patiently';
 
 /**
  * Pictures of wholesale products have a small copy next to them in the storage, "s-" before the same name. A screen of
@@ -35,26 +36,22 @@ const drawn = async (bitmap: ImageBitmap, most: number, type: string, quality: n
     on.drawImage(bitmap, 0, 0, width, height);
     return canvas.convertToBlob({ type, quality });
 };
-/** Stored under a name of its own; there already is as good as stored. Tries again when the connection hiccups. */
-const store = async (name: string, body: Blob): Promise<void> => {
-    for (let turn = 0; ; turn++) {
-        const { error } = await supabase.storage.from('products').upload(name, body, { contentType: body.type, cacheControl: FOREVER, upsert: false }).catch(err => ({ error: err as Error }));
-        if (!error || /exists|duplicate/i.test(error.message)) return;
-        if (turn === 4) throw error;
-        await new Promise(done => setTimeout(done, 600 * 2 ** turn + Math.random() * 400));
-    }
-};
+/** Stored under a name of its own; there already is as good as stored. */
+const store = (name: string, body: Blob, stopped?: () => boolean): Promise<void> => patiently(async () => {
+    const { error } = await supabase.storage.from('products').upload(name, body, { contentType: body.type, cacheControl: FOREVER, upsert: false });
+    if (error && !/exists|duplicate/i.test(error.message)) throw error;
+}, stopped);
 /**
  * One of many pictures of an import, together with its small copy. `named` gives it a name that depends on what is in it, so
  * the same picture is never stored twice, however often an import is started again.
  */
-export const storeImported = async (file: File, named: (bytes: ArrayBuffer, size: { width: number; height: number }) => Promise<string>): Promise<string> => {
+export const storeImported = async (file: File, named: (bytes: ArrayBuffer, size: { width: number; height: number }) => Promise<string>, stopped?: () => boolean): Promise<string> => {
     const bitmap = await createImageBitmap(file).catch(() => { throw new Error('图片打不开'); });
     try {
         const plain = /jpe?g/i.test(file.type) && Math.max(bitmap.width, bitmap.height) <= LARGE && file.size <= 400 * 1024;
         const scale = Math.min(1, LARGE / Math.max(bitmap.width, bitmap.height)), size = { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) };
         const [name, large, small] = await Promise.all([file.arrayBuffer().then(bytes => named(bytes, size)), plain ? file : drawn(bitmap, LARGE, 'image/jpeg', 0.82), drawn(bitmap, WIDTH, 'image/webp', 0.74)]);
-        await Promise.all([store(name, large), store(`s-${name}`, small)]);
+        await Promise.all([store(name, large, stopped), store(`s-${name}`, small, stopped)]);
         return supabase.storage.from('products').getPublicUrl(name).data.publicUrl;
     } finally {
         bitmap.close();
