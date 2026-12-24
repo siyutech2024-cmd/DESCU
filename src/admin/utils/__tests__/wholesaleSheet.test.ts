@@ -5,8 +5,8 @@ import { isSheet, mixed, parseCsv, readSheet, storedName } from '../wholesaleShe
 
 Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 
-const HEAD = '仓库编号,供应商,货号,友购商品ID,中文名,西语名,分类,每u折后价,最低包装数,每件卖价,装箱数,图片文件名,同款组号,上架前要先定,上架起订数,上架单价,上架每份几件,上架进价';
-const line = (over: Record<string, string> = {}) => HEAD.split(',').map(c => ({ 仓库编号: 'WH-07', 供应商: 'Lao Wang', 货号: 'KK-77', 友购商品ID: '123', 中文名: '气球', 西语名: 'Globo rojo', 分类: '派对/气球', 每u折后价: '8.8', 最低包装数: '12', 每件卖价: '10', 装箱数: '240', 图片文件名: 'WH-07/123.jpg', 同款组号: 'WH-07-T1', ...over })[c] ?? '').join(',');
+const HEAD = '仓库编号,供应商,货号,友购商品ID,中文名,西语名,分类,每u标价,最低包装数,每件卖价,装箱数,图片文件名,同款组号,上架前要先定,上架起订数,上架单价,上架每份几件,上架进价';
+const line = (over: Record<string, string> = {}) => HEAD.split(',').map(c => ({ 仓库编号: 'WH-07', 供应商: 'Lao Wang', 货号: 'KK-77', 友购商品ID: '123', 中文名: '气球', 西语名: 'Globo rojo', 分类: '派对/气球', 每u标价: '8.8', 最低包装数: '12', 每件卖价: '10', 装箱数: '240', 图片文件名: 'WH-07/123.jpg', 同款组号: 'WH-07-T1', ...over })[c] ?? '').join(',');
 
 test('a table as spreadsheets write it: commas, quotes and breaks inside quotes', () => {
     expect(parseCsv('\ufeffa,b\r\n"x, ""y""","1\n2"\r\n\r\nlast,')).toEqual([['a', 'b'], ['x, "y"', '1\n2'], ['last', '']]);

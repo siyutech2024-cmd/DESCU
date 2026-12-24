@@ -88,7 +88,7 @@ export const issueReply = (o: WholesaleOrder, i: Issue): string => {
 
 export const packs = (pieces: number, step: number) => (step > 1 && pieces % step === 0 ? `${pieces} 件（${pieces / step} 包）` : `${pieces} 件`);
 
-/** What to buy at one warehouse (all of them without `depot`): what it is called there, how many, and what it should cost. */
+/** What to buy at one warehouse (all of them without `depot`): what it is called there, how many, and its list price: the supplier takes off what he takes off. */
 export const buyingList = (o: WholesaleOrder, products: Map<string, WholesaleProduct>, depot?: string): string => {
     const lines = o.items.filter(l => !l.missing && (depot === undefined || (l.depot ?? '') === depot)), houses = [...new Set(lines.map(l => l.depot ?? ''))];
     return houses.map(house => {
@@ -97,9 +97,9 @@ export const buyingList = (o: WholesaleOrder, products: Map<string, WholesalePro
             `采购单 ${o.number}${house ? `，仓库 ${house}` : ''}${supplier ? ` ${supplier}` : ''}`,
             ...own.map((l, i) => {
                 const p = products.get(l.code), sku = l.sku || p?.supplier_sku;
-                return `${i + 1}. ${sku ? `${sku}  ` : ''}${l.title_zh || l.title_es}：${packs(l.pieces, p?.step ?? 1)}${costs[i] ? `，进价 ${pesos(costs[i]!)}，共 ${pesos(Math.round(costs[i]! * l.pieces * 100) / 100)}` : ''}（${l.code}${!sku && p?.note_zh ? `，${p.note_zh}` : ''}）`;
+                return `${i + 1}. ${sku ? `${sku}  ` : ''}${l.title_zh || l.title_es}：${packs(l.pieces, p?.step ?? 1)}${costs[i] ? `，标价 ${pesos(costs[i]!)}，共 ${pesos(Math.round(costs[i]! * l.pieces * 100) / 100)}` : ''}（${l.code}${!sku && p?.note_zh ? `，${p.note_zh}` : ''}）`;
             }),
-            `共 ${own.length} 种，${own.reduce((n, l) => n + l.pieces, 0)} 件${costs.every(c => c) ? `，进价合计 ${pesos(Math.round(own.reduce((n, l, i) => n + costs[i]! * l.pieces, 0) * 100) / 100)}` : ''}`,
+            `共 ${own.length} 种，${own.reduce((n, l) => n + l.pieces, 0)} 件${costs.every(c => c) ? `，按标价合计 ${pesos(Math.round(own.reduce((n, l, i) => n + costs[i]! * l.pieces, 0) * 100) / 100)}` : ''}`,
         ].join('\n');
     }).join('\n\n');
 };

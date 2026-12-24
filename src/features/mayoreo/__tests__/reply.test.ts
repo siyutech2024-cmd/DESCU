@@ -77,7 +77,7 @@ test('the buying list of a warehouse: its own numbers, how many packs, what it c
     expect(buyingList(order({ items: without('M-0001') }), products)).toBe('采购单 1222-7K3Q\n1. 小号礼品袋：24 件（2 包）（M-0002，仓库 1）\n共 1 种，24 件');
     const items = [{ ...order().items[0], depot: '7', cost: 7.92, sku: 'KK-77' }, { ...order().items[1], depot: '11' }];
     const own = new Map([['M-0002', { code: 'M-0002', step: 12, supplier: '老王' } as WholesaleProduct]]);
-    expect(buyingList(order({ items }), own, '7')).toBe('采购单 1222-7K3Q，仓库 7 老王\n1. KK-77  小号礼品袋：24 件（2 包），进价 MX$7.92，共 MX$190.08（M-0002）\n共 1 种，24 件，进价合计 MX$190.08');
+    expect(buyingList(order({ items }), own, '7')).toBe('采购单 1222-7K3Q，仓库 7 老王\n1. KK-77  小号礼品袋：24 件（2 包），标价 MX$7.92，共 MX$190.08（M-0002）\n共 1 种，24 件，按标价合计 MX$190.08');
     expect(buyingList(order({ items }), own).split('\n\n')).toHaveLength(2);
 });
 test('a telephone number next to the name opens the right chat', () => {
