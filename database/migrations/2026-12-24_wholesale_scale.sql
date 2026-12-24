@@ -122,7 +122,8 @@ begin
   )
   update wholesale_products w set lead = (w.id = f.id) from first f
   where w.design_key = f.design_key and w.lead is distinct from (w.id = f.id);
-  delete from wholesale_counts;
+  -- Supabase refuses a DELETE without a condition.
+  delete from wholesale_counts where true;
   insert into wholesale_counts (grp, cat, depot, designs, products, in_stock, price_from, price_to, least, picture, changed)
   select shelf_grp, min(shelf_cat), coalesce(house, ''), count(*) filter (where lead), count(*), count(*) filter (where in_stock), min(price), max(price), min(least),
     (array_agg(images[1] order by in_stock desc, created_at desc, id) filter (where lead and images[1] is not null))[1], max(updated_at)
@@ -496,10 +497,9 @@ begin
       from few where w.id = few.id returning w.code, w.shelf_grp, w.shelf_cat)
     select jsonb_build_object('changed', (select count(*) from done), 'products', coalesce((select jsonb_agg(jsonb_build_object('code', code, 'group', shelf_grp, 'category', shelf_cat)) from done), '[]'))
   $q$, v_if, v_not, least(greatest(p_many, 1), 5000), p_set) into v_out;
-  if (v_out->>'changed')::integer < p_many then v_left := 0;
-  else execute format('select count(*) from wholesale_products w where (%s) and (%s)', v_if, v_not) into v_left;
-       v_left := v_left - (v_out->>'changed')::integer; end if;
-  return v_out || jsonb_build_object('left', greatest(v_left, 0));
+  -- What was changed just now does not count any more: this looks after it.
+  execute format('select count(*) from wholesale_products w where (%s) and (%s)', v_if, v_not) into v_left;
+  return v_out || jsonb_build_object('left', v_left);
 end $$;
 
 /**

@@ -221,6 +221,15 @@ describe('the stock of the back office', () => {
         expect((await stockOf({ depot: '9' })).products[0]).toMatchObject({ depot: '9', ref: 'DS-MX-00077' });
         expect(await sql(`select depot, ref, title_es from wholesale_products where code = 'M-0900'`)).toEqual([{ depot: null, ref: null, title_es: 'Lámpara de mesa' }]);
     });
+    it('changes everything that is meant, a piece at a time', async () => {
+        await lookAt();
+        const [{ n }] = await sql('select count(*)::int n from wholesale_products');
+        await sql('update wholesale_products set in_stock = true');
+        const lefts: number[] = [];
+        for (let left = 1; left > 0 && lefts.length < 50;) { [{ left }] = await sql(`select (wholesale_change(null, '{}', '{"in_stock": false}', 2)->>'left')::int as left`) as { left: number }[]; lefts.push(left); }
+        expect(lefts).toEqual(Array.from({ length: Math.ceil(n / 2) }, (_, i) => Math.max(0, n - 2 * (i + 1))));
+        expect(await sql('select count(*)::int n from wholesale_products where in_stock')).toEqual([{ n: 0 }]);
+    });
     it('reads what somebody wrote into the database by hand', async () => {
         await lookAt();
         await sql(`insert into wholesale_products (title_es, tiers) values ('Lámpara de mesa', '[{"min": 6, "price": 80}]')`);
