@@ -62,8 +62,12 @@ export const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
  */
 export const openAiBaseUrl = (env: NodeJS.ProcessEnv = process.env): string =>
     (env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
-/** Nobody chose a model: gateways carry the current flagships, not the small official models. */
-const GATEWAY_MODELS = ['gpt-5.6-sol', 'gpt-5.6-terra'];
+/**
+ * Nobody chose a model: gateways carry the current flagships, not the small official models. These two
+ * understood a real question fastest and most evenly (tried from the back office on 25 December 2026:
+ * 2.7 to 3.5 s and 3.4 to 3.8 s; gpt-6.1-sol took 4.3 to 7.3 s, past HEDGE_MS, so each question was paid for twice).
+ */
+const GATEWAY_MODELS = ['gpt-6.2-sol', 'gpt-5.6-terra'];
 const isGateway = (env: NodeJS.ProcessEnv): boolean => !!env.OPENAI_BASE_URL?.trim() && !/api\.openai\.com/.test(env.OPENAI_BASE_URL);
 export const openAiModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
     const list = (env.OPENAI_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean);

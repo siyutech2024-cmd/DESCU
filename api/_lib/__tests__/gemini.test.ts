@@ -45,11 +45,11 @@ describe('how much a task may think', () => {
         expect(quickModels()).toEqual(['gpt-5.6-luna', 'gpt-5.6-sol']);
         expect(quickModels({ OPENAI_FAST_MODEL: 'x', OPENAI_MODEL: 'gpt-4o-mini' } as any)).toEqual(['x', 'gpt-4o-mini']);
         const gateway = { OPENAI_BASE_URL: 'https://gateway.example/v1' } as any;
-        expect([openAiModels(gateway), quickModels(gateway)]).toEqual([['gpt-5.6-sol', 'gpt-5.6-terra'], ['gpt-5.6-sol', 'gpt-5.6-terra']]);
+        expect([openAiModels(gateway), quickModels(gateway)]).toEqual([['gpt-6.2-sol', 'gpt-5.6-terra'], ['gpt-6.2-sol', 'gpt-5.6-terra']]);
         expect(openAiModels({} as any)).toEqual(['gpt-4o-mini']);
         expect(pickModel(['text-embedding-3', 'gpt-7-nova'])).toBe('gpt-7-nova');
         expect(['gpt-5.6-sol', 'gpt-5-mini', 'gpt-4o-mini'].map(m => reasoningFor(m, 'quick'))).toEqual(['none', 'minimal', undefined]);
-        expect(['gpt-6-sol', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6.2-astra', 'x/gpt-7-luna'].map(m => reasoningFor(m, 'quick'))).toEqual(['none', 'none', 'low', 'low', 'none']);
+        expect(['gpt-6-sol', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'x/gpt-7-luna'].map(m => reasoningFor(m, 'quick'))).toEqual(['none', 'none', 'low', 'low', 'none']);
         expect(reasoningFor('gpt-5.6-sol', 'light')).toBe('low');
         expect(reasoningFor('gpt-5.6-sol', 'normal')).toBeUndefined();
     });
@@ -61,7 +61,7 @@ describe('how much a task may think', () => {
     });
     it('shows pictures to the models that see them best', async () => {
         const gateway = { OPENAI_BASE_URL: 'https://gateway.example/v1' } as any;
-        expect(photoModels(gateway)).toEqual(['gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-5.6-sol', 'gpt-5.6-terra']);
+        expect(photoModels(gateway)).toEqual(['gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-5.6-terra']);
         expect(photoModels({ ...gateway, OPENAI_VISION_MODEL: 'eye-1, eye-2', OPENAI_MODEL: 'x' })).toEqual(['eye-1', 'eye-2', 'x']);
         expect(photoModels({ OPENAI_MODEL: 'gpt-5.6-sol' } as any)).toEqual(['gpt-5.6-sol']);
         process.env.OPENAI_VISION_MODEL = 'eye';
