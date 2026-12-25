@@ -139,7 +139,7 @@ const PETS = categoryById('mascotas')!.groups.map(g => g.id), OTHER_PETS = ['ham
 /** Everything else: a bib and a tie are for people as long as nobody says a pet. */
 export const FOR_PEOPLE: Wish = { w: 2, soft: true, ways: [{ q: 1, find: [], grp: GROUP_IDS.filter(g => !PETS.includes(g)), all: true }] };
 /** Said another way, it is nearly the same: what is for children comes before what is for women when it is for a baby. */
-const NEARLY: Record<string, string[]> = { bebe: ['nino', 'infantil'] };
+const NEARLY: Record<string, string[]> = { bebe: ['nino', 'infantil'], nina: ['infantil', 'nino', 'escolar'], nino: ['escolar'] };
 const ANIMALS: Record<string, string[]> = { perro: ['gato', 'gata', 'gatito', 'arenero', 'rascador', ...OTHER_PETS], gato: ['perro', 'perrito', 'cachorro', ...OTHER_PETS], mascota: [] };
 const traitWays = (id: number): Way[] => {
     const { es, zh, not } = traits[id], others = ANIMALS[es[0]];

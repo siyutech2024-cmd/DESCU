@@ -80,6 +80,7 @@ describe('what somebody means', () => {
         for (const [q, people] of [['babero', true], ['corbata negra', true], ['babero perro', undefined], ['correa', undefined], ['mascotas', undefined], ['regalo para mujer', undefined]] as const) expect([q, meantBy(q)!.people]).toEqual([q, people]);
         expect(FOR_PEOPLE.ways[0].grp).toEqual(expect.arrayContaining(['bebes', 'prendas'])); expect(FOR_PEOPLE.ways[0].grp).not.toContain('aseo-de-mascotas');
         expect(meantBy('calcetines bebé')!.wishes[0].ways.map(w => names(w, 'calcetines para ninos'))).toEqual([false, true]);
+        expect(meantBy('mochila niña')!.wishes[0].ways.map(w => names(w, 'mochila escolar'))).toEqual([false, true]);
     });
     test('what is called after what it is for is a thing of its own', () => {
         for (const [q, name] of [['toallas desmaquillantes', 'toallitas desmaquillantes 30 pzas'], ['cable auxiliar', 'cable de audio color negro'], ['lentes para nadar', 'goggles de natacion'], ['guantes de cocina', 'guante para horno de algodon'], ['caja para herramientas', 'caja de herramientas 19'], ['crema de manos', 'crema para manos 30 ml'], ['salero', 'especiero giratorio'], ['dominó', 'domino de 42 fichas'], ['poop bag', 'bolsas para desechos de mascota']]) expect([q, meantBy(q)!.head.some(w => names(w, name))]).toEqual([q, true]);
