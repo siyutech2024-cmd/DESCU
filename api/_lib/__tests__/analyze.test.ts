@@ -21,13 +21,17 @@ const asked: Asked[] = [];
 const userWords = (n: number) => asked[n].messages[asked[n].messages.length - 1].content as { text?: string; image_url?: { url: string } }[];
 const question = (n = 0) => userWords(n).find(p => p.text)!.text!;
 type Answer = (body: Asked, signal: AbortSignal) => unknown;
-const model = (...answers: Answer[]) => {
+/** What each model answers: "one" is asked together with "two", "three" when one of them fails. */
+const models = (answers: Record<string, Answer>) => {
     globalThis.fetch = (async (_url: string, init: { body: string; signal: AbortSignal }) => {
         const body = { ...JSON.parse(init.body), signal: init.signal } as Asked;
         asked.push(body);
-        return answers[Math.min(asked.length, answers.length) - 1](body, init.signal);
+        return (answers[body.model] ?? never)(body, init.signal);
     }) as any;
 };
+const never: Answer = (_body, signal) => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+/** The same answer from every model. */
+const model = (answer: Answer) => models({ one: answer, two: answer, three: answer });
 const sse = (words: string) => new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: words } }] })}\n\n`);
 const flowing = (body: ReadableStream) => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'text/event-stream; charset=utf-8' }), body });
 /** Written in pieces of a few letters, cut anywhere. */
@@ -75,29 +79,38 @@ beforeEach(() => {
 afterEach(() => quiet.forEach(q => q.mockRestore()));
 afterAll(() => { process.env = env; globalThis.fetch = realFetch; });
 
+const parts = ['name', 'text', 'worth'];
+const failed = ['name', 'worth', 'text'].map(p => ({ part: p, failed: true }));
+/** A stream that is written by hand. */
+const byHand = () => {
+    let pen!: ReadableStreamDefaultController;
+    const answer: Answer = () => flowing(new ReadableStream({ start(c) { pen = c; } }));
+    return { answer, write: (text: string) => pen.enqueue(sse(text)), end: () => pen.close(), breakOff: () => pen.error(new Error('connection lost')) };
+};
+const settle = () => new Promise(r => setTimeout(r, 20));
+const nameOf = async (r: Promise<Run> | Run) => part(await r, 'name')[0];
+
 describe('reading the photos of a listing', () => {
-    it('looks once and hands over name, price and text', async () => {
+    it('hands over name, price and text of one reading', async () => {
         const r = await run({ stream: true });
-        expect(inOrder(r)).toEqual(['name', 'text', 'worth']);
+        expect(inOrder(r)).toEqual(parts);
         expect(part(r, 'name')[0]).toEqual({ part: 'name', title: 'Bici Trek', said: 'Es una bici Trek', maybe: [], category: 'sports', suggestedDeliveryType: 'meetup', conditionGrade: 'good', ask: '¿Qué rodada es?' });
         expect(part(r, 'worth')[0]).toMatchObject({ suggestedPrice: 3200, newPrice: 9900, pricing: { basis: 'estimate', mid: 3200 }, priceFactors: [{ label: 'Raspón' }] });
         expect(part(r, 'text')[0]).toEqual({ part: 'text', description: 'Roja, con frenos de disco.' });
-        expect(asked).toHaveLength(1);
         expect(asked[0]).toMatchObject({ model: 'one', stream: true });
     });
     it('hands over the name while the rest is still being written', async () => {
-        let pen!: ReadableStreamDefaultController;
-        model(() => flowing(new ReadableStream({ start(c) { pen = c; } })));
+        const hand = byHand();
+        models({ one: hand.answer });
         const { seen, done } = start({ stream: true });
         const text = JSON.stringify(BIKE), cut = text.indexOf('"itemName"') + 14;
-        const settle = () => new Promise(r => setTimeout(r, 20));
         await settle();
-        pen.enqueue(sse(text.slice(0, cut)));
+        hand.write(text.slice(0, cut));
         await settle();
         expect(seen.lines.map(l => l.part)).toEqual(['name']);
-        pen.enqueue(sse(text.slice(cut)));
-        pen.close();
-        expect(inOrder(await done)).toEqual(['name', 'text', 'worth']);
+        hand.write(text.slice(cut));
+        hand.end();
+        expect(inOrder(await done)).toEqual(parts);
     });
     it('answers older app versions with everything at once', async () => {
         const { code, body } = await run({});
@@ -108,19 +121,23 @@ describe('reading the photos of a listing', () => {
     });
     it('works with an endpoint that does not stream', async () => {
         model(atOnce(BIKE));
-        expect(inOrder(await run({ stream: true }))).toEqual(['name', 'text', 'worth']);
-        expect(asked).toHaveLength(1);
+        expect(inOrder(await run({ stream: true }))).toEqual(parts);
+        expect(asked.every(a => a.stream)).toBe(true);
     });
     it('asks for it in one piece when the answer breaks off, and says nothing twice', async () => {
-        const broken: Answer = () => flowing(new ReadableStream({
-            start(c) { c.enqueue(sse(JSON.stringify(BIKE).slice(0, 330))); setTimeout(() => c.error(new Error('connection lost')), 5); },
-        }));
-        model(broken, atOnce({ ...BIKE, title: 'Bicicleta', description: 'Completa.' }));
-        const r = await run({ stream: true });
-        expect(inOrder(r)).toEqual(['name', 'text', 'worth']);
+        const hand = byHand();
+        const whole = atOnce({ ...BIKE, title: 'Bicicleta', description: 'Completa.' });
+        models({ one: (body, signal) => (body.stream ? hand.answer(body, signal) : whole(body, signal)) });
+        const { done } = start({ stream: true });
+        await settle();
+        hand.write(JSON.stringify(BIKE).slice(0, 330));
+        await settle();
+        hand.breakOff();
+        const r = await done;
+        expect(inOrder(r)).toEqual(parts);
         expect(part(r, 'name')[0].title).toBe('Bici Trek');
         expect(part(r, 'text')[0].description).toBe('Completa.');
-        expect(asked.map(a => !!a.stream)).toEqual([true, false]);
+        expect(asked.filter(a => a.model === 'one').map(a => !!a.stream)).toEqual([true, false]);
     });
     it('says which part never came', async () => {
         const { description: _d, ...rest } = BIKE;
@@ -129,42 +146,60 @@ describe('reading the photos of a listing', () => {
         expect(part(r, 'name')).toHaveLength(1);
         expect(part(r, 'text')).toEqual([{ part: 'text', failed: true }]);
         model(() => ({ ok: false, status: 429, headers: new Headers(), json: async () => ({ error: { message: 'busy' } }) }));
-        expect((await run({ stream: true })).lines).toEqual(['name', 'worth', 'text'].map(p => ({ part: p, failed: true })));
-    });
-    it('gives the question to a second model when the first one does not begin', async () => {
-        jest.useFakeTimers();
-        model(() => new Promise(() => undefined), written(BIKE));
-        const { done } = start({ stream: true });
-        await jest.advanceTimersByTimeAsync(8000);
-        expect(asked).toHaveLength(1);
-        await jest.advanceTimersByTimeAsync(1500);
-        jest.useRealTimers();
-        expect(part(await done, 'name')[0].title).toBe('Bici Trek');
-        expect(asked.map(a => a.model)).toEqual(['one', 'two']);
-        // The one that did not begin is told to stop, the one that is writing is not.
-        expect(asked.map(a => a.signal!.aborted)).toEqual([true, false]);
+        expect((await run({ stream: true })).lines).toEqual(failed);
     });
 
-    it('passes over a model that never got the picture', async () => {
+    describe('two models look at once', () => {
         const blind = { ...BIKE, photo: false, title: '无法识别商品', description: '没有收到照片。' };
-        model(written(blind), written(BIKE));
-        const r = await run({ stream: true });
-        expect(part(r, 'name')).toEqual([expect.objectContaining({ title: 'Bici Trek' })]);
-        expect(part(r, 'text')[0].description).toBe('Roja, con frenos de disco.');
-        expect(asked.map(a => a.model)).toEqual(['one', 'two']);
-        // One that sees it but cannot tell what it is: another one may.
-        asked.length = 0;
-        model(written({ ...BIKE, title: '', description: 'Algo de metal.' }), written(BIKE));
-        const second = await run({ stream: true });
-        expect([part(second, 'name')[0].title, part(second, 'text')[0].description, asked.length]).toEqual(['Bici Trek', 'Roja, con frenos de disco.', 2]);
-        // Nobody saw it: the seller fills it in, instead of a listing called "cannot tell".
-        asked.length = 0;
-        model(written(blind));
-        expect((await run({ stream: true })).lines).toEqual(['name', 'worth', 'text'].map(p => ({ part: p, failed: true })));
-        // One that skips the question has seen it, as far as anybody can tell.
+        const blanket = { ...BIKE, title: 'Cobija de retazos', maybe: ['Pantalón con cordón'], description: 'Tela con cuadros.' };
+        const trousers = { ...BIKE, title: 'Pantalón de retazos', description: 'Con cordón en la cintura.' };
+        const wait = (ms: number, then: Answer): Answer => (body, signal) => new Promise(r => setTimeout(() => r(then(body, signal)), ms));
+
+        it('and the first that is sure is taken', async () => {
+            models({ one: written(BIKE) });
+            expect((await nameOf(run({ stream: true }))).title).toBe('Bici Trek');
+            // The other one is told to stop, the one that is writing is not.
+            expect(asked.map(a => [a.model, a.signal!.aborted])).toEqual([['one', false], ['two', true]]);
+        });
+        it('one that is not sure waits for the other', async () => {
+            models({ one: written(blanket), two: wait(30, written(trousers)) });
+            const r = await run({ stream: true });
+            expect([part(r, 'name').map(n => n.title), part(r, 'text')[0].description]).toEqual([['Pantalón de retazos'], 'Con cordón en la cintura.']);
+            // Neither is sure: the second look counts for more.
+            models({ one: written(blanket), two: wait(30, written({ ...trousers, maybe: ['Falda'] })) });
+            expect(await nameOf(run({ stream: true }))).toMatchObject({ title: 'Pantalón de retazos', maybe: ['Falda'] });
+            // The other one sees nothing.
+            models({ one: written(blanket), two: wait(30, written(blind)) });
+            expect(await nameOf(run({ stream: true }))).toMatchObject({ title: 'Cobija de retazos', maybe: ['Pantalón con cordón'] });
+        });
+        it('but not for ever', async () => {
+            jest.useFakeTimers();
+            models({ one: written(blanket) });
+            const { seen, done } = start({ stream: true });
+            await jest.advanceTimersByTimeAsync(13_000);
+            expect(seen.lines).toEqual([]);
+            await jest.advanceTimersByTimeAsync(1500);
+            jest.useRealTimers();
+            expect((await nameOf(done)).title).toBe('Cobija de retazos');
+        });
+        it('and a third one when neither gets anywhere', async () => {
+            process.env.OPENAI_MODEL = 'one, two, three';
+            models({ one: written(blind), two: written({ ...BIKE, title: ' ', description: 'Algo de metal.' }), three: written(BIKE) });
+            const r = await run({ stream: true });
+            expect([part(r, 'name').map(n => n.title), part(r, 'text')[0].description]).toEqual([['Bici Trek'], 'Roja, con frenos de disco.']);
+            // Nobody saw it: the seller fills it in, instead of a listing called "cannot tell".
+            model(written(blind));
+            expect((await run({ stream: true })).lines).toEqual(failed);
+        });
+        it('one is enough when the seller has said what it is', async () => {
+            await run({ stream: true, named: 'Pantalón', sure: true });
+            expect(asked).toHaveLength(1);
+        });
+    });
+    it('a model that skips the question has seen the photo, as far as anybody can tell', async () => {
         const { photo: _p, ...rest } = BIKE;
         model(written(rest));
-        expect(part(await run({ stream: true }), 'name')[0].title).toBe('Bici Trek');
+        expect((await nameOf(run({ stream: true }))).title).toBe('Bici Trek');
     });
     it('is told to look before it names, and that the first photo decides', async () => {
         await run({ stream: true, language: 'zh', otherImages: ['data:image/webp;base64,BBB'] });
@@ -184,8 +219,9 @@ describe('reading the photos of a listing', () => {
     it('takes the name the seller gives', async () => {
         await run({ stream: true, named: 'Pantalón "Zara"' });
         expect(question()).toContain('Before taking these photos the seller called it: "Pantalón \\"Zara\\"".');
+        asked.length = 0;
         await run({ stream: true, named: 'Pantalón', sure: true });
-        expect(question(1)).toContain('The seller has it at hand and says it is: "Pantalón". It IS that');
+        expect(question()).toContain('The seller has it at hand and says it is: "Pantalón". It IS that');
     });
     it('keeps the price the seller says in the note', async () => {
         model(written({ ...BIKE, suggestedPrice: 2500 }));

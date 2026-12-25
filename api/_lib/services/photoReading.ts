@@ -44,7 +44,7 @@ export const readListingPhotos = async (
         last = await withTimeout(streamJson<Record<string, unknown>>({
             contents: { parts: [...images, { text: question }] },
             config: { responseSchema: analysisSchema as never },
-        }, effort, soFar => give(finishedFields(soFar)), { only: model, verdict: knowsIt('title') }), PATIENCE_MS, 'Reading the photos');
+        }, effort, soFar => give(finishedFields(soFar)), { only: model, verdict: knowsIt('title', 'maybe'), secondOpinion: !sure }), PATIENCE_MS, 'Reading the photos');
     } catch (error) {
         console.error('AI Analysis failed:', error);
         problem = error as Error;

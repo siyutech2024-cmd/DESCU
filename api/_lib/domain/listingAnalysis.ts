@@ -41,11 +41,17 @@ export const analysisSchema = { type: 'OBJECT', properties: { photo: { type: 'BO
 /** Asked first: on gateways a picture may get lost on the way, and a model without it still answers. */
 export const PHOTO_RULE = 'photo: true if you can see a photo here, false if none reached you; then leave everything else empty.';
 /**
- * Whether a model knows what the photo shows, by the field with its name (`title`, `q`): false when it got
- * no photo or cannot tell, so that the next one is asked; undefined while the name is not written yet.
+ * Whether a model knows what the photo shows, by the field with its name (`title`, `q`): useless when it got
+ * no photo or cannot tell, unsure when it wrote other names into `others`; undefined while that is not written.
  */
-export const knowsIt = (field: string) => (fields: Record<string, unknown>): boolean | undefined =>
-    (String(fields.photo) === 'false' ? false : field in fields ? !!String(fields[field] ?? '').trim() : undefined);
+export const knowsIt = (field: string, others?: string) => (fields: Record<string, unknown>): 'good' | 'unsure' | 'useless' | undefined => {
+    if (String(fields.photo) === 'false') return 'useless';
+    if (!(field in fields)) return undefined;
+    if (!String(fields[field] ?? '').trim()) return 'useless';
+    if (!others) return 'good';
+    if (!(others in fields)) return undefined;
+    return Array.isArray(fields[others]) && fields[others].length > 0 ? 'unsure' : 'good';
+};
 /** Everything of this part has been written. */
 export const isWritten = (part: AnalysisPart, fields: Record<string, unknown>): boolean => Object.keys(FIELDS[part]).every(name => name in fields);
 

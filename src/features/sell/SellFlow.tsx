@@ -36,6 +36,8 @@ import type { SellStep, SellSteps } from './useSellSteps';
 const MAX_PHOTOS = 5;
 /** Photo analyses that start by themselves; after that the seller asks for them. */
 const AUTO_ANALYSES = 6;
+/** Most photos are named by then; for the others a second look is on its way. */
+const TRICKY_MS = 6500;
 interface SellFlowProps {
     user: User | null;
     /** What the person already said or photographed before opening the flow. */
@@ -202,6 +204,13 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [willLook, reading, readingNow]);
     const rename = (title: string) => { calm.current = 0; setDraft(d => renamed(d, title)); };
+    const [tricky, setTricky] = useState(false);
+    useEffect(() => {
+        setTricky(false);
+        if (!looking) return;
+        const timer = setTimeout(() => setTricky(true), TRICKY_MS);
+        return () => clearTimeout(timer);
+    }, [looking, readingNow]);
 
     const addPhotos = async (files: File[]) => {
         setReading(true);
@@ -464,7 +473,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
             </ul>
 
             <div className="mt-6" aria-live="polite">
-                {looking && !isMine(draft, 'title') ? busyLine(c('Estoy viendo tus fotos…', 'Looking at your photos…', '正在看你的照片…')) : (
+                {looking && !isMine(draft, 'title') ? busyLine(tricky ? c('Esta está difícil, la miro con más calma…', 'This one is tricky, taking a closer look…', '这张有点难认，再仔细看看…') : c('Estoy viendo tus fotos…', 'Looking at your photos…', '正在看你的照片…')) : (
                     <>
                         <Sentence
                             size="md"

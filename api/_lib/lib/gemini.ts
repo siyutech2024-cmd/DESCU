@@ -228,33 +228,56 @@ const chat = async (key: string, model: string, messages: unknown[], settings: R
 const HEDGE_MS = 3500;
 /** Looking at a picture takes 4 to 6 s, and the second model sees less than the first: it is worth the wait. */
 const LOOKING_MS = 9000;
-/** The first good answer of several models: the next one starts when the last one fails or takes too long. */
-const firstAnswer = <T>(models: string[], ask: (model: string, signal: AbortSignal) => Promise<T>, patience = HEDGE_MS): Promise<T> => new Promise((resolve, reject) => {
+interface Race<T> {
+    /** How long the last one asked may take before another one is. */
+    patience: number;
+    /** How many are asked at once. */
+    together?: number;
+    /** An answer its own model is not sure of waits for the others, until so long after the start. */
+    unsure?: (answer: T) => boolean;
+    settle?: number;
+}
+/** The first good answer of several models: another one is asked when one fails or takes too long. */
+const firstAnswer = <T>(models: string[], ask: (model: string, signal: AbortSignal) => Promise<T>, { patience, together = 1, unsure = () => false, settle = 0 }: Race<T>): Promise<T> => new Promise((resolve, reject) => {
     const stops: AbortController[] = [];
-    let running = 0, over = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let running = 0, over = false, late = false;
+    let kept: { answer: T; stop: AbortController } | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined, limit: ReturnType<typeof setTimeout> | undefined;
+    const end = () => { over = true; clearTimeout(timer); clearTimeout(limit); };
+    const take = ({ answer, stop }: { answer: T; stop: AbortController }) => {
+        if (over) return;
+        end();
+        resolve(answer);
+        // Not the one that answered: it may still be writing.
+        for (const other of stops) if (other !== stop) other.abort();
+    };
     const start = (reason?: unknown) => {
         clearTimeout(timer);
         if (over) return;
         const model = models[stops.length];
         if (model === undefined) {
-            if (running === 0) { over = true; reject(reason); }
+            if (running > 0) return;
+            if (kept) take(kept);
+            else { end(); reject(reason); }
             return;
         }
         const stop = new AbortController();
         stops.push(stop);
         running++;
         ask(model, stop.signal).then(answer => {
+            running--;
             if (over) return;
-            over = true;
-            clearTimeout(timer);
-            resolve(answer);
-            // Not the one that answered: it may still be writing.
-            for (const other of stops) if (other !== stop) other.abort();
+            if (!unsure(answer)) { take({ answer, stop }); return; }
+            // The second opinion counts for more than the first.
+            const second = !!kept;
+            kept?.stop.abort();
+            kept = { answer, stop };
+            if (second || !running || late) take(kept);
         }, error => { running--; start(error); });
         timer = setTimeout(() => start(new Error('Every model is taking too long')), patience);
     };
-    start();
+    if (settle) limit = setTimeout(() => { late = true; if (kept) take(kept); }, settle);
+    for (let i = 0; i < Math.max(1, Math.min(together, models.length)); i++) start();
 });
 
 type Params = Omit<GenerateParams, 'model'>;
@@ -263,11 +286,10 @@ const hasPictures = (contents: unknown): boolean =>
     ((contents as { parts?: { inlineData?: unknown; fileData?: unknown }[] } | null)?.parts ?? []).some(p => p.inlineData || p.fileData);
 
 /**
- * Judges the first finished fields of an answer: false when it is no use (say, the picture never reached
- * the model, which happens on gateways), undefined while it cannot be told yet. Still undefined at the end
- * means no use, too.
+ * Judges the first finished fields of an answer: "useless" when, say, the picture never reached the model,
+ * which happens on gateways; "unsure" when the model itself is; undefined while it cannot be told yet.
  */
-export type Verdict = (fields: Record<string, unknown>) => boolean | undefined;
+export type Verdict = (fields: Record<string, unknown>) => 'good' | 'unsure' | 'useless' | undefined;
 
 /** A question in the endpoint's words, and the models to put it to. The errors say `tryNext` when another model may do better. */
 const openAiQuestion = (key: string, params: Params, effort: Effort, only?: string) => {
@@ -316,18 +338,20 @@ const openAiQuestion = (key: string, params: Params, effort: Effort, only?: stri
             return stripCodeFence(text);
         },
         /** Resolves once the answer has begun well, so that the quicker of two models can be told; `pieces` brings the rest. */
-        begin: async (model: string, signal: AbortSignal, verdict: Verdict = () => true): Promise<{ text: string; pieces?: Pieces }> => {
+        begin: async (model: string, signal: AbortSignal, verdict: Verdict = () => 'good'): Promise<{ text: string; pieces?: Pieces; unsure: boolean }> => {
             const { text: whole, pieces } = await put(model, signal, true);
             let text = whole;
-            while (pieces && (!text || verdict(finishedFields(text)) === undefined)) {
+            while (pieces && (!text || !verdict(finishedFields(text)))) {
                 const next = await pieces.next();
                 if (next.done) break;
                 text += next.value;
             }
             if (!text) throw emptyAnswer(model);
-            if (!verdict(finishedFields(text))) throw Object.assign(new Error(`${model} gave an answer that is no use: ${text.slice(0, 120)}`), { tryNext: true });
+            // Still nothing to judge at the end is no use either.
+            const found = verdict(finishedFields(text)) ?? 'useless';
+            if (found === 'useless') throw Object.assign(new Error(`${model} gave an answer that is no use: ${text.slice(0, 120)}`), { tryNext: true });
             answered(model);
-            return { text, pieces };
+            return { text, pieces, unsure: found === 'unsure' };
         },
     };
 };
@@ -339,7 +363,7 @@ const generateWithOpenAi = async (params: Params, effort: Effort, only?: string)
     let lastError: unknown = null;
     if (effort === 'quick' && candidates.length > 1) {
         try {
-            return await firstAnswer(candidates.slice(0, 2), ask, patience);
+            return await firstAnswer(candidates.slice(0, 2), ask, { patience });
         } catch (error) {
             if (!(error as { tryNext?: boolean })?.tryNext) throw error;
             lastError = error;
@@ -414,17 +438,26 @@ const asJson = (params: Params): Params => ({ ...params, config: { responseMimeT
 export const generateJson = async <T>(params: Params, effort: Effort = 'normal', only?: string): Promise<T> =>
     JSON.parse(await generateText(asJson(params), effort, only)) as T;
 
+export interface Watched {
+    /** This model or nothing. */
+    only?: string;
+    verdict?: Verdict;
+    /** Ask two models at once: the first that is sure is taken; when it is not, the other one is waited for. */
+    secondOpinion?: boolean;
+}
+/** A second look takes 7 to 12 s; nobody waits longer than this for it. */
+const SETTLE_MS = 14_000;
 /**
  * generateJson for somebody who is watching: `onText` gets the text so far after every piece, so that
  * its first fields can be shown while the last ones are written (see finishedFields). When the first
  * model fails, has not begun after a while, or begins badly (`verdict`), the next one gets the question.
  */
-export const streamJson = async <T>(params: Params, effort: Effort, onText: (soFar: string) => void, { only, verdict }: { only?: string; verdict?: Verdict } = {}): Promise<T> => {
+export const streamJson = async <T>(params: Params, effort: Effort, onText: (soFar: string) => void, { only, verdict, secondOpinion = false }: Watched = {}): Promise<T> => {
     const key = openAiKey();
     const whole = async (): Promise<T> => {
         const text = await generateText(asJson(params), effort, only);
         const fields = finishedFields(text);
-        if (!Object.keys(fields).length || (verdict && !verdict(fields))) throw new Error(`An answer that is no use: ${text.slice(0, 120)}`);
+        if (!Object.keys(fields).length || (verdict && (verdict(fields) ?? 'useless') === 'useless')) throw new Error(`An answer that is no use: ${text.slice(0, 120)}`);
         onText(text);
         return fields as T;
     };
@@ -432,7 +465,9 @@ export const streamJson = async <T>(params: Params, effort: Effort, onText: (soF
     let begun = false;
     try {
         const { begin, candidates, patience } = openAiQuestion(key, asJson(params), effort, only);
-        const { text: first, pieces } = await firstAnswer(candidates.slice(0, 3), (model, signal) => begin(model, signal, verdict), patience);
+        const { text: first, pieces } = await firstAnswer(candidates.slice(0, 3), (model, signal) => begin(model, signal, verdict), secondOpinion
+            ? { patience: SETTLE_MS, together: 2, unsure: a => a.unsure, settle: SETTLE_MS }
+            : { patience });
         begun = true;
         let text = first;
         onText(text);
