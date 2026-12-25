@@ -22,9 +22,9 @@ const CONTACT = 'descu.wanted.contact';
 const remembered = () => { try { return localStorage.getItem(CONTACT) ?? ''; } catch { return ''; } };
 
 /** Says what somebody wants and what they can pay. No account is needed: a WhatsApp number or an e-mail is enough, and nobody else sees it. */
-export const WantedForm: React.FC<{ wish: Wish; /** The town, when it is known. */ town?: string; /** On a page about one thing its name need not be asked again. */ fixed?: boolean; className?: string }> = ({ wish, town = '', fixed = false, className = '' }) => {
+export const WantedForm: React.FC<{ wish: Wish; /** The town, when it is known. */ town?: string; /** On a page about one thing its name need not be asked again, only which one of them. */ fixed?: boolean; className?: string }> = ({ wish, town = '', fixed = false, className = '' }) => {
     const c = useCopy(), { language } = useLanguage(), { user } = useAuth(), { formatCurrency } = useRegion(), cache = useQueryClient();
-    const [q, setQ] = useState(wish.q), [max, setMax] = useState(wish.max ? String(wish.max) : ''), [city, setCity] = useState(town), [contact, setContact] = useState(remembered);
+    const [q, setQ] = useState(wish.q), [which, setWhich] = useState(''), [max, setMax] = useState(wish.max ? String(wish.max) : ''), [city, setCity] = useState(town), [contact, setContact] = useState(remembered);
     const [touchedCity, setTouchedCity] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState<'q' | 'contact' | null>(null), [done, setDone] = useState<MyWanted | null>(null), [sharing, setSharing] = useState(false);
     // The town is often known a moment later than the form.
     useEffect(() => { if (!touchedCity) setCity(town); }, [town, touchedCity]);
@@ -33,7 +33,7 @@ export const WantedForm: React.FC<{ wish: Wish; /** The town, when it is known. 
 
     const post = async (e: React.FormEvent) => {
         e.preventDefault();
-        const thing = q.replace(/\s+/g, ' ').trim();
+        const thing = `${q} ${fixed ? which : ''}`.replace(/\s+/g, ' ').trim().slice(0, 80);
         if (thing.length < 2) return setWrong('q');
         if (!user && !contactOf(contact)) return setWrong('contact');
         setWrong(null);
@@ -78,6 +78,7 @@ export const WantedForm: React.FC<{ wish: Wish; /** The town, when it is known. 
         <form id="publicar" onSubmit={post} noValidate className={`scroll-mt-20 rounded-3xl bg-blush p-5 md:p-6 ${className}`}>
             <div className="grid gap-4 md:grid-cols-2">
                 {!fixed && <Field label={c('¿Qué buscas?', 'What do you want?', '想买什么？')} htmlFor={`${id}-q`} error={wrong === 'q' ? c('Escribe qué buscas', 'Write what you want', '写一下想买什么') : undefined} className="md:col-span-2"><input id={`${id}-q`} className={inputClass} value={q} maxLength={80} autoComplete="off" placeholder={c('iPhone 13, bicicleta, refrigerador…', 'iPhone 13, bicycle, fridge…', 'iPhone 13、自行车、冰箱…')} onChange={e => setQ(e.target.value)} /></Field>}
+                {fixed && <Field label={c('¿Cuál exactamente? (opcional)', 'Which one exactly? (optional)', '具体要哪一种？（可以不填）')} htmlFor={`${id}-which`} className="md:col-span-2"><input id={`${id}-which`} className={inputClass} value={which} maxLength={Math.max(10, 79 - q.length)} autoComplete="off" placeholder={c('Modelo, tamaño, color, para quién…', 'Model, size, colour, who it is for…', '型号、尺寸、颜色、给谁用…')} onChange={e => setWhich(e.target.value)} /></Field>}
                 <Field label={c('¿Cuánto puedes pagar? (MXN)', 'How much can you pay? (MXN)', '最多出多少？（比索）')} htmlFor={`${id}-max`}><input id={`${id}-max`} className={inputClass} value={max} inputMode="numeric" maxLength={12} autoComplete="off" placeholder="6,000" onChange={e => setMax(e.target.value)} /></Field>
                 <Field label={c('¿En qué ciudad?', 'In which city?', '在哪个城市？')} htmlFor={`${id}-city`}><input id={`${id}-city`} className={inputClass} value={city} maxLength={60} autoComplete="address-level2" onChange={e => { setTouchedCity(true); setCity(e.target.value); }} /></Field>
                 {!user && <Field label={c('¿Dónde te avisamos?', 'Where do we tell you?', '有货怎么通知你？')} htmlFor={`${id}-contact`} className="md:col-span-2" hint={c('Tu WhatsApp o tu correo. Nadie más lo ve.', 'Your WhatsApp or e-mail. Nobody else sees it.', 'WhatsApp 号码或邮箱，别人看不到。')} error={wrong === 'contact' ? c('Escribe un WhatsApp de 10 dígitos o un correo', 'Write a WhatsApp number or an e-mail', '请填 WhatsApp 号码或邮箱') : undefined}><input id={`${id}-contact`} className={inputClass} value={contact} maxLength={120} autoComplete="tel" placeholder="55 1234 5678" onChange={e => setContact(e.target.value)} /></Field>}

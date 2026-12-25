@@ -24,11 +24,11 @@ const h1 = 'text-[30px] font-semibold leading-[38px] tracking-[-0.02em] md:text-
 const h2 = 'text-xl font-bold tracking-[-0.01em]';
 
 /** What others want, never who they are. Somebody who has one starts selling with the name filled in. */
-const WantedList: React.FC<{ wanted: Wanted[]; onSell: (seed: SellSeed) => void; named?: boolean }> = ({ wanted, onSell, named = true }) => {
+const WantedList: React.FC<{ wanted: Wanted[]; onSell: (seed: SellSeed) => void; /** What the page is about: said again only where somebody wants a certain one. */ about?: string }> = ({ wanted, onSell, about }) => {
     const c = useCopy(), locale = useLocale(), { formatCurrency } = useRegion(), mine = useMyWanted();
     return (
         <ul className="mt-3 max-w-3xl border-b border-gray-200">
-            {wanted.map(w => (
+            {wanted.map(w => { const named = w.q.toLowerCase() !== about?.toLowerCase(); return (
                 <li key={w.id} className="flex items-center justify-between gap-3 border-t border-gray-200 py-3.5">
                     <div className="min-w-0">
                         <p className="break-words text-base font-bold leading-snug">{named ? w.q : w.max ? c(`Paga hasta ${formatCurrency(w.max, 'MXN')}`, `Pays up to ${formatCurrency(w.max, 'MXN')}`, `最多出 ${formatCurrency(w.max, 'MXN')}`) : w.q}</p>
@@ -38,7 +38,7 @@ const WantedList: React.FC<{ wanted: Wanted[]; onSell: (seed: SellSeed) => void;
                         ? <span className="flex-shrink-0 text-[13px] font-medium text-gray-600">{c('Es tuya', 'Yours', '你发的')}</span>
                         : <Button size="sm" variant="secondary" className="flex-shrink-0" onClick={() => onSell({ title: w.q, ...(w.max ? { price: w.max } : {}) })}>{c('Yo tengo uno', 'I have one', '我有一个')}</Button>}
                 </li>
-            ))}
+            ); })}
         </ul>
     );
 };
@@ -109,7 +109,7 @@ const OneThing: React.FC<{ slug: string; town?: string; onSell: (seed: SellSeed)
                     <h2 className={h2}>{page.asking > 0 ? c(page.asking === 1 ? 'Una persona lo busca' : `${page.asking} personas lo buscan`, page.asking === 1 ? 'One person wants it' : `${page.asking} people want it`, `${page.asking} 人在找`) : c('¿Tienes uno?', 'Do you have one?', '你有一个？')}</h2>
                     {page.wanted.length === 0 && <Button size="sm" variant="secondary" className="flex-shrink-0" onClick={() => onSell({ title: page.q ?? undefined })}>{c('Yo tengo uno', 'I have one', '我有一个')}</Button>}
                 </div>
-                {page.wanted.length > 0 ? <WantedList wanted={page.wanted} onSell={onSell} named={false} /> : <p className="mt-2 max-w-3xl text-[15px] leading-[22px] text-gray-600">{c('Publícalo gratis con una foto. Quien lo busque recibe el aviso.', 'List it for free with one photo. Whoever wants it hears of it.', '拍张照片免费发布，想买的人会收到通知。')}</p>}
+                {page.wanted.length > 0 ? <WantedList wanted={page.wanted} onSell={onSell} about={page.q ?? undefined} /> : <p className="mt-2 max-w-3xl text-[15px] leading-[22px] text-gray-600">{c('Publícalo gratis con una foto. Quien lo busque recibe el aviso.', 'List it for free with one photo. Whoever wants it hears of it.', '拍张照片免费发布，想买的人会收到通知。')}</p>}
             </section>
             {page.listings.length > 0 && <section className="mt-10"><h2 className={`mb-4 ${h2}`}>{c('En venta ahora', 'On sale now', '现在有卖的')}</h2><Listings listings={page.listings} surface="busco" /></section>}
             <PageBody body={page.body} parts={page.parts} surface="busco" />

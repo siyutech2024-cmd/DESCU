@@ -6,10 +6,10 @@ import { createNotifications } from './notificationService.js';
 import { understand, type SpokenLanguage } from './searchUnderstanding.js';
 import { isNotInstalled } from './wholesaleCatalogue.js';
 
-/** What sellers may call it: "una lap para la escuela" → laptop, computadora portátil. Without the model: the words as they were typed. */
-export const namesFor = async (q: string, language: SpokenLanguage): Promise<string[]> => {
+/** What sellers may call it: "una lap para la escuela" → laptop, computadora portátil. Without the model: the words as they were typed, and those of its `kind`. */
+export const namesFor = async (q: string, language: SpokenLanguage, kind: string[] = []): Promise<string[]> => {
     const typed = q.toLowerCase(), meaning = isAiConfigured() ? await withTimeout(understand(q, language), 5000, 'Reading a request').catch(() => null) : null;
-    return [...new Set([typed, ...(meaning?.words ?? []).map(w => w.toLowerCase())])];
+    return [...new Set([typed, ...(meaning?.words.length ? meaning.words : kind).map(w => w.toLowerCase())])];
 };
 
 interface Open { id: string; q: string; words: string[]; max_price: number | null; user_id: string | null; checked_at: string }

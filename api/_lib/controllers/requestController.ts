@@ -30,7 +30,8 @@ const placeFor = async (q: string, lang: SpokenLanguage, slug?: string | null): 
     const said = fold(q), pages = (data ?? []) as { slug: string; q: string | null; words: string[] }[];
     const same = (p: { q: string | null; words: string[] }) => [p.q ?? '', ...(p.words ?? [])].some(w => fold(w) === said);
     const page = pages.find(p => p.slug === slug && same(p)) ?? pages.find(same), on = page ?? pages.find(p => p.slug === slug && said.includes(fold(p.q ?? '-')));
-    return { page: on?.slug ?? null, words: page?.words?.length ? page.words : await namesFor(q, lang) };
+    // A certain one of them: what the model makes of it, or else any of the kind.
+    return { page: on?.slug ?? null, words: page?.words?.length ? page.words : await namesFor(q, lang, on?.words) };
 };
 
 /** POST /api/busco */

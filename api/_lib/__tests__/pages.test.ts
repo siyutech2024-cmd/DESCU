@@ -170,6 +170,9 @@ describe('requests to buy', () => {
         expect((await post({ page: undefined, q: 'IPHONE 13' })).body.page).toBe('iphone-13-usado');
         expect((await post({ page: undefined, q: 'mesa de madera' })).body.page).toBeNull();
         expect(db.buy_requests[1].words).toEqual(['mesa de madera']);
+        // A certain one of them stays on their page.
+        expect((await post({ q: 'iPhone 13 128 GB, azul' })).body.page).toBe('iphone-13-usado');
+        expect(db.buy_requests[2]).toMatchObject({ q: 'iPhone 13 128 GB, azul', words: ['iphone 13 128 gb, azul', 'iphone 13'] });
     });
     it('carry no numbers, links or addresses into what everybody reads', async () => {
         for (const q of ['iPhone 55 1234 5678', 'mira www.x.com', 'a@b.mx', '¿?', 'x'.repeat(81)]) expect((await post({ q })).status).toBe(400);
