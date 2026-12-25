@@ -21,6 +21,13 @@ describe('what somebody means', () => {
         expect(cleanUnderstanding({ q: 'cuna', words: 'cuna|moisés| corral bebé |cuna|', near: 'cambiador|carriola', wish: 'para bebé', max_price: 800, km: 5, sort: 'price_asc' }))
             .toEqual({ kind: 'buy', q: 'cuna', words: ['cuna', 'moisés', 'corral bebé'], near: ['cambiador', 'carriola'], wish: 'para bebé', max_price: 800, radius_km: 5, sort: 'price_asc' });
     });
+    it('does not say the end of the thing again in what matters', () => {
+        const wish = (q: string, more: string) => cleanUnderstanding({ q, words: 'x', wish: more })!.wish;
+        expect(wish('correa para perro', 'para perro que jala mucho')).toBe('que jala mucho');
+        expect(wish('Regalo', 'regalo para niña de 8 años')).toBe('para niña de 8 años');
+        expect(wish('funda para celular', 'para celular')).toBe('');
+        expect([wish('cuna', 'para bebé'), wish('小冰箱', '便宜，送货到家')]).toEqual(['para bebé', '便宜，送货到家']);
+    });
     it('accepts a condition without a thing, but not an empty answer', () => {
         expect(cleanUnderstanding({ q: '', words: ['x'], sort: 'price_asc' })).toEqual({ kind: 'buy', q: '', words: [], near: [], wish: '', sort: 'price_asc' });
         expect(cleanUnderstanding({ q: '', words: [] })).toBeNull();

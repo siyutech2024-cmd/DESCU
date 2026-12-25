@@ -69,11 +69,21 @@ const Answer = z.object({
     sort: z.enum(['newest', 'nearest', 'price_asc', 'price_desc']).optional().catch(undefined),
 });
 
+/** "correa para perro" and "para perro que jala mucho" would say it twice: what is left is "que jala mucho". */
+const unsaid = (q: string, wish: string): string => {
+    const said = q.toLowerCase().split(/\s+/), more = wish.split(/\s+/);
+    for (let n = Math.min(said.length, more.length); n > 0; n--) {
+        if (said.slice(-n).join(' ') === more.slice(0, n).join(' ').toLowerCase()) return more.slice(n).join(' ');
+    }
+    return wish;
+};
+
 /** Only what makes sense survives; null when the answer says nothing at all. */
 export const cleanUnderstanding = (raw: unknown): Understanding | null => {
     const parsed = Answer.safeParse(raw);
     if (!parsed.success) return null;
-    const { kind, q, words, near, wish, max_price, min_price, km: radius_km, delivery, sort } = parsed.data;
+    const { kind, q, words, near, max_price, min_price, km: radius_km, delivery, sort } = parsed.data;
+    const wish = unsaid(q, parsed.data.wish);
     if (kind === 'buy' && !q && !wish && !max_price && !min_price && !radius_km && !delivery && !sort) return null;
     const range = min_price && max_price && min_price > max_price ? { min_price: max_price, max_price: min_price } : { min_price, max_price };
     return JSON.parse(JSON.stringify({ kind, q, words: q ? words : [], near: q ? near : [], wish, ...range, radius_km, delivery, sort })) as Understanding;
