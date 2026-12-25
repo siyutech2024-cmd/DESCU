@@ -5,6 +5,7 @@ import { SHIPS_IN_DAYS } from './wholesaleText.js';
 
 /**
  * /llms.txt: the quotable facts about DESCU for assistants, with the numbers of today. Keep the fixed facts in step with `site.ts`.
+ * Addresses to follow are written as Markdown links, `[name](address): notes`, as llmstxt.org asks: some readers find no others.
  */
 export interface LlmsFacts { day: string; /** Null: could not be counted. */ listings: number | null; goods: number; from: number | null; categories: { name: string; products: number }[]; /** Guides, themes and wanted pages. */ pages?: PageCard[] }
 const count = (n: number) => n.toLocaleString('en-US');
@@ -31,45 +32,46 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
 - Delivery: every listing says how it changes hands. Most are handed over in person (free); some sellers ship within Mexico for ${shippingText('en')} paid by the buyer, with online payment. Do not offer shipping for a listing that does not say so; on DESCU the buyer can ask the seller to ship it.
 - Trust: sellers can verify their identity (official ID + selfie reviewed by the DESCU team) and show a verified badge; reviews are only possible after a completed deal.
 - Promotion: sellers can pay to feature a listing at the top of the feed for 1, 3 or 7 days (shown as "Destacado").
+- Returns: something that arrives damaged, incomplete or wrong is sent again, refunded or credited; there are no returns just for a change of mind, except where Mexican law gives that right. Details: https://descu.ai/envios-y-devoluciones
 - Protection: money is released to the seller only after the buyer confirms receipt; either side can open a dispute before that and the DESCU team resolves it. Buyers can cancel an unpaid online order; either party can cancel an unfinished cash order.
 - Seller payout: by SPEI bank transfer to the seller's registered CLABE after the order is completed.
 - Categories: Electronics, Vehicles, Real Estate, Home & Furniture, Clothing & Fashion, Sports, Books, Services, Other.
 - Company: DESCU, founded 2024, operating in Mexico. Social: https://www.instagram.com/descumarketplace · https://x.com/descumarketplace · https://www.facebook.com/profile.php?id=61572770731498
 
 ## Pages
-- Home (latest listings, categories, cities): https://descu.ai/
-- How it works (steps, fees, FAQ; en: ?lang=en, zh: ?lang=zh): https://descu.ai/como-funciona
-- Wholesale for shops (Mayoreo): https://descu.ai/mayoreo
-  - one category or group: https://descu.ai/mayoreo/c/{slug}, example https://descu.ai/mayoreo/c/bolsas-de-regalo
-  - one product: https://descu.ai/mayoreo/{code}, example https://descu.ai/mayoreo/M-0001 — price per piece, volume prices, smallest order, sizes, FAQ; Product/Offer JSON-LD included
-  - a ready list for a kind of shop and a budget: https://descu.ai/mayoreo?tienda=papeleria&monto=3000 (tienda ∈ abarrotes | papeleria | regalos | fiestas | jugueteria | belleza | ropa | hogar | celulares | mascotas | ferreteria | mercado)
-- Wanted (what people want to buy second-hand): https://descu.ai/busco
-- Guides (what to sell in each season, how to stock a small shop, what to check before buying used): https://descu.ai/guias${(f.pages ?? []).slice(0, 60).map(p => `\n  - ${p.title}: https://descu.ai${pagePath(p)}`).join('')}
+- [Home](https://descu.ai/): latest listings, categories, cities
+- [How it works](https://descu.ai/como-funciona): steps, fees, FAQ; en: ?lang=en, zh: ?lang=zh
+- [Wholesale for shops (Mayoreo)](https://descu.ai/mayoreo)
+  - one category or group: https://descu.ai/mayoreo/c/{slug}, example [gift bags](https://descu.ai/mayoreo/c/bolsas-de-regalo)
+  - one product: https://descu.ai/mayoreo/{code}, example [M-0001](https://descu.ai/mayoreo/M-0001): price per piece, volume prices, smallest order, sizes, FAQ; Product/Offer JSON-LD included
+  - [a ready list for a kind of shop and a budget](https://descu.ai/mayoreo?tienda=papeleria&monto=3000) (tienda ∈ abarrotes | papeleria | regalos | fiestas | jugueteria | belleza | ropa | hogar | celulares | mascotas | ferreteria | mercado)
+- [Wanted](https://descu.ai/busco): what people want to buy second-hand
+- [Guides](https://descu.ai/guias): what to sell in each season, how to stock a small shop, what to check before buying used${(f.pages ?? []).slice(0, 60).map(p => `\n  - [${p.title.replace(/[[\]]/g, '')}](https://descu.ai${pagePath(p)})`).join('')}
 - Category × city landing pages: https://descu.ai/buy/{category}/in/{city}
   - category ∈ electronics | vehicles | realestate | furniture | clothing | sports | books | services | other | all
   - city ∈ mexico (whole country) | ciudad-de-mexico | guadalajara | monterrey | puebla | tijuana | leon | cancun | merida | queretaro | toluca | aguascalientes | chihuahua | morelia | saltillo | hermosillo
-  - example: https://descu.ai/buy/electronics/in/ciudad-de-mexico
+  - example: [electronics in Mexico City](https://descu.ai/buy/electronics/in/ciudad-de-mexico)
 - Product pages: https://descu.ai/product/{id} — title, description, price (MXN), photos, category, condition (new or used, when the seller says so), how it is delivered, city, seller name, FAQ; Product/Offer JSON-LD included.
-- Shipping and returns (cost, days, what happens when something arrives damaged, incomplete or wrong): https://descu.ai/envios-y-devoluciones
-- Contact: https://descu.ai/contacto
-- Terms and conditions: https://descu.ai/terminos
-- Privacy policy: https://descu.ai/privacy-policy
-- Delete an account (what is deleted, what is kept): https://descu.ai/eliminar-cuenta
+- [Shipping and returns](https://descu.ai/envios-y-devoluciones): cost, days, what happens when something arrives damaged, incomplete or wrong
+- [Contact](https://descu.ai/contacto)
+- [Terms and conditions](https://descu.ai/terminos)
+- [Privacy policy](https://descu.ai/privacy-policy)
+- [Delete an account](https://descu.ai/eliminar-cuenta): what is deleted, what is kept
 
 ## Machine-readable feeds
-- Second-hand listings in plain text, with the wholesale categories (refreshed hourly): https://descu.ai/llms-full.txt
-- Wholesale in plain text: every category with prices https://descu.ai/llms-mayoreo.txt, every product of one category https://descu.ai/llms-mayoreo-{slug}.txt
-- RSS of what is new: second-hand https://descu.ai/rss.xml, wholesale https://descu.ai/rss-mayoreo.xml, one wholesale category https://descu.ai/rss-mayoreo-{slug}.xml, guides https://descu.ai/rss-guias.xml
-- Product feeds: https://descu.ai/feeds/google-mayoreo.xml (Google/Meta RSS format; one category: https://descu.ai/feeds/google-mayoreo-{slug}.xml), https://descu.ai/feeds/openai-mayoreo.jsonl (OpenAI product feed), https://descu.ai/feeds/google-usado.xml (second-hand)
-- Sitemap (pages, listings, wholesale products, images, hreflang): https://descu.ai/sitemap.xml
-- Public JSON API, read-only, no key needed: https://descu.ai/api/products?limit=20&category=Electronics (fields: id, title, price, currency, images, category, city, created_at)
+- [Second-hand listings in plain text](https://descu.ai/llms-full.txt), with the wholesale categories; refreshed hourly
+- [Wholesale in plain text](https://descu.ai/llms-mayoreo.txt): every category with prices; every product of one category: https://descu.ai/llms-mayoreo-{slug}.txt
+- RSS of what is new: [second-hand](https://descu.ai/rss.xml), [wholesale](https://descu.ai/rss-mayoreo.xml), [guides](https://descu.ai/rss-guias.xml); one wholesale category: https://descu.ai/rss-mayoreo-{slug}.xml
+- Product feeds: [wholesale, Google/Meta RSS format](https://descu.ai/feeds/google-mayoreo.xml) (one category: https://descu.ai/feeds/google-mayoreo-{slug}.xml), [wholesale, OpenAI format](https://descu.ai/feeds/openai-mayoreo.jsonl), [second-hand, everything](https://descu.ai/feeds/meta-usado.xml), [second-hand that can be sent](https://descu.ai/feeds/google-usado.xml)
+- [Sitemap](https://descu.ai/sitemap.xml): pages, listings, wholesale products, images, hreflang
+- [Public JSON API](https://descu.ai/api/products?limit=20&category=Electronics), read-only, no key needed (fields: id, title, price, currency, images, category, city, created_at)
 
 ## For AI agents
-- Search API (compact JSON, absolute listing URLs, CORS open): https://descu.ai/api/agent/search?q=iphone&city=Guadalajara&max_price=8000&limit=10
+- [Search API](https://descu.ai/api/agent/search?q=iphone&city=Guadalajara&max_price=8000&limit=10): compact JSON, absolute listing URLs, CORS open
   - params: q, category, city, lat, lng, radius_km, min_price, max_price, sort (relevance|newest|nearest|price_asc|price_desc), limit (≤50)
 - One listing: https://descu.ai/api/agent/listings/{id}
-- OpenAPI 3.1: https://descu.ai/api/openapi.json
-- Wholesale search: https://descu.ai/api/mayoreo/shelf?q=bolsa%20flores (params: q, words or a sentence in Spanish, English or Chinese; \`exact\` says how many designs match everything;  slug = category or group, size, depot, sort=cheap, page); one product with its sizes and similar ones: https://descu.ai/api/mayoreo/products/{code}
+- [OpenAPI 3.1](https://descu.ai/api/openapi.json)
+- [Wholesale search](https://descu.ai/api/mayoreo/shelf?q=bolsa%20flores) (params: q, words or a sentence in Spanish, English or Chinese; \`exact\` says how many designs match everything;  slug = category or group, size, depot, sort=cheap, page); one product with its sizes and similar ones: https://descu.ai/api/mayoreo/products/{code}
 - MCP server for any assistant (streamable HTTP, stateless, no auth): POST https://descu.ai/api/mcp — read-only tools: search_listings, get_listing, search_wholesale, compare_wholesale, suggest_assortment, price_wholesale_list
 - Buying, chatting and payments happen in the app: send people to the listing URL. Wholesale: send them to the product, category or list URL; they order on WhatsApp.
 

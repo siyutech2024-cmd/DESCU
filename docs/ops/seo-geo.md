@@ -20,6 +20,9 @@ plain-text catalogue and the feeds as soon as it is on sale. The SPA mirrors the
 `vercel.json` sends crawler user agents to the function; the list of agents is the same in every rule (a test checks it).
 Beware of words that in-app browsers of real people use as well: `[Pinterest/iOS]` is a person, `Pinterest/0.2` is not.
 
+The page of a product asks for its data and its first photo from a few lines in `index.html`, while the app is still loading;
+`src/lib/api/early.ts` hands the answer to the app. Change the addresses of those two requests in both places (a test compares them).
+
 Of a single wholesale product only the Spanish page is indexed (the English and Chinese ones say `noindex`): a hundred
 thousand goods in three languages are more pages than search engines read of a young shop. Crawlers get that page from
 `glanceAt` (`wholesaleCatalogue.ts`), which asks the database for a few rows by number, always with an end to where it looks
@@ -74,7 +77,7 @@ under "En venta ahora", when its title names the thing itself (`isThing`): a lap
 | Address | Source | Notes |
 | --- | --- | --- |
 | `/sitemap.xml` → `/sitemap-paginas.xml`, `/sitemap-articulos-{n}.xml`, `/sitemap-mayoreo-{n}.xml` | `api/sitemap.ts` | An index and parts of 2,000 pages. `lastmod` is the day something really changed; raise `STATIC_LASTMOD` when a template changes, `LISTING_PAGES` when the texts of all listings do, `WHOLESALE_DATA` when only the structured data of all wholesale products does. |
-| `/llms.txt` | `api/_lib/seo/llms.ts` | The quotable facts, with the numbers of today. Keep the fixed ones in step with `site.ts`. |
+| `/llms.txt` | `api/_lib/seo/llms.ts` | The quotable facts, with the numbers of today. Keep the fixed ones in step with `site.ts`. Addresses are Markdown links, as llmstxt.org asks (PageSpeed checks it under "Agentic Browsing"). |
 | `/robots.txt` | `public/` | A fixed file. |
 | `/llms-full.txt`, `/llms-mayoreo.txt`, `/llms-mayoreo-{slug}.txt` | `api/llms-full.ts` | Plain-text catalogue: second-hand, wholesale categories, every product of one category. |
 | `/rss.xml`, `/rss-mayoreo.xml`, `/rss-mayoreo-{slug}.xml`, `/rss-guias.xml` | `api/rss.ts` | What is new. Pinterest makes a pin of every entry. |

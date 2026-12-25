@@ -30,7 +30,7 @@ export const ProductPhotos: React.FC<{ product: WholesaleProduct; className?: st
     if (product.images.length === 0) return null;
     return (
         <div className={`no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto ${className}`}>
-            {product.images.map((src, i) => <span key={src} className="block aspect-square w-full flex-shrink-0 snap-center overflow-hidden rounded-3xl bg-gray-100"><img src={getOptimizedImageUrl(src, 'medium')} alt={i === 0 ? nameOf(product, language) : ''} className="h-full w-full object-contain mix-blend-multiply" /></span>)}
+            {product.images.map((src, i) => <span key={src} className="block aspect-square w-full flex-shrink-0 snap-center overflow-hidden rounded-3xl bg-gray-100"><img src={getOptimizedImageUrl(src, 'medium')} alt={i === 0 ? nameOf(product, language) : ''} loading={i === 0 ? undefined : 'lazy'} {...(i === 0 ? { fetchpriority: 'high' } : {})} className="h-full w-full object-contain mix-blend-multiply" /></span>)}
         </div>
     );
 };

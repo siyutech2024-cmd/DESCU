@@ -65,8 +65,25 @@
 
   <!-- Preconnect for performance -->
   <link rel="preconnect" href="https://iubhtksmswvglcqxkoqi.supabase.co" />
-  <link rel="preconnect" href="https://images.unsplash.com" />
   <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
+  <!-- The page of a product asks for its data and its photo while the app is still loading; src/lib/api/early.ts takes the answer. -->
+  <script>
+    (function () {
+      try {
+        var at = location.pathname, goods = /^\/mayoreo\/([A-Za-z]{1,3}-\d{1,9})$/.exec(at), listing = /^\/product\/([0-9a-fA-F-]{36})$/.exec(at);
+        if (!goods && !listing) return;
+        var asked = new URLSearchParams(location.search).get('lang'), kept = null;
+        try { kept = localStorage.getItem('app_language'); } catch (e) { /* storage blocked */ }
+        var known = /^(es|en|zh)$/, lang = known.test(asked) ? asked : known.test(kept) ? kept : 'es';
+        var path = goods ? '/api/mayoreo/products/' + goods[1] : '/api/products/' + listing[1] + '?lang=' + lang, answer = fetch(path);
+        window.__early = { path: path, answer: answer };
+        answer.then(function (r) { return r.ok ? r.clone().json() : null; }).then(function (d) {
+          var src = d && ((d.product || d).images || [])[0];
+          if (src) { var photo = new Image(); photo.fetchPriority = 'high'; photo.src = src; }
+        }).catch(function () { /* the app asks again */ });
+      } catch (e) { /* the app asks by itself */ }
+    })();
+  </script>
 
   <!-- Structured Data - WebApplication (FAQ / HowTo live on /como-funciona; per-page schema is injected by useSEO) -->
   <script type="application/ld+json">

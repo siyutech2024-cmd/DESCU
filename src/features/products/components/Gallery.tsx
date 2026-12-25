@@ -35,6 +35,7 @@ export const Gallery: React.FC<{ images: string[]; title: string; faded?: boolea
                             src={getOptimizedImageUrl(src, 'medium')}
                             alt={many ? `${title}, ${i + 1}/${images.length}` : title}
                             loading={i === 0 ? 'eager' : 'lazy'}
+                            {...(i === 0 ? { fetchpriority: 'high' } : {})}
                             className={`h-full w-full flex-shrink-0 snap-center object-contain ${faded ? 'opacity-60 grayscale' : ''}`}
                         />
                     ))}

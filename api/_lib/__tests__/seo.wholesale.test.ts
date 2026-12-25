@@ -304,6 +304,10 @@ describe('what is new, as RSS', () => {
 describe('plain text for assistants', () => {
     it('/llms.txt says how much there is today, and stays true without a database', async () => {
         const { body } = await ask(llms, { de: 'llms' });
+        // Readers that follow llmstxt.org look for a heading and for Markdown links, nothing else.
+        expect(body).toMatch(/^# DESCU/);
+        const links = [...body.matchAll(/\[[^\]]+\]\((https:\/\/descu\.ai[^)\s]*)\)/g)].map((m: string[]) => m[1]);
+        for (const path of ['/mayoreo', '/busco', '/guias', '/envios-y-devoluciones', '/llms-full.txt', '/sitemap.xml', '/api/openapi.json']) expect(links).toContain(`https://descu.ai${path}`);
         expect(body).toMatch(/^# DESCU/);
         expect(body).toMatch(/On sale today: 1 second-hand listings, 13 wholesale products/);
         expect(body).toContain('Bolsas y envolturas de regalo (Gift bags and wrapping): ');

@@ -1,5 +1,6 @@
 import { supabase } from '@/services/supabase';
 import { API_BASE_URL } from '@/services/apiConfig';
+import { takeEarly } from './early';
 
 /** Error thrown for any non-2xx API response. */
 export class ApiError extends Error {
@@ -81,7 +82,8 @@ const send = async (path: string, { method = 'GET', body, params, auth = 'none',
         payload = JSON.stringify(body);
     }
 
-    return fetch(`${API_BASE_URL}${path}${buildQuery(params)}`, { method, headers: requestHeaders, body: payload, signal });
+    const address = `${path}${buildQuery(params)}`;
+    return (method === 'GET' && auth === 'none' && await takeEarly(address)) || fetch(`${API_BASE_URL}${address}`, { method, headers: requestHeaders, body: payload, signal });
 };
 
 /** The parsed body; throws ApiError for non-2xx answers. */
