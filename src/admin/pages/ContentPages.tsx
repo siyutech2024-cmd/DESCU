@@ -90,7 +90,9 @@ export const ContentPages: React.FC = () => {
     // From 热词: ?nuevo=guia&tema=…
     useEffect(() => { const k = KINDS.find(x => x === params.get('nuevo')); if (k) { setStarting({ kind: k, subject: params.get('tema') ?? '' }); setParams({}, { replace: true }); } }, [params, setParams]);
 
-    const shown = (pages ?? []).filter(p => (kind === null || p.kind === kind) && (show === 'all' || (show === 'draft' ? p.status === 'draft' : p.status === 'published')));
+    const fits = (pages ?? []).filter(p => (kind === null || p.kind === kind) && (show === 'all' || (show === 'draft' ? p.status === 'draft' : p.status === 'published')));
+    // Drafts in the order in which they are due; those without a day after them.
+    const shown = show === 'draft' ? [...fits].sort((a, b) => (a.publish_at ?? '9').localeCompare(b.publish_at ?? '9')) : fits;
     const drafts = useMemo(() => (pages ?? []).filter(p => p.status === 'draft'), [pages]);
     const publish = async (p: SitePage) => {
         try { await adminApi.savePage({ ...inputOf(p), status: 'published', publish_at: p.publish_at }, p.id); toast.success(p.publish_at && Date.parse(p.publish_at) > Date.now() ? '到日子自动发布' : '已发布'); load(); } catch (err) { toast.error(getAdminErrorMessage(err, '没有保存成功')); }
@@ -157,10 +159,24 @@ export const ContentPages: React.FC = () => {
 };
 
 const Editor: React.FC<{ id?: string; start: SitePageInput; onClose: () => void }> = ({ id: first, start, onClose }) => {
-    const [id, setId] = useState(first), [page, setPage] = useState(start), [view, setView] = useState<'write' | 'look'>(first ? 'look' : 'write'), [seen, setSeen] = useState<PageView | null>(null), [busy, setBusy] = useState(false), [removing, setRemoving] = useState(false);
+    const [id, setId] = useState(first), [page, setPage] = useState(start), [view, setView] = useState<'write' | 'look' | 'zh'>(first ? 'look' : 'write'), [seen, setSeen] = useState<PageView | null>(null), [busy, setBusy] = useState(false), [removing, setRemoving] = useState(false);
     const text = useRef<HTMLTextAreaElement>(null), set = (change: Partial<SitePageInput>) => setPage(p => ({ ...p, ...change }));
     const named = { ...page, slug: page.slug || slugOf(page.title) };
-    useEffect(() => { if (view !== 'look') return; let here = true; setSeen(null); adminApi.previewPage({ ...named, title: named.title || '…', slug: named.slug || 'x' }).then(r => { if (here) setSeen(r.data ?? null); }, err => { toast.error(getAdminErrorMessage(err, '预览没打开')); setView('write'); }); return () => { here = false; }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [view]);
+    // In Chinese: what the text says, for whoever reads it before it goes out. Asked for once as long as nothing changes.
+    const said = useRef<{ of: string; page: PageView } | null>(null), content = JSON.stringify([page.title, page.description, page.body, page.faq, page.goods]);
+    useEffect(() => {
+        if (view === 'write') return;
+        if (view === 'zh' && said.current?.of === content) { setSeen(said.current.page); return; }
+        let here = true;
+        setSeen(null);
+        const full = { ...named, title: named.title.length < 3 ? '…' : named.title, slug: named.slug || 'x' };
+        (view === 'zh' ? adminApi.chinesePage(full) : adminApi.previewPage(full)).then(r => {
+            if (view === 'zh' && r.data) said.current = { of: content, page: r.data };
+            if (here) setSeen(r.data ?? null);
+        }, err => { if (!here) return; toast.error(getAdminErrorMessage(err, view === 'zh' ? '没翻出来，请再试一次' : '预览没打开')); setView(view === 'zh' ? 'look' : 'write'); });
+        return () => { here = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [view]);
     const save = async (status: SitePageInput['status']) => {
         if (page.kind === 'busco' && !page.q) { toast.error('求购页要填商品名'); setView('write'); return; }
         setBusy(true);
@@ -177,11 +193,11 @@ const Editor: React.FC<{ id?: string; start: SitePageInput; onClose: () => void 
     return (
         <div className="mx-auto max-w-4xl pb-28">
             <div className="flex items-center gap-1"><IconButton onClick={onClose} aria-label="返回"><ArrowLeft size={22} /></IconButton><h1 className="min-w-0 flex-1 truncate text-xl font-bold">{KIND[page.kind]}</h1>{id && <IconButton onClick={() => setRemoving(true)} aria-label="删除"><Trash2 size={19} /></IconButton>}</div>
-            <Segmented<typeof view> className="mt-3 max-w-xs bg-white" label="看什么" value={view} onChange={setView} options={[{ value: 'look', label: '预览' }, { value: 'write', label: '修改' }]} />
-            {view === 'look' ? (
+            <Segmented<typeof view> className="mt-3 max-w-sm bg-white" label="看什么" value={view} onChange={setView} options={[{ value: 'look', label: '预览' }, { value: 'zh', label: '看中文' }, { value: 'write', label: '修改' }]} />
+            {view !== 'write' ? (
                 <section className={`${card} md:!p-8`} data-no-translate>
                     {!seen ? <div className="h-72 animate-pulse rounded-2xl bg-gray-100" role="status" aria-label="加载中" /> : (
-                        <LanguageProvider fixed="es"><RegionProvider><article lang="es-MX">
+                        <LanguageProvider key={view} fixed={view === 'zh' ? 'zh' : 'es'}><RegionProvider><article lang={view === 'zh' ? 'zh' : 'es-MX'}>
                             <h1 className="max-w-3xl text-[28px] font-semibold leading-9 tracking-[-0.02em]">{seen.title}</h1>
                             <p className="mt-2 max-w-3xl text-[15px] leading-[22px] text-gray-500">{seen.description}</p>
                             <PageBody body={seen.body} parts={seen.parts} surface="" />

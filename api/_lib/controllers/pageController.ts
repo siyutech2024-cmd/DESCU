@@ -8,7 +8,7 @@ import type { AdminRequest } from '../middleware/adminAuth.js';
 import { PAGE_KINDS, PageInput } from '../schemas/pages.js';
 import { BASE_URL, OG_IMAGE } from '../seo/site.js';
 import { coverOf } from '../services/coverService.js';
-import { draftPage } from '../services/draftService.js';
+import { draftPage, inChinese } from '../services/draftService.js';
 import { hotWords } from '../services/hotService.js';
 import { announceSoon } from '../services/indexing.js';
 import { fill, forgetPages, livePages, pageView, pagesAbout, partsOfText, wantedNow, type PageRow } from '../services/pageService.js';
@@ -87,9 +87,12 @@ export const adminDeletePage = asyncHandler<AdminRequest>(async (req, res) => {
     res.json({ success: true });
 });
 /** POST /api/admin/pages/preview — the page as it would be read, without keeping it. */
-export const adminPreviewPage = asyncHandler<AdminRequest>(async (req, res) => {
-    const input = parseBody(PageInput, req.body), now = new Date().toISOString();
-    res.json(await fill({ ...input, id: '', created_at: now, updated_at: now, publish_at: input.publish_at ?? now } as PageRow));
+const unkept = (input: PageInput): PageRow => { const now = new Date().toISOString(); return { ...input, id: '', created_at: now, updated_at: now, publish_at: input.publish_at ?? now }; };
+export const adminPreviewPage = asyncHandler<AdminRequest>(async (req, res) => { res.json(await fill(unkept(parseBody(PageInput, req.body)))); });
+/** POST /api/admin/pages/chinese — the same page in Chinese, to know what it says. */
+export const adminChinesePage = asyncHandler<AdminRequest>(async (req, res) => {
+    const input = parseBody(PageInput, req.body);
+    res.json(await fill(unkept({ ...input, ...await inChinese(input) })));
 });
 /** POST /api/admin/pages/draft — a first text about a subject, with goods we really have. */
 export const adminDraftPage = asyncHandler<AdminRequest>(async (req, res) => {

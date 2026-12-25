@@ -48,7 +48,8 @@ refuses one without Latin letters. Coordinates leave the server rounded to about
 - 导入 takes a file with a list of pages (`SitePageInput` in `src/admin/types/admin.ts`) and makes drafts of them; what is
   published already stays as it is.
 - A draft is seen by nobody. A page with a day in the future appears by itself on that day; the hourly round tells search engines.
-- 助手先写一稿 (`draftService.ts`) writes from goods we really have. Somebody reads it before it goes out.
+- 助手先写一稿 (`draftService.ts`) writes from goods we really have. Somebody reads it before it goes out; 看中文 in the editor shows what it
+  says in Chinese, which is kept nowhere.
 - Ideas: 热词 (`hotService.ts`) reads the public feed of Google Trends for Mexico every four hours and says how much of it we
   have; next to it, what our own visitors looked for and did not find.
 - Every morning `dailyDraft.ts` picks one subject (rising words we have goods for, the next holiday, what people type into

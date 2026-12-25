@@ -7,6 +7,7 @@ const answers: any[] = [], asked: string[] = [];
 jest.mock('../lib/gemini', () => ({ isAiConfigured: () => true, generateJson: async ({ contents }: { contents: string }) => { asked.push(contents); return answers.shift(); } }));
 
 import { dailyDraft, holidaysAhead, typedIntoGoogle } from '../services/dailyDraft';
+import { inChinese, soundLinks } from '../services/draftService';
 
 jest.setTimeout(60_000);
 afterAll(closeWholesale);
@@ -45,4 +46,16 @@ it('knows what comes in time to buy stock for it, and goes on without Google', a
     expect(holidaysAhead(now).map(h => h.name)).toEqual(['Día de la Candelaria', '14 de febrero']);
     expect(holidaysAhead(new Date('2026-07-01T00:00:00Z')).map(h => h.name)).toEqual(['regreso a clases']);
     expect(await typedIntoGoogle(now, async () => { throw new Error('no'); })).toEqual([]);
+});
+it('links only to addresses that exist', () => {
+    expect(soundLinks('Mira [mochilas](/mayoreo/mochilas), [globos](https://descu.ai/mayoreo/c/globos) y [todo](/mayoreo).')).toBe('Mira [mochilas](/mayoreo/c/mochilas), [globos](/mayoreo/c/globos) y [todo](/mayoreo).');
+    expect(soundLinks('[Vende](/?sell=1), [gana](/mayoreo/socios), [pide](/busco), [un estudio](https://x.com/y) y [esto](/mayoreo/nada).')).toBe('[Vende](/?sell=1), [gana](/mayoreo/socios), [pide](/busco), un estudio y esto.');
+});
+it('says in Chinese what a text says, with its goods in their places', async () => {
+    const page = { title: 'Qué vender', description: 'Detalles.', body: 'Vende.\n\n{{mayoreo: papeleria, 4}}\n\nY más.\n\n{{cuenta: M-0001, 35}}', faq: [{ q: '¿Cuándo?', a: 'En enero.' }] };
+    answers.push({ title: '卖什么', description: '小礼物。', body: '卖小东西。\n\n{{0}}\n\n还有。\n\n{{1}}\n\n{{7}}', faq: [{ q: '什么时候？', a: '一月。' }] });
+    expect(await inChinese(page)).toEqual({ title: '卖什么', description: '小礼物。', body: '卖小东西。\n\n{{mayoreo: papeleria, 4}}\n\n还有。\n\n{{cuenta: M-0001, 35}}', faq: [{ q: '什么时候？', a: '一月。' }] });
+    expect(asked[0]).not.toContain('mayoreo: papeleria');
+    answers.push({ title: '卖什么', body: '' });
+    await expect(inChinese(page)).rejects.toThrow('nothing usable');
 });

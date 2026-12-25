@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAdmin } from '../middleware/adminAuth.js';
 import { requireAuth } from '../middleware/userAuth.js';
 import {
-    adminCreatePage, adminDeletePage, adminDraftPage, adminHotWords, adminListPages, adminPreviewPage, adminUpdatePage, cover, listPages, listWanted, readPage,
+    adminChinesePage, adminCreatePage, adminDeletePage, adminDraftPage, adminHotWords, adminListPages, adminPreviewPage, adminUpdatePage, cover, listPages, listWanted, readPage,
 } from '../controllers/pageController.js';
 import { adminChangeRequest, adminListRequests, closeRequest, myRequests, postRequest } from '../controllers/requestController.js';
 
@@ -20,6 +20,7 @@ r.post('/api/busco/:id/close', closeRequest);
 r.get('/api/admin/pages', requireAdmin, adminListPages);
 r.post('/api/admin/pages', requireAdmin, adminCreatePage);
 r.post('/api/admin/pages/preview', requireAdmin, adminPreviewPage);
+r.post('/api/admin/pages/chinese', requireAdmin, adminChinesePage);
 r.post('/api/admin/pages/draft', requireAdmin, adminDraftPage);
 r.put('/api/admin/pages/:id', requireAdmin, adminUpdatePage);
 r.delete('/api/admin/pages/:id', requireAdmin, adminDeletePage);

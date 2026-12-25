@@ -444,6 +444,7 @@ export const adminApi = {
     savePage: async (page: AdminTypes.SitePageInput, id?: string) => apiRequest<{ page: AdminTypes.SitePage }>(`/api/admin/pages${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(page) }),
     deletePage: async (id: string) => apiRequest<{ success: boolean }>(`/api/admin/pages/${id}`, { method: 'DELETE' }),
     previewPage: async (page: AdminTypes.SitePageInput) => apiRequest<PageView>('/api/admin/pages/preview', { method: 'POST', body: JSON.stringify(page) }),
+    chinesePage: async (page: AdminTypes.SitePageInput) => apiRequest<PageView>('/api/admin/pages/chinese', { method: 'POST', body: JSON.stringify(page) }),
     draftPage: async (kind: AdminTypes.SitePage['kind'], subject: string) => apiRequest<{ draft: Partial<AdminTypes.SitePageInput> }>('/api/admin/pages/draft', { method: 'POST', body: JSON.stringify({ kind, subject }) }),
     getHotWords: async () => apiRequest<AdminTypes.HotWords>('/api/admin/hot-words'),
     getBuyRequests: async () => apiRequest<{ ready: boolean; requests: AdminTypes.BuyRequest[] }>('/api/admin/busco'),
