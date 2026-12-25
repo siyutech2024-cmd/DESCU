@@ -19,27 +19,28 @@ export type Side = 'all' | 'sell' | 'buy';
 
 const newest = (a: RowChat, b: RowChat) => Number(b.waits) - Number(a.waits) || b.chat.lastMessageTime - a.chat.lastMessageTime;
 
-export const chatRows = (chats: Conversation[], orders: Order[], userId: string, now = Date.now()): { live: ChatRow[]; ended: RowChat[] } => {
+/** What is over is put together the same way, in a list of its own. */
+export const chatRows = (chats: Conversation[], orders: Order[], userId: string, now = Date.now()): { live: ChatRow[]; ended: ChatRow[] } => {
     const byId = new Map(orders.map(o => [o.id, o]));
-    const rows = new Map<string, ChatRow>(), ended: RowChat[] = [];
+    const rows = new Map<string, ChatRow>(), over = new Map<string, ChatRow>();
     for (const chat of chats) {
         const order = byId.get(chat.orderId ?? ''), state = chatState(chat, order, userId, now), one: RowChat = { chat, order, ...state };
         // Somebody opened a chat with me and wrote nothing: there is nothing to see.
         if (state.ended === 'empty' && chat.buyerId !== userId) continue;
-        if (state.ended) { ended.push(one); continue; }
-        const sell = chat.sellerId === userId, id = sell ? `s:${chat.productId}` : `b:${chat.otherUser.id}`;
-        const row = rows.get(id) ?? { id, sell, chats: [], at: 0, unread: 0, waits: 0 };
+        const sell = chat.sellerId === userId, id = sell ? `s:${chat.productId}` : `b:${chat.otherUser.id}`, list = state.ended ? over : rows;
+        const row = list.get(id) ?? { id, sell, chats: [], at: 0, unread: 0, waits: 0 };
         row.chats.push(one);
         row.at = Math.max(row.at, chat.lastMessageTime);
-        row.unread += chat.unreadCount ?? 0;
+        if (!state.ended) row.unread += chat.unreadCount ?? 0;
         row.waits += Number(state.waits);
-        rows.set(id, row);
+        list.set(id, row);
     }
-    const live = [...rows.values()];
+    const live = [...rows.values()], ended = [...over.values()], isHidden = (one: RowChat) => one.ended === 'hidden';
     for (const row of live) row.chats.sort(newest);
     live.sort((a, b) => Number(b.waits > 0) - Number(a.waits > 0) || b.at - a.at);
     // What was hidden by hand comes first: that is what one looks for here.
-    ended.sort((a, b) => Number(b.ended === 'hidden') - Number(a.ended === 'hidden') || b.chat.lastMessageTime - a.chat.lastMessageTime);
+    for (const row of ended) row.chats.sort((a, b) => Number(isHidden(b)) - Number(isHidden(a)) || newest(a, b));
+    ended.sort((a, b) => Number(b.chats.some(isHidden)) - Number(a.chats.some(isHidden)) || b.at - a.at);
     return { live, ended };
 };
 

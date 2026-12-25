@@ -10,7 +10,7 @@ import { Button, CountBadge, EmptyState, IconButton, Segmented, buttonClass } fr
 import { ConfirmSheet } from '@/components/ui/Sheet';
 import type { useConversations } from '../useConversations';
 import { chatRows, type ChatRow, type RowChat, type Side } from '../chatRows';
-import { ChatRowView, EndedRow, type RowHandlers } from './ChatRowView';
+import { ChatRowView, type RowHandlers } from './ChatRowView';
 import { AnswerManySheet, SoldSheet } from './AnswerSheets';
 import type { SwipeAction } from './SwipeRow';
 
@@ -34,9 +34,12 @@ export const ChatList: React.FC<ChatListProps> = ({ chat, currentUser, onSelectC
     const { t } = useLanguage();
     const { orders, actionRequiredCount } = useOrders();
     const [params, setParams] = useSearchParams();
-    const showsEnded = params.get('ver') === ENDED_VIEW;
+    const asked = params.get('ver') === ENDED_VIEW;
     const userId = currentUser.id;
     const { live, ended } = useMemo(() => chatRows(chat.conversations, orders, userId), [chat.conversations, orders, userId]);
+    /** Nothing is going on: what is over stands there at once, instead of an empty page. */
+    const showsEnded = asked || live.length === 0;
+    const over = useMemo(() => ended.flatMap(row => row.chats), [ended]);
 
     const [side, setSideNow] = useState<Side>(left.side);
     const setSide = (s: Side) => { left.side = s; setSideNow(s); };
@@ -51,7 +54,7 @@ export const ChatList: React.FC<ChatListProps> = ({ chat, currentUser, onSelectC
 
     const waiting = live.reduce((n, r) => n + r.waits, 0);
     const rows = live.filter(r => side === 'all' || r.sell === (side === 'sell'));
-    const hiddenIds = useMemo(() => new Set(ended.filter(one => one.chat.hidden).map(one => one.chat.id)), [ended]);
+    const hiddenIds = useMemo(() => new Set(over.filter(one => one.chat.hidden).map(one => one.chat.id)), [over]);
 
     const see = (view: 'live' | 'ended') => {
         setPicked(null); setSwiped(null);
@@ -113,25 +116,31 @@ export const ChatList: React.FC<ChatListProps> = ({ chat, currentUser, onSelectC
         <div className={`${frame} ${picked ? (compact ? '' : '!pb-28') : ''}`}>
             <div className="flex h-12 items-center">
                 {picked ? <span className="flex-1 text-[15px] font-semibold text-gray-700" role="status">{n === 1 ? c('1 chat elegido', '1 chat chosen', '已选 1 个对话') : c(`${n} chats elegidos`, `${n} chats chosen`, `已选 ${n} 个对话`)}</span>
-                    : showsEnded ? <><IconButton onClick={() => see('live')} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton><span className="flex-1" /></>
+                    : asked ? <><IconButton onClick={() => see('live')} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton><span className="flex-1" /></>
                     : <span className="flex-1" />}
-                {!picked && !showsEnded && ordersLink}
+                {!picked && !asked && ordersLink}
                 {(picked || somethingToPick) && <Button variant="ghost" size="sm" className="-mr-3 !px-3 !text-brand-700" onClick={() => { setSwiped(null); setPicked(picked ? null : new Set()); }}>{picked ? t('chat.cancel') : c('Elegir', 'Select', '选择')}</Button>}
             </div>
 
             <h1 className={`font-semibold tracking-[-0.015em] ${compact ? 'text-xl leading-7' : 'text-[27px] leading-9'}`}>
-                {showsEnded ? c('Terminados y ocultos.', 'Finished and hidden.', '已结束和隐藏的。')
+                {asked ? c('Terminados y ocultos.', 'Finished and hidden.', '已结束和隐藏的。')
                     : live.length === 0 ? c('No hay tratos abiertos.', 'No open deals.', '没有进行中的聊天。')
                     : waiting === 0 ? c('Todo contestado.', 'All answered.', '都回复了。')
                     : waiting === 1 ? c('Un chat te espera.', 'One chat is waiting for you.', '有 1 个在等你。')
                     : c(`${waiting} chats te esperan.`, `${waiting} chats are waiting for you.`, `有 ${waiting} 个在等你。`)}
             </h1>
-            {showsEnded && <p className="mt-2 text-sm leading-[21px] text-gray-600">{c('Aquí llega solo lo vendido, cancelado o con un mes sin mensajes. Si te escriben, vuelve a tu lista.', 'What is sold, cancelled or silent for a month comes here by itself. If somebody writes, it returns to your list.', '成交、取消、下架，或 30 天没人说话的，会自动到这里。对方再发消息，就自己回到列表。')}</p>}
+            {showsEnded && <p className="mt-2 text-sm leading-[21px] text-gray-600">{asked
+                ? c('Aquí llega solo lo vendido, cancelado o con un mes sin mensajes. Si te escriben, vuelve a tu lista.', 'What is sold, cancelled or silent for a month comes here by itself. If somebody writes, it returns to your list.', '成交、取消、下架，或 30 天没人说话的，会自动到这里。对方再发消息，会回到你的列表。')
+                : c('Esto es lo terminado y lo que ocultaste. Si te escriben, vuelve a estar abierto.', 'This is what is finished and what you hid. If somebody writes, it is open again.', '下面是已经结束和隐藏的，对方再发消息就会回到进行中。')}</p>}
 
             {showsEnded ? (
                 <>
                     {ended.length === 0 && <p className="py-8 text-[15px] text-gray-600">{c('Todavía no hay nada aquí.', 'Nothing here yet.', '这里还没有内容。')}</p>}
-                    <ul className="mt-3">{ended.map(one => <EndedRow key={one.chat.id} one={one} userId={userId} {...handlers} />)}</ul>
+                    <ul className="mt-3">
+                        {ended.map(row => (
+                            <ChatRowView key={row.id} row={row} userId={userId} unfolded={open.has(row.id)} onFold={() => fold(row.id)} onAnswer={() => undefined} onSold={() => undefined} {...handlers} />
+                        ))}
+                    </ul>
                     {chat.hasOlder && <Button block variant="secondary" className="mt-4" loading={older} onClick={async () => { setOlder(true); await chat.loadOlder().catch(err => notify.fromError(err, t('toast.load_failed'))); setOlder(false); }}>{c('Ver más antiguos', 'Show older ones', '查看更早的')}</Button>}
                 </>
             ) : (
@@ -154,7 +163,7 @@ export const ChatList: React.FC<ChatListProps> = ({ chat, currentUser, onSelectC
                     {!picked && (ended.length > 0 || chat.hasOlder) && (
                         <button type="button" onClick={() => see('ended')} className="flex min-h-14 w-full items-center justify-between gap-3 text-left text-[15px] font-semibold text-gray-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                             {c('Terminados y ocultos', 'Finished and hidden', '已结束和隐藏的')}
-                            <span className="flex items-center gap-1.5">{ended.length}{chat.hasOlder && '+'}<ChevronRight size={18} aria-hidden="true" /></span>
+                            <span className="flex items-center gap-1.5">{over.length}{chat.hasOlder && '+'}<ChevronRight size={18} aria-hidden="true" /></span>
                         </button>
                     )}
                 </>

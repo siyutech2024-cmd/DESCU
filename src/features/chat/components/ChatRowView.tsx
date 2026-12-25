@@ -43,7 +43,7 @@ const useSwipe = (id: string, chats: RowChat[], h: RowHandlers) => ({ open: h.sw
 /** One person inside a thing I sell, or one thing of a seller I write to. */
 const Kid: React.FC<{ one: RowChat; sell: boolean; userId: string } & RowHandlers> = ({ one, sell, userId, ...h }) => {
     const words = useWords();
-    const { chat } = one, last = chat.lastMessage, unread = chat.unreadCount ?? 0, id = chat.id;
+    const { chat } = one, last = chat.lastMessage, unread = one.ended ? 0 : chat.unreadCount ?? 0, id = chat.id;
     const name = sell ? chat.otherUser.name : chat.productTitle || words.t('chat.unknown_product');
     const picked = pickedOf(h.picked, [id]);
     return (
@@ -56,10 +56,10 @@ const Kid: React.FC<{ one: RowChat; sell: boolean; userId: string } & RowHandler
                         <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-1.5">
                                 <span className="min-w-[3rem] truncate text-[15px] font-bold leading-5">{name}</span>
-                                <Tag tag={chatTag(one, userId, words)} />
+                                <Tag tag={one.ended ? null : chatTag(one, userId, words)} />
                             </span>
                             <span className={`block truncate text-sm leading-[19px] ${unread > 0 ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>
-                                {last?.senderId === userId && `${words.t('chat.you')}: `}{last ? previewText(last, sell ? 'seller' : 'buyer', words, chat.product?.currency) : words.t('chat.no_msgs')}
+                                {last && one.ended && `${whyEnded(one.ended, words)} · `}{last?.senderId === userId && `${words.t('chat.you')}: `}{last ? previewText(last, sell ? 'seller' : 'buyer', words, chat.product?.currency) : words.t('chat.no_msgs')}
                             </span>
                         </span>
                         <span className="flex flex-shrink-0 flex-col items-end gap-1 self-start pt-0.5 text-[13px] leading-5 text-gray-500">
@@ -73,7 +73,7 @@ const Kid: React.FC<{ one: RowChat; sell: boolean; userId: string } & RowHandler
     );
 };
 
-/** A thing I sell with everybody who asks about it, or a seller with everything I asked them about. */
+/** A thing I sell with everybody who asks about it, or a seller with everything I asked them about; of what is over, with the reason. */
 export const ChatRowView: React.FC<{
     row: ChatRow;
     userId: string;
@@ -84,18 +84,21 @@ export const ChatRowView: React.FC<{
 } & RowHandlers> = ({ row, userId, unfolded, onFold, onAnswer, onSold, ...h }) => {
     const words = useWords();
     const { c, t, money } = words;
-    const first = row.chats[0], chat = first.chat, last = chat.lastMessage, n = row.chats.length, folds = n > 1;
+    // A chat that was opened without a word says nothing about the others.
+    const first = row.chats.find(one => one.chat.lastMessage) ?? row.chats[0], chat = first.chat, last = chat.lastMessage, n = row.chats.length, folds = n > 1;
     const ids = row.chats.map(one => one.chat.id), picked = pickedOf(h.picked, ids);
     const title = row.sell ? chat.productTitle || t('chat.unknown_product') : chat.otherUser.name;
-    const offer = row.sell ? bestOffer(row) : null;
-    const tag = chatTag(first, userId, words);
+    const over = first.ended, why = over && last && row.chats.every(one => one.ended === over) ? whyEnded(over, words) : null;
+    const offer = row.sell && !over ? bestOffer(row) : null;
+    const tag = over ? null : chatTag(first, userId, words);
     const selected = !unfolded && ids.includes(h.selectedId ?? '');
     const waiting = row.chats.filter(one => isUnanswered(one.chat, userId)).length;
-    const paused = row.sell && chat.product?.status === 'paused';
+    const paused = row.sell && !over && chat.product?.status === 'paused';
 
-    const meta = row.sell
-        ? folds ? `${c(`${n} personas preguntan`, `${n} people are asking`, `${n} 人在问`)}${offer ? c(`, ofrecen hasta ${money(offer, chat.product?.currency)}`, `, best offer ${money(offer, chat.product?.currency)}`, `，最高出价 ${money(offer, chat.product?.currency)}`) : ''}` : chat.otherUser.name
-        : folds ? c(`Le preguntaste por ${n} cosas`, `You asked about ${n} things`, `你在看他的 ${n} 件商品`) : chat.productTitle || t('chat.unknown_product');
+    const who = row.sell
+        ? folds ? `${over ? c(`${n} personas preguntaron`, `${n} people asked`, `${n} 人问过`) : c(`${n} personas preguntan`, `${n} people are asking`, `${n} 人在问`)}${offer ? c(`, ofrecen hasta ${money(offer, chat.product?.currency)}`, `, best offer ${money(offer, chat.product?.currency)}`, `，最高出价 ${money(offer, chat.product?.currency)}`) : ''}` : chat.otherUser.name
+        : folds ? c(`Le preguntaste por ${n} cosas`, `You asked about ${n} things`, over ? `问过他 ${n} 件商品` : `你在看他的 ${n} 件商品`) : chat.productTitle || t('chat.unknown_product');
+    const meta = why ? `${why} · ${who}` : who;
 
     return (
         <li className="border-b border-gray-200">
@@ -111,8 +114,8 @@ export const ChatRowView: React.FC<{
                     >
                         <span className="relative h-[60px] w-[60px] flex-shrink-0">
                             {!row.sell && folds
-                                ? <span className="grid h-full w-full grid-cols-2 gap-[3px]">{row.chats.slice(0, 4).map(one => <Picture key={one.chat.id} src={one.chat.productImage} className="h-full max-h-[28px] w-full rounded-lg" />)}</span>
-                                : <Picture src={chat.productImage} className={`h-full w-full rounded-2xl ${paused ? 'opacity-60' : ''}`} />}
+                                ? <span className="grid h-full w-full grid-cols-2 gap-[3px]">{row.chats.slice(0, 4).map(one => <Picture key={one.chat.id} src={one.chat.productImage} className={`h-full max-h-[28px] w-full rounded-lg ${over ? 'opacity-70' : ''}`} />)}</span>
+                                : <Picture src={chat.productImage} className={`h-full w-full rounded-2xl ${paused || over ? 'opacity-70' : ''}`} />}
                             <span aria-hidden="true" className="absolute -bottom-1 -right-1.5 flex">
                                 {(row.sell ? row.chats.slice(0, 2) : [first]).map(one => <img key={one.chat.id} src={one.chat.otherUser.avatar} alt="" className="h-6 w-6 max-w-none rounded-full bg-gray-100 object-cover ring-2 ring-white [&+img]:-ml-2" />)}
                             </span>
@@ -146,7 +149,7 @@ export const ChatRowView: React.FC<{
             {folds && unfolded && (
                 <div className="mb-3.5 rounded-[20px] bg-gray-50 px-3.5 pb-3.5 pt-1">
                     <ul>{row.chats.map(one => <Kid key={one.chat.id} one={one} sell={row.sell} userId={userId} {...h} />)}</ul>
-                    {row.sell && !h.picked && (
+                    {row.sell && !over && !h.picked && (
                         <div className="flex flex-wrap gap-2 pt-3.5">
                             {waiting > 1 && <Button size="sm" className="flex-[1.3_0_auto]" onClick={onAnswer}>{c(`Contestar a ${waiting}`, `Answer ${waiting}`, `回复等着的 ${waiting} 人`)}</Button>}
                             <Button size="sm" variant="secondary" className="flex-[1_0_auto]" onClick={onSold}>{c('Ya se vendió', 'It is sold', '已经卖掉了')}</Button>
@@ -154,36 +157,6 @@ export const ChatRowView: React.FC<{
                     )}
                 </div>
             )}
-        </li>
-    );
-};
-
-/** A chat that is over or hidden, with the reason. */
-export const EndedRow: React.FC<{ one: RowChat; userId: string } & RowHandlers> = ({ one, userId, ...h }) => {
-    const words = useWords();
-    const { chat } = one, sell = chat.sellerId === userId, last = chat.lastMessage, id = chat.id;
-    const thing = chat.productTitle || words.t('chat.unknown_product'), picked = pickedOf(h.picked, [id]), selected = h.selectedId === id;
-    return (
-        <li className="border-b border-gray-200">
-            <SwipeRow {...useSwipe(`e:${id}`, [one], h)}>
-                <div className="flex items-center">
-                    {h.picked && <Tick picked={picked} label={`${chat.otherUser.name}, ${thing}`} onClick={() => h.onPick([id], picked !== 'all')} />}
-                    <button type="button" aria-current={selected ? 'true' : undefined} onClick={() => (h.picked ? h.onPick([id], picked !== 'all') : h.onOpen(id))} className={`${ROW} gap-3.5 py-3.5 ${selected ? 'bg-gray-100' : 'md:hover:bg-gray-50'}`}>
-                        <span className="relative h-[60px] w-[60px] flex-shrink-0">
-                            <Picture src={chat.productImage} className="h-full w-full rounded-2xl opacity-70" />
-                            <img src={chat.otherUser.avatar} alt="" className="absolute -bottom-1 -right-1.5 h-6 w-6 rounded-full bg-gray-100 object-cover ring-2 ring-white" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                            <span className="flex items-baseline gap-2">
-                                <span className="min-w-0 flex-1 truncate text-[15px] font-bold leading-5">{sell ? thing : chat.otherUser.name}</span>
-                                <span className="flex-shrink-0 text-[13px] text-gray-500">{shortTime(chat.lastMessageTime, words.locale)}</span>
-                            </span>
-                            <span className="block truncate text-[13px] leading-[18px] text-gray-600">{whyEnded(one.ended!, words)} · {sell ? chat.otherUser.name : thing}</span>
-                            <span className="block truncate text-sm leading-5 text-gray-600">{last ? `${last.senderId === userId ? `${words.t('chat.you')}: ` : ''}${previewText(last, sell ? 'seller' : 'buyer', words, chat.product?.currency)}` : words.t('chat.no_msgs')}</span>
-                        </span>
-                    </button>
-                </div>
-            </SwipeRow>
         </li>
     );
 };

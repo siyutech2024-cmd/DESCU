@@ -26,13 +26,14 @@ const OrderList: React.FC<{ role: 'buyer' | 'seller'; currentUser: User; focusId
     // Single source of truth: the shared, polled orders query (no second fetch here).
     const { orders: all, hasAccount, isLoading, failed, isFetching, refetch } = useOrders();
     const [, setParams] = useSearchParams();
-    const [folded, setFolded] = useState(true);
+    /** Nobody touched it yet: folded while something is going on, open when there is nothing else to see. */
+    const [fold, setFold] = useState<boolean | null>(null);
     const [shown, setShown] = useState(PAGE);
     const [account, setAccount] = useState(false);
 
     const mine = useMemo(() => waitingFirst(all.filter(o => (role === 'seller' ? o.seller_id : o.buyer_id) === currentUser.id), currentUser.id), [all, role, currentUser.id]);
     const live = mine.filter(o => (focusId ? o.id === focusId : !isEnded(o))), over = focusId ? [] : mine.filter(isEnded);
-    const noAccount = role === 'seller' && hasAccount === false;
+    const noAccount = role === 'seller' && hasAccount === false, folded = fold ?? live.length > 0;
 
     if (isLoading) return <div className="animate-pulse space-y-3" role="status" aria-label={t('orders.loading')}>{[0, 1].map(i => <div key={i} className="h-36 rounded-[26px] bg-gray-100" />)}</div>;
     if (failed) return <LoadFailed className="!pt-4" title={c('No pude cargar tus pedidos.', "I couldn't load your orders.", '订单没加载出来。')} retry={refetch} busy={isFetching} />;
@@ -52,7 +53,7 @@ const OrderList: React.FC<{ role: 'buyer' | 'seller'; currentUser: User; focusId
 
             {over.length > 0 && (
                 <div className="border-t border-gray-200">
-                    <button type="button" aria-expanded={!folded} onClick={() => setFolded(f => !f)} className="flex min-h-14 w-full items-center justify-between text-left text-[15px] font-semibold text-gray-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+                    <button type="button" aria-expanded={!folded} onClick={() => setFold(!folded)} className="flex min-h-14 w-full items-center justify-between text-left text-[15px] font-semibold text-gray-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                         {c('Terminados', 'Finished', '已结束的')}
                         <span className="flex items-center gap-1.5">{over.length}<ChevronRight size={18} aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${folded ? '' : 'rotate-90'}`} /></span>
                     </button>

@@ -62,8 +62,10 @@ describe('rows', () => {
             chat('5', { ...who('ivan'), product: { status: 'sold' }, lastMessageTime: now }), chat('6', { ...who('hugo'), hidden: true, lastMessageTime: now - 9 * DAY }), chat('7', { ...who('sofia'), lastMessage: null }),
         ], [], 'me', now);
         expect(live.map(r => [r.id, r.chats.map(c => c.chat.id), r.unread, r.waits])).toEqual([['s:p', ['1', '2'], 1, 1], ['b:ana', ['3', '4'], 0, 0]]);
-        // Hidden by hand first; a chat somebody opened without writing is nothing to see.
-        expect(ended.map(e => [e.chat.id, e.ended])).toEqual([['6', 'hidden'], ['5', 'sold']]);
+        // Together as well; hidden by hand first. A chat somebody opened without writing is nothing to see.
+        expect(ended.map(r => [r.id, r.chats.map(one => [one.chat.id, one.ended])])).toEqual([['s:p', [['6', 'hidden'], ['5', 'sold']]]]);
+        // The same thing can stand in both lists: with those who still ask, and with those who are done.
+        expect(ended[0]).toMatchObject({ unread: 0, waits: 0 });
     });
     it('knows the best open offer', () => {
         const offer = (price: number, status = 'pending', over = false) => ({ offer: { id: 'n', status, price, counter: null, over } });
