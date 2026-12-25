@@ -152,6 +152,11 @@ describe('reading the photos of a listing', () => {
         expect(part(r, 'name')).toEqual([expect.objectContaining({ title: 'Bici Trek' })]);
         expect(part(r, 'text')[0].description).toBe('Roja, con frenos de disco.');
         expect(asked.map(a => a.model)).toEqual(['one', 'two']);
+        // One that sees it but cannot tell what it is: another one may.
+        asked.length = 0;
+        model(written({ ...BIKE, title: '', description: 'Algo de metal.' }), written(BIKE));
+        const second = await run({ stream: true });
+        expect([part(second, 'name')[0].title, part(second, 'text')[0].description, asked.length]).toEqual(['Bici Trek', 'Roja, con frenos de disco.', 2]);
         // Nobody saw it: the seller fills it in, instead of a listing called "cannot tell".
         asked.length = 0;
         model(written(blind));

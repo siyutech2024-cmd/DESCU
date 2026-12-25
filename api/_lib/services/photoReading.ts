@@ -1,6 +1,6 @@
 import { streamJson, finishedFields, type Effort } from '../lib/gemini.js';
 import { withTimeout } from '../lib/limits.js';
-import { ANALYSIS_PARTS, analysisPrompt, analysisSchema, cleanAnalysis, isWritten, sawPhoto, type AnalysisPart, type ListingAnalysis } from '../domain/listingAnalysis.js';
+import { ANALYSIS_PARTS, analysisPrompt, analysisSchema, cleanAnalysis, isWritten, knowsIt, type AnalysisPart, type ListingAnalysis } from '../domain/listingAnalysis.js';
 
 const LANGUAGE_NAMES: Record<string, string> = { zh: 'Chinese', es: 'Spanish (Mexico)', en: 'English' };
 /** The longest a seller is kept waiting for all of it. */
@@ -44,7 +44,7 @@ export const readListingPhotos = async (
         last = await withTimeout(streamJson<Record<string, unknown>>({
             contents: { parts: [...images, { text: question }] },
             config: { responseSchema: analysisSchema as never },
-        }, effort, soFar => give(finishedFields(soFar)), { only: model, verdict: sawPhoto }), PATIENCE_MS, 'Reading the photos');
+        }, effort, soFar => give(finishedFields(soFar)), { only: model, verdict: knowsIt('title') }), PATIENCE_MS, 'Reading the photos');
     } catch (error) {
         console.error('AI Analysis failed:', error);
         problem = error as Error;

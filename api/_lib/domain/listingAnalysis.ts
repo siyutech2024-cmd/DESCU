@@ -40,9 +40,12 @@ const ALL_FIELDS = Object.assign({}, ...ANALYSIS_PARTS.map(part => FIELDS[part])
 export const analysisSchema = { type: 'OBJECT', properties: { photo: { type: 'BOOLEAN' }, ...ALL_FIELDS }, required: ['photo', ...Object.keys(ALL_FIELDS)] };
 /** Asked first: on gateways a picture may get lost on the way, and a model without it still answers. */
 export const PHOTO_RULE = 'photo: true if you can see a photo here, false if none reached you; then leave everything else empty.';
-/** undefined while nothing is known yet; a model that skipped the question has gone on to the thing itself. */
-export const sawPhoto = (fields: Record<string, unknown>): boolean | undefined =>
-    ('photo' in fields ? String(fields.photo) !== 'false' : Object.keys(fields).length ? true : undefined);
+/**
+ * Whether a model knows what the photo shows, by the field with its name (`title`, `q`): false when it got
+ * no photo or cannot tell, so that the next one is asked; undefined while the name is not written yet.
+ */
+export const knowsIt = (field: string) => (fields: Record<string, unknown>): boolean | undefined =>
+    (String(fields.photo) === 'false' ? false : field in fields ? !!String(fields[field] ?? '').trim() : undefined);
 /** Everything of this part has been written. */
 export const isWritten = (part: AnalysisPart, fields: Record<string, unknown>): boolean => Object.keys(FIELDS[part]).every(name => name in fields);
 
@@ -153,7 +156,7 @@ Fill in the fields in the order of the schema. The seller reads ${langName}: eve
 WHAT IT IS
 ${PHOTO_RULE}
 ${cluesRule(25)}
-title: in ${langName}, what a buyer would search for: the most exact kind of thing the clues point to ("trousers", not "clothing"), then brand, model or size if known, at most 9 words. Empty if you cannot tell what it is.
+title: in ${langName}, what a buyer would search for: the most exact kind of thing the clues point to ("trousers", not "clothing"), then brand, model or size if known, at most 9 words. If you cannot tell what it is, leave it empty: never a name like "unknown item" or "piece of fabric".
 said: in ${langName}, a short sentence that says what the thing is: the verb and article that fit, then exactly the words of the title in the same order, lower case unless a word is a name. Like ${like.said}.
 maybe: only when the clues really leave open what KIND of thing it is: up to 2 other things it could be, each written like title, in ${langName}. Empty when you are sure, and never another word for the same thing.
 category: one of the enum values. A car is 'vehicles', a house or apartment is 'real_estate'.

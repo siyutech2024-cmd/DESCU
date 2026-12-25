@@ -22,9 +22,10 @@ describe('OpenAI content conversion', () => {
     it('maps text and inline images', () => {
         expect(toOpenAiContent('hola')).toEqual([{ type: 'text', text: 'hola' }]);
         expect(toOpenAiContent({ parts: [{ inlineData: { mimeType: 'image/jpeg', data: 'AAA' } }, { text: 'x' }] })).toEqual([
-            { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAA' } },
+            { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAA', detail: 'high' } },
             { type: 'text', text: 'x' },
         ]);
+        expect(toOpenAiContent({ parts: [{ fileData: { fileUri: 'https://x/y.jpg' } }] }, true)).toEqual([{ type: 'image_url', image_url: { url: 'https://x/y.jpg', detail: 'low' } }]);
     });
 });
 

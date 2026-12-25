@@ -5,7 +5,7 @@ import { asyncHandler, parseBody, parseParams, HttpError, badRequest, conflict }
 import { isAiConfigured, streamJson } from '../lib/gemini.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { categoryVariants, CANONICAL_CATEGORIES } from '../domain/categories.js';
-import { PHOTO_RULE, cluesRule, sawPhoto } from '../domain/listingAnalysis.js';
+import { PHOTO_RULE, cluesRule, knowsIt } from '../domain/listingAnalysis.js';
 import { parseQuery } from '../lib/http.js';
 import { callerAddress, withinLimit } from '../lib/limits.js';
 import { cleanUnderstanding, understand } from '../services/searchUnderstanding.js';
@@ -52,7 +52,7 @@ export const interpret = asyncHandler<AuthenticatedRequest>(async (req, res) => 
             ],
         },
         config: { responseMimeType: 'application/json', temperature: 0 },
-    }, 'quick', () => undefined, { verdict: sawPhoto });
+    }, 'quick', () => undefined, { verdict: knowsIt('q') });
     // A screenshot price or distance is not a buyer constraint.
     const seen = cleanUnderstanding(data);
     if (!seen?.q) throw new HttpError(422, 'No product recognized');

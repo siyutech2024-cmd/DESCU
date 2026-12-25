@@ -84,18 +84,19 @@ export const isOpenAiConfigured = (): boolean => !!openAiKey();
 /** Any provider usable. */
 export const isAiConfigured = (): boolean => isGeminiConfigured() || isOpenAiConfigured();
 
-type OpenAiPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail?: 'low' } };
+type OpenAiPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'low' | 'high' } };
 
-/** Gemini-style `contents` → one OpenAI user message. `coarse`: a small version of each photo is enough. */
+/** Gemini-style `contents` → one OpenAI user message. `coarse`: a small version of each photo is enough; otherwise it is said that it is not, since gateways save on that when nobody asks. */
 export const toOpenAiContent = (contents: unknown, coarse = false): OpenAiPart[] => {
+    const detail = coarse ? 'low' : 'high';
     if (typeof contents === 'string') return [{ type: 'text', text: contents }];
     const parts = (contents as { parts?: unknown[] } | null)?.parts ?? [];
     return parts.flatMap((part): OpenAiPart[] => {
         const p = part as { text?: string; inlineData?: { mimeType?: string; data?: string }; fileData?: { fileUri?: string } };
         if (typeof p.text === 'string') return [{ type: 'text', text: p.text }];
-        if (p.fileData?.fileUri) return [{ type: 'image_url', image_url: { url: p.fileData.fileUri, ...(coarse ? { detail: 'low' as const } : {}) } }];
+        if (p.fileData?.fileUri) return [{ type: 'image_url', image_url: { url: p.fileData.fileUri, detail } }];
         if (p.inlineData?.data) {
-            return [{ type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType || 'image/jpeg'};base64,${p.inlineData.data}`, ...(coarse ? { detail: 'low' as const } : {}) } }];
+            return [{ type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType || 'image/jpeg'};base64,${p.inlineData.data}`, detail } }];
         }
         return [];
     });
@@ -263,7 +264,8 @@ const hasPictures = (contents: unknown): boolean =>
 
 /**
  * Judges the first finished fields of an answer: false when it is no use (say, the picture never reached
- * the model, which happens on gateways), undefined while it cannot be told yet.
+ * the model, which happens on gateways), undefined while it cannot be told yet. Still undefined at the end
+ * means no use, too.
  */
 export type Verdict = (fields: Record<string, unknown>) => boolean | undefined;
 
@@ -323,7 +325,7 @@ const openAiQuestion = (key: string, params: Params, effort: Effort, only?: stri
                 text += next.value;
             }
             if (!text) throw emptyAnswer(model);
-            if (verdict(finishedFields(text)) === false) throw Object.assign(new Error(`${model} gave an answer that is no use: ${text.slice(0, 120)}`), { tryNext: true });
+            if (!verdict(finishedFields(text))) throw Object.assign(new Error(`${model} gave an answer that is no use: ${text.slice(0, 120)}`), { tryNext: true });
             answered(model);
             return { text, pieces };
         },
@@ -422,7 +424,7 @@ export const streamJson = async <T>(params: Params, effort: Effort, onText: (soF
     const whole = async (): Promise<T> => {
         const text = await generateText(asJson(params), effort, only);
         const fields = finishedFields(text);
-        if (!Object.keys(fields).length || verdict?.(fields) === false) throw new Error(`An answer that is no use: ${text.slice(0, 120)}`);
+        if (!Object.keys(fields).length || (verdict && !verdict(fields))) throw new Error(`An answer that is no use: ${text.slice(0, 120)}`);
         onText(text);
         return fields as T;
     };
