@@ -7,6 +7,7 @@ import { WHOLESALE_SHIPPING } from './_lib/domain/wholesaleOrder.js';
 import { byDesign, optionsOf } from './_lib/domain/wholesaleShelf.js';
 import { sendText, streamText } from './_lib/lib/bigAnswer.js';
 import { truncate } from './_lib/seo/html.js';
+import { llmsText } from './_lib/seo/llms.js';
 import { BASE_URL, WHOLESALE_PATH, categoryLabel, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
 import { IVA, SHIPS_IN_DAYS, pesos, slugTitle, unitOf } from './_lib/seo/wholesaleText.js';
 import { allRows, directory, everything, type Held, type HeldCategory, type Piece } from './_lib/services/wholesaleCatalogue.js';
@@ -21,7 +22,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
  *   /llms-mayoreo.txt               wholesale: how it works and every category and group with its prices
  *   /llms-mayoreo-{category}.txt    every wholesale product of one category or group, a line each
  *
- * /llms.txt, a fixed file, holds the facts about DESCU and leads here.
+ *   /llms.txt                       the facts about DESCU with the numbers of today; leads to the others (_lib/seo/llms.ts)
  */
 /** Listings in the full text; the rest are in the sitemap, with a page each. */
 const MOST = 1500;
@@ -138,8 +139,19 @@ ${goods > 0 ? `\n# Wholesale (Mayoreo): new goods for small shops in Mexico\n${a
 `;
 };
 
+/** /llms.txt never fails: without the database it says what does not change. */
+const facts = async (): Promise<string> => {
+    const [listings, wholesale] = await Promise.all([
+        supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey).from('products').select('id', { count: 'exact', head: true }).eq('status', 'active').is('deleted_at', null).then(r => (r.error ? null : r.count), () => null) : null,
+        directory().catch(() => [] as HeldCategory[]),
+    ]);
+    const from = wholesale.map(c => c.from).filter((n): n is number => n !== null);
+    return llmsText({ day: today(), listings, goods: inAll(wholesale), from: from.length > 0 ? Math.min(...from) : null, categories: wholesale.map(c => ({ name: `${slugTitle(c.id, 'es')} (${slugTitle(c.id, 'en')})`, products: c.products })) });
+};
+
 export default async function handler(req: any, res: any) {
     try {
+        if (req.query?.de === 'llms') { res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400'); return sendText(res, 'text/plain; charset=utf-8', await facts()); }
         const asked = typeof req.query?.de === 'string' ? /^mayoreo(?:-([a-z0-9-]{1,60}))?$/.exec(req.query.de) : null;
         if (req.query?.de !== undefined && !asked) return res.status(404).send('Not found');
         res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400');

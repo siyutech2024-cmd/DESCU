@@ -31,10 +31,11 @@ refuses one without Latin letters. Coordinates leave the server rounded to about
 | Address | Source | Notes |
 | --- | --- | --- |
 | `/sitemap.xml` → `/sitemap-paginas.xml`, `/sitemap-articulos-{n}.xml`, `/sitemap-mayoreo-{n}.xml` | `api/sitemap.ts` | An index and parts of 2,000 pages. `lastmod` is the day something really changed; raise `STATIC_LASTMOD` when a template changes, `LISTING_PAGES` when the texts of all listings do. |
-| `/llms.txt`, `/robots.txt` | `public/` | Fixed files. `llms.txt` holds the quotable facts: keep in step with `site.ts`. |
+| `/llms.txt` | `api/_lib/seo/llms.ts` | The quotable facts, with the numbers of today. Keep the fixed ones in step with `site.ts`. |
+| `/robots.txt` | `public/` | A fixed file. |
 | `/llms-full.txt`, `/llms-mayoreo.txt`, `/llms-mayoreo-{slug}.txt` | `api/llms-full.ts` | Plain-text catalogue: second-hand, wholesale categories, every product of one category. |
 | `/rss.xml`, `/rss-mayoreo.xml`, `/rss-mayoreo-{slug}.xml` | `api/rss.ts` | What is new. Pinterest makes a pin of every entry. |
-| `/feeds/google-mayoreo.xml`, `/feeds/meta-mayoreo.xml`, `/feeds/openai-mayoreo.jsonl`, `/feeds/google-usado.xml`, `/feeds/meta-usado.xml` | `api/feed.ts`, `api/_lib/seo/feeds.ts` | Product feeds. The price is the smallest order; the link says where it was put. |
+| `/feeds/google-mayoreo.xml`, `/feeds/meta-mayoreo.xml`, `/feeds/openai-mayoreo.jsonl`, `/feeds/{google,meta}-mayoreo-{slug}.xml`, `/feeds/google-usado.xml`, `/feeds/meta-usado.xml` | `api/feed.ts`, `api/_lib/seo/feeds.ts` | Product feeds. The price is the smallest order; the link says where it was put. |
 
 One answer of a Vercel function may have 4.5 MB: bigger feeds go out compressed (`lib/bigAnswer.ts`).
 
@@ -45,12 +46,13 @@ One answer of a Vercel function may have 4.5 MB: bigger feeds go out compressed 
 - Second-hand: when a listing is approved. Before that its page does not exist for crawlers.
 - Wholesale: after every change in the back office, with the pages of its group and category.
 - Every hour (`/api/cron/announce`): whatever changed in the last 70 minutes, however it changed.
+- Once after the texts of all wholesale pages changed: raise `WHOLESALE_PAGES` in `indexing.ts`, and the next hour tells about every page.
 - Google has no such door for shops and reads the sitemap.
 
 ## Marketing
 
 Links made in the back office (批发推广) carry `utm_source`, `utm_medium`, `utm_campaign`. `src/lib/cameFrom.ts` keeps the last
-one for 30 days on the device and an order says it in `history[0].from`. Google Analytics gets `view_item`, `add_to_cart`,
+one for 30 days on the device and an order says it in `history[0].from`. The site's own numbers are in the back office under 数据分析 (docs/ops/search-and-ranking.md). Google Analytics gets `view_item`, `add_to_cart`,
 `mayoreo_proposal` and `generate_lead` (`src/lib/track.ts`). Codes with which Pinterest, Meta or Bing check that the site
 is ours are pasted in the back office, kept in `system_settings.site_verification` and shown in the head of `/`.
 
@@ -58,5 +60,6 @@ is ours are pasted in the back office, kept in `system_settings.site_verificatio
 
 - A city: append to `SEO_CITIES` in `cities.ts` with its `patterns` (lowercase, `_` for accented letters, metro municipalities).
 - A wholesale group: add it in `api/_lib/domain/wholesaleGroups.ts`. Its id is its address and is never changed or reused.
+- Words people search with: `api/_lib/domain/wholesaleThings.ts` (docs/ops/search-and-ranking.md).
 
 Tests: `seo.prerender.test.ts`, `listingText.test.ts`, `seo.wholesale.test.ts`, `wholesaleGroups.test.ts`, `wholesaleShelf.test.ts`, `wholesaleCatalogue.test.ts`.

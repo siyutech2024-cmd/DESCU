@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { sendText, streamText } from './_lib/lib/bigAnswer.js';
 import { RSS_FOOT, listingItems, rssHead, rssItems, toJsonLines, toRss, wholesaleItems, type ListingRow } from './_lib/seo/feeds.js';
-import { allRows, everything } from './_lib/services/wholesaleCatalogue.js';
+import { isSlug } from './_lib/domain/wholesaleShelf.js';
+import { allRows, everything, everythingAtOnce } from './_lib/services/wholesaleCatalogue.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -13,6 +14,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
  *   /feeds/google-mayoreo.xml    wholesale, for Google Merchant Center
  *   /feeds/meta-mayoreo.xml      wholesale, for a Meta catalogue (Facebook, Instagram, WhatsApp)
  *   /feeds/openai-mayoreo.jsonl  wholesale, for ChatGPT shopping
+ *   /feeds/google-mayoreo-{category}.xml, /feeds/meta-mayoreo-{category}.xml   one category or group, for campaigns of their own
  *   /feeds/google-usado.xml, /feeds/meta-usado.xml   second-hand
  */
 const FILES = new Map<unknown, { goods: 'mayoreo' | 'usado'; source: 'google' | 'facebook' | 'openai' }>([
@@ -31,14 +33,15 @@ const secondHand = async () => {
 };
 
 /** The wholesale catalogue, a thousand products at a time. */
-async function* wholesale(source: 'google' | 'facebook' | 'openai'): AsyncGenerator<string> {
+async function* wholesale(source: 'google' | 'facebook' | 'openai', slug?: string): AsyncGenerator<string> {
     if (source !== 'openai') yield rssHead('DESCU Mayoreo');
-    for await (const pieces of everything()) yield source === 'openai' ? toJsonLines(wholesaleItems(pieces)) : rssItems(wholesaleItems(pieces), source);
+    for await (const pieces of slug ? everything({ slug }) : everythingAtOnce()) yield source === 'openai' ? toJsonLines(wholesaleItems(pieces)) : rssItems(wholesaleItems(pieces), source);
     if (source !== 'openai') yield RSS_FOOT;
 }
 
 export default async function handler(req: any, res: any) {
-    const file = FILES.get(req.query?.file);
+    const part = /^(google|meta)-mayoreo-([a-z-]{2,40})\.xml$/.exec(String(req.query?.file ?? '')), slug = part && isSlug(part[2]) ? part[2] : undefined;
+    const file = FILES.get(slug ? `${part![1]}-mayoreo.xml` : req.query?.file);
     if (!file) return res.status(404).send('Not found');
     try {
         // A list for machines; the pages are what search results should show.
@@ -46,7 +49,7 @@ export default async function handler(req: any, res: any) {
         if (file.goods === 'mayoreo') {
             // Every platform comes about once a day; the whole catalogue is not read again for each of them.
             res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400');
-            return await streamText(res, file.source === 'openai' ? 'application/x-ndjson; charset=utf-8' : 'application/xml; charset=utf-8', wholesale(file.source));
+            return await streamText(res, file.source === 'openai' ? 'application/x-ndjson; charset=utf-8' : 'application/xml; charset=utf-8', wholesale(file.source, slug));
         }
         const items = await secondHand();
         res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400');

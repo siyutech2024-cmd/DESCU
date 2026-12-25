@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { CANONICAL_CATEGORIES, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
 import { ALL_MEXICO_SLUG, SEO_CITIES, productInCity } from './_lib/seo/cities.js';
 import { escapeXml } from './_lib/seo/html.js';
+import { WHOLESALE_PAGES } from './_lib/services/indexing.js';
 import { BASE_URL, HOW_IT_WORKS_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categorySlug, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
 import { allRows, directory, everything, partsOf } from './_lib/services/wholesaleCatalogue.js';
 
@@ -20,7 +21,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
  */
 
 /** Last time the fixed text of these pages changed: raise it when editing them. */
-const STATIC_LASTMOD = '2026-12-24';
+const STATIC_LASTMOD = '2026-12-25';
 /** Pages in one part: about 2 MB, below the 4.5 MB one answer may have. */
 const PART = 2000;
 
@@ -33,6 +34,8 @@ const newest = (days: string[]) => days.reduce((a, b) => (a > b ? a : b), '');
 const since = (l: Listing) => day(l.listed_at ?? l.created_at);
 /** The day the pages of all listings changed what they say (listingText.ts), so that crawlers read them again. */
 const LISTING_PAGES = '2026-12-23';
+/** The same for the pages of wholesale products (wholesaleText.ts). */
+const goodsPage = (changed: string) => newest([day(changed), WHOLESALE_PAGES]);
 const pageOf = (l: Listing) => newest([since(l), LISTING_PAGES]);
 
 const urlset = (urls: Url[]) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -89,7 +92,7 @@ export default async function handler(req: any, res: any) {
         let xml: string;
         if (!asked) {
             const [all, goods] = await Promise.all([listings(), orLess(partsOf(PART))]);
-            const changed = goods.map(g => ({ name: `mayoreo-${g.part}`, lastmod: day(g.changed) }));
+            const changed = goods.map(g => ({ name: `mayoreo-${g.part}`, lastmod: goodsPage(g.changed) }));
             xml = index([
                 { name: 'paginas', lastmod: newest([...all.map(since), ...changed.map(g => g.lastmod), STATIC_LASTMOD]) },
                 ...Array.from({ length: Math.ceil(all.length / PART) }, (_, i) => ({ name: `articulos-${i + 1}`, lastmod: newest(all.slice(i * PART, (i + 1) * PART).map(pageOf)) })),
@@ -100,7 +103,7 @@ export default async function handler(req: any, res: any) {
             let urls: Url[] = [];
             if (name === 'paginas') urls = pages(...await Promise.all([listings(), orLess(directory())]));
             else if (name === 'articulos') urls = (await listings()).slice(Math.max(0, from), Math.max(0, from + PART)).map(l => ({ path: `/product/${l.id}`, lastmod: pageOf(l), image: l.images?.[0] }));
-            else if (from >= 0) for await (const some of everything({ after: from, to: from + PART })) urls.push(...some.map(p => ({ path: wholesalePath(p.code), lastmod: day(p.changed), image: p.images?.[0] })));
+            else if (from >= 0) for await (const some of everything({ after: from, to: from + PART })) urls.push(...some.map(p => ({ path: wholesalePath(p.code), lastmod: goodsPage(p.changed), image: p.images?.[0] })));
             if (urls.length === 0) return res.status(404).send('Not found');
             xml = urlset(urls);
         }

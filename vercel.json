@@ -14,6 +14,10 @@
             "destination": "/api/sitemap?part=:part"
         },
         {
+            "source": "/llms.txt",
+            "destination": "/api/llms-full?de=llms"
+        },
+        {
             "source": "/llms-full.txt",
             "destination": "/api/llms-full"
         },
@@ -176,6 +180,7 @@
     "crons": [
         { "path": "/api/cron/saved-searches", "schedule": "15 * * * *" },
         { "path": "/api/cron/announce", "schedule": "50 * * * *" },
+        { "path": "/api/cron/rank", "schedule": "20 * * * *" },
         {
             "path": "/api/cron/auto-review",
             "schedule": "0 * * * *"

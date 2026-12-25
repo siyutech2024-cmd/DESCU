@@ -78,6 +78,7 @@ export const shopsText = (shops: readonly string[], lang: SeoLang): string => {
 
 /** "$9 MXN": the same way in every language. */
 export const pesos = (n: number): string => `$${amount(n)} MXN`;
+const pcs = (n: number, lang: 'es' | 'en') => `${n} ${lang === 'en' ? (n === 1 ? 'piece' : 'pieces') : n === 1 ? 'pieza' : 'piezas'}`;
 const range = (f: Facts, lang: SeoLang): string => (f.from === null ? '' : f.from === f.to ? pesos(f.from) : lang === 'en' ? `${pesos(f.from)} to ${pesos(f.to!)}` : lang === 'zh' ? `${pesos(f.from)} 至 ${pesos(f.to!)}` : `${pesos(f.from)} a ${pesos(f.to!)}`);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const parcel = { price: pesos(WHOLESALE_SHIPPING.parcelMxn), kg: WHOLESALE_SHIPPING.parcelKg, cm: WHOLESALE_SHIPPING.parcelCm.replace(/\u00a0/g, ' ') };
@@ -131,10 +132,10 @@ export const categoryText = (slug: string, f: Facts, lang: SeoLang): PageText =>
     if (lang === 'en') return {
         title: `${name} wholesale in Mexico${f.from !== null ? `, from ${pesos(f.from)}` : ''} | DESCU`,
         heading: `${name}: wholesale in Mexico`,
-        desc: `${amount(f.designs)} ${f.designs === 1 ? 'style' : 'styles'} of ${said} at wholesale prices for shops in Mexico${prices ? `, ${prices} per piece` : ''}. Order from ${least} pieces on WhatsApp, no account needed. Shipping within Mexico: ${parcel.price} per parcel.`,
-        intro: `DESCU sells ${said} wholesale to small shops in Mexico${shops ? `: ${shops}` : ''}. There are ${amount(f.designs)} styles today${prices ? `, at ${prices} per piece` : ''}, in packs from ${least} pieces. Choose what you need, send the list on WhatsApp, and stock, shipping and total are confirmed before you pay.`,
+        desc: `${amount(f.designs)} ${f.designs === 1 ? 'style' : 'styles'} of ${said} at wholesale prices for shops in Mexico${prices ? `, ${prices} per piece` : ''}. Order from ${pcs(least, 'en')} on WhatsApp, no account needed. Shipping within Mexico: ${parcel.price} per parcel.`,
+        intro: `DESCU sells ${said} wholesale to small shops in Mexico${shops ? `: ${shops}` : ''}. There are ${amount(f.designs)} styles today${prices ? `, at ${prices} per piece` : ''}, from ${pcs(least, 'en')} of each. Choose what you need, send the list on WhatsApp, and stock, shipping and total are confirmed before you pay.`,
         faq: [
-            ...(prices ? [{ q: `How much do ${said} cost wholesale?`, a: `On DESCU they cost ${prices} per piece, depending on size and design. The smallest order starts at ${least} pieces per product.` }] : []),
+            ...(prices ? [{ q: `How much do ${said} cost wholesale?`, a: `On DESCU they cost ${prices} per piece, depending on size and design. The smallest order starts at ${pcs(least, 'en')} per product.` }] : []),
             { q: 'How do I order?', a: 'Put your list together at descu.ai/mayoreo and send it on WhatsApp. DESCU confirms stock, designs, shipping and total there, and only then you pay. You need no account.' },
             { q: 'Do you ship anywhere in Mexico?', a: `Yes. Shipping is charged separately: ${parcel.price} per parcel of up to ${parcel.kg} kg and ${parcel.cm} cm. Goods from different warehouses travel in different parcels. You pay the real cost, confirmed before you pay.` },
             ...SERVICE.en, ...(shops ? [{ q: 'Who buys them?', a: `Mostly ${shops} that resell them. Anybody can order the smallest quantity.` }] : []),
@@ -155,10 +156,10 @@ export const categoryText = (slug: string, f: Facts, lang: SeoLang): PageText =>
     return {
         title: `${name} al mayoreo${f.from !== null ? `, desde ${pesos(f.from)}` : ' en México'} | DESCU`,
         heading: `${name} al mayoreo`,
-        desc: `${amount(f.designs)} ${f.designs === 1 ? 'modelo' : 'modelos'} de ${said} al mayoreo para tiendas en México${prices ? `, de ${prices} por pieza` : ''}. Pide desde ${least} piezas por WhatsApp, sin cuenta. Envío a todo México: ${parcel.price} por paquete.`,
-        intro: `DESCU vende ${said} por mayoreo a tiendas de barrio en México${shops ? `: ${shops}` : ''}. Hoy hay ${amount(f.designs)} ${f.designs === 1 ? 'modelo' : 'modelos'}${prices ? `, de ${prices} por pieza` : ''}, en paquetes desde ${least} piezas. Eliges lo que necesitas, mandas la lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
+        desc: `${amount(f.designs)} ${f.designs === 1 ? 'modelo' : 'modelos'} de ${said} al mayoreo para tiendas en México${prices ? `, de ${prices} por pieza` : ''}. Pide desde ${pcs(least, 'es')} por WhatsApp, sin cuenta. Envío a todo México: ${parcel.price} por paquete.`,
+        intro: `DESCU vende ${said} por mayoreo a tiendas de barrio en México${shops ? `: ${shops}` : ''}. Hoy hay ${amount(f.designs)} ${f.designs === 1 ? 'modelo' : 'modelos'}${prices ? `, de ${prices} por pieza` : ''}, desde ${pcs(least, 'es')} por modelo. Eliges lo que necesitas, mandas la lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
         faq: [
-            ...(prices ? [{ q: `¿Cuánto cuestan ${said} al mayoreo?`, a: `En DESCU cuestan ${f.from === f.to ? prices : `de ${prices}`} por pieza, según el tamaño y el diseño. El pedido mínimo empieza en ${least} piezas por producto.` }] : []),
+            ...(prices ? [{ q: `¿Cuánto cuestan ${said} al mayoreo?`, a: `En DESCU cuestan ${f.from === f.to ? prices : `de ${prices}`} por pieza, según el tamaño y el diseño. El pedido mínimo empieza en ${pcs(least, 'es')} por producto.` }] : []),
             { q: '¿Cómo hago un pedido?', a: 'Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp. DESCU te confirma existencia, diseños, envío y total, y hasta entonces pagas. No necesitas cuenta.' },
             { q: '¿Hacen envíos a todo México?', a: `Sí. El envío se cobra aparte: ${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm. Lo de bodegas distintas viaja en paquetes distintos. Pagas el costo real, que se confirma antes.` },
             ...SERVICE.es, ...(shops ? [{ q: '¿Qué tiendas los compran?', a: `Sobre todo ${shops}, para revender. Cualquiera puede pedir la cantidad mínima.` }] : []),
@@ -168,17 +169,19 @@ export const categoryText = (slug: string, f: Facts, lang: SeoLang): PageText =>
 
 const nameIn = (p: WholesaleProduct, lang: SeoLang) => (lang === 'zh' && p.title_zh) || p.title_es;
 /** /mayoreo/{code} */
-export const productText = (p: Pick<WholesaleProduct, 'title_es' | 'title_zh' | 'description_es' | 'tiers' | 'step' | 'group' | 'pack'> & { shops?: string[] }, lang: SeoLang): PageText => {
+export const productText = (p: Pick<WholesaleProduct, 'title_es' | 'title_zh' | 'description_es' | 'tiers' | 'step' | 'group' | 'pack'> & { shops?: string[]; code?: string }, lang: SeoLang): PageText => {
     const q = p as WholesaleProduct, name = nameIn(q, lang), min = minimum(q), step = stepOf(q), each = pesos(unitPrice(q, min)), total = pesos(lineTotal(q, min)), best = p.tiers[p.tiers.length - 1];
     const group = p.group ? slugTitle(p.group, lang) : '', size = measuresOf(p.title_es), shops = shopsText(p.shops ?? [], lang), u = unitOf(p, lang), pack = p.pack && p.pack > 1 ? p.pack : null;
     const cheaper = p.tiers.length > 1 ? { price: pesos(best.price), from: best.min } : null;
     const own = (p.description_es ?? '').trim();
+    // Suppliers call hundreds of things "Despertador" or "Globo metálico". With its number every page has a title of its own; without, search engines take them for one page.
+    const no = p.code ? ` · ${p.code}` : '', model = p.code ? { es: ` Modelo ${p.code}.`, en: ` Model ${p.code}.`, zh: `型号 ${p.code}。` }[lang] : '';
     if (lang === 'en') {
         const per = pack ? `a ${u.one}` : 'each';
         return {
-            title: `${name}: ${each} ${per}, wholesale | DESCU`,
+            title: `${name}: ${each} ${per}, wholesale${no} | DESCU`,
             heading: name,
-            desc: `${each} ${per} from ${min} ${u.many(min)} (${total})${cheaper ? `, ${cheaper.price} from ${cheaper.from}` : ''}. ${group}. Order on WhatsApp, shipped within Mexico.`,
+            desc: `${each} ${per} from ${min} ${u.many(min)} (${total})${cheaper ? `, ${cheaper.price} from ${cheaper.from}` : ''}. ${group}.${model} Order on WhatsApp, shipped within Mexico.`,
             intro: `${name}, sold wholesale by DESCU in Mexico${group ? ` under ${lower(group)}` : ''}: ${each} ${per}, smallest order ${min} ${u.many(min)} (${total})${step > 1 ? `, then ${step} at a time` : ''}.`,
             faq: [
                 { q: `What is the wholesale price of ${name}?`, a: `${each} ${per}. The smallest order is ${min} ${u.many(min)}, ${total}.${cheaper ? ` From ${cheaper.from} ${u.many(cheaper.from)} it is ${cheaper.price} each.` : ''}` },
@@ -194,9 +197,9 @@ export const productText = (p: Pick<WholesaleProduct, 'title_es' | 'title_zh' | 
     if (lang === 'zh') {
         const per = pack ? '每包' : '每件', n = pack ? '包' : '件';
         return {
-            title: `${name}，批发${per} ${each} | DESCU`,
+            title: `${name}，批发${per} ${each}${no} | DESCU`,
             heading: name,
-            desc: `${per} ${each}${pack ? `（一包 ${pack} 件）` : ''}，${min} ${n}起订（${total}）${cheaper ? `，满 ${cheaper.from} ${n}${per} ${cheaper.price}` : ''}。${group}。用 WhatsApp 下单，墨西哥境内发货。`,
+            desc: `${per} ${each}${pack ? `（一包 ${pack} 件）` : ''}，${min} ${n}起订（${total}）${cheaper ? `，满 ${cheaper.from} ${n}${per} ${cheaper.price}` : ''}。${group}。${model}用 WhatsApp 下单，墨西哥境内发货。`,
             intro: `${name}，由 DESCU 在墨西哥批发销售${group ? `，属于${group}` : ''}：${per} ${each}${pack ? `（一包 ${pack} 件）` : ''}，${min} ${n}起订（${total}）${step > 1 ? `，之后每次加 ${step} ${n}` : ''}。`,
             faq: [
                 { q: `${name}的批发价是多少？`, a: `${per} ${each}，${min} ${n}起订，共 ${total}。${cheaper ? `满 ${cheaper.from} ${n}${per} ${cheaper.price}。` : ''}` },
@@ -210,9 +213,9 @@ export const productText = (p: Pick<WholesaleProduct, 'title_es' | 'title_zh' | 
         };
     }
     return {
-        title: `${name} al mayoreo, ${each} ${pack ? 'por paquete' : 'c/u'} | DESCU`,
+        title: `${name} al mayoreo, ${each} ${pack ? 'por paquete' : 'c/u'}${no} | DESCU`,
         heading: name,
-        desc: `${each} ${pack ? `por ${u.one}` : 'c/u'} desde ${min} ${u.many(min)} (${total})${cheaper ? `, ${cheaper.price} desde ${cheaper.from}` : ''}. ${own || `${group}. Pide por WhatsApp, envío a todo México.`}`,
+        desc: `${each} ${pack ? `por ${u.one}` : 'c/u'} desde ${min} ${u.many(min)} (${total})${cheaper ? `, ${cheaper.price} desde ${cheaper.from}` : ''}. ${own ? `${own}${model}` : `${group}.${model} Pide por WhatsApp, envío a todo México.`}`,
         intro: `${name}, al mayoreo en DESCU${group ? `, en ${lower(group)}` : ''}: ${each} por ${u.one}, pedido mínimo de ${min} ${u.many(min)} (${total})${step > 1 ? ` y después de ${step} en ${step}` : ''}.`,
         faq: [
             { q: `¿Cuál es el precio de mayoreo de ${name}?`, a: `${each} por ${u.one}. El pedido mínimo es de ${min} ${u.many(min)}, ${total}.${cheaper ? ` Desde ${cheaper.from} ${u.many(cheaper.from)} baja a ${cheaper.price} cada ${pack ? 'paquete' : 'una'}.` : ''}` },

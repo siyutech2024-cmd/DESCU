@@ -3,7 +3,7 @@ import { supabase } from '../db/supabase.js';
 import { normalizeCategory } from '../domain/categories.js';
 import { ALL_MEXICO_SLUG } from '../seo/cities.js';
 import { BASE_URL, WHOLESALE_PATH, landingPath, wholesaleCategoryPath, wholesalePath } from '../seo/site.js';
-import { allRows, changedSince, countLater, orNothing, readNew } from './wholesaleCatalogue.js';
+import { allRows, changedSince, everythingAtOnce, countLater, orNothing, readNew } from './wholesaleCatalogue.js';
 
 /**
  * New goods are announced by themselves. IndexNow tells Bing (which ChatGPT search and Copilot build on), Yandex and
@@ -13,6 +13,10 @@ import { allRows, changedSince, countLater, orNothing, readNew } from './wholesa
 const KEY = 'e8f4a2b1c3d5e6f7a8b9c0d1e2f3a4b5';
 /** The service takes ten thousand addresses at a time. */
 const MOST = 10_000;
+
+/** The day the pages of all wholesale products changed what they say: raise it with their texts, and search engines hear of every one of them once. */
+export const WHOLESALE_PAGES = '2026-12-25';
+const TOLD = 'wholesale_pages_told';
 
 const live = () => process.env.VERCEL_ENV === 'production';
 
@@ -68,4 +72,16 @@ export const announceChanged = async (minutes: number): Promise<number> => {
     ]);
     if (live.error || gone.error) console.error('[IndexNow] listings:', (live.error ?? gone.error)!.message);
     return announce([...live.rows, ...gone.rows].flatMap(listingPages).concat(wholesalePages(goods)));
+};
+
+/** After the texts of all wholesale pages changed: tells search engines about every page, once. Returns how many. */
+export const announceNewTexts = async (): Promise<number> => {
+    if (!live()) return 0;
+    const { data, error } = await supabase.from('system_settings').select('setting_value').eq('setting_key', TOLD).maybeSingle();
+    if (error || data?.setting_value === WHOLESALE_PAGES) return 0;
+    const paths: string[] = [];
+    for await (const some of everythingAtOnce()) paths.push(...some.map(p => wholesalePath(p.code)));
+    const told = await announce(paths);
+    if (told > 0) await supabase.from('system_settings').upsert({ setting_key: TOLD, setting_value: WHOLESALE_PAGES }, { onConflict: 'setting_key' });
+    return told;
 };

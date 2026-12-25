@@ -133,6 +133,14 @@ describe('a wholesale product', () => {
         expect(chinese).toContain('起订');
         expect(node(chinese, 'Product').category).toBe('Cuadernos y libretas'); // Google refuses one without Latin letters
     });
+    it('two products a supplier calls the same have titles and descriptions of their own', async () => {
+        db.wholesale_products.push({ ...bag(8, 'x', 9), code: 'M-0201', title_es: 'Despertador' }, { ...bag(9, 'x', 9), code: 'M-0202', title_es: 'Despertador' });
+        const said = await Promise.all(['M-0201', 'M-0202'].map(async c => (await page(`/mayoreo/${c}`)).body as string));
+        const [a, b] = said.map(s => [/<title>(.*?)<\/title>/.exec(s)![1], /name="description" content="(.*?)"/.exec(s)![1]]);
+        expect(a[0]).toContain('M-0201');
+        expect(a[0]).not.toBe(b[0]);
+        expect(a[1]).not.toBe(b[1]);
+    });
     it('names its other sizes and others of its kind', async () => {
         db.wholesale_products.push(bag(4, 'chica · Flores · 18 × 23 × 10 cm', 9));
         const { body } = await page('/mayoreo/M-0102');
@@ -154,7 +162,7 @@ describe('sitemap', () => {
         const { body } = await ask(sitemap);
         expect(paths(body)).toEqual(['/sitemap-paginas.xml', '/sitemap-articulos-1.xml', '/sitemap-mayoreo-1.xml']);
         expect(body).toContain('<loc>https://descu.ai/sitemap-articulos-1.xml</loc><lastmod>2026-12-23</lastmod>'); // the day all listing pages changed what they say
-        expect(body).toContain('<loc>https://descu.ai/sitemap-mayoreo-1.xml</loc><lastmod>2026-12-12</lastmod>');
+        expect(body).toContain('<loc>https://descu.ai/sitemap-mayoreo-1.xml</loc><lastmod>2026-12-25</lastmod>'); // likewise the pages of all products
         db.products.push(listing('p-2', { listed_at: '2027-01-05T10:00:00Z', updated_at: '2027-02-01T10:00:00Z' }));
         expect((await ask(sitemap)).body).toContain('sitemap-articulos-1.xml</loc><lastmod>2027-01-05</lastmod>'); // when it went on sale, not when somebody last looked at it
     });
@@ -205,6 +213,11 @@ describe('feeds for other platforms', () => {
         expect(body).not.toContain('M-0103');
         expect(body).not.toMatch(INTERNAL);
     });
+    it('one category for a campaign of its own', async () => {
+        const { body } = await ask(feed, { file: 'google-mayoreo-bolsas-de-regalo.xml' });
+        expect([...body.matchAll(/<g:id>(.*?)<\/g:id>/g)].map((m: string[]) => m[1]).sort()).toEqual(['M-0101', 'M-0102']);
+        expect((await ask(feed, { file: 'google-mayoreo-nada.xml' })).status).toBe(404);
+    });
     it('OpenAI: one product a line, as its specification asks', async () => {
         const { body } = await ask(feed, { file: 'openai-mayoreo.jsonl' });
         const items = body.trim().split('\n').map((l: string) => JSON.parse(l));
@@ -253,6 +266,16 @@ describe('what is new, as RSS', () => {
 });
 
 describe('plain text for assistants', () => {
+    it('/llms.txt says how much there is today, and stays true without a database', async () => {
+        const { body } = await ask(llms, { de: 'llms' });
+        expect(body).toMatch(/^# DESCU/);
+        expect(body).toMatch(/On sale today: 1 second-hand listings, 13 wholesale products/);
+        expect(body).toContain('Bolsas y envolturas de regalo (Gift bags and wrapping): ');
+        expect(body).toContain(`Last updated: ${new Date().toISOString().slice(0, 10)}`);
+        expect(body).not.toMatch(/undefined|null|NaN|\$\{|gift bags and wrapping today/);
+        db.wholesale_products = [];
+        expect((await ask(llms, { de: 'llms' })).body).toContain('the catalogue is being filled');
+    });
     it('second-hand with the wholesale categories', async () => {
         const { body } = await ask(llms);
         expect(body).toContain('## Mochila escolar\nTitle (EN): School backpack');
@@ -305,6 +328,8 @@ describe('the rules that lead there (vercel.json)', () => {
             const file = /^\/api\/([a-z-]+)/.exec(r.destination)?.[1];
             if (file) expect(existsSync(join(root, 'api', `${file}.ts`))).toBe(true);
         }
-        expect(crons.map(c => c.path)).toContain('/api/cron/announce');
+        for (const path of ['/api/cron/announce', '/api/cron/rank']) expect(crons.map(c => c.path)).toContain(path);
+        expect(rewrites.find(r => r.source === '/llms.txt')?.destination).toBe('/api/llms-full?de=llms');
+        expect(existsSync(join(root, 'public/llms.txt'))).toBe(false); // a file would be served instead
     });
 });

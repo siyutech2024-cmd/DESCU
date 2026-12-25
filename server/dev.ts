@@ -23,6 +23,7 @@ const app = createApp({
     extraRoutes: app => {
         app.get('/sitemap.xml', as(sitemap));
         app.get(/^\/sitemap-([a-z0-9-]+)\.xml$/, as(sitemap, 'part'));
+        app.get('/llms.txt', (req, res) => { Object.defineProperty(req, 'query', { value: { de: 'llms' } }); return llms(req, res); });
         app.get('/llms-full.txt', as(llms));
         app.get(/^\/llms-(mayoreo[a-z0-9-]*)\.txt$/, as(llms, 'de'));
         app.get('/rss.xml', as(rss));
