@@ -63,12 +63,15 @@ export const askAssistant = async (q: string, said: string): Promise<Meant | nul
     let answer: Answer | null = data ? Answer.safeParse(data.meaning).data ?? null : null;
     if (!answer) {
         if (!withinLimit('wholesale-sentences', PER_HOUR, 60 * 60_000)) return null;
-        try {
-            const raw = await withTimeout(generateJson<unknown>({ contents: instruction(q), config: { temperature: 0 } }, 'quick'), 6000, 'Reading a search');
-            answer = Answer.safeParse(raw).data ?? null;
-        } catch (err) { console.error('[search] assistant:', (err as Error).message); return null; }
-        // An empty answer is kept as well: nobody has to ask again what "asdfgh" means.
-        if (answer) later(supabase.from('search_meanings').upsert({ side: 'mayoreo', q: key, meaning: answer }, { onConflict: 'side,q' }));
+        // Kept even when it comes too late for whoever asked: the next one has it at once. An empty answer is kept as well:
+        // nobody has to ask again what "asdfgh" means.
+        const reading = generateJson<unknown>({ contents: instruction(q), config: { temperature: 0 } }, 'quick').then(async raw => {
+            const read = Answer.safeParse(raw).data ?? null;
+            if (read) later(supabase.from('search_meanings').upsert({ side: 'mayoreo', q: key, meaning: read }, { onConflict: 'side,q' }));
+            return read;
+        });
+        later(reading);
+        try { answer = await withTimeout(reading, 6000, 'Reading a search'); } catch (err) { console.error('[search] assistant:', (err as Error).message); return null; }
     }
     return answer && answer.things.length > 0 ? meantByThings(answer.things, answer.like, { max: answer.max, cheap: answer.cheap, said }) : null;
 };

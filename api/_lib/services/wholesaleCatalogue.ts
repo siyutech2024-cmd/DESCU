@@ -107,7 +107,8 @@ const searchFor = async (q: string, p: Limits): Promise<Shelf | null> => {
     if (shelf.exact! < FEW && (shelf.designs === 0 || meant.wishes.length > 0 || meant.unknown.length > 0)) {
         const again = await askAssistant(q, meant.said);
         if (again) {
-            const other = await look(again);
+            // What the assistant adds may help and must never stand in the way of what was found without it.
+            const other = await look(again).catch(err => { console.error('[search] second look:', (err as Error).message); return shelf; });
             if (other.exact! > 0 || other.designs > shelf.designs) { shelf = { ...other, near: other.designs > 0 }; read = undefined; }
         }
     }

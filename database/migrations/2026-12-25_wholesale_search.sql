@@ -80,8 +80,8 @@ $$;
 /* The products that may be meant at all, by the index. */
 create or replace function public.wholesale_maybe(p_ways jsonb) returns text
 language sql immutable set search_path = public as $$
-  select '(' || coalesce(string_agg(concat_ws(' or ', case when jsonb_array_length(coalesce(e->'find', '[]')) > 0 then wholesale_any(e->'find', '~') end, case when e ? 'zh' then wholesale_any(e->'zh', 'like') when e ? 'zhEnd' then wholesale_any(e->'zhEnd', 'like') end,
-    case when (e->>'all')::boolean then format('w.shelf_grp = any (%L::text[])', array(select jsonb_array_elements_text(e->'grp'))) end), ' or '), 'false') || ')'
+  select '(' || coalesce(string_agg(nullif(concat_ws(' or ', case when jsonb_array_length(coalesce(e->'find', '[]')) > 0 then wholesale_any(e->'find', '~') end, case when e ? 'zh' then wholesale_any(e->'zh', 'like') when e ? 'zhEnd' then wholesale_any(e->'zhEnd', 'like') end,
+    case when (e->>'all')::boolean then format('w.shelf_grp = any (%L::text[])', array(select jsonb_array_elements_text(e->'grp'))) end), ''), ' or '), 'false') || ')'
   from jsonb_array_elements(p_ways) e
 $$;
 

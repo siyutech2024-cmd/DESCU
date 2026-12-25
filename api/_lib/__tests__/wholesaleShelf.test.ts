@@ -4,6 +4,9 @@ process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'test-key';
 import { db, resetDb } from './helpers/fakeSupabase';
 import { closeWholesale, sql } from './helpers/wholesaleDb';
 
+const mockSays = jest.fn<Promise<unknown>, unknown[]>();
+jest.mock('../lib/gemini', () => ({ ...jest.requireActual('../lib/gemini'), generateJson: (...a: unknown[]) => mockSays(...a) }));
+
 jest.mock('../db/supabase', () => ({ supabase: jest.requireActual('./helpers/wholesaleDb').wholesaleSupabase }));
 
 import { indexOf, soughtBy } from '../domain/wholesaleIndex';
@@ -26,6 +29,7 @@ const bag = (size: string, design: string, price: number, over: object = {}) => 
 /** Codes begin with M-0001 again. */
 const seed = (goods: () => object[]) => { n = 0; resetDb({ wholesale_products: goods() as any[] }); };
 beforeEach(() => {
+    mockSays.mockReset().mockRejectedValue(new Error('nobody there'));
     seed(() => [
         bag('grande', 'Unicornios', 15), bag('chica', 'Unicornios', 9), bag('mediana', 'Unicornios', 12), bag('chica', 'Flores de primavera', 9), bag('mediana', 'Ramos de flores', 12), bag('chica', 'Jardín de flores', 9),
         make('Cable USB tipo C de 1 m', 14), make('Cable USB tipo C de 2 m', 19, { depot: '7' }), make('Globo metálico', 3, { in_stock: false }), make('Peluche de oso', 40, { depot: '7' }),
@@ -49,6 +53,19 @@ describe('the shelf', () => {
         expect((await codes({ q: 'globo' })).flat()).toEqual(['M-0009']);
         expect(await lookAt({ q: 'nicornio' })).toMatchObject({ designs: 1, near: false });
         expect(await lookAt({ q: 'peluhce' })).toMatchObject({ designs: 1, near: false, right: 'peluche' });
+    });
+    it('a sentence no name answers is read by the assistant, once', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        // Several of these are one plain word, and one of them has no Chinese name in the book.
+        mockSays.mockResolvedValue({ things: ['juguete para perro', 'pelota', 'mordedera', 'peluche', 'cable usb', 'frisbee'], like: [] });
+        const ask = { q: 'algo zutano para que mengano no se aburra' };
+        expect((await codes(ask)).flat().sort()).toEqual(['M-0007', 'M-0008', 'M-0010']);
+        expect((await codes(ask)).flat()).toHaveLength(3);
+        expect(mockSays).toHaveBeenCalledTimes(1);
+        // Nobody there to read it: nothing is found, and nothing breaks.
+        mockSays.mockRejectedValue(new Error('nobody there'));
+        expect(await lookAt({ q: 'zutano mengano perengano' })).toMatchObject({ designs: 0, cards: [] });
+        jest.restoreAllMocks();
     });
     it('a short word counts as a word of its own', async () => {
         seed(() => [make('Cable micro USB'), make('Cable USB tipo C'), make('Diadema de moño'), make('Vela día de muertos')]);
