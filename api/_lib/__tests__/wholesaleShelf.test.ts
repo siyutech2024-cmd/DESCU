@@ -11,7 +11,7 @@ import { CARDS, FOCUS, NO_DEPOT, TURNS, byDesign, commonOf, isSlug, optionsOf, t
 import { GROUP_IDS } from '../domain/wholesaleGroups';
 import { SHOP_TYPES } from '../domain/shops';
 import { arranged } from '../domain/wholesaleStock';
-import { detailOf, directory, everything, forgetRead, goodsBy, knownRefs, lookAt, newestOf, partsOf, propose, readNew, stockOf } from '../services/wholesaleCatalogue';
+import { countChanged, countLater, detailOf, directory, everything, forgetRead, goodsBy, knownRefs, lookAt, newestOf, partsOf, propose, readNew, stockOf } from '../services/wholesaleCatalogue';
 
 jest.setTimeout(60_000);
 afterAll(closeWholesale);
@@ -125,6 +125,24 @@ describe('the shelf', () => {
         expect(await later()).toBe(false);
         await sql(`update public.wholesale_products set depot = '7' where code = 'M-0010'`);
         expect(await later()).toBe(true);
+    });
+    it('after a change it is counted half a minute later, once for many changes, without anybody looking', async () => {
+        const counted = async () => (await sql('select sum(designs)::integer as n from public.wholesale_counts'))[0].n;
+        await sql(`update public.wholesale_products set status = 'hidden' where code in ('M-0007', 'M-0008')`);
+        await sql(`update public.wholesale_state set counted_at = now() - interval '5 minutes'`);
+        const wait = jest.spyOn(global, 'setTimeout').mockImplementation(((run: () => void, ms: number) => { waits.push([run, ms]); return { unref: () => undefined }; }) as never), waits: [() => void, number][] = [];
+        try { countChanged(); countChanged(); } finally { wait.mockRestore(); }
+        expect(waits.map(([, ms]) => ms)).toEqual([31_000]);
+        expect(await counted()).toBe(8);
+        waits[0][0]();
+        for (let i = 0; i < 100 && await counted() !== 6; i++) await new Promise(r => setTimeout(r, 20));
+        expect(await counted()).toBe(6);
+        // Somebody who only looks has it done at once.
+        await sql(`update public.wholesale_products set status = 'active' where code = 'M-0007'`);
+        await sql(`update public.wholesale_state set counted_at = now() - interval '5 minutes'`);
+        countLater();
+        for (let i = 0; i < 100 && await counted() !== 7; i++) await new Promise(r => setTimeout(r, 20));
+        expect(await counted()).toBe(7);
     });
     it('cheapest first, one screen at a time, every design once', async () => {
         seed(() => Array.from({ length: 60 }, (_, i) => make(`Globo ${i}`, 60 - i)));

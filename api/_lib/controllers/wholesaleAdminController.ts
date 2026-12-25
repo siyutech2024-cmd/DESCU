@@ -9,7 +9,7 @@ import { ALL_CATEGORIES, GROUP_IDS, OTHER, filedAs, groupById } from '../domain/
 import { NO_STOCK, SHOWS, arranged, type StockItem } from '../domain/wholesaleStock.js';
 import { announceSoon, wholesalePages } from '../services/indexing.js';
 import { bringAll } from '../services/wholesalePictures.js';
-import { MIGRATION, absentFrom, changeMany, countLater, importRows, indexed, insideOf, isNotInstalled, knownRefs, reprice, stockOf, type Touched } from '../services/wholesaleCatalogue.js';
+import { MIGRATION, absentFrom, changeMany, countChanged, countLater, importRows, indexed, insideOf, isNotInstalled, knownRefs, reprice, stockOf, type Touched } from '../services/wholesaleCatalogue.js';
 
 /** 批发商品: upkeep of the wholesale stock. Any number of products, so the database narrows, counts and changes them. */
 
@@ -25,7 +25,7 @@ const failed = (error: { code?: string; message?: string } | null) => {
 };
 const ready = async <T>(work: Promise<T>): Promise<T> => { try { return await work; } catch (err) { if (isNotInstalled(err)) throw notReady(); throw err; } };
 /** What customers can see changed: the search engines hear of it, and what every group holds is counted again. */
-const tell = (products: Touched[]) => { announceSoon(wholesalePages(products)); countLater(); };
+const tell = (products: Touched[]) => { announceSoon(wholesalePages(products)); countChanged(); };
 /** The product as the back office shows it, after a change. */
 const fresh = async (id: string): Promise<StockItem> => { const [item] = await insideOf({ ids: [id] }); if (!item) throw notFound('Product not found'); return item; };
 
@@ -80,7 +80,7 @@ export const importWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     if (whole.length === 0) return res.json({ added: 0, renewed: 0, products: [], known, failed });
     const done = await ready(importRows(whole, req.admin!.id, stock));
     // Of a hundred thousand the hourly round tells the search engines at once, not every piece by itself.
-    if (done.products.length <= FEW) tell(done.products.filter(p => p.status === 'active')); else countLater();
+    if (done.products.length <= FEW) tell(done.products.filter(p => p.status === 'active')); else countChanged();
     res.status(201).json({ ...done, known, failed });
 });
 
@@ -94,7 +94,7 @@ export const knownWholesale = asyncHandler<AdminRequest>(async (req, res) => {
 export const absentWholesale = asyncHandler<AdminRequest>(async (req, res) => {
     const { depot, refs, really } = parseBody(z.object({ depot: z.string().min(1).max(12), refs: z.array(z.string().max(60)).min(1).max(60_000), really: z.boolean().default(false) }), req.body);
     res.json({ count: await ready(absentFrom(depot, refs, really)) });
-    countLater();
+    if (really) countChanged();
 });
 
 /** POST /api/admin/mayoreo/reprice — new prices from the cost, for everything the filters show. Without `really` it only says how many would change. */
