@@ -235,12 +235,14 @@ describe('requests to buy', () => {
 
 describe('hot words', () => {
     it('come with what we have, those first', async () => {
-        const xml = '<rss><item><title>américa vs cruz azul</title><ht:approx_traffic>50000+</ht:approx_traffic></item><item><title>termo de acero</title><ht:approx_traffic>500+</ht:approx_traffic></item></rss>';
-        expect(await collectHotWords(async () => new Response(xml))).toBe(2);
+        const xml = '<rss><item><title>américa vs cruz azul</title><ht:approx_traffic>50000+</ht:approx_traffic></item><item><title>termo de acero</title><ht:approx_traffic>500+</ht:approx_traffic></item><item><title>lapices</title><ht:approx_traffic>100+</ht:approx_traffic></item></rss>';
+        expect(await collectHotWords(async () => new Response(xml))).toBe(3);
         db.search_days = [{ day: new Date().toISOString().slice(0, 10), side: 'mayoreo', q: 'paraguas', searches: 5, empty: 3, near: 1 }, { day: new Date().toISOString().slice(0, 10), side: 'mayoreo', q: 'termo', searches: 9, empty: 0, near: 0 }];
         const { google, missing } = await hotWords();
-        expect(google.map(w => w.word)).toEqual(['termo de acero', 'américa vs cruz azul']);
+        expect(google.map(w => w.word)).toEqual(['termo de acero', 'lapices', 'américa vs cruz azul']);
         expect(google[0]).toMatchObject({ goods: 1, traffic: 500 });
+        // Typed without the accent, as people do.
+        expect(google[1].goods).toBeGreaterThan(0);
         expect(missing).toEqual([{ q: 'paraguas', side: 'mayoreo', searches: 5, empty: 4 }]);
     });
 });

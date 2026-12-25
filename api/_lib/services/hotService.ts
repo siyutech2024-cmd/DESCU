@@ -1,5 +1,5 @@
 import { supabase } from '../db/supabase.js';
-import { isNotInstalled } from './wholesaleCatalogue.js';
+import { isNotInstalled, lookAt, orNothing } from './wholesaleCatalogue.js';
 
 /**
  * Hot words: what Google says Mexico searches today (its public feed), compared with what we have, and what our own visitors
@@ -19,13 +19,14 @@ export const readTrends = (xml: string): { word: string; traffic: number | null;
     });
 
 const like = (word: string) => `%${word.replace(/[%_\\]/g, ' ').trim()}%`;
+/** Goods are looked for the way customers do it: people type "munecas" and mean "muñecas". What only comes close does not count. */
 const having = async (word: string): Promise<{ goods: number; listings: number }> => {
     if (word.length < 4) return { goods: 0, listings: 0 };
-    const [goods, listings] = await Promise.all([
-        supabase.from('wholesale_products').select('id', { count: 'exact', head: true }).eq('status', 'active').ilike('title_es', like(word)),
+    const [shelf, listings] = await Promise.all([
+        orNothing(lookAt({ q: word }, { per: 1 }), null).catch(() => null),
         supabase.from('products').select('id', { count: 'exact', head: true }).eq('status', 'active').is('deleted_at', null).ilike('title', like(word)),
     ]);
-    return { goods: goods.count ?? 0, listings: listings.count ?? 0 };
+    return { goods: !shelf || shelf.near ? 0 : shelf.exact ?? shelf.designs, listings: listings.count ?? 0 };
 };
 /** The day in Mexico City. */
 const today = () => new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
@@ -36,7 +37,9 @@ export const collectHotWords = async (fetchImpl: typeof fetch = fetch): Promise<
     if (!res.ok) throw new Error(`Google Trends answered ${res.status}`);
     const words = readTrends(await res.text());
     if (words.length === 0) return 0;
-    const rows = await Promise.all(words.map(async w => ({ day: today(), ...w, ...await having(w.word) })));
+    // One after the other: customers search at the same time.
+    const rows: (Omit<HotWord, 'since'> & { day: string })[] = [];
+    for (const w of words.slice(0, 40)) rows.push({ day: today(), ...w, ...await having(w.word) });
     const { error } = await supabase.from('hot_words').upsert(rows, { onConflict: 'day,word' });
     if (error) { if (isNotInstalled(error)) return 0; throw error; }
     return rows.length;
