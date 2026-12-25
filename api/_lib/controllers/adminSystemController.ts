@@ -10,7 +10,7 @@ import { autoReviewPendingProducts } from '../services/auditService.js';
 import { deliver } from '../services/noticeDelivery.js';
 import { readListingPhotos } from '../services/photoReading.js';
 import { understandWith } from '../services/searchUnderstanding.js';
-import { isAiConfigured as isAnyAiConfigured, lastGeminiModel, geminiModelChain, openAiModels, quickModels, servedModels } from '../lib/gemini.js';
+import { isAiConfigured as isAnyAiConfigured, lastGeminiModel, geminiModelChain, openAiModels, photoModels, quickModels, servedModels } from '../lib/gemini.js';
 import { logAdminAction } from './adminController.js';
 
 /**
@@ -51,6 +51,7 @@ export const getAiStatus = asyncHandler<AdminRequest>(async (_req, res) => {
         lastWorkingModel: lastGeminiModel(),
         openAiModels: openAiModels(),
         quickModels: quickModels(),
+        photoModels: photoModels(),
         openAiAvailableModels: (await servedModels()).slice(0, 200),
         message: aiConfigured
             ? 'AI service is configured and ready'

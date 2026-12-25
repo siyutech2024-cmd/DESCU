@@ -69,6 +69,15 @@ export const openAiModels = (env: NodeJS.ProcessEnv = process.env): string[] => 
     const list = (env.OPENAI_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean);
     return list.length ? [...new Set(list)] : isGateway(env) ? GATEWAY_MODELS : [DEFAULT_OPENAI_MODEL];
 };
+/**
+ * Models that are shown pictures: OPENAI_VISION_MODEL, else on a gateway the ones that named the photos of
+ * real listings best (tried from the back office on 25 December 2026), the best first.
+ */
+const GATEWAY_EYES = ['gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6.2-astra'];
+export const photoModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
+    const own = (env.OPENAI_VISION_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean);
+    return [...new Set([...(own.length ? own : isGateway(env) ? GATEWAY_EYES : []), ...openAiModels(env)])];
+};
 /** Trimmed: a key pasted with a trailing newline or quotes is a common cause of 401. */
 export const openAiKey = (): string | undefined => process.env.OPENAI_API_KEY?.trim().replace(/^['"]|['"]$/g, '') || undefined;
 export const isOpenAiConfigured = (): boolean => !!openAiKey();
@@ -216,8 +225,10 @@ const chat = async (key: string, model: string, messages: unknown[], settings: R
 
 /** Quick answers normally take about 3 s here; when one drags on, the next model gets the same question. */
 const HEDGE_MS = 3500;
+/** Looking at a picture takes 4 to 6 s, and the second model sees less than the first: it is worth the wait. */
+const LOOKING_MS = 9000;
 /** The first good answer of several models: the next one starts when the last one fails or takes too long. */
-const firstAnswer = <T>(models: string[], ask: (model: string, signal: AbortSignal) => Promise<T>): Promise<T> => new Promise((resolve, reject) => {
+const firstAnswer = <T>(models: string[], ask: (model: string, signal: AbortSignal) => Promise<T>, patience = HEDGE_MS): Promise<T> => new Promise((resolve, reject) => {
     const stops: AbortController[] = [];
     let running = 0, over = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -240,16 +251,24 @@ const firstAnswer = <T>(models: string[], ask: (model: string, signal: AbortSign
             // Not the one that answered: it may still be writing.
             for (const other of stops) if (other !== stop) other.abort();
         }, error => { running--; start(error); });
-        timer = setTimeout(() => start(new Error('Every model is taking too long')), HEDGE_MS);
+        timer = setTimeout(() => start(new Error('Every model is taking too long')), patience);
     };
     start();
 });
 
 type Params = Omit<GenerateParams, 'model'>;
 const emptyAnswer = (model: string) => Object.assign(new Error(`Empty response from ${model}`), { tryNext: true });
+const hasPictures = (contents: unknown): boolean =>
+    ((contents as { parts?: { inlineData?: unknown; fileData?: unknown }[] } | null)?.parts ?? []).some(p => p.inlineData || p.fileData);
+
+/**
+ * Judges the first finished fields of an answer: false when it is no use (say, the picture never reached
+ * the model, which happens on gateways), undefined while it cannot be told yet.
+ */
+export type Verdict = (fields: Record<string, unknown>) => boolean | undefined;
 
 /** A question in the endpoint's words, and the models to put it to. The errors say `tryNext` when another model may do better. */
-const openAiQuestion = (key: string, params: Params, effort: Effort, only?: string, models = effort === 'quick' ? quickModels() : openAiModels()) => {
+const openAiQuestion = (key: string, params: Params, effort: Effort, only?: string) => {
     const config = (params.config ?? {}) as { responseMimeType?: string; responseSchema?: unknown; temperature?: number; mediaResolution?: string };
     const wantsJson = config.responseMimeType === 'application/json';
     const system = wantsJson
@@ -278,12 +297,14 @@ const openAiQuestion = (key: string, params: Params, effort: Effort, only?: stri
     };
     const answered = (model: string) => {
         lastWorkingModel = `openai:${model}`;
-        if (!only && !openAiModels().includes(model) && !quickModels().includes(model)) discoveredModel = model;
+        if (!only && ![...openAiModels(), ...quickModels(), ...photoModels()].includes(model)) discoveredModel = model;
     };
-    const wanted = only ? [only] : models;
+    const pictures = hasPictures(params.contents);
+    const wanted = only ? [only] : pictures ? photoModels() : effort === 'quick' ? quickModels() : openAiModels();
     const served = wanted.filter(m => (missingUntil.get(m) ?? 0) < Date.now());
     return {
         wanted,
+        patience: pictures ? LOOKING_MS : HEDGE_MS,
         candidates: [...new Set([...(discoveredModel && !only ? [discoveredModel] : []), ...(served.length ? served : wanted)])],
         /** The whole answer. */
         ask: async (model: string, signal?: AbortSignal): Promise<string> => {
@@ -292,13 +313,19 @@ const openAiQuestion = (key: string, params: Params, effort: Effort, only?: stri
             answered(model);
             return stripCodeFence(text);
         },
-        /** Resolves with the first words, so that the quicker of two models can be told; `pieces` brings the rest. */
-        begin: async (model: string, signal?: AbortSignal): Promise<{ text: string; pieces?: Pieces }> => {
-            const { text, pieces } = await put(model, signal, true);
-            const words = pieces ? (await pieces.next()).value || '' : text;
-            if (!words) throw emptyAnswer(model);
+        /** Resolves once the answer has begun well, so that the quicker of two models can be told; `pieces` brings the rest. */
+        begin: async (model: string, signal: AbortSignal, verdict: Verdict = () => true): Promise<{ text: string; pieces?: Pieces }> => {
+            const { text: whole, pieces } = await put(model, signal, true);
+            let text = whole;
+            while (pieces && (!text || verdict(finishedFields(text)) === undefined)) {
+                const next = await pieces.next();
+                if (next.done) break;
+                text += next.value;
+            }
+            if (!text) throw emptyAnswer(model);
+            if (verdict(finishedFields(text)) === false) throw Object.assign(new Error(`${model} gave an answer that is no use: ${text.slice(0, 120)}`), { tryNext: true });
             answered(model);
-            return { text: words, pieces };
+            return { text, pieces };
         },
     };
 };
@@ -306,11 +333,11 @@ const openAiQuestion = (key: string, params: Params, effort: Effort, only?: stri
 const generateWithOpenAi = async (params: Params, effort: Effort, only?: string): Promise<string> => {
     const key = openAiKey();
     if (!key) throw new Error('OpenAI is not configured (OPENAI_API_KEY)');
-    const { ask, wanted, candidates } = openAiQuestion(key, params, effort, only);
+    const { ask, wanted, candidates, patience } = openAiQuestion(key, params, effort, only);
     let lastError: unknown = null;
     if (effort === 'quick' && candidates.length > 1) {
         try {
-            return await firstAnswer(candidates.slice(0, 2), ask);
+            return await firstAnswer(candidates.slice(0, 2), ask, patience);
         } catch (error) {
             if (!(error as { tryNext?: boolean })?.tryNext) throw error;
             lastError = error;
@@ -387,21 +414,24 @@ export const generateJson = async <T>(params: Params, effort: Effort = 'normal',
 
 /**
  * generateJson for somebody who is watching: `onText` gets the text so far after every piece, so that
- * its first fields can be shown while the last ones are written (see finishedFields). The main model
- * answers, with as much thinking as `effort` says; when it has not begun after a few seconds, a second
- * one gets the same question.
+ * its first fields can be shown while the last ones are written (see finishedFields). When the first
+ * model fails, has not begun after a while, or begins badly (`verdict`), the next one gets the question.
  */
-export const streamJson = async <T>(params: Params, effort: Effort, onText: (soFar: string) => void, only?: string): Promise<T> => {
+export const streamJson = async <T>(params: Params, effort: Effort, onText: (soFar: string) => void, { only, verdict }: { only?: string; verdict?: Verdict } = {}): Promise<T> => {
     const key = openAiKey();
     const whole = async (): Promise<T> => {
         const text = await generateText(asJson(params), effort, only);
+        const fields = finishedFields(text);
+        if (!Object.keys(fields).length || verdict?.(fields) === false) throw new Error(`An answer that is no use: ${text.slice(0, 120)}`);
         onText(text);
-        return JSON.parse(text) as T;
+        return fields as T;
     };
     if (!key || (isGeminiConfigured() && !only)) return whole();
+    let begun = false;
     try {
-        const { begin, candidates } = openAiQuestion(key, asJson(params), effort, only, [...new Set([...openAiModels(), ...quickModels()])]);
-        const { text: first, pieces } = await firstAnswer(candidates.slice(0, 2), begin);
+        const { begin, candidates, patience } = openAiQuestion(key, asJson(params), effort, only);
+        const { text: first, pieces } = await firstAnswer(candidates.slice(0, 3), (model, signal) => begin(model, signal, verdict), patience);
+        begun = true;
         let text = first;
         onText(text);
         for await (const words of pieces ?? []) onText(text += words);
@@ -409,7 +439,7 @@ export const streamJson = async <T>(params: Params, effort: Effort, onText: (soF
         if (!Object.keys(fields).length) throw new Error('No JSON in the answer');
         return fields as T;
     } catch (error) {
-        console.warn('[AI] The answer broke off, asking for it in one piece:', (error as Error)?.message ?? error);
+        console.warn(`[AI] ${begun ? 'The answer broke off' : 'No model began well'}, asking for it in one piece:`, (error as Error)?.message ?? error);
         return whole();
     }
 };

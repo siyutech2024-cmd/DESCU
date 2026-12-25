@@ -46,7 +46,7 @@ export const AiStatusCard: React.FC = () => {
         setPhoto(await getFullDataUrl(await compressImage(file, 1100, 0.74, 220)).catch(() => ''));
     };
 
-    const models = status ? [...new Set([...status.quickModels, ...status.openAiModels, ...status.openAiAvailableModels.filter(TALKS)])] : [];
+    const models = status ? [...new Set([...(photo ? status.photoModels : []), ...status.quickModels, ...status.openAiModels, ...status.photoModels, ...status.openAiAvailableModels.filter(TALKS)])] : [];
     const done = Object.values(tests).filter((t): t is AiTest => t !== 'busy');
 
     return (
@@ -72,7 +72,8 @@ export const AiStatusCard: React.FC = () => {
                 <div className="space-y-4 text-sm">
                     <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2">
                         <div className="flex justify-between gap-3"><dt className="text-gray-500">搜索、翻译、商品问答</dt><dd className="font-mono text-gray-900 text-right" data-no-translate>{status.quickModels.join(' → ')}</dd></div>
-                        <div className="flex justify-between gap-3"><dt className="text-gray-500">看照片、估价、审核、代答</dt><dd className="font-mono text-gray-900 text-right" data-no-translate>{status.openAiModels.join(' → ')}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-gray-500">估价、审核、代答</dt><dd className="font-mono text-gray-900 text-right" data-no-translate>{status.openAiModels.join(' → ')}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-gray-500">看照片</dt><dd className="font-mono text-gray-900 text-right" data-no-translate>{status.photoModels.slice(0, 3).join(' → ')}</dd></div>
                     </dl>
                     <div>
                         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">

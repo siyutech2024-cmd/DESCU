@@ -1,4 +1,4 @@
-import { __resetGeminiForTests, geminiModelChain, generateJson, isModelUnavailable, openAiModels, pickModel, quickModels, reasoningFor, stripCodeFence } from '../lib/gemini';
+import { __resetGeminiForTests, geminiModelChain, generateJson, isModelUnavailable, openAiModels, photoModels, pickModel, quickModels, reasoningFor, stripCodeFence } from '../lib/gemini';
 
 describe('gemini helper', () => {
     it('builds the model chain from env, de-duplicated', () => {
@@ -58,6 +58,19 @@ describe('how much a task may think', () => {
         await generateJson({ contents: 'x' }, 'quick');
         await generateJson({ contents: 'x' });
         expect(asked.map(a => [a.model, a.reasoning_effort])).toEqual([['gpt-5.6-luna', 'none'], ['gpt-5.6-sol', undefined]]);
+    });
+    it('shows pictures to the models that see them best', async () => {
+        const gateway = { OPENAI_BASE_URL: 'https://gateway.example/v1' } as any;
+        expect(photoModels(gateway)).toEqual(['gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-5.6-sol', 'gpt-5.6-terra']);
+        expect(photoModels({ ...gateway, OPENAI_VISION_MODEL: 'eye-1, eye-2', OPENAI_MODEL: 'x' })).toEqual(['eye-1', 'eye-2', 'x']);
+        expect(photoModels({ OPENAI_MODEL: 'gpt-5.6-sol' } as any)).toEqual(['gpt-5.6-sol']);
+        process.env.OPENAI_VISION_MODEL = 'eye';
+        answers(ok);
+        await generateJson({ contents: { parts: [{ inlineData: { mimeType: 'image/jpeg', data: 'AAA' } }, { text: 'x' }] } as any }, 'quick');
+        await generateJson({ contents: { parts: [{ fileData: { fileUri: 'https://x/y.jpg' } }, { text: 'x' }] } as any }, 'light');
+        await generateJson({ contents: { parts: [{ text: 'x' }] } as any }, 'quick');
+        delete process.env.OPENAI_VISION_MODEL;
+        expect(asked.map(a => a.model)).toEqual(['eye', 'eye', 'gpt-5.6-luna']);
     });
     it('moves on when the endpoint does not serve it, and remembers', async () => {
         answers({ status: 503, body: { error: { message: '当前分组下对于模型 gpt-5.6-luna 无可用渠道' } } }, ok);

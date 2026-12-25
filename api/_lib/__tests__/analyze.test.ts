@@ -10,7 +10,7 @@ import { cleanAnalysis } from '../domain/listingAnalysis';
 import { __resetGeminiForTests, finishedFields } from '../lib/gemini';
 
 /** What the model writes about a bike, in the order it is asked for. */
-const NAME = { clues: 'two wheels, frame reads Trek', title: 'Bici Trek', said: 'Es una bici Trek', maybe: [], category: 'sports', suggestedDeliveryType: 'meetup', conditionGrade: 'good', ask: ' ¿Qué rodada es? ' };
+const NAME = { photo: true, clues: 'two wheels, frame reads Trek', title: 'Bici Trek', said: 'Es una bici Trek', maybe: [], category: 'sports', suggestedDeliveryType: 'meetup', conditionGrade: 'good', ask: ' ¿Qué rodada es? ' };
 const WORTH = { itemName: 'Trek Marlin 5', usedPriceLow: 2800, usedPriceMid: 3200, usedPriceHigh: 3600, newPrice: 9900, suggestedPrice: 3200, priceFactors: [{ label: 'Raspón', percent: -5, seen: true }], missingPhotos: [] };
 const TEXT = { description: 'Roja, con frenos de disco.' };
 const BIKE = { ...NAME, ...WORTH, ...TEXT };
@@ -135,9 +135,9 @@ describe('reading the photos of a listing', () => {
         jest.useFakeTimers();
         model(() => new Promise(() => undefined), written(BIKE));
         const { done } = start({ stream: true });
-        await jest.advanceTimersByTimeAsync(3000);
+        await jest.advanceTimersByTimeAsync(8000);
         expect(asked).toHaveLength(1);
-        await jest.advanceTimersByTimeAsync(1000);
+        await jest.advanceTimersByTimeAsync(1500);
         jest.useRealTimers();
         expect(part(await done, 'name')[0].title).toBe('Bici Trek');
         expect(asked.map(a => a.model)).toEqual(['one', 'two']);
@@ -145,16 +145,35 @@ describe('reading the photos of a listing', () => {
         expect(asked.map(a => a.signal!.aborted)).toEqual([true, false]);
     });
 
+    it('passes over a model that never got the picture', async () => {
+        const blind = { ...BIKE, photo: false, title: '无法识别商品', description: '没有收到照片。' };
+        model(written(blind), written(BIKE));
+        const r = await run({ stream: true });
+        expect(part(r, 'name')).toEqual([expect.objectContaining({ title: 'Bici Trek' })]);
+        expect(part(r, 'text')[0].description).toBe('Roja, con frenos de disco.');
+        expect(asked.map(a => a.model)).toEqual(['one', 'two']);
+        // Nobody saw it: the seller fills it in, instead of a listing called "cannot tell".
+        asked.length = 0;
+        model(written(blind));
+        expect((await run({ stream: true })).lines).toEqual(['name', 'worth', 'text'].map(p => ({ part: p, failed: true })));
+        // One that skips the question has seen it, as far as anybody can tell.
+        const { photo: _p, ...rest } = BIKE;
+        model(written(rest));
+        expect(part(await run({ stream: true }), 'name')[0].title).toBe('Bici Trek');
+    });
     it('is told to look before it names, and that the first photo decides', async () => {
         await run({ stream: true, language: 'zh', otherImages: ['data:image/webp;base64,BBB'] });
         const [cover, other] = userWords(0);
         expect([cover.image_url?.url, other.image_url?.url]).toEqual(['data:image/jpeg;base64,AAA', 'data:image/webp;base64,BBB']);
-        expect(question()).toContain('MUST be in Chinese');
+        expect(question()).toContain('every text MUST be in Chinese');
+        // Examples in another language would pull the answer into it.
+        expect(question()).toContain('这是一张丝绒单人沙发');
+        expect(question()).not.toMatch(/sillón|armchair/);
         expect(question()).toContain('the item is the one in the FIRST photo');
         const schema = asked[0].messages[0].content as string;
         const at = (field: string) => schema.indexOf(`"${field}":{`);
         expect(at('clues')).toBeGreaterThan(0);
-        expect([at('clues') < at('title'), at('title') < at('usedPriceMid'), at('usedPriceMid') < at('description')]).toEqual([true, true, true]);
+        expect([at('photo') < at('clues') && at('clues') < at('title'), at('title') < at('usedPriceMid'), at('usedPriceMid') < at('description')]).toEqual([true, true, true]);
         expect(question()).not.toContain('seller called it');
     });
     it('takes the name the seller gives', async () => {

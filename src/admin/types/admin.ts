@@ -180,8 +180,10 @@ export interface StripeStatus {
 export interface AiStatus {
     aiConfigured: boolean;
     pendingReviewCount: number;
-    /** Models for photos, prices, reviews and replies, in order. */
+    /** Models for prices, reviews and replies, in order. */
     openAiModels: string[];
+    /** Models that are shown photos. */
+    photoModels: string[];
     /** Models for what somebody is waiting for: searches, translations, questions about an item. */
     quickModels: string[];
     openAiAvailableModels: string[];
