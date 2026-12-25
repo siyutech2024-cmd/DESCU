@@ -10,7 +10,7 @@ import { STOCK_PAGE, type StockAsk, type StockFound, type StockItem } from '../d
 import { OCCASIONS } from '../domain/wholesaleThings.js';
 import { isMissingTable } from './sellerAssistantService.js';
 import { askAssistant, understandAsk } from './wholesaleSearch.js';
-import type { Meant } from '../domain/wholesaleQuery.js';
+import { FOR_PEOPLE, type Meant } from '../domain/wholesaleQuery.js';
 
 /**
  * The wholesale catalogue lives in the database, however many products it has: searched, counted, sorted and paged there by the
@@ -131,8 +131,8 @@ const searchFor = async (q: string, p: Limits, renew = false): Promise<Shelf | n
     const { meant, right, riddle } = understood;
     // Narrowed further there are too many different ones to keep.
     const first = p.page === 1 && !['cat', 'grp', 'kind', 'size', 'depot'].some(k => k in p);
-    const look = async ({ max, cheap, unknown: _unknown, codes: _codes, ...rest }: Meant) => {
-        const all: Limits = { ...p, ...rest, ...(cheap ? { thrifty: true } : {}), ...(max !== undefined && p.max === undefined ? { max, quantity: 0 } : {}) };
+    const look = async ({ max, cheap, people, unknown: _unknown, codes: _codes, ...rest }: Meant) => {
+        const all: Limits = { ...p, ...rest, ...(people ? { wishes: [...rest.wishes, FOR_PEOPLE] } : {}), ...(cheap ? { thrifty: true } : {}), ...(max !== undefined && p.max === undefined ? { max, quantity: 0 } : {}) };
         return shelfOf(await (rest.broad && first ? broadly(all, renew) : call<Found>('wholesale_search', { p: all })));
     };
     let shelf = await look(meant), read = right;

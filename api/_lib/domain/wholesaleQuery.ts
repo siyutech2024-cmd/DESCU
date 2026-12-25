@@ -1,5 +1,6 @@
 import { CHATTER, CHATTER_ZH, CHEAP, FOR_PETS, OCCASIONS, PACKED, SHOP_WORDS, THINGS, TRAITS } from './wholesaleThings.js';
 import { FOCUS } from './wholesaleShelf.js';
+import { GROUP_IDS, categoryById } from './wholesaleGroups.js';
 import { alikeOf, categoryCalled, codesIn, fold, groupsCalled } from './wholesaleIndex.js';
 
 /**
@@ -34,6 +35,8 @@ export interface Meant {
     broad?: boolean;
     /** The words as they were typed: a name that says the same goes before one that says it another way. */
     typed?: string[];
+    /** Nobody spoke of a pet: what is for them comes after the rest. */
+    people?: boolean;
     /** What was looked for, for the numbers: folded, without chatter. */
     said: string;
 }
@@ -131,7 +134,28 @@ const occasionWays = (id: number): Way[] => {
     const { start: _start, ...own } = wayOf(list(es), list(zh));
     return [o.who ? { ...own, q: 0.7 } : own, ...list(o.things).slice(0, 7).map((t, i) => wayCalled(t, 0.8 - i * 0.03, true, not))];
 };
-const waysOf = (e: Entry): Way[] => e.kind === 'thing' ? [thingWay(e.id as number)] : e.kind === 'trait' ? [wayOf(traits[e.id as number].es, traits[e.id as number].zh, { not: traits[e.id as number].not })]
+/** Goods for pets seldom say for which: all of the pet shop will do, unless the name says another animal. */
+const PETS = categoryById('mascotas')!.groups.map(g => g.id), OTHER_PETS = ['hamster', 'roedor', 'pajaro', 'loro', 'pecera', 'acuario', 'tortuga'];
+/** Everything else: a bib and a tie are for people as long as nobody says a pet. */
+export const FOR_PEOPLE: Wish = { w: 2, soft: true, ways: [{ q: 1, find: [], grp: GROUP_IDS.filter(g => !PETS.includes(g)), all: true }] };
+/** Said another way, it is nearly the same: what is for children comes before what is for women when it is for a baby. */
+const NEARLY: Record<string, string[]> = { bebe: ['nino', 'infantil'] };
+const ANIMALS: Record<string, string[]> = { perro: ['gato', 'gata', 'gatito', 'arenero', 'rascador', ...OTHER_PETS], gato: ['perro', 'perrito', 'cachorro', ...OTHER_PETS], mascota: [] };
+const traitWays = (id: number): Way[] => {
+    const { es, zh, not } = traits[id], others = ANIMALS[es[0]];
+    // Wherever the name says it: one pattern is enough.
+    const said = (names: string[], more: Parameters<typeof wayOf>[2]) => { const { start: _start, after: _after, ...way } = wayOf(names, [], more); return way; };
+    if (!others) return [wayOf(es, zh, { not }), ...(NEARLY[es[0]] ? [said(NEARLY[es[0]], { q: 0.5 })] : [])];
+    return [wayOf(es, zh), said(['mascota'], { q: 0.8, grp: PETS, all: true, not: others })];
+};
+/** The animal that is said, as a word of its own or as the day "perro": nothing else in the book is one. */
+const petOf = (e?: Entry): number | undefined => {
+    const id = e?.kind === 'trait' ? e.id as number : e?.kind === 'occasion' ? bookOfTraits.get(key(split(list(OCCASIONS[e.id as number].said)[0])))?.id as number | undefined : undefined;
+    return id !== undefined && ANIMALS[traits[id].es[0]] ? id : undefined;
+};
+/** What this part of a sentence is called, for what is not meant unless it is said: a comb for pets, a plate for dogs. */
+const namesOf = (e?: Entry): string[] => (petOf(e) !== undefined ? Object.keys(ANIMALS) : e?.kind === 'thing' ? things[e.id as number].es : e?.kind === 'trait' ? traits[e.id as number].es : []);
+const waysOf = (e: Entry): Way[] => e.kind === 'thing' ? [thingWay(e.id as number)] : e.kind === 'trait' ? traitWays(e.id as number)
     : e.kind === 'occasion' ? occasionWays(e.id as number) : (FOCUS[e.id] ?? []).map((g, i) => ({ q: 1 - i * 0.03, find: [], grp: [g], all: true }));
 
 /** "Regalo" is an occasion of its own; next to another one, or to a thing, it says nothing more. */
@@ -244,8 +268,8 @@ export const meantBy = (q: string | undefined, right: Record<string, string> = {
     const alone = parts.length === 1 && zhParts.length === 0 && words.length > 0 && (parts[0].word || parts[0].entry?.kind === 'trait') ? categoryCalled(words[words.length - 1]) : null;
     if (alone) return { head: [{ q: 1, find: [], grp: alone.groups.map(g => g.id), all: true }, plainWay(words[words.length - 1])], wishes: [], unknown: [], ...(max ? { max } : {}), ...(cheap ? { cheap } : {}), broad: true, said: words.join(' ') };
 
-    type Part = { ways: Way[]; kind: Entry['kind'] | 'word'; soft?: boolean; like?: string };
-    const told = (e: Entry): Part => { const o = e.kind === 'occasion' ? OCCASIONS[e.id as number] : null; return { ways: waysOf(e), kind: e.kind, like: o?.like ?? (o?.who && o.own), ...(isGift(e) ? { soft: true } : {}) }; };
+    type Part = { ways: Way[]; kind: Entry['kind'] | 'word'; soft?: boolean; like?: string; /** Which pet. */ pet?: number };
+    const told = (e: Entry): Part => { const o = e.kind === 'occasion' ? OCCASIONS[e.id as number] : null; return { ways: waysOf(e), kind: e.kind, like: o?.like ?? (o?.who && o.own), pet: petOf(e), ...(isGift(e) ? { soft: true } : {}) }; };
     const all: Part[] = [
         ...parts.map((p): Part => (p.entry ? told(p.entry) : { ways: [plainWay(p.word!)], kind: 'word', soft: /\d|^.{1,2}$/.test(p.word!) })),
         ...zhParts.map((p): Part => (p.entry ? told(p.entry) : { ways: [hanWay(p.run!)], kind: 'word' })),
@@ -255,16 +279,20 @@ export const meantBy = (q: string | undefined, right: Record<string, string> = {
     const first = (kinds: Part['kind'][]) => order.find(i => kinds.includes(all[i].kind));
     // An unknown word before the thing is the thing ("estuche para lentes"); numbers and short words never are.
     const strong = order.find(i => all[i].kind === 'thing' || (all[i].kind === 'word' && !all[i].soft));
-    const h = strong ?? first(['occasion']) ?? first(['shop']) ?? first(['trait']) ?? order[0], head = all[h];
-    const wishes = all.filter((_, i) => i !== h).map((p): Wish => ({ w: p.kind === 'trait' ? 2 : p.kind === 'shop' || p.soft ? 1 : 3, ...(p.soft ? { soft: true } : {}), // "de maquillaje" is what is called so, not every lipstick.
-        ways: p.kind === 'occasion' ? p.ways.slice(0, 1).map(way => ({ ...way, q: 1 })) : p.kind === 'shop' ? p.ways : p.ways.map(({ all: _all, ...way }) => way),
+    const h = strong ?? first(['occasion']) ?? first(['shop']) ?? first(['trait']) ?? order[0];
+    const rest = ` ${[...parts, ...zhParts].flatMap((p, i) => (i === h ? [] : [...namesOf(p.entry), ...('word' in p && p.word ? [p.word] : [])])).join(' ')} `;
+    const head: Part = { ...all[h], ways: all[h].ways.map(({ not, ...way }) => (not && !new RegExp(not).test(rest) ? { ...way, not } : way)) };
+    const wishes = all.filter((_, i) => i !== h).map((p): Wish => ({ w: p.kind === 'trait' || p.pet !== undefined ? 2 : p.kind === 'shop' || p.soft ? 1 : 3, ...(p.soft ? { soft: true } : {}), // "de maquillaje" is what is called so, not every lipstick.
+        ways: p.pet !== undefined ? traitWays(p.pet) : p.kind === 'occasion' ? p.ways.slice(0, 1).map(way => ({ ...way, q: 1 })) : p.kind === 'shop' ? p.ways : p.ways.map(({ all: _all, ...way }) => way),
     })).filter(w => w.ways.some(x => x.name || x.zh || x.all)).slice(0, 6);
     // Of what sells for a woman or a dog, first what says that it is for one.
     if (head.like) { const [es, zh] = head.like.split(';'); wishes.push({ w: 1.5, soft: true, ways: [wayOf(list(es), list(zh))] }); }
     if (letter) { const name = ` (?:letra|inicial) ${letter} `; wishes.unshift({ w: 4, ways: [{ q: 1, name, find: [[name]] }] }); }
+    const broad = head.kind === 'occasion' || head.kind === 'shop' || head.ways.some(w => w.all);
+    const people = !broad && [...parts, ...zhParts].every(p => petOf(p.entry) === undefined) && !head.ways.some(w => w.grp?.some(g => PETS.includes(g)));
     const typed = words.filter(w => !CHATTER.has(w) && !PACKED.has(w) && w.length > 2).slice(0, 3).map(w => ` ${grown(w)} `);
     return {
-        head: together(head.ways), wishes, ...(typed.length > 0 && head.ways.length < 3 ? { typed } : {}), unknown: [...new Set(unknown)], ...(max && max > 0 ? { max } : {}), ...(cheap ? { cheap } : {}), ...(head.kind === 'occasion' || head.kind === 'shop' || head.ways.some(w => w.all) ? { broad: true } : {}),
+        head: together(head.ways), wishes, ...(typed.length > 0 && head.ways.length < 3 ? { typed } : {}), unknown: [...new Set(unknown)], ...(max && max > 0 ? { max } : {}), ...(cheap ? { cheap } : {}), ...(broad ? { broad: true } : {}), ...(people ? { people: true } : {}),
         said: [...words.filter(w => !CHATTER.has(w)), ...zhParts.map(p => p.run ?? bookZh.find(b => b.entry === p.entry)!.zh)].join(' ').slice(0, 80),
     };
 };

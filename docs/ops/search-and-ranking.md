@@ -11,6 +11,8 @@
 
 The first screen of what is chosen from thousands of goods (a day, an occasion, a kind of shop, several things at once) stands ready in `search_meanings` with `side = 'ready'`: it is given at once and worked out again behind it after 45 minutes. `/api/cron/rank` does that every hour for the occasions of the book, and a change in the admin panel throws all of them away.
 
+What a thing is usually not (`!mascota` of a comb) counts only while nobody says it: "peine para perro" lifts it. A pet that is said is also found by the groups of the pet shop, because names seldom say for which one, unless the name says another animal. While nobody says a pet, what is for them comes after the rest (`people`).
+
 An occasion in `OCCASIONS`: `who` when its own words only say who it is for (then what sells for it goes first, and of that what says so), `like` for the same with other words (a wallet for men on Father's Day), `not` for names that are for somebody else (without it: what is for pets).
 
 PostgreSQL keeps only 32 compiled patterns; a search with more takes ten times as long (a test watches the occasions). Until the migration has run the older `wholesale_find` answers.

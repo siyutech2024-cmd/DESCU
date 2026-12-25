@@ -1,4 +1,4 @@
-import { canon, isNeed, meantBy, meantByThings, rightWord, slipOf } from '../domain/wholesaleQuery';
+import { FOR_PEOPLE, canon, isNeed, meantBy, meantByThings, rightWord, slipOf } from '../domain/wholesaleQuery';
 import { groupById } from '../domain/wholesaleGroups';
 import { OCCASIONS, SHOP_WORDS, THINGS, TRAITS } from '../domain/wholesaleThings';
 import { FOCUS } from '../domain/wholesaleShelf';
@@ -16,9 +16,9 @@ describe('the book of words', () => {
         for (const line of [...THINGS, ...TRAITS]) for (const way of meantBy(line.split(',')[0].split(';')[0].replace('^', ''))!.head) for (const p of [way.name, way.start, way.after, way.not]) if (p) { expect(() => new RegExp(p)).not.toThrow(); expect(p).not.toMatch(/\(\?<|\\p/); }
     });
     test('PostgreSQL keeps 32 patterns ready: no search needs more', () => {
-        for (const o of OCCASIONS) {
-            const { head, wishes } = meantBy(o.said.split(',')[0])!, all = new Set([...head, ...wishes.flatMap(w => w.ways)].flatMap(w => [w.name, w.start, w.after, w.not, ...(head.includes(w) ? w.find.flat() : [])]).filter(Boolean));
-            expect([o.said.slice(0, 20), all.size, all.size <= 29]).toEqual([o.said.slice(0, 20), all.size, true]);
+        for (const q of [...OCCASIONS.map(o => o.said.split(',')[0]), 'cepillo para perro grande rojo de plástico', 'toalla azul chica para gato']) {
+            const { head, wishes } = meantBy(q)!, all = new Set([...head, ...wishes.flatMap(w => w.ways)].flatMap(w => [w.name, w.start, w.after, w.not, ...(head.includes(w) ? w.find.flat() : [])]).filter(Boolean));
+            expect([q, all.size, all.size <= 29]).toEqual([q, all.size, true]);
         }
     });
 });
@@ -62,6 +62,29 @@ describe('what somebody means', () => {
         expect(her.wishes).toMatchObject([{ soft: true }]);
         expect(names(wish('regalo para mi novio'), 'cartera para hombre')).toBe(true);
         expect(meantBy('peluche para regalo')!.wishes).toMatchObject([{ soft: true }]);
+    });
+    test('a comb is none for pets, a painting no chequered bag: unless somebody says so', () => {
+        const refused = (q: string, name: string) => meantBy(q)!.head.some(w => !!w.not && new RegExp(w.not).test(` ${name} `));
+        expect([refused('peine', 'peine para mascota'), refused('plato', 'plato para perro'), refused('cuadro', 'mochila a cuadros'), refused('cuadro', 'cuadro decorativo'), refused('cuadros decorativos', 'set de cuadros')]).toEqual([true, true, true, false, false]);
+        for (const q of ['peine para mascota', 'peine quitanudos mascota', 'peine perro', 'peine para gato', 'dog comb', 'comb for dogs']) expect([q, refused(q, 'peine para mascota')]).toEqual([q, false]);
+    });
+    test('what is for pets seldom says for which: a shampoo for pets will do for a dog, one for cats will not', () => {
+        for (const q of ['shampoo para perro', 'dog shampoo', 'shampoo perro']) {
+            const [, any] = meantBy(q)!.wishes[0].ways;
+            expect([q, meantBy(q)!.wishes.length, any.all, any.grp]).toEqual([q, 1, true, expect.arrayContaining(['aseo-de-mascotas', 'mascotas-otros'])]);
+            expect([q, names(any, 'shampoo para mascota'), new RegExp(any.not!).test(' shampoo para gato '), new RegExp(any.not!).test(' shampoo para mascota ')]).toEqual([q, true, true, false]);
+        }
+        for (const q of ['bolsas para popó de perro', 'bolsa popo', 'poop bags']) expect([q, names(meantBy(q)!.head[0], 'bolsas para desechos de mascota')]).toEqual([q, true]);
+        expect(names(meantBy('dog brush')!.head[0], 'cepillo para mascota')).toBe(true);
+        expect(names(wish('mochila a cuadros'), 'mochila a cuadros')).toBe(true);
+        for (const [q, people] of [['babero', true], ['corbata negra', true], ['babero perro', undefined], ['correa', undefined], ['mascotas', undefined], ['regalo para mujer', undefined]] as const) expect([q, meantBy(q)!.people]).toEqual([q, people]);
+        expect(FOR_PEOPLE.ways[0].grp).toEqual(expect.arrayContaining(['bebes', 'prendas'])); expect(FOR_PEOPLE.ways[0].grp).not.toContain('aseo-de-mascotas');
+        expect(meantBy('calcetines bebé')!.wishes[0].ways.map(w => names(w, 'calcetines para ninos'))).toEqual([false, true]);
+    });
+    test('what is called after what it is for is a thing of its own', () => {
+        for (const [q, name] of [['toallas desmaquillantes', 'toallitas desmaquillantes 30 pzas'], ['cable auxiliar', 'cable de audio color negro'], ['lentes para nadar', 'goggles de natacion'], ['guantes de cocina', 'guante para horno de algodon'], ['caja para herramientas', 'caja de herramientas 19'], ['crema de manos', 'crema para manos 30 ml'], ['salero', 'especiero giratorio'], ['dominó', 'domino de 42 fichas'], ['poop bag', 'bolsas para desechos de mascota']]) expect([q, meantBy(q)!.head.some(w => names(w, name))]).toEqual([q, true]);
+        expect(names(meantBy('raqueta de bádminton')!.head[0], 'raqueta de badminton')).toBe(true);
+        expect(new RegExp(meantBy('raqueta')!.head[0].not!).test(' raqueta matamosquitos ')).toBe(true);
     });
     test('after "letra" a single letter is the one that is wanted', () => {
         for (const q of ['globo letra a', 'globo dorado con letra A', 'collar con inicial a', 'globo letra A de 16 pulgadas']) { expect([q, names(wish(q), 'globo mylar letra a color dorado')]).toEqual([q, true]); expect([q, names(wish(q), 'globo mylar letra m color dorado')]).toEqual([q, false]); }
