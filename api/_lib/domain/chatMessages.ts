@@ -7,6 +7,9 @@
  * `sender_id` can never be forged. Pure functions — no I/O — so they are unit-testable.
  */
 
+/** Whoever sends what no person wrote: order events that happen by themselves, and notes from support. Both people read those. */
+export const SYSTEM_SENDER = 'system';
+
 export const MAX_MESSAGE_LENGTH = 4000;
 export const MAX_IMAGES_PER_MESSAGE = 10;
 

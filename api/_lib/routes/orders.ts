@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/userAuth.js';
-import { arrangeMeetup, cancelOrder, confirmOrderByParty, createOrder, getOrder } from '../controllers/orderController.js';
+import { answerCancel, arrangeMeetup, askMoreTime, cancelOrder, confirmOrderByParty, createOrder, getOpenOrder, getOrder } from '../controllers/orderController.js';
 import { confirmOrder, createDispute, getUserOrders, markOrderAsShipped } from '../controllers/paymentController.js';
 
 /**
@@ -20,7 +20,10 @@ router.get('/api/orders', requireAuth, getUserOrders);
 router.post('/api/disputes', requireAuth, createDispute);
 
 router.post('/api/orders/create', requireAuth, createOrder);
+router.get('/api/orders/open/:id', requireAuth, getOpenOrder);
 router.get('/api/orders/:id', requireAuth, getOrder);
 router.post('/api/orders/:id/confirm', requireAuth, confirmOrderByParty);
 router.post('/api/orders/:id/arrange-meetup', requireAuth, arrangeMeetup);
 router.post('/api/orders/:id/cancel', requireAuth, cancelOrder);
+router.post('/api/orders/:id/cancel-answer', requireAuth, answerCancel);
+router.post('/api/orders/:id/more-time', requireAuth, askMoreTime);

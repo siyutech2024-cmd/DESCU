@@ -65,7 +65,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({ product, isO
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
+        <div className="fixed inset-0 !mt-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
             <div className="glass-panel w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl rounded-[2rem] border border-white/60">
                 {/* Header - Glass Gradient */}
                 <div className="flex items-center justify-between px-8 py-6 border-b border-white/20 bg-gradient-to-r from-white/40 to-white/10">

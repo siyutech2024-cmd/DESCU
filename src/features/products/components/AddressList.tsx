@@ -38,10 +38,12 @@ export const AddressList: React.FC<AddressListProps> = ({ onSelect, selectedId, 
     const fetchAddresses = async () => {
         try {
             const data = await api.get<{ addresses: Address[] }>('/api/users/addresses', { auth: 'required' });
-            setAddresses(data.addresses);
+            // Parcels stay within Mexico: an address elsewhere (they could be saved once) is no choice.
+            const list = selectable ? data.addresses.filter(a => !a.country || a.country === 'MX') : data.addresses;
+            setAddresses(list);
             // In checkout, start with the default address selected.
-            if (selectable && !selectedId && data.addresses.length > 0) {
-                onSelect?.(data.addresses.find(a => a.is_default) || data.addresses[0]);
+            if (selectable && !selectedId && list.length > 0) {
+                onSelect?.(list.find(a => a.is_default) || list[0]);
             }
         } catch (error) {
             console.error('Failed to load addresses', error);

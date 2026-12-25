@@ -11,6 +11,7 @@ import { translateProductContent } from './productTranslation.js';
 import { RULE_APPROVED_NOTE, RULE_FLAGGED_PREFIX, ruleCheckListing } from '../domain/ruleModeration.js';
 import { announceSoon, listingPages } from './indexing.js';
 import { notify } from './notificationService.js';
+import { withReason } from '../domain/reviewReasons.js';
 
 // 系统支持的分类
 const SYSTEM_CATEGORIES = [
@@ -73,8 +74,8 @@ const mapToSystemCategory = (suggestedCategory: string | null): string => {
 const notifyListingApproved = (product: { id: string; title: string; seller_id?: string | null; category?: string | null }) => {
     announceSoon(listingPages(product));
     if (!product.seller_id) return;
-    void notify({
-        userId: product.seller_id, type: 'listing_review', title: 'Tu anuncio ya está publicado',
+    notify({
+        userId: product.seller_id, type: 'listing_review',
         body: product.title, productId: product.id, data: { result: 'approved', productTitle: product.title },
     });
 };
@@ -200,16 +201,16 @@ export const recheckRuleApprovedProducts = async (limit = 20): Promise<RecheckSt
             stats.confirmed++;
         } else {
             const result = await getSupabase().from('products')
-                .update({ status: 'inactive', review_note: `[AI复查-下架] ${audit.flaggedReason || '安全性需人工确认'}` })
+                .update({ status: 'inactive', review_note: withReason('banned', `[AI复查-下架] ${audit.flaggedReason || '安全性需人工确认'}`) })
                 .eq('id', product.id).eq('review_note', RULE_APPROVED_NOTE)
                 .eq('status', 'active').is('deleted_at', null).select('id').maybeSingle();
             if (result.error || !result.data) { stats.skipped++; continue; }
             stats.delisted++;
             if (product.seller_id) {
-                void notify({
-                    userId: product.seller_id, type: 'listing_review', title: 'Tu anuncio fue retirado tras la revisión',
+                notify({
+                    userId: product.seller_id, type: 'listing_review',
                     body: product.title, productId: product.id,
-                    data: { result: 'delisted', productTitle: product.title, reason: audit.flaggedReason ?? null },
+                    data: { result: 'delisted', productTitle: product.title, reason: 'banned' },
                 });
             }
         }

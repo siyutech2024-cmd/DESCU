@@ -126,7 +126,7 @@ export function SaveSearch({
         </div>
       )}
       <p className="mt-5 text-[13px] leading-[19px] text-gray-500">
-        {c('Te aviso dentro de DESCU. Puedes pararlo cuando quieras en Guardados.', 'I tell you inside DESCU. Stop it any time in Saved.', '在 DESCU 里通知你，随时可以在"收藏"里停止。')}
+        {c('Te aviso cuando haya algo nuevo. Puedes pararlo cuando quieras en Guardados.', 'I tell you when there is something new. Stop it any time in Saved.', '有新的就通知你，随时可以在“收藏”里停止。')}
       </p>
     </Sheet>
   );

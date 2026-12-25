@@ -105,7 +105,7 @@ export const grantPromotion = asyncHandler<AdminRequest>(async (req, res) => {
     if (productError) throw productError;
 
     notify({
-        userId: product.seller_id, type: 'promotion_event', title: 'Tu anuncio está destacado',
+        userId: product.seller_id, type: 'promotion_event',
         body: product.title, productId, data: { event: 'active', productTitle: product.title, endsAt: endsAt.toISOString() },
     });
     res.json({ promotion: promo });

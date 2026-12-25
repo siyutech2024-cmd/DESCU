@@ -9,7 +9,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Button, Field, inputClass } from '@/components/ui/primitives';
 import { PlacePicker } from '@/features/location/PlacePicker';
 import { hasCoords, searchCountry, type PlaceValue } from '@/features/location/places';
-import { toLocalInputValue } from '@/lib/datetime';
+import { deviceZone, toLocalInputValue } from '@/lib/datetime';
 
 interface MeetupArrangementModalProps {
     isOpen: boolean;
@@ -19,6 +19,8 @@ interface MeetupArrangementModalProps {
     onSuccess: () => void;
 }
 
+/** The same limit as on the server. */
+const FARTHEST = 60 * 86_400_000;
 const placeOfOrder = (order: Order): PlaceValue | null =>
     order.meetup_location ? { label: order.meetup_location, lat: order.meetup_location_lat ?? null, lng: order.meetup_location_lng ?? null } : null;
 
@@ -50,12 +52,14 @@ export const MeetupArrangementModal: React.FC<MeetupArrangementModalProps> = ({ 
         const when = time ? new Date(time) : null;
         if (!when || Number.isNaN(when.getTime())) { notify.error(t('meetup.alert_datetime')); return; }
         if (when.getTime() < Date.now()) { notify.error(t('meetup.time_past')); return; }
+        if (when.getTime() > Date.now() + FARTHEST) { notify.error(c('Elige un día dentro de los próximos 60 días', 'Choose a day within the next 60 days', '请选 60 天以内的日期')); return; }
 
         setIsSaving(true);
         try {
             await api.post(`/api/orders/${order.id}/arrange-meetup`, {
                 location: place.label.trim().slice(0, 300),
                 time: when.toISOString(),
+                zone: deviceZone(),
                 ...(hasCoords(place) ? { lat: place.lat, lng: place.lng } : {}),
             }, { auth: 'required' });
             notify.success(c('Propuesta enviada','Proposal sent','已发送约见提议'));
@@ -90,6 +94,7 @@ export const MeetupArrangementModal: React.FC<MeetupArrangementModalProps> = ({ 
                         type="datetime-local"
                         value={time}
                         min={toLocalInputValue(new Date())}
+                        max={toLocalInputValue(new Date(Date.now() + FARTHEST))}
                         onChange={e => setTime(e.target.value)}
                         className={`${inputClass}`}
                     />

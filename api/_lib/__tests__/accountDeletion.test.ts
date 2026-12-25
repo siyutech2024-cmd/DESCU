@@ -79,12 +79,20 @@ describe('deleting an account', () => {
         expect(db.users[1]).toMatchObject({ name: 'Ana', email: 'a@x.mx' });
     });
     it('waits until purchases and sales are finished', async () => {
-        db.orders.push({ id: 'o2', product_id: 'p', seller_id: 'other', buyer_id: 'me', status: 'shipped' }, { id: 'o3', product_id: 'q', seller_id: 'me', buyer_id: 'other', status: 'pending_payment', created_at: new Date().toISOString() },
-            { id: 'o4', product_id: 'q', seller_id: 'me', buyer_id: 'other', status: 'pending_payment', created_at: '2026-01-10T00:00:00.000Z' });
+        const old = '2026-01-10T00:00:00.000Z';
+        db.orders.push({ id: 'o2', product_id: 'p', seller_id: 'other', buyer_id: 'me', status: 'shipped', payment_method: 'online' },
+            // Money that is still held counts however old it is; a deal in cash that nobody has moved for months does not.
+            { id: 'o3', product_id: 'q', seller_id: 'me', buyer_id: 'other', status: 'paid', payment_method: 'online', created_at: old, updated_at: old },
+            { id: 'o4', product_id: 'q', seller_id: 'me', buyer_id: 'other', status: 'paid', payment_method: 'cash', created_at: old, updated_at: old });
         expect((await call(getDeletion)).body).toEqual({ openOrders: 2 });
         expect(await call(deleteOwnAccount)).toMatchObject({ code: 409, body: { details: { openOrders: 2 } } });
         expect(db.users[0].name).toBe('Linda');
         expect(deletedSignIns).toEqual([]);
+    });
+    it('closes what nobody has paid along with the account', async () => {
+        db.orders.push({ id: 'o5', product_id: 'q', seller_id: 'me', buyer_id: 'other', status: 'pending_payment', payment_method: 'online', created_at: new Date().toISOString() });
+        expect((await call(deleteOwnAccount)).code).toBe(200);
+        expect(db.orders.find(o => o.id === 'o5')).toMatchObject({ status: 'cancelled', closed_reason: 'seller' });
     });
     it('is finished by asking again when it stopped halfway', async () => {
         signInFails = true;

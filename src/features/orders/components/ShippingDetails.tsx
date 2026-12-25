@@ -4,7 +4,8 @@ import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { copyText } from '@/lib/clipboard';
 import { notify } from '@/lib/toast';
-import { Button } from '@/components/ui/primitives';
+import { Button, buttonClass } from '@/components/ui/primitives';
+import { trackingUrl } from '../tracking';
 
 /** Where a shipped order goes and, once it is on its way, the guide number to follow it. */
 export const ShippingDetails: React.FC<{ order: Order; isBuyer: boolean }> = ({ order, isBuyer }) => {
@@ -26,7 +27,10 @@ export const ShippingDetails: React.FC<{ order: Order; isBuyer: boolean }> = ({ 
                     <p className="text-[13px] font-medium text-gray-600">{t('ship.tracking')}</p>
                     <p className="mt-0.5 break-all text-base font-bold">{guide}</p>
                     {order.shipping_carrier && order.shipping_carrier !== 'Other' && <p className="text-[15px]">{order.shipping_carrier}</p>}
-                    <Button size="sm" variant="secondary" className="mt-2.5" onClick={() => copy(guide, c('Guía copiada', 'Tracking number copied', '单号已复制'))}>{c('Copiar guía', 'Copy number', '复制单号')}</Button>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                    <a href={trackingUrl(order.shipping_carrier, guide)} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary', 'sm')}>{c('Rastrear', 'Track it', '查快递')}</a>
+                    <Button size="sm" variant="secondary" onClick={() => copy(guide, c('Guía copiada', 'Tracking number copied', '单号已复制'))}>{c('Copiar guía', 'Copy number', '复制单号')}</Button>
+                    </div>
                 </div>
             )}
             {lines.length > 0 && (

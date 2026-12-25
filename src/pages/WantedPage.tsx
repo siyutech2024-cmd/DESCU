@@ -25,7 +25,7 @@ const h2 = 'text-xl font-bold tracking-[-0.01em]';
 
 /** What others want, never who they are. Somebody who has one starts selling with the name filled in. */
 const WantedList: React.FC<{ wanted: Wanted[]; onSell: (seed: SellSeed) => void; named?: boolean }> = ({ wanted, onSell, named = true }) => {
-    const c = useCopy(), locale = useLocale(), { formatCurrency } = useRegion();
+    const c = useCopy(), locale = useLocale(), { formatCurrency } = useRegion(), mine = useMyWanted();
     return (
         <ul className="mt-3 max-w-3xl border-b border-gray-200">
             {wanted.map(w => (
@@ -34,7 +34,9 @@ const WantedList: React.FC<{ wanted: Wanted[]; onSell: (seed: SellSeed) => void;
                         <p className="break-words text-base font-bold leading-snug">{named ? w.q : w.max ? c(`Paga hasta ${formatCurrency(w.max, 'MXN')}`, `Pays up to ${formatCurrency(w.max, 'MXN')}`, `最多出 ${formatCurrency(w.max, 'MXN')}`) : w.q}</p>
                         <p className="mt-0.5 text-[13px] text-gray-600">{[named && w.max ? c(`hasta ${formatCurrency(w.max, 'MXN')}`, `up to ${formatCurrency(w.max, 'MXN')}`, `${formatCurrency(w.max, 'MXN')} 以内`) : '', w.city, new Date(w.at).toLocaleDateString(locale, { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ')}</p>
                     </div>
-                    <Button size="sm" variant="secondary" className="flex-shrink-0" onClick={() => onSell({ title: w.q, ...(w.max ? { price: w.max } : {}) })}>{c('Yo tengo uno', 'I have one', '我有一个')}</Button>
+                    {mine.some(m => m.id === w.id)
+                        ? <span className="flex-shrink-0 text-[13px] font-medium text-gray-600">{c('Es tuya', 'Yours', '你发的')}</span>
+                        : <Button size="sm" variant="secondary" className="flex-shrink-0" onClick={() => onSell({ title: w.q, ...(w.max ? { price: w.max } : {}) })}>{c('Yo tengo uno', 'I have one', '我有一个')}</Button>}
                 </li>
             ))}
         </ul>
@@ -62,7 +64,8 @@ export const WantedPage: React.FC<{ town?: string; onSell: (seed: SellSeed) => v
 
 const Everything: React.FC<{ town?: string; onSell: (seed: SellSeed) => void }> = ({ town, onSell }) => {
     const c = useCopy(), { t, language } = useLanguage(), goBack = useBackNavigation('/'), [params] = useSearchParams();
-    const { data } = useWanted(), { data: pages } = usePages({ kind: 'busco' });
+    const { data } = useWanted(), { data: pages } = usePages({ kind: 'busco' }), mine = useMyWanted();
+    const others = (data?.wanted ?? []).filter(w => !mine.some(m => m.id === w.id));
     // A link may bring the thing along: /busco?q=bicicleta&max=3000
     const wish = useMemo(() => ({ q: (params.get('q') ?? '').slice(0, 80), max: Number(params.get('max')) || null }), [params]);
     const heading = c('Di qué buscas y te avisamos.', 'Say what you want and we tell you.', '说出想买什么，有货就通知你。');
@@ -75,7 +78,7 @@ const Everything: React.FC<{ town?: string; onSell: (seed: SellSeed) => void }> 
             <WantedForm wish={wish} town={town} className="mt-6 max-w-3xl" />
             <Mine />
             {pages && pages.length > 0 && <section className="mt-10"><h2 className={h2}>{c('Lo que más se busca', 'Most wanted', '最多人找的')}</h2><WantedNames pages={pages} className="mt-3 flex-wrap" /></section>}
-            {data && data.wanted.length > 0 && <section className="mt-10"><h2 className={h2}>{c('Lo que buscan otros', 'What others want', '别人在找')}</h2><WantedList wanted={data.wanted} onSell={onSell} /></section>}
+            {others.length > 0 && <section className="mt-10"><h2 className={h2}>{c('Lo que buscan otros', 'What others want', '别人在找')}</h2><WantedList wanted={others} onSell={onSell} /></section>}
         </main>
     );
 };

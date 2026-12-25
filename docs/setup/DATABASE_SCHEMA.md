@@ -1,7 +1,7 @@
 # 数据库结构
 
-2026-12-23 按线上生产库逐表核对（Supabase，PostgreSQL，`public` 模式）。
-这个库里共 36 张表：32 张属于 DESCU，另外 4 张（`riders`、`invitation_codes`、`kissy_products`、`kissy_orders`）和函数 `dianche_score_v1` 属于其他项目，**不要动**。
+2026-12-23 按线上生产库逐表核对，12-25 补上新增的表（Supabase，PostgreSQL，`public` 模式）。
+这个库里共 36 张表（12-23 核对时）：32 张属于 DESCU，另外 4 张（`riders`、`invitation_codes`、`kissy_products`、`kissy_orders`）和函数 `dianche_score_v1` 属于其他项目，**不要动**。
 
 ## 三条规矩
 
@@ -14,6 +14,7 @@
 | 脚本 | 新增内容 |
 | --- | --- |
 | `2026-12-26_pages_and_requests.sql` | 表 `site_pages`（文章、求购页、批发选品）、`buy_requests`（求购）、`buy_request_finds`（求购对上的商品）、`hot_words`（墨西哥热搜）；函数 `says_any`、`match_buy_requests`。原有的表和数据没有改动 |
+| `2026-12-25_deals_end.sql` | 每一单都有结局：`orders` 加 10 列和 3 个索引；`price_negotiations.expired_at`；`disputes.photos`，`disputes.created_by` 可以为空（系统自己提交的）；`products.parcel`、`products.no_shipping_at`；表 `chat_marks`、`notice_settings`、`push_devices`、`notice_log`、`message_flags`；函数 `chat_overview`；三行运费设置。旧订单、旧对话、旧出价一个字没有改写，也不会被自动处理。规则见 `docs/ops/deals-and-notices.md` |
 | `2026-12-24_wholesale_count_later.sql` | 每个小类有多少款，改成网页先答完、再由服务器去数（函数 `wholesale_catch_up`），顾客和导入都不用等它；`wholesale_state` 加一列 `took`（上次数了多久）；触发器 `wholesale_touched` 不再被数数本身触发。在 `wholesale_scale.sql` 之后执行，商品一个字没有改写 |
 | `2026-12-24_wholesale_scale.sql` | 批发目录改在数据库里搜索、计数、排序、分页，十万款以上也一样快。`wholesale_products` 加 23 列；表 `wholesale_counts`、`wholesale_state`；扩展 `pg_trgm`；`wholesale_` 开头的函数和两个触发器；商品编号过了 M-9999 接着往下排。旧商品一个字没有改写 |
 | `2026-12-24_wholesale_orders_loop.sql` | 批发订单从收款到售后：`wholesale_orders` 加 12 列；表 `wholesale_partners`（分销商）、`wholesale_payouts`（佣金结算）；函数 `wholesale_pay_partner`。旧订单没有改写 |
@@ -30,7 +31,7 @@
 | `2026-09-04_week1.sql` | 表 `stripe_events`、`blocks`；`reports.description`；函数 `conversation_last_messages` |
 | `2026-09-03_security_hardening.sql` | 权限和 RLS 加固；触发器 `products_guard_seller_updates` |
 
-以上对象都已确认存在于生产库。12-24 的两份必须**先执行脚本，再上线新版网站**；旧版网站在脚本执行后照常工作。ChatGPT 插件 1.1.0 和 1.2.0 **都没有新增任何表、字段或函数**：接口只读，批发清单写在链接里。客户在 descu.ai 上点“用 WhatsApp 下单”时，网站才把清单记进 `wholesale_orders`。
+以上对象都已确认存在于生产库。12-24 的两份和 12-25 的一份必须**先执行脚本，再上线新版网站**；旧版网站在脚本执行后照常工作。ChatGPT 插件 1.1.0 和 1.2.0 **都没有新增任何表、字段或函数**：接口只读，批发清单写在链接里。客户在 descu.ai 上点“用 WhatsApp 下单”时，网站才把清单记进 `wholesale_orders`。
 
 ## ChatGPT 接口用到的表
 
@@ -60,6 +61,7 @@
 | category, subcategory | text, varchar | 类目；历史写法不统一，代码用 `normalizeCategory` 归一 |
 | condition | text | new、like_new、good、fair、used，可为空（**12-14 新增**） |
 | delivery_type | text | meetup 当面、shipping 邮寄、both 都可以 |
+| parcel, no_shipping_at | text, timestamptz | 包裹大小 s、m、l（三个运费不一样时才问）；卖家对问的人说过“只当面交易”的时间（**12-25 新增**） |
 | latitude, longitude | numeric | 坐标，对外只给取整后的距离 |
 | location_name, location_display_name, country, city, town, district | text / varchar | 地点文字 |
 | status | text | active 在售、pending_review 审核中、sold 已售、inactive 下架、暂停或审核未通过（原因在 review_note） |
@@ -126,7 +128,7 @@
 
 ## 订单和收款
 
-**`orders`** 订单，46 个字段
+**`orders`** 订单，56 个字段
 
 | 分组 | 字段 |
 | --- | --- |
@@ -137,6 +139,8 @@
 | 见面 | meetup_location text、meetup_location_lat、meetup_location_lng numeric、meetup_time timestamptz、meetup_confirmed_by_buyer、meetup_confirmed_by_seller bool、meetup_proposal jsonb（**12-14 新增**） |
 | 寄送 | shipping_carrier、tracking_number varchar、tracking_url text、shipping_evidence_urls text[]、shipping_address jsonb（**私密**） |
 | 双方确认 | buyer_confirmed_at、seller_confirmed_at timestamptz |
+| 期限和收尾（**12-25 新增**） | closes_at（到时间系统自己收尾，旧单为空）、reminded_at、paid_at、shipped_at、cancel_asked_at timestamptz、more_time smallint（买家说过几次“还没到”）、closed_reason text |
+| 退款（**12-25 新增**） | refund_id text、refunded_at timestamptz、refund_error text（没退成功的原因，每小时重试） |
 | 结算给卖家 | transferred_to_seller bool、payout_status varchar、payout_at timestamptz、payout_reference varchar、payout_id varchar |
 | 时间 | created_at、updated_at |
 
@@ -145,7 +149,7 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 
 **`order_timeline`** 订单动态：id uuid、order_id uuid、event_type varchar、description text、metadata jsonb、created_by uuid、created_at
 
-**`disputes`** 纠纷：id uuid、order_id uuid、created_by uuid、reason varchar、description text、status varchar、admin_note text、created_at、updated_at
+**`disputes`** 纠纷：id uuid、order_id uuid、created_by uuid（空：系统自己提交的）、photos jsonb（**12-25 新增**）、reason varchar、description text、status varchar、admin_note text、created_at、updated_at
 
 **`sellers`** 卖家收款资料，**私密**：id uuid、user_id uuid、stripe_connect_id varchar、onboarding_complete bool、bank_name、account_number、account_holder_name、bank_clabe、bank_holder_name varchar、bank_info_updated_at、created_at、updated_at
 
@@ -165,7 +169,11 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 
 **`messages`**：id uuid、conversation_id uuid、sender_id text、text text、content text、message_type varchar、is_read bool、is_pinned bool、pinned_until、timestamp、created_at、deleted_at
 
-**`price_negotiations`** 报价：id、conversation_id、message_id、product_id、buyer_id、seller_id、proposed_by uuid、original_price、offered_price、counter_price numeric、status varchar、response_message、buyer_note、seller_note text、created_at、updated_at、expires_at、responded_at（**12-14 新增**）
+**`price_negotiations`** 报价：id、conversation_id、message_id、product_id、buyer_id、seller_id、proposed_by uuid、original_price、offered_price、counter_price numeric、status varchar、response_message、buyer_note、seller_note text、created_at、updated_at、expires_at、responded_at（**12-14 新增**）、expired_at（**12-25 新增**，没人回答而失效）
+
+**`chat_marks`** 每个人对每个对话做过什么，对方看不到（**12-25 新增**）：user_id、conversation_id uuid 联合主键、hidden_at（隐藏，有新消息就回来）、read_at（系统消息看到哪里）、mailed_at（发过未读邮件）
+
+**`message_flags`** 后台标记的消息（**12-25 新增**）：message_id uuid 主键、reason text、created_at。单独成表，因为用户能直接读 `messages`
 
 ## 用户
 
@@ -187,6 +195,12 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 
 **`notifications`**：id uuid、user_id uuid、notification_type、title、body text、related_product_id、related_conversation_id uuid、related_order_id uuid（**12-04 新增**）、data jsonb（**12-04 新增**）、is_read bool、created_at
 
+**`notice_settings`** 通知开关（**12-25 新增**）：user_id uuid 主键、email、push bool、language text、updated_at
+
+**`push_devices`** 收推送的浏览器和手机，**私密**（**12-25 新增**）：id uuid、user_id uuid、kind text（web、app）、address text 唯一、keys jsonb、created_at、seen_at；180 天没出现就删除
+
+**`notice_log`** 发过哪些通知，不含内容（**12-25 新增**）：id bigint、user_id uuid、channel text（email、push）、kind text、created_at；60 天后删除
+
 **`ratings`** 交易后的评价：id uuid、rater_id uuid、target_user_id uuid、score int4、comment text、created_at
 
 **`credit_scores`**：id uuid、user_id uuid、score int4、level varchar、total_orders、completed_orders、cancelled_orders、disputed_orders int4、on_time_completion_rate numeric、last_order_at、last_updated
@@ -205,7 +219,7 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 
 **`admin_logs`** 操作日志：id uuid、admin_id text、admin_email text、action_type text、target_type text、target_id text、details jsonb、ip_address text、user_agent text、created_at
 
-**`system_settings`**：setting_key text、setting_value text、description text、created_at、updated_at。`site_verification` 是 Pinterest、Meta 等平台的网站认领代码（后台“批发推广”里填）
+**`system_settings`**：setting_key text、setting_value text、description text、created_at、updated_at。`site_verification` 是 Pinterest、Meta 等平台的网站认领代码（后台“批发推广”里填）；`shipping_fee_s`、`shipping_fee_m`、`shipping_fee_l` 是二手商品的三档运费（后台“系统设置”里改）
 
 **`site_pages`** 文章、求购页、批发选品（**12-26 新增**）：id uuid、kind text（guia、busco、tema）、slug text、title、description、body text、faq jsonb、q text、words text[]、max_price numeric、goods text[]、category、keyword text、status text（draft、published）、publish_at、created_at、updated_at。kind 加 slug 唯一
 
@@ -220,7 +234,8 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 | `match_saved_searches` | 到货提醒，每小时由定时任务调用 |
 | `match_buy_requests`、`says_any` | 求购和新商品比对，和到货提醒一起调用；标题里有没有这些词 |
 | `bump_product_views` | 浏览数加一 |
-| `conversation_last_messages` | 会话列表的最后一条消息 |
+| `chat_overview` | 会话列表：每个对话的最后一条消息和未读数（**12-25 新增**） |
+| `conversation_last_messages` | 会话列表的最后一条消息，旧版用 |
 | `soft_delete_product`、`restore_product`、`prevent_hard_delete_products` | 软删除、恢复、禁止物理删除 |
 | `products_guard_seller_updates`、`stamp_listing` | 触发器：限制卖家可改的字段；记录上架时间 |
 | `admin_ban_user`、`admin_unban_user`、`get_total_users` | 后台使用 |
@@ -232,8 +247,9 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 | 时间 | 路径 | 作用 |
 | --- | --- | --- |
 | 每小时 00 分 | `/api/cron/auto-review` | AI 审核新商品 |
-| 每小时 15 分 | `/api/cron/saved-searches` | 到货和降价提醒，求购比对 |
+| 每小时 15 分 | `/api/cron/saved-searches` | 到货和降价提醒，求购比对，并发到浏览器、手机和邮箱 |
+| 每 10 分钟 | `/api/cron/notices` | 给有未读消息的人发邮件 |
 | 每 4 小时 05 分 | `/api/cron/hot-words` | 读一次谷歌的墨西哥热搜 |
 | 每天 11:40（UTC） | `/api/cron/daily-draft` | 写一篇草稿，等人看过再发布 |
-| 每小时 30 分 | `/api/cron/expire-orders` | 关闭超时未付款的订单 |
+| 每小时 30 分 | `/api/cron/expire-orders` | 到期的订单和出价收尾、提醒、重试退款、核对付款 |
 | 每小时 50 分 | `/api/cron/announce` | 把这一小时变化过的网页通知搜索引擎 |

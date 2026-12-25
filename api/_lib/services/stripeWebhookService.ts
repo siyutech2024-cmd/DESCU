@@ -1,7 +1,9 @@
 import type Stripe from 'stripe';
 import { supabase } from '../db/supabase.js';
-import { AWAITING_PAYMENT_STATUSES, isAwaitingPayment, toCents } from '../domain/orders.js';
-import { closeCompetingOrders, transitionOrder } from './orderTransitionService.js';
+import { AWAITING_PAYMENT_STATUSES, isAwaitingPayment, isPaymentSettled, toCents } from '../domain/orders.js';
+import { closesAt } from '../domain/deadlines.js';
+import { closeCompetingOrders, tellOrderEvent, transitionOrder } from './orderTransitionService.js';
+import { refundOrder, returnLatePayment } from './refundService.js';
 import { activatePromotion } from './promotionService.js';
 
 /**
@@ -14,6 +16,8 @@ import { activatePromotion } from './promotionService.js';
  *    so a late or replayed event can never regress a completed order
  *  - money is only marked as captured when Stripe says the session/intent is paid
  *    and the amount covers the order total (OXXO/SPEI complete asynchronously)
+ *  - money for an order that is closed already, or for a thing somebody else paid for a moment
+ *    earlier, goes straight back to the buyer
  */
 
 const AWAITING_PAYMENT = AWAITING_PAYMENT_STATUSES;
@@ -50,7 +54,7 @@ export const markOrderPaid = async (params: {
 
     const { data: order, error } = await supabase
         .from('orders')
-        .select('id, status, total_amount, payment_captured, product_id')
+        .select('id, status, total_amount, payment_captured, product_id, order_type, payment_method, meetup_time, stripe_payment_intent_id')
         .eq('id', orderId)
         .maybeSingle();
     if (error) throw error;
@@ -60,16 +64,9 @@ export const markOrderPaid = async (params: {
     }
     if (order.payment_captured || !isAwaitingPayment(order.status)) {
         console.log(`[Stripe webhook] ${source}: order ${orderId} already ${order.status}; skipping`);
-        if (!order.payment_captured && amountReceivedCents) {
-            // Money was captured for an order that is no longer waiting for it (cancelled /
-            // edited meanwhile): leave a trail so support can refund it.
-            await supabase.from('order_timeline').insert({
-                order_id: orderId,
-                event_type: 'payment_orphaned',
-                description: `Stripe captured ${amountReceivedCents} cents but the order is in status "${order.status}"`,
-                metadata: { payment_intent: paymentIntentId, source },
-            });
-        }
+        // The order was closed while the card was still being checked. The same goes for a second payment of one order.
+        const known = order.payment_captured && (!paymentIntentId || order.stripe_payment_intent_id === paymentIntentId);
+        if (!known && amountReceivedCents && paymentIntentId) await returnLatePayment(orderId, paymentIntentId, amountReceivedCents, !!order.payment_captured && order.status !== 'cancelled');
         return;
     }
     if (amountReceivedCents !== null && amountReceivedCents < toCents(Number(order.total_amount))) {
@@ -83,19 +80,23 @@ export const markOrderPaid = async (params: {
         return;
     }
 
+    const to = isEscrow ? 'escrow_held' as const : 'paid' as const;
     const patch: Record<string, unknown> = {
         payment_captured: true,
         escrow_status: isEscrow ? 'held' : 'none',
+        paid_at: new Date().toISOString(),
+        closes_at: closesAt({ ...order, status: to }),
+        reminded_at: null,
     };
     if (paymentIntentId) patch.stripe_payment_intent_id = paymentIntentId;
     if (platformFeeCents !== null) patch.platform_fee = platformFeeCents / 100;
 
     // Conditional update: only the row that is still awaiting payment is touched.
-    const outcome = await transitionOrder({
+    const book = (columns: Record<string, unknown>) => transitionOrder({
         orderId,
         from: AWAITING_PAYMENT,
-        to: isEscrow ? 'escrow_held' : 'paid',
-        patch,
+        to,
+        patch: columns,
         where: q => q.or('payment_captured.is.null,payment_captured.eq.false'),
         timeline: {
             event_type: isEscrow ? 'escrow_payment_received' : 'payment_completed',
@@ -104,19 +105,37 @@ export const markOrderPaid = async (params: {
         },
         select: 'id',
     });
+    const outcome = await book(patch).catch(err => {
+        // An order from before `closes_at`, next to a newer one for the same thing (index orders_one_open_each): it stays as old orders are.
+        if (err?.code !== '23505') throw err;
+        const { closes_at: _none, ...rest } = patch;
+        return book(rest);
+    });
     if (!outcome.ok) return; // lost the race to a concurrent event — fine
 
-    // Mark the product as sold so it leaves the feed.
+    // Off sale. Only one payment can do that: when it is sold already to somebody else who paid, this one comes back.
     if (order.product_id) {
-        await supabase.from('products').update({ status: 'sold' }).eq('id', order.product_id).eq('status', 'active');
+        const { data: taken } = await supabase.from('products').update({ status: 'sold' }).eq('id', order.product_id).eq('status', 'active').select('id');
+        if (!taken?.length && await paidByAnother(order.product_id, orderId)) {
+            const { data: whole } = await supabase.from('orders').select('*').eq('id', orderId).maybeSingle();
+            if (whole) await refundOrder(whole, { actorId: null, because: 'sold', listing: 'keep' });
+            return;
+        }
         // Other buyers' unpaid / cash orders on this item lose the race.
         await closeCompetingOrders(order.product_id, orderId, 'paid').catch(err => console.error('[Stripe webhook] closeCompetingOrders failed:', err));
     }
 
-    import('./orderNotificationService.js')
-        .then(({ notifyOrderStatus }) => notifyOrderStatus(orderId, isEscrow ? 'escrow_held' : 'paid', { message: '买家已付款' }).catch(console.error))
-        .catch(console.error);
+    tellOrderEvent(orderId, to, {}, await buyerOf(orderId));
 };
+
+/** Whether another order on this listing holds money, or went through. */
+const paidByAnother = async (productId: string, orderId: string): Promise<boolean> => {
+    const { data } = await supabase.from('orders').select('id, status, payment_method, payment_captured, escrow_status').eq('product_id', productId).neq('id', orderId)
+        .in('status', ['paid', 'escrow_held', 'meetup_arranged', 'shipped', 'delivered', 'disputed', 'completed', 'completed_pending_payout']);
+    return (data ?? []).some(o => o.status.startsWith('completed') || (o.payment_method === 'online' && isPaymentSettled(o)));
+};
+const buyerOf = async (orderId: string): Promise<string | null> =>
+    (await supabase.from('orders').select('buyer_id').eq('id', orderId).maybeSingle()).data?.buyer_id ?? null;
 
 const handleCheckoutSession = async (session: Stripe.Checkout.Session, source: string) => {
     const orderId = session.metadata?.order_id;

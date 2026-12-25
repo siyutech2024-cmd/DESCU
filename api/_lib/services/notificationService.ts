@@ -1,36 +1,58 @@
 import { supabase } from '../db/supabase.js';
+import { noticePath } from '../domain/noticePath.js';
+import { isMailed, sayNotice, type NoticeType } from '../domain/noticeWords.js';
+import type { EventLang } from '../domain/orderEvents.js';
+import { later } from '../lib/later.js';
+import { picturePath } from '../domain/pictureNames.js';
+import { deliver, type Delivery, type Saying } from './noticeDelivery.js';
 
 /**
- * In-app notifications (the bell). Rows carry a `notification_type` + structured `data`
- * so the app renders them in the reader's language; `title`/`body` hold a Spanish fallback
- * for older clients. Writing a notification never fails the action that caused it.
- *
- * Push / e-mail delivery plug in here later (one place), once a provider key is configured.
+ * Notices. Each is a row behind the bell (`notification_type` + facts in `data`, said in the reader's language by
+ * domain/noticeWords.ts) and goes to the person's browsers, phone and e-mail (services/noticeDelivery.ts).
+ * Writing or sending one never fails the action that caused it.
  */
-export type NotificationType =
-    | 'order_event'          // data: { event, role, productTitle }
-    | 'offer_event'          // data: { event: proposed|accepted|rejected|countered, price, productTitle }
-    | 'listing_review'       // data: { result: approved|flagged|delisted, productTitle, reason? }
-    | 'promotion_event'      // data: { event: active|ending|ended, productTitle, endsAt? }
-    | 'verification_result'; // data: { result: approved|rejected, reason? }
+export type NotificationType = NoticeType;
 
 export interface NewNotification {
     userId: string;
     type: NotificationType;
-    title: string;
+    /** Spanish, for what this version has no words for; otherwise worked out. */
+    title?: string;
     body: string;
     data?: Record<string, unknown>;
     productId?: string | null;
     conversationId?: string | null;
     orderId?: string | null;
+    /** false: no row behind the bell (a receipt that only goes by e-mail). */
+    bell?: boolean;
+    push?: boolean;
+    /** Left out: as the kind of notice says. */
+    mail?: boolean;
 }
 
+const LANGS: EventLang[] = ['es', 'en', 'zh'];
+/** How a notice travels: its words, where it leads and what it shows. */
+export const deliveryOf = (n: NewNotification): Delivery | null => {
+    const words = LANGS.map(l => sayNotice(n.type, n.data, l));
+    if (words.some(w => !w)) return null;
+    const path = noticePath({ type: n.type, data: n.data, orderId: n.orderId, conversationId: n.conversationId, productId: n.productId, about: n.body });
+    return {
+        userId: n.userId, kind: `${n.type}_${n.data?.event ?? n.data?.result ?? ''}`.replace(/_$/, ''), path,
+        say: Object.fromEntries(LANGS.map((l, i) => [l, words[i]])) as unknown as Saying,
+        product: n.type === 'verification_result' ? null : (n.data?.question as string | undefined) ?? (n.data?.productTitle as string | null | undefined) ?? n.body,
+        image: n.productId ? `https://descu.ai${picturePath(n.productId, null, 'small')}` : null,
+        tag: n.orderId ? `order:${n.orderId}` : n.conversationId ? `chat:${n.conversationId}` : undefined,
+        push: n.push !== false && n.type !== 'promotion_event',
+        mail: n.mail ?? isMailed(n.type, n.data),
+        minor: n.type === 'search_match' || n.type === 'price_drop',
+    };
+};
+
 export const createNotifications = async (items: NewNotification[]): Promise<void> => {
-    if (items.length === 0) return;
-    const rows = items.map(n => ({
+    const rows = items.filter(n => n.bell !== false).map(n => ({
         user_id: n.userId,
         notification_type: n.type,
-        title: n.title.slice(0, 200),
+        title: (n.title ?? sayNotice(n.type, n.data, 'es')?.title ?? 'DESCU').slice(0, 200),
         body: n.body.slice(0, 1000),
         data: n.data ?? {},
         related_product_id: n.productId ?? null,
@@ -38,57 +60,22 @@ export const createNotifications = async (items: NewNotification[]): Promise<voi
         related_order_id: n.orderId ?? null,
         is_read: false,
     }));
-    const { error } = await supabase.from('notifications').insert(rows);
-    if (!error) return;
-    // Before the 2026-12-04 migration the table has no data/related_order_id columns: retry without them.
-    if (error.code === '42703' || error.code === 'PGRST204') {
-        const legacy = rows.map(({ data: _d, related_order_id: _o, ...rest }) => rest);
-        const retry = await supabase.from('notifications').insert(legacy);
-        if (retry.error) console.error('[Notifications] insert failed:', retry.error.message);
-        return;
+    if (rows.length > 0) {
+        const { error } = await supabase.from('notifications').insert(rows);
+        if (error) console.error('[Notifications] insert failed:', error.message);
     }
-    console.error('[Notifications] insert failed:', error.message);
+    const out = items.map(deliveryOf).filter((d): d is Delivery => d !== null);
+    if (out.length > 0) later('Notices', () => deliver(out));
 };
 
-export const notify = (item: NewNotification) => createNotifications([item]).catch(err => console.error('[Notifications]', err));
+export const notify = (item: NewNotification): void => later('Notice', () => createNotifications([item]));
 
-/** Spanish fallback copy for order events (the app localizes from type + data). */
-const ORDER_COPY: Record<string, { buyer: string; seller: string }> = {
-    created: { buyer: 'Pedido realizado', seller: 'Tienes un nuevo pedido' },
-    paid: { buyer: 'Pago recibido', seller: 'El comprador pagó: envía o acuerda la cita' },
-    escrow_held: { buyer: 'Pago protegido en garantía', seller: 'El comprador pagó: envía o acuerda la cita' },
-    shipped: { buyer: 'Tu artículo va en camino', seller: 'Marcaste el pedido como enviado' },
-    meetup_arranged: { buyer: 'Cita acordada', seller: 'Cita acordada' },
-    buyer_confirmed: { buyer: 'Confirmaste la operación', seller: 'El comprador confirmó: confirma tú también' },
-    seller_confirmed: { buyer: 'El vendedor confirmó: confirma tú también', seller: 'Confirmaste la operación' },
-    completed: { buyer: 'Pedido completado: califica al vendedor', seller: 'Pedido completado: califica al comprador' },
-    cancelled: { buyer: 'Pedido cancelado', seller: 'Pedido cancelado' },
-    disputed: { buyer: 'Disputa abierta', seller: 'Disputa abierta en tu pedido' },
-    auto_release_reminder: { buyer: 'Confirma la recepción: el pago se libera en 2 días', seller: 'El pago se libera en 2 días' },
-};
-
-/** Who should hear about an order event (the actor already knows). */
-const ORDER_AUDIENCE: Record<string, ('buyer' | 'seller')[]> = {
-    created: ['seller'], paid: ['seller'], escrow_held: ['seller'], shipped: ['buyer'],
-    meetup_arranged: ['buyer', 'seller'], buyer_confirmed: ['seller'], seller_confirmed: ['buyer'],
-    completed: ['buyer', 'seller'], cancelled: ['buyer', 'seller'], disputed: ['buyer', 'seller'],
-    auto_release_reminder: ['buyer'],
-};
-
-export const notifyOrderEvent = async (order: {
-    id: string; buyer_id: string; seller_id: string; product_id?: string | null; productTitle?: string | null;
-}, event: string, conversationId?: string | null): Promise<void> => {
-    const copy = ORDER_COPY[event];
-    const audience = ORDER_AUDIENCE[event];
-    if (!copy || !audience) return;
-    await createNotifications(audience.map(role => ({
-        userId: role === 'buyer' ? order.buyer_id : order.seller_id,
-        type: 'order_event' as const,
-        title: copy[role],
-        body: order.productTitle ?? '',
-        data: { event, role, productTitle: order.productTitle ?? null },
-        productId: order.product_id ?? null,
-        conversationId: conversationId ?? null,
-        orderId: order.id,
-    })));
+/** For what the database itself found (saved searches, lower prices): the rows are there already, only the telling is missing. */
+export const deliverRows = async (since: string, types: NotificationType[]): Promise<number> => {
+    const { data, error } = await supabase.from('notifications')
+        .select('user_id, notification_type, body, data, related_product_id').in('notification_type', types).gte('created_at', since).limit(500);
+    if (error) throw error;
+    const list = (data ?? []).map(r => deliveryOf({ userId: r.user_id, type: r.notification_type, body: r.body ?? '', data: r.data ?? {}, productId: r.related_product_id })).filter((d): d is Delivery => d !== null);
+    await deliver(list);
+    return list.length;
 };

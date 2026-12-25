@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Conversation, Product } from '@/types';
 import { useLanguage } from '@/i18n';
 import { supabase } from '@/services/supabase';
 import {
-    getConversation,
-    getUserConversations,
-    subscribeToConversations,
     createOrGetConversation,
+    deleteConversations,
+    getConversation,
+    hideConversations,
+    listConversations,
     sendMessage as sendMessageApi,
+    sendToMany,
+    subscribeToConversations,
 } from '@/services/chatService';
 import { hasFailed, isSettled, persistent, queryKeys } from '@/lib/queryClient';
 import { ApiError } from '@/lib/api/client';
@@ -18,6 +21,17 @@ import { about } from '@/lib/events';
 import { useAuth } from '@/features/auth';
 import { localTitle } from '@/lib/localTitle';
 import { mapApiConversation, type ApiConversation } from './conversationMapper';
+
+/** Chats that were hidden on this device only, before that was kept with the account. */
+const OLD_HIDDEN = 'descu_hidden_chats';
+const takeOldHidden = (): string[] => {
+    try {
+        const ids: unknown = JSON.parse(localStorage.getItem(OLD_HIDDEN) ?? '[]');
+        return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+        return [];
+    }
+};
 
 /**
  * The signed-in user's conversations, kept fresh through two realtime channels:
@@ -31,13 +45,17 @@ export const useConversations = () => {
     const queryClient = useQueryClient();
     const userId = user?.id ?? '';
     const queryKey = useMemo(() => queryKeys.conversations(userId), [userId]);
+    /** Where the chats older than the first page begin. */
+    const [more, setMore] = useState<string | null>(null);
+    const [older, setOlder] = useState<{ of: string; list: Conversation[]; next: string | null } | null>(null);
 
     const query = useQuery({
         queryKey,
         enabled: !!userId,
         queryFn: async () => {
-            const rows = (await getUserConversations(userId)) as ApiConversation[];
-            return rows.map(row => mapApiConversation(row, userId, language));
+            const { conversations: rows, next } = await listConversations();
+            setMore(next);
+            return (rows as ApiConversation[]).map(row => mapApiConversation(row, userId, language));
         },
         ...persistent,
         // Phones come back after hours: what they show then should be true.
@@ -62,7 +80,53 @@ export const useConversations = () => {
         return subscribeToConversations(userId, invalidate);
     }, [userId, invalidate]);
 
-    const conversations = useMemo<Conversation[]>(() => (userId ? query.data ?? [] : []), [query.data, userId]);
+    const conversations = useMemo<Conversation[]>(() => {
+        const first = userId ? query.data ?? [] : [];
+        if (!older || older.of !== userId) return first;
+        const known = new Set(first.map(c => c.id));
+        return [...first, ...older.list.filter(c => !known.has(c.id))];
+    }, [query.data, userId, older]);
+    const next = older && older.of === userId ? older.next : more;
+    const loadOlder = useCallback(async () => {
+        if (!next) return;
+        const page = await listConversations(next);
+        const list = (page.conversations as ApiConversation[]).map(row => mapApiConversation(row, userId, language));
+        setOlder(o => ({ of: userId, list: [...(o && o.of === userId ? o.list : []), ...list], next: page.next }));
+    }, [next, userId, language]);
+
+    /** Changes the chats on screen at once; what the server says comes after. */
+    const patch = useCallback((change: (list: Conversation[]) => Conversation[]) => {
+        queryClient.setQueryData<Conversation[]>(queryKey, list => list && change(list));
+        setOlder(o => o && { ...o, list: change(o.list) });
+    }, [queryClient, queryKey]);
+    const hide = useCallback(async (ids: string[], hidden: boolean) => {
+        const set = new Set(ids);
+        patch(list => list.map(c => (set.has(c.id) ? { ...c, hidden } : c)));
+        try { await hideConversations(ids, hidden); } finally { invalidate(); }
+    }, [patch, invalidate]);
+    const remove = useCallback(async (ids: string[]) => {
+        await deleteConversations(ids);
+        const gone = new Set(ids);
+        patch(list => list.filter(c => !gone.has(c.id)));
+        invalidate();
+    }, [patch, invalidate]);
+    /** Answers several people with the same words, each in their own chat. */
+    const sendMany = useCallback(async (ids: string[], text: string) => {
+        const { sent } = await sendToMany(ids, text);
+        invalidate();
+        return sent.length;
+    }, [invalidate]);
+
+    // What was hidden on this device before is hidden on all of them from now on.
+    const loaded = !!query.data;
+    useEffect(() => {
+        if (!loaded) return;
+        const ids = takeOldHidden(), mine = new Set((queryClient.getQueryData<Conversation[]>(queryKey) ?? []).map(c => c.id));
+        const known = ids.filter(id => mine.has(id)).slice(0, 100);
+        const forget = () => { try { localStorage.removeItem(OLD_HIDDEN); } catch { /* storage blocked */ } };
+        if (known.length > 0) hide(known, true).then(forget).catch(() => undefined);
+        else if (ids.length > 0) forget();
+    }, [loaded, hide, queryClient, queryKey]);
 
     // Ids of the conversations we currently know about, readable from the realtime callback
     // without re-subscribing every time the list changes.
@@ -103,11 +167,6 @@ export const useConversations = () => {
             supabase.removeChannel(channel);
         };
     }, [userId, invalidate]);
-
-    const unreadCount = useMemo(
-        () => conversations.reduce((acc, c) => acc + (c.unreadCount ?? 0), 0),
-        [conversations]
-    );
 
     /** Open (or create) the chat with a product's seller. */
     const contactSeller = useCallback(
@@ -165,7 +224,7 @@ export const useConversations = () => {
         [user, invalidate, t]
     );
 
-    return { conversations, unreadCount, isLoading: !!userId && query.isPending && !hasFailed(query), failed: hasFailed(query), isFetching: query.isFetching, contactSeller, sendMessage, refresh: invalidate };
+    return { conversations, isLoading: !!userId && query.isPending && !hasFailed(query), failed: hasFailed(query), isFetching: query.isFetching, contactSeller, sendMessage, sendMany, hide, remove, hasOlder: !!next, loadOlder, refresh: invalidate };
 };
 
 /**

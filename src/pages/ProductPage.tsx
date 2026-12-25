@@ -13,6 +13,7 @@ import { getProduct } from '@/features/products/productsApi';
 import { mapApiProduct, type ApiProduct } from '@/features/products/productMapper';
 import { ProductDetails } from '@/features/products/components/ProductDetails';
 import { conditionOf } from '../../api/_lib/domain/condition';
+import { listingPicturePath } from '../../api/_lib/domain/pictureNames';
 import { listingHead, listingSchema } from '../../api/_lib/seo/listingText';
 
 interface ProductPageProps {
@@ -57,7 +58,7 @@ export const ProductPage: React.FC<ProductPageProps> = ({ origin, locate, onCont
 
     // The words and structured data the crawlers' page has as well (api/prerender.ts).
     const facts = React.useMemo(() => (row && row.id === id ? { head: listingHead(row, language), schema: listingSchema(row, language), offer: { price: row.price, currency: row.currency, condition: conditionOf(row) } } : null), [row, id, language]);
-    useSEO({ title: facts?.head.title ?? 'DESCU', description: facts?.head.desc, image: product?.images[0], product: facts?.offer, schema: facts?.schema, noindex: gone });
+    useSEO({ title: facts?.head.title ?? 'DESCU', description: facts?.head.desc, image: row?.images?.[0] ? `https://descu.ai${listingPicturePath(row)}` : undefined, product: facts?.offer, schema: facts?.schema, noindex: gone });
 
     if (product) {
         return <ProductDetails key={product.id} product={product} locate={origin && !origin.rough ? undefined : locate} onBack={goBack} onContactSeller={onContactSeller} onRequireLogin={onRequireLogin} user={user} />;

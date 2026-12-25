@@ -10,14 +10,14 @@ import { mapApiProduct } from '@/features/products/productMapper';
 import { MeetupProposal } from '@/features/orders/components/MeetupProposal';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUp, CalendarClock, CheckCheck, ChevronRight, Image as ImageIcon, MapPin, MoreHorizontal, Plus, Tag } from 'lucide-react';
-import { Conversation, User } from '@/types';
+import { ArrowLeft, ArrowUp, CalendarClock, CheckCheck, ChevronRight, Image as ImageIcon, MapPin, MoreHorizontal, Plus, Tag, Truck } from 'lucide-react';
+import { Conversation, Order, User } from '@/types';
 import { useLanguage, useLocale } from '@/i18n';
-import { deleteConversation, subscribeToMessages, markMessagesAsRead, getMessages, sendMessage } from '@/services/chatService';
+import { subscribeToMessages, markMessagesAsRead, getMessages, sendMessage, talkShipping } from '@/services/chatService';
 import { ApiError } from '@/lib/api/client';
 import { queryKeys } from '@/lib/queryClient';
 import { notify } from '@/lib/toast';
-import { useOrders } from '@/features/orders';
+import { requiresAction, useOrders } from '@/features/orders';
 import { orderStatusLabel, orderStatusTone } from '@/features/orders/orderStatusLabel';
 import { useRegion } from '@/contexts/RegionContext';
 import { ReportModal } from '@/features/users/components/ReportModal';
@@ -29,7 +29,10 @@ import { getOptimizedImageUrl } from '@/services/imageOptimizer';
 import { useAssistants } from '@/features/assistant/useAssistants';
 import { DELETED_NAME } from '../../../../api/_lib/domain/account';
 import { useBlock } from '../useBlock';
-import { useHiddenChats } from '../useHiddenChats';
+import type { useConversations } from '../useConversations';
+import { chatState } from '../chatState';
+import { isAhead } from '@/features/orders/orderActions';
+import { orderNow } from '@/features/orders/orderWords';
 import { OrderStatusMessage } from './OrderStatusMessage';
 import { PriceNegotiationCard } from './PriceNegotiationCard';
 import { PriceNegotiationSender } from './PriceNegotiationSender';
@@ -39,14 +42,16 @@ import { ImageSender } from './ImageSender';
 import { ImagesMessage } from './ImagesMessage';
 import { MeetupTimeSender } from './MeetupTimeSender';
 import { MeetupTimeMessage } from './MeetupTimeMessage';
+import { ShippingQuestion, useShippingWords } from './ShippingQuestion';
+import { SoldSheet } from './AnswerSheets';
 
 interface ChatWindowProps {
   conversation: Conversation;
+  chat: ReturnType<typeof useConversations>;
   currentUser: User;
   onBack: () => void;
   /** Hide the back arrow (desktop two-pane layout keeps the list visible). */
   hideBack?: boolean;
-  onSendMessage?: (conversationId: string, text: string) => void;
 }
 
 /** Realtime / REST message row (snake_case, as stored in the `messages` table). */
@@ -78,6 +83,12 @@ const safeParseContent = (raw: unknown): Record<string, any> | null => {
   }
 };
 
+/** The question "can you ship it?" and its answer are plain messages with a mark. */
+const askedOf = (raw: unknown): { answer: 'yes' | 'no' | null } | null => {
+  const mark = safeParseContent(raw);
+  return mark?.ask === 'shipping' ? { answer: mark.answer ?? null } : null;
+};
+
 const messageTime = (msg: ChatMessageRow): number => {
   const ms = new Date(msg.created_at).getTime();
   return Number.isNaN(ms) ? 0 : ms;
@@ -96,15 +107,18 @@ const mergeMessages = (a: ChatMessageRow[], b: ChatMessageRow[]): ChatMessageRow
 };
 
 const dayKey = (iso: string) => new Date(iso).toDateString();
+/** The proposal with its buttons, or the line with place and time, says the same. */
+const hideOrderLine = (order: Order) => !!order.meetup_proposal || isAhead(order) || ['completed', 'completed_pending_payout', 'cancelled', 'refunded'].includes(order.status);
 
-export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUser, onBack, hideBack = false }) => {
+export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, chat, currentUser, onBack, hideBack = false }) => {
   const { t, language } = useLanguage();
   const c = useCopy();
   const location = useLocation();
   const { intent, draft } = (location.state ?? {}) as { intent?: 'offer' | 'ask'; draft?: string };
   const [suggestedTime, setSuggestedTime] = useState<string>();
   const [viewOrder, setViewOrder] = useState(false);
-  const [checkout, setCheckout] = useState(false);
+  const [checkout, setCheckout] = useState<'any' | 'shipping' | null>(null);
+  const shippingWords = useShippingWords();
   const locale = useLocale();
   const { formatCurrency } = useRegion();
   const navigate = useNavigate();
@@ -125,8 +139,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
   const [composer, setComposer] = useState<Composer>(intent === 'offer' ? 'offer' : null);
   const [isMeetupModalOpen, setIsMeetupModalOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
-  const [menu, setMenu] = useState<'more' | 'add' | 'delete' | 'block' | null>(null);
-  const { hide } = useHiddenChats();
+  const [menu, setMenu] = useState<'more' | 'add' | 'delete' | 'block' | 'sold' | null>(null);
   const { assistants } = useAssistants(currentUser.id);
   const [product, setProduct] = useState<ReturnType<typeof mapApiProduct> | null>(null);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
@@ -225,12 +238,14 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
     };
   }, [reloadLatest, readNew, failed]);
 
+  // A yes to "can you ship it?" changes how the thing can be bought.
+  const shippingAnswers = useMemo(() => messages.filter((m) => m.content?.includes('"ask":"shipping"') && !m.content.includes('"answer":null')).length, [messages]);
   useEffect(() => {
     if (!conversation.productId) return;
     getProduct(conversation.productId, language)
       .then((d) => setProduct(mapApiProduct(d, null)))
       .catch((err) => console.error('Error fetching product info:', err));
-  }, [conversation.productId, language]);
+  }, [conversation.productId, language, shippingAnswers]);
 
   // Auto scroll to bottom when messages change — except after "load earlier".
   useLayoutEffect(() => {
@@ -310,14 +325,32 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
   const handleDelete = async () => {
     setIsDeleting(true);
     try {
-      await deleteConversation(conversation.id, currentUser.id);
-      invalidateConversations();
+      await chat.remove([conversation.id]);
       setMenu(null);
       navigate('/chat', { replace: true });
     } catch (err) {
       notify.fromError(err, t('toast.action_failed'));
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const handleHide = () => {
+    const ids = [conversation.id];
+    const failed = (err: unknown) => notify.fromError(err, t('toast.action_failed'));
+    chat.hide(ids, true).catch(failed);
+    navigate('/chat', { replace: true });
+    notify.undo(c('Oculto. Vuelve solo si te escriben.', 'Hidden. It comes back when they write.', '已隐藏，对方再发消息会自己回来。'), c('Deshacer', 'Undo', '撤销'), () => { chat.hide(ids, false).catch(failed); });
+  };
+  const askShipping = async () => {
+    setMenu(null);
+    try {
+      const { answer, asked } = await talkShipping(conversation.id, 'ask', shippingWords.ask);
+      if (answer === 'no') notify.info(c('El vendedor ya dijo que solo lo entrega en persona.', 'The seller already said that it is in person only.', '卖家说过只能当面交易。'));
+      else if (asked) notify.info(c('Ya se lo preguntaste. Te avisamos cuando conteste.', 'You already asked. We tell you when they answer.', '已经问过了，对方回答会通知你。'));
+      else await reloadLatest();
+    } catch (error) {
+      notify.fromError(error, t('chat.send_failed'));
     }
   };
 
@@ -372,7 +405,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
   const otherRole = conversation.sellerId
     ? conversation.sellerId === conversation.otherUser.id
       ? c('Vendedor', 'Seller', '卖家')
-      : t('chat.buyer_one')
+      : c('Comprador', 'Buyer', '买家')
     : '';
 
   const timeLabel = (iso: string) =>
@@ -382,6 +415,11 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
     !hasOpenOrder &&
     product?.status === 'active' &&
     (!currentUser.country || !product.country || currentUser.country === product.country);
+  const now = activeOrder && !hideOrderLine(activeOrder) ? orderNow(activeOrder, currentUser.id, { c, language, locale, money: (n, currency) => formatCurrency(n, currency || 'MXN'), other: conversation.otherUser.name }) : null;
+  /** Why it cannot be bought (any more), for whoever wonders where the button is. */
+  const thing = product?.status === 'sold' ? 'sold' : conversation.product?.status;
+  const offSale = hasOpenOrder ? null : thing === 'sold' ? c('Vendido', 'Sold', '已卖出') : thing === 'paused' ? c('En pausa', 'Paused', '已暂停') : thing === 'gone' ? c('Ya no está publicado', 'No longer listed', '已下架') : null;
+  const canAskShipping = canBuy && product?.deliveryType === 'meetup' && (product.currency || 'MXN') === 'MXN';
   const assistantOn = isSeller && !!assistants[conversation.productId]?.enabled;
   const assistantName = (mine: boolean) =>
     mine
@@ -430,6 +468,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
                 <span className="block truncate text-sm font-medium">{conversation.productTitle || t('chat.unknown_product')}</span>
                 <span className="flex items-center text-[15px] font-bold">
                   {product && product.price > 0 ? formatCurrency(product.price, product.currency) : t('chat.view_product')}
+                  {offSale && <span className="ml-1.5 text-[13px] font-medium text-gray-600">{offSale}</span>}
                   <ChevronRight size={15} className="text-gray-400" aria-hidden="true" />
                 </span>
               </span>
@@ -444,7 +483,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
           {activeOrder && (
             <>
               <div className="mt-2.5 empty:hidden"><MeetupProposal order={activeOrder} userId={currentUser.id} onChange={arrange} /></div>
-              <Button block size="sm" variant="secondary" className="mt-2.5" onClick={() => setViewOrder(true)}>
+              {now && <AgentLine className="mt-2.5 first-letter:uppercase">{now.ask}</AgentLine>}
+              <Button block size="sm" variant={now?.yes && requiresAction(activeOrder, currentUser.id) ? 'primary' : 'secondary'} className="mt-2.5" onClick={() => setViewOrder(true)}>
                 {c('Ver pedido', 'Order details', '查看订单')} · {formatCurrency(activeOrder.total_amount, activeOrder.currency)}
               </Button>
             </>
@@ -462,7 +502,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
                     {c('Ofertar', 'Make an offer', '出价')}
                   </Button>
                 )}
-                <Button size="sm" className="flex-[1.4]" onClick={() => setCheckout(true)}>
+                <Button size="sm" className="flex-[1.4]" onClick={() => setCheckout('any')}>
                   {c('Comprar', 'Buy', '购买')} · {formatCurrency(agreed || product.price, product.currency)}
                 </Button>
               </div>
@@ -537,6 +577,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
           const showDay = !prev || dayKey(prev.created_at) !== dayKey(msg.created_at);
           const messageType = msg.message_type || 'text';
           const isText = messageType === 'text' || messageType === 'system';
+          const shipping = messageType === 'text' ? askedOf(msg.content) : null;
           const richContent = isText ? null : (safeParseContent(msg.content) ?? safeParseContent(msg.text));
           const isSystemEvent = messageType === 'order_status';
 
@@ -552,7 +593,8 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
                 <OrderStatusMessage content={richContent as any} currentUserId={currentUser.id} />
               ) : messageType === 'price_negotiation' || messageType === 'price_negotiation_response' ? (
                 <PriceNegotiationCard
-                  actionable={!hasOpenOrder && offer?.id === msg.id}
+                  actionable={!hasOpenOrder && offer?.id === msg.id && !['sold', 'gone'].includes(thing ?? '')}
+                  over={conversation.offer?.over && conversation.offer.id === richContent.negotiationId}
                   past={messageType === 'price_negotiation' && richContent.status !== 'pending' && offer?.id !== msg.id}
                   content={{ ...richContent, currency: product?.currency } as any}
                   isSeller={isSeller}
@@ -597,6 +639,33 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
             );
           }
 
+          if (messageType === 'system') {
+            return (
+              <React.Fragment key={msg.id}>
+                {daySeparator}
+                <div className="mx-auto max-w-md rounded-3xl bg-gray-100 px-4 py-3">
+                  <p className="text-[13px] font-bold">DESCU</p>
+                  <p className="mt-0.5 whitespace-pre-wrap break-words text-[15px] leading-[21px]">{msg.text}</p>
+                  <p className="mt-1 text-xs text-gray-500">{timeLabel(msg.created_at)}</p>
+                </div>
+              </React.Fragment>
+            );
+          }
+          // The seller answers the question with a button instead of words.
+          if (shipping && isSeller && !isMe) {
+            return (
+              <React.Fragment key={msg.id}>
+                {daySeparator}
+                <div className="flex flex-col items-start">
+                  <div className="w-full max-w-[min(100%,360px)]">
+                    <ShippingQuestion conversationId={conversation.id} text={msg.text ?? ''} answer={shipping.answer} answerable={product?.status === 'active' && !isBlocked} price={product?.price ?? 0} onDone={() => { reloadLatest().catch(console.error); invalidateConversations(); }} />
+                  </div>
+                  <span className="mt-1 px-1 text-xs text-gray-500">{timeLabel(msg.created_at)}</span>
+                </div>
+              </React.Fragment>
+            );
+          }
+
           const byAssistant = isText && safeParseContent(msg.content)?.assistant === true;
           const sameAsNext = messages[index + 1]?.sender_id === msg.sender_id && dayKey(messages[index + 1].created_at) === dayKey(msg.created_at);
           return (
@@ -616,6 +685,10 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
                     {timeLabel(msg.created_at)}
                     {isMe && <CheckCheck size={14} className={msg.is_read ? 'text-brand-600' : 'text-gray-400'} aria-label={msg.is_read ? c('Leído', 'Read', '已读') : c('Enviado', 'Sent', '已发送')} />}
                   </span>
+                )}
+                {shipping && isMe && isBuyer && !shipping.answer && <span className="mt-0.5 px-1 text-[13px] text-gray-600">{c('Te avisamos cuando conteste.', 'We tell you when they answer.', '对方回答后会通知你。')}</span>}
+                {shipping?.answer === 'yes' && !isMe && canBuy && product?.deliveryType !== 'meetup' && (
+                  <Button size="sm" className="mt-2" onClick={() => setCheckout('shipping')}>{c('Comprar con envío', 'Buy with shipping', '快递购买')}</Button>
                 )}
               </div>
             </React.Fragment>
@@ -706,19 +779,15 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
         >
           {t('chat.arrange_meetup')}
         </LinkRow>
-        {isBuyer && conversation.productId && !hasOpenOrder && <LinkRow icon={<Tag size={20} />} onClick={() => openComposer('offer')}>{t('chat.make_offer')}</LinkRow>}
+        {canBuy && <LinkRow icon={<Tag size={20} />} onClick={() => openComposer('offer')}>{t('chat.make_offer')}</LinkRow>}
+        {canAskShipping && <LinkRow icon={<Truck size={20} />} onClick={() => void askShipping()}>{c('Preguntar si lo envía', 'Ask if they ship it', '问能不能寄')}</LinkRow>}
       </Sheet>
       <Sheet open={menu === 'more'} onClose={() => setMenu(null)} variant="bottom" size="sm" title={<span className="line-clamp-1">{conversation.otherUser.name}</span>} closeLabel={t('modal.close')}>
         <LinkRow onClick={() => navigate(`/user/${conversation.otherUser.id}`)}>{c('Ver perfil', 'View profile', '查看主页')}</LinkRow>
-        <LinkRow
-          onClick={() => {
-            hide(conversation.id);
-            navigate('/chat', { replace: true });
-          }}
-          detail={c('Solo en este dispositivo', 'Only on this device', '仅在这台设备上')}
-        >
-          {t('chat.hide_conversation')}
-        </LinkRow>
+        {isSeller && ['active', 'paused'].includes(thing ?? '') && !hasOpenOrder && <LinkRow onClick={() => setMenu('sold')}>{c('Ya se vendió', 'It is sold', '已经卖掉了')}</LinkRow>}
+        {conversation.hidden
+          ? <LinkRow onClick={() => { setMenu(null); chat.hide([conversation.id], false).then(() => notify.success(c('Otra vez en tu lista', 'Back in your list', '已恢复到列表'))).catch((err) => notify.fromError(err, t('toast.action_failed'))); }}>{c('Mostrar en mi lista', 'Show in my list', '恢复到列表')}</LinkRow>
+          : <LinkRow onClick={handleHide} detail={c('Vuelve solo si te escriben', 'It comes back when they write', '对方再发消息会自己回来')}>{t('chat.hide_conversation')}</LinkRow>}
         <LinkRow onClick={() => setMenu('delete')}>{t('chat.delete_conversation')}</LinkRow>
         <LinkRow
           onClick={() => {
@@ -761,21 +830,37 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({ conversation, currentUse
             focusId={activeOrder.id}
             role={activeOrder.seller_id === currentUser.id ? 'seller' : 'buyer'}
             currentUser={currentUser}
+            onChat={() => setViewOrder(false)}
           />
         </Sheet>
       )}
       {product && checkout && (
         <CheckoutModal
           initialAgreement={agreed}
+          initialType={checkout === 'shipping' ? 'shipping' : undefined}
           product={product}
           user={currentUser}
           isOpen
-          onClose={() => setCheckout(false)}
+          onClose={() => setCheckout(null)}
           returnToChat={() => {
-            setCheckout(false);
+            setCheckout(null);
             handleMeetupSuccess();
             reloadLatest().catch(console.error);
           }}
+        />
+      )}
+      {menu === 'sold' && (
+        <SoldSheet
+          productId={conversation.productId}
+          title={conversation.productTitle || t('chat.unknown_product')}
+          chats={chat.conversations.filter((x) => x.productId === conversation.productId && x.sellerId === currentUser.id).map((x) => {
+            const order = orders.find((o) => o.id === x.orderId);
+            return { chat: x, order, ...chatState(x, order, currentUser.id) };
+          })}
+          userId={currentUser.id}
+          onSend={chat.sendMany}
+          onClose={() => setMenu(null)}
+          onDone={() => { reloadLatest().catch(console.error); getProduct(conversation.productId, language).then((d) => setProduct(mapApiProduct(d, null))).catch(() => undefined); }}
         />
       )}
       {/* Rich message composers (bottom sheets) */}

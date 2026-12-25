@@ -25,11 +25,12 @@ export const calls: { table: string; op: string; payload?: unknown }[] = [];
  * Off by default because many tests use short ids. TEXT_IDS are the id columns that really are text there
  * (docs/setup/DATABASE_SCHEMA.md) and may hold leftovers such as "mock-270".
  */
-export const postgres = { strict: false };
+export const postgres = { strict: false, ids: false };
 const TEXT_IDS = new Set([
     'conversations.product_id', 'conversations.user1_id', 'conversations.user2_id', 'messages.sender_id', 'reports.reporter_id', 'reports.target_id',
     'admin_users.id', 'admin_logs.admin_id', 'admin_logs.target_id', 'stripe_events.event_id', 'orders.payout_id', 'orders.payment_intent_id',
 ]);
+let made = 0;
 /** Columns that may hold a value only once. */
 const UNIQUE: Record<string, string> = { stripe_events: 'event_id', wholesale_orders: 'number' };
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -51,8 +52,9 @@ export class FakeQuery {
     }
     select(_cols?: string, opts?: { count?: string; head?: boolean }) { this.wantSelect = true; if (opts?.head) this.countOnly = true; return this; }
     insert(rows: Row | Row[]) { this.op = 'insert'; this.payload = Array.isArray(rows) ? rows : [rows]; return this; }
-    /** Replaces the row with the same conflict columns, or inserts it. */
-    upsert(row: Row | Row[], opts?: { onConflict?: string }): this {
+    /** Replaces the row with the same conflict columns, or inserts it; a list only says whether it worked. */
+    upsert(row: Row | Row[], opts?: { onConflict?: string }): FakeQuery {
+        if (Array.isArray(row)) { row.forEach(r => { new FakeQuery(this.table).upsert(r, opts).exec(); }); this.op = 'insert'; this.payload = []; return this; }
         const keys = (opts?.onConflict ?? 'id').split(',');
         if (Array.isArray(row)) {
             for (const one of row) { const old = db[this.table].find(r => keys.every(k => r[k] === one[k])); if (old) Object.assign(old, one); else db[this.table].push({ ...one }); }
@@ -70,11 +72,20 @@ export class FakeQuery {
         this.filters.push(r => String(r[col]).toLowerCase().includes(pattern.slice(1, -1).toLowerCase()));
         return this;
     }
+    like(col: string, pattern: string) {
+        if (!/^%[^%]*%$/.test(pattern)) throw new Error('FakeQuery supports contains only');
+        this.filters.push(r => String(r[col] ?? '').includes(pattern.slice(1, -1)));
+        return this;
+    }
     neq(col: string, v: any) { this.check(col, [v]); this.filters.push(r => r[col] !== v); return this; }
     is(col: string, v: any) { this.filters.push(r => (v === null ? r[col] == null : r[col] === v)); return this; }
     in(col: string, vs: readonly any[]) { this.check(col, vs); this.filters.push(r => vs.includes(r[col])); return this; }
-    /** Only the `.not(col, 'is', null)` form used by the app. */
-    not(col: string, op: string, v: any) { if (op === 'is' && v === null) this.filters.push(r => r[col] != null); return this; }
+    /** The forms the app uses: `.not(col, 'is', null)` and `.not(col, 'in', '(a,b)')`. */
+    not(col: string, op: string, v: any) {
+        if (op === 'is' && v === null) this.filters.push(r => r[col] != null);
+        if (op === 'in') { const list = String(v).slice(1, -1).split(','); this.filters.push(r => !list.includes(String(r[col]))); }
+        return this;
+    }
     lt(col: string, v: any) { this.filters.push(r => r[col] != null && r[col] < v); return this; }
     lte(col: string, v: any) { this.filters.push(r => r[col] != null && r[col] <= v); return this; }
     gt(col: string, v: any) { this.filters.push(r => r[col] != null && r[col] > v); return this; }
@@ -88,6 +99,7 @@ export class FakeQuery {
             if (group) { const all = group[1].split(',').map(one); return (r: Row) => all.every(f => f(r)); }
             const [col, op, ...rest] = part.split('.');
             const val = rest.join('.');
+            if (op === 'not' && val === 'is.null') return (r: Row) => r[col] != null;
             if (op === 'eq' || op === 'neq') this.check(col, [val]);
             if (op === 'is') return (r: Row) => (val === 'null' ? r[col] == null : String(r[col]) === val);
             if (op === 'neq') return (r: Row) => r[col] != null && String(r[col]) !== val;
@@ -120,6 +132,8 @@ export class FakeQuery {
         if (this.op === 'insert') {
             const unique = UNIQUE[this.table];
             if (unique && this.payload.some((p: Row) => rows.some(r => r[unique] === p[unique]))) return { data: null, error: { code: '23505', message: 'duplicate key' } };
+            // `postgres.ids`: rows get the id and the time that the real tables give them.
+            if (postgres.ids) this.payload = this.payload.map((p: Row) => ({ id: `00000000-0000-4000-9000-${String(++made).padStart(12, '0')}`, created_at: new Date().toISOString(), ...p }));
             rows.push(...this.payload);
             return { data: this.payload, error: null };
         }

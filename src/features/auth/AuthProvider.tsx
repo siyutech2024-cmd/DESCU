@@ -7,6 +7,7 @@ import { getLocationFromIP } from '@/services/locationService';
 import type { User } from '@/types';
 import { notify } from '@/lib/toast';
 import { useLanguage } from '@/i18n';
+import { leavePush } from '@/features/notifications/push';
 import {
     userFromSession,
     syncUserProfile,
@@ -133,6 +134,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }, [t]);
 
     const logout = useCallback(async () => {
+        await leavePush();
         await signOutService();
         setUser(null);
     }, []);

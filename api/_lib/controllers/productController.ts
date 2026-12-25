@@ -5,9 +5,12 @@ import { HttpError, asyncHandler, conflict, forbidden, notFound, parseBody, pars
 import { resolveViewer, type AuthenticatedRequest } from '../middleware/userAuth.js';
 import { CreateProductSchema, ListProductsQuerySchema, ProductIdParamSchema, REVIEWED_PRODUCT_FIELDS, UpdateOwnProductSchema, UpdateOwnProductStatusSchema, type ListProductsQuery, type ProductSort } from '../schemas/products.js';
 import { categoryVariants, normalizeCategory } from '../domain/categories.js';
+import { isForgotten } from '../domain/deadlines.js';
 import { currencyForCountry } from '../domain/markets.js';
 import { isPausedBySeller, noteBeforePause, pausedNote } from '../domain/sellerPause.js';
 import { reviewSoon } from '../services/auditService.js';
+import { endOffer } from '../services/negotiationService.js';
+import { closeCompetingOrders } from '../services/orderTransitionService.js';
 
 /** users.verified_at is set by an approved identity review (column absent before the 2026-12-04 migration → false). */
 const isUserVerified = async (userId: string): Promise<boolean> => {
@@ -40,6 +43,7 @@ export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res)
         subcategory: body.subcategory || null,
         source_language: body.source_language || 'es',
         delivery_type: body.delivery_type || 'both',
+        ...(body.parcel ? { parcel: body.parcel } : {}),
         latitude: body.latitude || 0,
         longitude: body.longitude || 0,
         location_name: body.location_name || '',
@@ -75,7 +79,7 @@ export const createProduct = asyncHandler<AuthenticatedRequest>(async (req, res)
  * The seller's email and the internal review note never leave the API. What a seller needs from
  * the note, that they paused the listing themselves, is sent as `paused`.
  */
-const publicProduct = <T extends { seller_email?: unknown; review_note?: unknown; status?: unknown; latitude?: unknown; longitude?: unknown }>(row: T) => {
+export const publicProduct = <T extends { seller_email?: unknown; review_note?: unknown; status?: unknown; latitude?: unknown; longitude?: unknown }>(row: T) => {
     const { seller_email: _email, review_note: _note, ...rest } = row;
     // To about a kilometre, as new listings are stored: enough for a distance, too little to find a home.
     for (const side of ['latitude', 'longitude'] as const) if (typeof rest[side] === 'number') (rest as Record<string, unknown>)[side] = Math.round((rest[side] as number) * 100) / 100;
@@ -250,7 +254,7 @@ export const getProductById = asyncHandler<Request>(async (req, res) => {
 export const updateOwnProductStatus = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const userId = req.user!.id;
     const { id } = parseParams(ProductIdParamSchema, req.params);
-    const { status } = parseBody(UpdateOwnProductStatusSchema, req.body);
+    const { status, order_id } = parseBody(UpdateOwnProductStatusSchema, req.body);
 
     const { data: product, error } = await supabase
         .from('products')
@@ -265,14 +269,7 @@ export const updateOwnProductStatus = asyncHandler<AuthenticatedRequest>(async (
     const nextStatus = status === 'sold' ? 'sold' : status === 'paused' ? 'inactive' : resuming ? 'active' : 'pending_review';
     if (status === 'active') {
         // A 'sold' listing may be sold *because* a paid order is in flight — it cannot be relisted under a buyer.
-        const { data: open, error: openError } = await supabase
-            .from('orders')
-            .select('id')
-            .eq('product_id', id)
-            .in('status', ['paid', 'escrow_held', 'meetup_arranged', 'shipped', 'delivered', 'disputed'])
-            .limit(1);
-        if (openError) throw openError;
-        if (open && open.length > 0) throw conflict('This item has an order in progress and cannot be relisted yet');
+        if ((await heldListings([id])).has(id)) throw conflict('This item has an order in progress and cannot be relisted yet');
     }
     // Conditional on the current status so a stale button cannot flip an admin decision.
     const allowedFrom = status === 'sold' ? ['active', 'pending_review', ...(isPausedBySeller(product) ? ['inactive'] : [])]
@@ -296,11 +293,32 @@ export const updateOwnProductStatus = asyncHandler<AuthenticatedRequest>(async (
     if (updateError) throw updateError;
     if (!updated) throw conflict('The listing changed meanwhile, reload it');
     if (nextStatus === 'pending_review') reviewSoon(id);
-    res.json({ success: true, product: updated });
+    // Everybody else who was about to buy it is told, and nothing of theirs stays open.
+    const closed = nextStatus === 'sold' ? await closeCompetingOrders(id, order_id ?? null, 'sold') : [];
+    if (nextStatus === 'sold') await endOffersOn(id);
+    res.json({ success: true, product: updated, closedOrders: closed.length });
 });
 
-/** Orders that hold the item: while one exists the seller cannot edit the deal terms or delete the listing. */
-const OPEN_ORDER_STATUSES = ['pending_payment', 'paid', 'escrow_held', 'meetup_arranged', 'shipped', 'delivered', 'disputed'];
+/** Offers nobody will answer any more; who made them hears of the sale. Offers from before there was an end stay as they are. */
+const endOffersOn = async (productId: string): Promise<void> => {
+    const { data } = await supabase.from('price_negotiations').select('id, conversation_id, status')
+        .eq('product_id', productId).in('status', ['pending', 'countered']).not('expires_at', 'is', null).is('expired_at', null).limit(100);
+    for (const offer of data ?? []) await endOffer(offer);
+};
+
+/** States in which an order holds the item. One that waits for a card holds nothing, and one nobody has moved for a month neither. */
+const HOLDING = ['paid', 'escrow_held', 'meetup_arranged', 'shipped', 'delivered', 'disputed'];
+/** Which of these listings have an order in progress: their terms cannot change and they cannot be deleted. */
+export const heldListings = async (ids: string[]): Promise<Set<string>> => {
+    const held = new Set<string>();
+    for (let i = 0; i < ids.length; i += 200) {
+        const { data, error } = await supabase.from('orders').select('product_id, status, closes_at, created_at, updated_at, meetup_time')
+            .in('product_id', ids.slice(i, i + 200)).in('status', HOLDING).limit(1000);
+        if (error) throw error;
+        for (const o of data ?? []) if (!isForgotten(o)) held.add(o.product_id);
+    }
+    return held;
+};
 
 const loadOwnListing = async (req: AuthenticatedRequest) => {
     const { id } = parseParams(ProductIdParamSchema, req.params);
@@ -313,12 +331,7 @@ const loadOwnListing = async (req: AuthenticatedRequest) => {
     return product;
 };
 
-const hasOpenOrder = async (productId: string): Promise<boolean> => {
-    const { data, error } = await supabase.from('orders').select('id')
-        .eq('product_id', productId).in('status', OPEN_ORDER_STATUSES).limit(1);
-    if (error) throw error;
-    return !!data && data.length > 0;
-};
+const hasOpenOrder = async (productId: string): Promise<boolean> => (await heldListings([productId])).has(productId);
 
 /** True when `next` changes a field that the review looked at. */
 export const needsNewReview = (current: Record<string, unknown>, next: Record<string, unknown>): boolean =>
@@ -333,6 +346,8 @@ export const updateOwnProduct = asyncHandler<AuthenticatedRequest>(async (req, r
 
     const patch: Record<string, unknown> = { ...changes, updated_at: new Date().toISOString() };
     if (changes.category) patch.category = normalizeCategory(changes.category);
+    // Whoever turns shipping on takes back "in person only".
+    if (changes.delivery_type && changes.delivery_type !== 'meetup') patch.no_shipping_at = null;
     const review = needsNewReview(product, patch);
     if (review) {
         // Text and photos changed: back to review; the stored translations no longer match.

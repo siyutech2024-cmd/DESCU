@@ -1,4 +1,5 @@
 import { supabase } from '../db/supabase.js';
+import { WAITS, dayEnd } from '../domain/deadlines.js';
 import { createNotifications } from './notificationService.js';
 import type { NegotiationAction } from '../schemas/negotiations.js';
 
@@ -26,7 +27,35 @@ export interface NegotiationRow {
     offered_price: number | string;
     counter_price?: number | string | null;
     status: string;
+    /** Offers from before there was an end have none, and stay open. */
+    expires_at?: string | null;
+    expired_at?: string | null;
 }
+export const offerEnds = (now = Date.now()): string => new Date(dayEnd(now + WAITS.offer)).toISOString();
+export const hasEnded = (n: Pick<NegotiationRow, 'expires_at' | 'expired_at'>, now = Date.now()): boolean =>
+    !!n.expired_at || (!!n.expires_at && Date.parse(n.expires_at) <= now);
+
+/** Writes the state of an offer onto its card in the chat. */
+const updateCard = async (n: Pick<NegotiationRow, 'id' | 'conversation_id'>, change: Record<string, unknown>): Promise<void> => {
+    const { data: card } = await supabase.from('messages').select('id, content').eq('conversation_id', n.conversation_id)
+        .eq('message_type', 'price_negotiation').ilike('content', `%${n.id}%`).maybeSingle();
+    if (!card) return;
+    try {
+        await supabase.from('messages').update({ content: JSON.stringify({ ...JSON.parse(card.content), ...change }) }).eq('id', card.id);
+    } catch (err) {
+        console.error(`[Negotiation] card of ${n.id} not updated:`, (err as Error).message);
+    }
+};
+
+/** Ends an offer nobody answered, or one that a newer offer of the same buyer replaces. False when it was answered meanwhile. */
+export const endOffer = async (n: Pick<NegotiationRow, 'id' | 'conversation_id' | 'status'>): Promise<boolean> => {
+    const now = new Date().toISOString();
+    const { data } = await supabase.from('price_negotiations').update({ expired_at: now, updated_at: now })
+        .eq('id', n.id).eq('status', n.status).is('expired_at', null).select('id');
+    if (!data?.length) return false;
+    await updateCard(n, { status: 'expired' });
+    return true;
+};
 
 export interface SettleInput {
     negotiation: NegotiationRow;
@@ -45,7 +74,7 @@ export const settleNegotiation = async ({ negotiation, action, counterPrice, act
     const settlesCounter = negotiation.status === 'countered';
     const { data: product } = await supabase
         .from('products')
-        .select('title')
+        .select('title, currency')
         .eq('id', negotiation.product_id)
         .maybeSingle();
 
@@ -78,6 +107,8 @@ export const settleNegotiation = async ({ negotiation, action, counterPrice, act
             break;
         case 'counter':
             updateData.counter_price = counterPrice;
+            // The buyer has as long to answer as the seller had.
+            if (negotiation.expires_at) { updateData.expires_at = offerEnds(); messageContent.expiresAt = updateData.expires_at; }
             messageContent.counterPrice = counterPrice;
             responseText = `💬 ${counterPrice}`;
             break;
@@ -86,7 +117,7 @@ export const settleNegotiation = async ({ negotiation, action, counterPrice, act
     const { data: changed, error: updateError } = await supabase
         .from('price_negotiations')
         .update(updateData)
-        .eq('id', id).eq('status', negotiation.status).select('id').maybeSingle();
+        .eq('id', id).eq('status', negotiation.status).is('expired_at', null).select('id').maybeSingle();
     if (updateError) throw updateError;
     if (!changed) return null;
 
@@ -101,36 +132,18 @@ export const settleNegotiation = async ({ negotiation, action, counterPrice, act
     });
     if (msgError) console.error(`[Negotiation] Failed to insert response message for ${id}:`, msgError);
 
-    const offerTitles = { accept: 'Aceptaron tu oferta', reject: 'Rechazaron tu oferta', counter: 'Te hicieron una contraoferta' } as const;
     await createNotifications([{
-        userId: settlesCounter ? negotiation.seller_id : negotiation.buyer_id, type: 'offer_event', title: offerTitles[action], body: product?.title ?? '',
+        userId: settlesCounter ? negotiation.seller_id : negotiation.buyer_id, type: 'offer_event', body: product?.title ?? '',
         productId: negotiation.product_id, conversationId: negotiation.conversation_id,
-        data: { event: status, price: action === 'counter' ? counterPrice : messageContent.finalPrice ?? negotiation.offered_price, productTitle: product?.title ?? null },
+        data: {
+            event: status, role: settlesCounter ? 'seller' : 'buyer', price: Number(action === 'counter' ? counterPrice : messageContent.finalPrice ?? negotiation.offered_price),
+            currency: product?.currency ?? 'MXN', productTitle: product?.title ?? null,
+        },
     }]);
 
     // Flip the status on the original proposal card so the buyer's chat reflects the outcome.
-    const { data: originalMsg } = await supabase
-        .from('messages')
-        .select('id, content')
-        .eq('conversation_id', negotiation.conversation_id)
-        .eq('message_type', 'price_negotiation')
-        .ilike('content', `%${id}%`)
-        .maybeSingle();
-
-    if (originalMsg) {
-        try {
-            const updatedContent = JSON.parse(originalMsg.content);
-            updatedContent.status = status;
-            if (action === 'counter') updatedContent.counterPrice = counterPrice;
-            if (action === 'accept') updatedContent.finalPrice = messageContent.finalPrice;
-
-            await supabase
-                .from('messages')
-                .update({ content: JSON.stringify(updatedContent) })
-                .eq('id', originalMsg.id);
-        } catch (parseError) {
-            console.error(`[Negotiation] Failed to update original proposal message for ${id}:`, parseError);
-        }
-    }
+    await updateCard(negotiation, {
+        status, ...(action === 'counter' ? { counterPrice, expiresAt: messageContent.expiresAt ?? null } : {}), ...(action === 'accept' ? { finalPrice: messageContent.finalPrice } : {}),
+    });
     return updateData;
 };

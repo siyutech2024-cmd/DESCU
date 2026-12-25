@@ -1,13 +1,16 @@
 import { supabase } from '../db/supabase.js';
 import { DELETED_LISTING, DELETED_NAME } from '../domain/account.js';
-import { ORDER_EXPIRY_GRACE_MS, ORDER_PAYMENT_WINDOW_MS, type OrderStatus } from '../domain/orderStatus.js';
+import { isForgotten } from '../domain/deadlines.js';
+import type { OrderStatus } from '../domain/orderStatus.js';
+import { closeOrder } from './orderTransitionService.js';
 import { IDENTITY_BUCKET } from './verificationService.js';
 
 /**
  * Deleting an account for good, when its owner asks for it.
  *
  *   goes    name, photo, e-mail and place; listings nobody ordered, with their photos; addresses,
- *           bank details, favourites, saved searches, notices, the assistant's settings, ID photos
+ *           bank details, favourites, saved searches, notices and the devices they go to, what was hidden,
+ *           the assistant's settings, ID photos; orders that wait for a card are closed
  *   stays   orders with their payments and delivery address (tax records, claims), what the buyer
  *           bought, and the messages already sent, all under the name "Cuenta eliminada"
  *
@@ -18,17 +21,22 @@ import { IDENTITY_BUCKET } from './verificationService.js';
 
 const OPEN_STATUSES: OrderStatus[] = ['paid', 'escrow_held', 'meetup_arranged', 'shipped', 'delivered', 'disputed', 'completed_pending_payout'];
 
-/** Purchases and sales that still need this person: goods or money on the way, or an order that can still be paid. */
+/**
+ * Purchases and sales that still need this person: goods or money on the way. A deal in cash that nobody has moved for a month
+ * does not count, and neither does an order that nobody has paid: that one is closed along with the account.
+ */
 export const openOrdersOf = async (userId: string): Promise<number> => {
-    const payableSince = new Date(Date.now() - ORDER_PAYMENT_WINDOW_MS - ORDER_EXPIRY_GRACE_MS).toISOString();
-    const counts = await Promise.all((['buyer_id', 'seller_id'] as const).flatMap(side => [
-        supabase.from('orders').select('id', { count: 'exact', head: true }).eq(side, userId).in('status', OPEN_STATUSES),
-        supabase.from('orders').select('id', { count: 'exact', head: true }).eq(side, userId).eq('status', 'pending_payment').gt('created_at', payableSince),
-    ]));
-    return counts.reduce((sum, { count, error }) => {
-        if (error) throw error;
-        return sum + (count ?? 0);
-    }, 0);
+    const { data, error } = await supabase.from('orders').select('id, status, payment_method, closes_at, created_at, updated_at, meetup_time')
+        .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`).in('status', OPEN_STATUSES).limit(500);
+    if (error) throw error;
+    return (data ?? []).filter(o => o.payment_method === 'online' || !isForgotten(o)).length;
+};
+
+const closeUnpaid = async (userId: string): Promise<void> => {
+    const { data, error } = await supabase.from('orders').select('id, status, seller_id, stripe_payment_intent_id')
+        .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`).eq('status', 'pending_payment').limit(500);
+    if (error) throw error;
+    for (const order of data ?? []) await closeOrder(order, order.seller_id === userId ? 'seller' : 'buyer', { description: 'Closed: the account was deleted' });
 };
 
 /** Runs a query; a table this environment does not have holds nothing to delete. */
@@ -98,11 +106,12 @@ const removeListings = async (userId: string): Promise<void> => {
 const PERSONAL: [table: string, column: string][] = [
     ['favorites', 'user_id'], ['user_addresses', 'user_id'], ['saved_searches', 'user_id'], ['notifications', 'user_id'],
     ['listing_assistants', 'seller_id'], ['blocks', 'blocker_id'], ['identity_verifications', 'user_id'], ['credit_scores', 'user_id'], ['user_profiles', 'user_id'],
-    ['wholesale_partners', 'user_id'], ['buy_requests', 'user_id'],
+    ['wholesale_partners', 'user_id'], ['buy_requests', 'user_id'], ['chat_marks', 'user_id'], ['notice_settings', 'user_id'], ['push_devices', 'user_id'], ['notice_log', 'user_id'],
 ];
 
 export const deleteAccount = async (userId: string): Promise<void> => {
     await removeFolder(IDENTITY_BUCKET, userId);
+    await closeUnpaid(userId);
     await removeListings(userId);
     await removeFolder('products', `avatars/${userId}`);
     for (const [table, column] of PERSONAL) await run(supabase.from(table).delete().eq(column, userId));

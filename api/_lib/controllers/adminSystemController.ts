@@ -1,10 +1,15 @@
 import { supabase } from '../db/supabase.js';
+import { SYSTEM_SENDER } from '../domain/chatMessages.js';
 import { asyncHandler, notFound, parseBody, parseParams } from '../lib/http.js';
+import { later } from '../lib/later.js';
+import { isUuid } from '../lib/uuid.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { AdminMessageSchema, AiTestSchema, ConversationIdParamSchema } from '../schemas/admin.js';
 import { autoReviewPendingProducts } from '../services/auditService.js';
+import { deliver } from '../services/noticeDelivery.js';
 import { understandWith } from '../services/searchUnderstanding.js';
 import { isAiConfigured as isAnyAiConfigured, lastGeminiModel, geminiModelChain, openAiModels, quickModels, servedModels } from '../lib/gemini.js';
+import { logAdminAction } from './adminController.js';
 
 /**
  * Admin system endpoints: manual AI review trigger, AI/cron configuration status,
@@ -69,18 +74,28 @@ export const sendAdminMessage = asyncHandler<AdminRequest>(async (req, res) => {
     const { text } = parseBody(AdminMessageSchema, req.body);
 
     const { data: conversation, error: convError } = await supabase
-        .from('conversations').select('id').eq('id', id).maybeSingle();
+        .from('conversations').select('id, product_id, user1_id, user2_id').eq('id', id).maybeSingle();
     if (convError) throw convError;
     if (!conversation) throw notFound('Conversation not found');
 
     const { data: message, error } = await supabase
         .from('messages')
-        .insert([{ conversation_id: id, sender_id: req.admin!.id, text }])
+        // From DESCU, not from the person who typed it: it waits for both people.
+        .insert([{ conversation_id: id, sender_id: SYSTEM_SENDER, message_type: 'system', text, is_read: false }])
         .select()
         .single();
     if (error) throw error;
 
     await supabase.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', id);
+    later('Note from support', () => deliver([conversation.user1_id, conversation.user2_id].filter(isUuid).map(userId => ({
+        userId, kind: 'support', path: `/chat/${id}`, tag: `chat:${id}`, mail: true,
+        say: {
+            es: { title: 'DESCU te escribió', text: text.slice(0, 300), button: 'Abrir el chat' },
+            en: { title: 'DESCU wrote to you', text: text.slice(0, 300), button: 'Open the chat' },
+            zh: { title: 'DESCU 给你发了消息', text: text.slice(0, 300), button: '打开聊天' },
+        },
+    }))));
+    if (req.admin) await logAdminAction(req.admin.id, req.admin.email, 'message', 'conversation', id, { text: text.slice(0, 500) });
 
     res.status(201).json(message);
 });

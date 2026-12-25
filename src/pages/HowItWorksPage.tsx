@@ -5,6 +5,7 @@ import type { Language } from '@/types';
 import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
 import { useBackNavigation } from '@/lib/useBackNavigation';
+import { useShippingPrices } from '@/features/orders/useShippingPrices';
 import { Button, IconButton } from '@/components/ui/primitives';
 // Single source of truth for this copy, shared with the bot prerender (api/prerender.ts).
 import { howItWorksContent } from '../../api/_lib/seo/site';
@@ -40,6 +41,7 @@ export const HowItWorksPage: React.FC<{ onSellClick: () => void }> = ({ onSellCl
     const { language, t } = useLanguage();
     const goBack = useBackNavigation('/');
     const navigate = useNavigate();
+    useShippingPrices();
     const c = howItWorksContent(language);
     useSEO({ title: c.metaTitle, description: c.metaDesc });
 

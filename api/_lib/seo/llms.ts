@@ -1,5 +1,6 @@
 import { WHOLESALE_SHIPPING } from '../domain/wholesaleOrder.js';
 import { pagePath, type PageCard } from '../domain/pages.js';
+import { shippingText } from './site.js';
 import { SHIPS_IN_DAYS } from './wholesaleText.js';
 
 /**
@@ -27,7 +28,7 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
 - Buy requests: anybody can say what they want to buy second-hand and how much they can pay, at https://descu.ai/busco, with or without an account (then with a WhatsApp number or e-mail that is never shown). Others see the item, the budget, the city and the day, never who asks; the person is told when somebody lists a match.
 - Seller's assistant (optional, per listing): answers questions and makes counter-offers above a private minimum the seller sets. It introduces itself as an assistant and never closes a deal; the seller does.
 - Wholesale (Mayoreo): DESCU also sells new goods in quantity to small shops in Mexico at https://descu.ai/mayoreo: ${wholesale ? `${count(f.goods)} products in ${f.categories.length} categories today (${f.categories.map(c => `${c.name}: ${count(c.products)}`).join('; ')})${f.from === null ? '' : `, from MX$${f.from} per piece`}` : 'the catalogue is being filled'}; https://descu.ai/llms-mayoreo.txt always has the current list with prices. A shop picks by category, or says its type, city and budget and gets a proposed order. It sends the list on WhatsApp (+52 55 4585 4886); stock, designs, shipping and total are confirmed there before it pays. Every product says from how many pieces it is sold. Shipping is extra: MX$${WHOLESALE_SHIPPING.parcelMxn} per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg and ${WHOLESALE_SHIPPING.parcelCm.replace(/\u00a0/g, ' ')} cm, at least one parcel per warehouse; the customer pays the real cost. Orders leave within ${SHIPS_IN_DAYS} days of payment. Search the catalogue in Spanish, English or Chinese, by product, use, occasion or price ("vasos menos de 20 pesos", "día de las madres"). No account needed.
-- Delivery: every listing says how it changes hands. Most are handed over in person (free); some sellers ship within Mexico for a flat MX$50 paid by the buyer, with online payment. Do not offer shipping for a listing that does not say so.
+- Delivery: every listing says how it changes hands. Most are handed over in person (free); some sellers ship within Mexico for ${shippingText('en')} paid by the buyer, with online payment. Do not offer shipping for a listing that does not say so; on DESCU the buyer can ask the seller to ship it.
 - Trust: sellers can verify their identity (official ID + selfie reviewed by the DESCU team) and show a verified badge; reviews are only possible after a completed deal.
 - Promotion: sellers can pay to feature a listing at the top of the feed for 1, 3 or 7 days (shown as "Destacado").
 - Protection: money is released to the seller only after the buyer confirms receipt; either side can open a dispute before that and the DESCU team resolves it. Buyers can cancel an unpaid online order; either party can cancel an unfinished cash order.

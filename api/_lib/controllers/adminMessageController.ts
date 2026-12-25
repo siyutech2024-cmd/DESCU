@@ -126,12 +126,23 @@ export const getAdminConversation = asyncHandler<AdminRequest>(async (req, res) 
         .eq('id', conversation.product_id)
         .single();
 
+    // Who is who: a dispute is read here, and an id says nothing.
+    const people = uuidsOf([conversation.user1_id, conversation.user2_id]);
+    const { data: users } = people.length ? await supabase.from('users').select('id, name, email').in('id', people) : { data: [] };
+    // Few are ever marked: all of them are less to ask for than the ids of a long chat.
+    const { data: marked } = await supabase.from('message_flags').select('message_id, reason').order('created_at', { ascending: false }).limit(1000);
+    const flags = new Map((marked ?? []).map((f: any) => [f.message_id, f.reason]));
+    const sender = (id: string) => {
+        const u = (users ?? []).find((x: any) => x.id === id);
+        return { sender_name: u?.name || u?.email || null, sender_role: id === 'system' ? 'system' : product?.seller_id ? (product.seller_id === id ? 'seller' : 'buyer') : null };
+    };
+
     res.json({
         conversation: {
             ...conversation,
             product
         },
-        messages: messages || []
+        messages: (messages || []).map((m: any) => ({ ...m, ...sender(m.sender_id), is_flagged: flags.has(m.id), flag_reason: flags.get(m.id) ?? null }))
     });
 });
 
@@ -218,15 +229,9 @@ export const flagAdminMessage = asyncHandler<AdminRequest>(async (req, res) => {
     const { id } = parseParams(AdminIdParamSchema, req.params);
     const { is_flagged, flag_reason } = parseBody(FlagMessageSchema, req.body);
 
-    const { data, error } = await supabase
-        .from('messages')
-        .update({
-            is_flagged,
-            flag_reason: is_flagged ? flag_reason : null
-        })
-        .eq('id', id)
-        .select()
-        .single();
+    const { error } = await (is_flagged
+        ? supabase.from('message_flags').upsert({ message_id: id, reason: flag_reason || null }, { onConflict: 'message_id' })
+        : supabase.from('message_flags').delete().eq('message_id', id));
     if (error) throw error;
 
     // 记录操作日志
@@ -241,5 +246,5 @@ export const flagAdminMessage = asyncHandler<AdminRequest>(async (req, res) => {
         req.get('user-agent')
     );
 
-    res.json({ message: '消息状态已更新', data });
+    res.json({ message: '消息状态已更新' });
 });

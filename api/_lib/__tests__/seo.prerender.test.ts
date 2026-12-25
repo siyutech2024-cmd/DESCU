@@ -10,7 +10,7 @@ jest.mock('@supabase/supabase-js', () => ({ createClient: () => jest.requireActu
 
 import prerender from '../../prerender';
 import { SEO_CITIES, findCity, productInCity } from '../seo/cities';
-import { categoryFromSlug, categoryLabel, howItWorksContent, SITE_FACTS } from '../seo/site';
+import { categoryFromSlug, categoryLabel, howItWorksContent, shippingText, SITE_FACTS } from '../seo/site';
 
 jest.setTimeout(60_000);
 afterAll(closeWholesale);
@@ -97,7 +97,8 @@ describe('category slugs and labels', () => {
             const c = howItWorksContent(lang);
             const all = JSON.stringify(c);
             expect(all).toContain(`${SITE_FACTS.platformFeePercent}%`);
-            expect(all).toContain(String(SITE_FACTS.shippingFeeMxn));
+            expect(all).toContain(shippingText(lang));
+            expect(shippingText(lang)).toContain('50');
             expect(c.faq.length).toBeGreaterThanOrEqual(8);
         }
     });
@@ -163,7 +164,9 @@ describe('prerender', () => {
         expect(prod.offers.seller.name).toBe('Ana');
         expect(graph.find((n: any) => n['@type'] === 'FAQPage').mainEntity).toHaveLength(3);
         expect(body).toContain('cdmx-2'); // related: same category
-        expect(body).not.toContain('og:image:width');
+        // Chats show a JPEG made of the photo, with its price; the photos themselves are often WebP.
+        expect(body).toMatch(/og:image" content="https:\/\/descu\.ai\/foto\/cdmx-1-[0-9a-z]+\.jpg"/);
+        expect(body).toContain('og:image:width" content="1200"');
         expect(body).toContain('<link rel="canonical" href="https://descu.ai/product/cdmx-1" />');
     });
 
@@ -183,7 +186,7 @@ describe('prerender', () => {
         const send = await run('/product/send-1', 'zh');
         const sent = jsonLdOf(send.body)['@graph'].find((n: any) => n['@type'] === 'Product');
         // Google refuses a category without Latin letters.
-        expect(sent).toMatchObject({ category: 'Electrónica', offers: { shippingDetails: { shippingRate: { value: SITE_FACTS.shippingFeeMxn, currency: 'MXN' } } } });
+        expect(sent).toMatchObject({ category: 'Electrónica', offers: { shippingDetails: { shippingRate: { value: 50, currency: 'MXN' } } } });
         expect(sent.itemCondition).toBeUndefined();
         expect(send.body).not.toMatch(/Unknown|成色|付现/);
     });

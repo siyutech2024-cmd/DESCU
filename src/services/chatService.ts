@@ -19,9 +19,25 @@ export const createOrGetConversation = async (
     }
 };
 
-// 获取用户所有对话。失败时抛出错误：空列表只表示“确实没有”。
-export const getUserConversations = (userId: string): Promise<any[]> =>
-    api.get<any[]>(`/api/users/${userId}/conversations`, { auth: 'required' });
+// 获取用户的对话，最新的在前；`next` 是下一页的游标。失败时抛出错误：空列表只表示“确实没有”。
+export const listConversations = (before?: string | null): Promise<{ conversations: any[]; next: string | null }> =>
+    api.get('/api/conversations', { params: { before }, auth: 'required' });
+
+// 隐藏或恢复对话（只影响自己，所有设备同步）；有新消息会自动回来
+export const hideConversations = (ids: string[], hidden: boolean): Promise<unknown> =>
+    api.post('/api/conversations/marks', { ids, hidden }, { auth: 'required' });
+
+// 一次从自己这边删除多个对话，对方保留
+export const deleteConversations = (ids: string[]): Promise<{ deleted: string[] }> =>
+    api.post('/api/conversations/delete', { ids }, { auth: 'required' });
+
+// 同一句话分别发到几个对话里，对方看不到彼此
+export const sendToMany = (ids: string[], text: string): Promise<{ sent: string[] }> =>
+    api.post('/api/messages/many', { conversation_ids: ids, text }, { auth: 'required' });
+
+// “能寄吗？”：买家问，卖家答；答应后商品就能线上付款寄送
+export const talkShipping = (conversationId: string, action: 'ask' | 'yes' | 'no', text: string, parcel?: string): Promise<{ answer: 'yes' | 'no' | null; asked?: boolean; told?: number }> =>
+    api.post(`/api/conversations/${conversationId}/shipping`, { action, text, parcel }, { auth: 'required' });
 
 // 按 id 获取一个对话。404 表示已删除，403 表示不是自己的。
 export const getConversation = (conversationId: string): Promise<any> =>
@@ -165,17 +181,4 @@ export const subscribeToConversations = (
     return () => {
         supabase.removeChannel(channel);
     };
-};
-
-// 删除对话：只从自己这边删除，对方保留
-export const deleteConversation = async (
-    conversationId: string,
-    userId: string
-): Promise<{ success: boolean }> => {
-    try {
-        return await api.delete<{ success: boolean }>(`/api/conversations/${conversationId}`, { body: { userId }, auth: 'required' });
-    } catch (error) {
-        console.error('Error deleting conversation:', error);
-        throw error;
-    }
 };

@@ -17,6 +17,8 @@ export default defineConfig({
         target: 'http://localhost:3000',
         changeOrigin: true,
       },
+      // Pictures of listings for sharing
+      '/foto/': { target: 'http://localhost:3000', changeOrigin: true },
     },
   },
   base: '/',

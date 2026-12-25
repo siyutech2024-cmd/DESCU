@@ -5,6 +5,11 @@ import { SystemSetting } from '../types/admin';
 import { AiStatusCard } from '../components/AiStatusCard';
 import { StripeStatusCard } from '../components/StripeStatusCard';
 import { EmailLoginCard } from '../components/EmailLoginCard';
+import { NoticeStatusCard } from '../components/NoticeStatusCard';
+import { ShippingPricesCard, isShippingPrice } from '../components/ShippingPricesCard';
+
+/** Changed in a card above or on the page it is about (the daily draft: 文章和页面), or kept by the system for itself. */
+const hasOwnPlace = (key: string) => isShippingPrice(key) || ['email_login', 'wholesale_pages_told'].includes(key) || key.startsWith('daily_draft');
 
 export const Settings: React.FC = () => {
     const [settings, setSettings] = useState<SystemSetting[]>([]);
@@ -52,8 +57,8 @@ export const Settings: React.FC = () => {
             setError('');
             setSuccess('');
 
-            // Prepare settings array for batch update
-            const settingsToUpdate = Object.entries(editedSettings).map(([key, value]) => {
+            // Only what was changed: some of these the server counts by itself.
+            const settingsToUpdate = Object.entries(editedSettings).filter(([key, value]) => settings.find(s => s.setting_key === key)?.setting_value !== value).map(([key, value]) => {
                 const original = settings.find((s) => s.setting_key === key);
                 return {
                     setting_key: key,
@@ -94,7 +99,6 @@ export const Settings: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <EmailLoginCard />
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div>
@@ -123,8 +127,14 @@ export const Settings: React.FC = () => {
                 </div>
             </div>
 
+            <ShippingPricesCard settings={settings} onSaved={loadSettings} />
+
             {/* Payments health (read-only) */}
             <StripeStatusCard />
+
+            {/* Both need the service that sends e-mail. */}
+            <NoticeStatusCard />
+            <EmailLoginCard />
 
             {/* Which AI model does what, and how fast */}
             <AiStatusCard />
@@ -146,8 +156,8 @@ export const Settings: React.FC = () => {
 
             {/* Settings Cards */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {settings && settings.length > 0 ? (
-                    settings.map((setting) => {
+                {settings.some(s => !hasOwnPlace(s.setting_key)) ? (
+                    settings.filter(s => !hasOwnPlace(s.setting_key)).map((setting) => {
                         const isBooleanSetting = ['true', 'false'].includes(
                             setting.setting_value.toLowerCase()
                         );

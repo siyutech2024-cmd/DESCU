@@ -4,16 +4,20 @@
  * amounts are always the ones returned by POST /api/orders/create.
  * A test (api/_lib/__tests__/orders.domain.test.ts) keeps the two in step.
  */
+import { shippingFeeFor } from '../../api/_lib/domain/shippingPrices';
+
 export const PLATFORM_FEE_RATE = 0.05;
-export const SHIPPING_FEE_MXN = 50;
+/** Less than this cannot be charged to a card: then it is cash in person. */
+export const ONLINE_MIN_TOTAL_MXN = 10;
 /** Seller-side service fee on orders paid online: 5% of the price + MX$5 per order. */
 export const SELLER_FEE_RATE = 0.05;
 export const SELLER_FEE_FIXED_MXN = 5;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export const previewOrderAmounts = (price: number, orderType: 'meetup' | 'shipping', paymentMethod: 'online' | 'cash') => {
-    const shippingFee = orderType === 'shipping' ? SHIPPING_FEE_MXN : 0;
+/** `parcel`: the size the seller gave; the prices are the ones the server last said (features/orders/useShippingPrices). */
+export const previewOrderAmounts = (price: number, orderType: 'meetup' | 'shipping', paymentMethod: 'online' | 'cash', parcel?: unknown) => {
+    const shippingFee = orderType === 'shipping' ? shippingFeeFor(parcel) : 0;
     const platformFee = paymentMethod === 'online' ? round2(price * PLATFORM_FEE_RATE) : 0;
     return { shippingFee, platformFee, total: round2(price + shippingFee + platformFee) };
 };

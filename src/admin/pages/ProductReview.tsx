@@ -5,6 +5,7 @@ import { ErrorBanner } from '../components/ErrorBanner';
 import { showToast } from '../utils/toast';
 import { api, ApiError, getAccessToken } from '@/lib/api/client';
 import { CheckCircle, XCircle, Eye, Package, Sparkles, AlertTriangle } from 'lucide-react';
+import { REASON_NAMES, withReason, type ReviewReason } from '../../../api/_lib/domain/reviewReasons';
 
 export const ProductReview: React.FC = () => {
     const [total, setTotal] = useState(0);
@@ -51,6 +52,7 @@ export const ProductReview: React.FC = () => {
         return cancelPending;
     }, [cancelPending, fetchPendingProducts]);
 
+    const [reason, setReason] = useState<ReviewReason | null>(null);
     const handleReview = async (productId: string, approve: boolean) => {
         setProcessing(true);
         try {
@@ -58,11 +60,13 @@ export const ProductReview: React.FC = () => {
             // adminApi throws on failure, so reaching the next line means success.
             await adminApi.updateProduct(productId, {
                 status: approve ? 'active' : 'inactive',
-                review_note: reviewNote || (approve ? '审核通过' : '审核未通过')
+                // The seller reads the reason in their own language; what is typed here stays in the back office.
+                review_note: approve ? reviewNote || '审核通过' : reason ? withReason(reason, reviewNote) : reviewNote || '审核未通过'
             });
 
             showToast.success(approve ? '商品已通过审核' : '商品已拒绝');
             setReviewNote('');
+            setReason(null);
             setSelectedProduct(null);
             fetchPendingProducts();
         } catch (error: any) {
@@ -306,7 +310,7 @@ export const ProductReview: React.FC = () => {
             {/* Review Modal */}
             {
                 selectedProduct && (
-                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <div className="fixed inset-0 !mt-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
                         <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
                             <div className="p-6 border-b">
                                 <h2 className="text-2xl font-bold">商品详情审核</h2>
@@ -332,8 +336,17 @@ export const ProductReview: React.FC = () => {
                                 )}
 
                                 <div>
+                                    <p id="why" className="mb-2 text-sm font-medium text-gray-700">拒绝的原因（卖家会看到）</p>
+                                    <div role="group" aria-labelledby="why" className="flex flex-wrap gap-2">
+                                        {(Object.keys(REASON_NAMES) as ReviewReason[]).map(r => (
+                                            <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(reason === r ? null : r)} className={`min-h-[44px] rounded-full border px-4 text-sm font-bold ${reason === r ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-800 hover:border-gray-900'}`}>{REASON_NAMES[r]}</button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        审核备注（可选）
+                                        审核备注（可选，只有后台能看到）
                                     </label>
                                     <textarea
                                         value={reviewNote}
@@ -350,6 +363,7 @@ export const ProductReview: React.FC = () => {
                                     onClick={() => {
                                         setSelectedProduct(null);
                                         setReviewNote('');
+                                        setReason(null);
                                     }}
                                     className="flex-1 px-4 py-2 border rounded-lg hover:bg-gray-50"
                                 >
@@ -357,7 +371,7 @@ export const ProductReview: React.FC = () => {
                                 </button>
                                 <button
                                     onClick={() => handleReview(selectedProduct.id, false)}
-                                    disabled={processing}
+                                    disabled={processing || (!reason && !reviewNote.trim())}
                                     className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
                                 >
                                     拒绝

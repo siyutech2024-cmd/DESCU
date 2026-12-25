@@ -354,7 +354,7 @@ const PayoutManagement: React.FC = () => {
 
             {/* Detail Modal */}
             {selectedPayout && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={() => setSelectedPayout(null)}>
+                <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={() => setSelectedPayout(null)}>
                     <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl p-6 animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
                         <div className="flex justify-between items-center mb-6 border-b border-gray-100 pb-4">
                             <h2 className="text-xl font-black text-gray-800">转账详情</h2>

@@ -59,7 +59,6 @@ export const decideVerification = async (id: string, reviewerId: string, decisio
     }
     notify({
         userId: row.user_id, type: 'verification_result',
-        title: decision === 'approved' ? 'Tu identidad fue verificada' : 'No pudimos verificar tu identidad',
         body: decision === 'approved' ? 'Tus anuncios ya muestran la insignia de vendedor verificado.' : (reason ?? 'Vuelve a intentarlo con fotos más claras.'),
         data: { result: decision, reason: reason ?? null },
     });

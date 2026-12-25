@@ -6,7 +6,7 @@ import { hasFailed, persistent, queryKeys } from '@/lib/queryClient';
 import { useAuth } from '@/features/auth';
 import { useLanguage } from '@/i18n';
 import { localTitle } from '@/lib/localTitle';
-import { CLOSED_STATUSES, requiresAction } from './orderActions';
+import { requiresAction } from './orderActions';
 
 const ORDERS_POLL_MS = 30_000;
 
@@ -23,23 +23,23 @@ export const useOrders = () => {
         refetchInterval: query => persistent.refetchInterval(query) || ORDERS_POLL_MS,
         refetchIntervalInBackground: false,
         queryFn: async () => {
-            const data = await api.get<{ orders?: Order[] }>('/api/orders', { params: { limit: 200 }, auth: 'required' });
+            const data = await api.get<{ orders?: Order[]; hasAccount?: boolean | null }>('/api/orders', { params: { limit: 200 }, auth: 'required' });
             // The list embeds the listing as `products`; the rest of the app reads `product`.
-            return (data.orders ?? []).map(o => ({ ...o, product: o.product ?? (o as Order & { products?: Order['product'] }).products }));
+            const rows = (data.orders ?? []).map(o => ({ ...o, product: o.product ?? (o as Order & { products?: Order['product'] }).products }));
+            return { rows, hasAccount: data.hasAccount ?? null };
         },
     });
 
     const orders = useMemo<Order[]>(
-        () => (userId ? (query.data ?? []).map(o => (o.product ? { ...o, product: { ...o.product, title: localTitle(o.product, language) } } : o)) : []),
+        () => (userId ? (query.data?.rows ?? []).map(o => (o.product ? { ...o, product: { ...o.product, title: localTitle(o.product, language) } } : o)) : []),
         [query.data, userId, language],
     );
-    /** All orders that are not closed — informational, not a to-do count. */
-    const pendingOrderCount = useMemo(() => orders.filter(o => !CLOSED_STATUSES.includes(o.status)).length, [orders]);
-    /** Orders waiting on the signed-in user (drives the bottom-nav badge). */
+    /** Orders waiting on the signed-in user. */
     const actionRequiredCount = useMemo(
         () => (userId ? orders.filter(o => requiresAction(o, userId)).length : 0),
         [orders, userId]
     );
 
-    return { orders, pendingOrderCount, actionRequiredCount, isLoading: !!userId && query.isPending && !hasFailed(query), failed: hasFailed(query), isFetching: query.isFetching, refetch: query.refetch };
+    /** False when this person sold something online and has not said where the money should go. */
+    return { orders, hasAccount: userId ? query.data?.hasAccount ?? null : null, actionRequiredCount, isLoading: !!userId && query.isPending && !hasFailed(query), failed: hasFailed(query), isFetching: query.isFetching, refetch: query.refetch };
 };

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { api } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
 import { useLanguage } from '@/i18n';
@@ -6,7 +6,6 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Button, Field, inputClass } from '@/components/ui/primitives';
 
 interface ShipmentModalProps {
-    isOpen: boolean;
     onClose: () => void;
     orderId: string;
     onSuccess: () => void;
@@ -17,15 +16,11 @@ const CARRIERS = ['Estafeta', 'DHL', 'FedEx', 'Paquetexpress', 'Redpack', 'UPS',
 const OTHER = 'Other';
 
 /** Seller marks an order as shipped with carrier and tracking number. */
-export const ShipmentModal: React.FC<ShipmentModalProps> = ({ isOpen, onClose, orderId, onSuccess }) => {
+export const ShipmentModal: React.FC<ShipmentModalProps> = ({ onClose, orderId, onSuccess }) => {
     const { t } = useLanguage();
     const [carrier, setCarrier] = useState('');
     const [trackingNumber, setTrackingNumber] = useState('');
     const [loading, setLoading] = useState(false);
-
-    useEffect(() => {
-        if (isOpen) { setCarrier(''); setTrackingNumber(''); }
-    }, [isOpen, orderId]);
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -44,7 +39,7 @@ export const ShipmentModal: React.FC<ShipmentModalProps> = ({ isOpen, onClose, o
 
     return (
         <Sheet
-            open={isOpen}
+            open
             onClose={onClose}
             variant="bottom"
             size="md"
@@ -75,7 +70,7 @@ export const ShipmentModal: React.FC<ShipmentModalProps> = ({ isOpen, onClose, o
                     />
                 </Field>
 
-                <Button type="submit" block size="lg" loading={loading} disabled={!carrier || !trackingNumber.trim()}>{t('ship.confirm')}</Button>
+                <Button type="submit" block size="lg" loading={loading} disabled={!carrier || trackingNumber.trim().length < 4}>{t('ship.confirm')}</Button>
             </form>
         </Sheet>
     );

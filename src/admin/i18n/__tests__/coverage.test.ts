@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADMIN_ES } from '../es';
 import { translateToSpanish } from '../domTranslator';
+import { REASON_NAMES } from '../../../../api/_lib/domain/reviewReasons';
 
 const ADMIN_DIR = join(__dirname, '..', '..');
 const listFiles = (dir: string): string[] => readdirSync(dir).flatMap(name => {
@@ -25,6 +26,10 @@ describe('admin Spanish', () => {
             }
         }
         expect([...missing]).toEqual([]);
+    });
+
+    it('covers the names that come from shared code', () => {
+        for (const name of Object.values(REASON_NAMES)) expect(translateToSpanish(name)).not.toMatch(/[一-鿿]/);
     });
 
     it('translates whole phrases before fragments and leaves other text alone', () => {

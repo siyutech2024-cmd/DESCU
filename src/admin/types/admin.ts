@@ -96,7 +96,9 @@ export interface AdminMessage {
     id: string;
     conversation_id: string;
     sender_id: string;
-    sender_email?: string;
+    sender_name?: string | null;
+    sender_role?: 'buyer' | 'seller' | 'system' | null;
+    message_type?: string;
     text: string;
     content: string;
     is_read: boolean;
@@ -298,4 +300,26 @@ export interface Numbers {
     cities: { country: string; region: string; city: string; visitors: number; leaders: number }[];
     devices: { device: string; lang: string; visitors: number; leaders: number }[];
     speed: { median: number | null; slow: number | null } | null;
+}
+
+/** One of the two people of a deal, as the back office sees them. */
+export interface DealPerson { id: string; name: string | null; email: string | null; avatar_url: string | null; created_at: string }
+export interface DealOrder {
+    id: string; status: string; payment_method: string | null; order_type: string | null; currency: string | null; created_at: string;
+    total_amount: number | null; product_amount: number | null; shipping_fee: number | null; seller_fee: number | null; payment_captured?: boolean | null; transferred_to_seller?: boolean | null;
+    shipping_carrier?: string | null; tracking_number?: string | null; meetup_location?: string | null; meetup_time?: string | null; closed_reason?: string | null; closes_at?: string | null;
+    product: { id: string; title: string; images: string[] | null; status: string } | null; buyer: DealPerson | null; seller: DealPerson | null; conversationId: string | null;
+}
+/** GET /api/admin/disputes */
+export interface AdminDispute {
+    id: string; order_id: string; status: string; reason: string; description: string | null; photos: string[] | null; created_by: string | null; created_at: string; admin_note: string | null;
+    order: DealOrder | null; steps: { event_type: string; description: string | null; created_at: string }[];
+}
+/** GET /api/admin/refunds: `retry` says that the server goes on trying by itself. */
+export interface RefundProblem extends Pick<DealOrder, 'id' | 'status' | 'total_amount' | 'currency' | 'product' | 'buyer' | 'seller' | 'conversationId'> { refund_error: string; stripe_payment_intent_id: string | null; retry: boolean }
+/** GET /api/admin/notices */
+export interface NoticeStatus {
+    mail: { ready: boolean; from: string; today: number; max: number }; web: { ready: boolean; devices: number }; app: { ready: boolean; devices: number };
+    /** Sent to browsers and phones in the last day. */
+    pushed: number;
 }

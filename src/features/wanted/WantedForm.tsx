@@ -5,6 +5,7 @@ import { Check, Share2 } from 'lucide-react';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useAuth } from '@/features/auth';
+import { NoticeOffer } from '@/features/notifications/NoticeOffer';
 import { useRegion } from '@/contexts/RegionContext';
 import { ShareSheet } from '@/features/products/components/ShareSheet';
 import { Button, Field, inputClass } from '@/components/ui/primitives';
@@ -58,9 +59,10 @@ export const WantedForm: React.FC<{ wish: Wish; /** The town, when it is known. 
     if (done) {
         const price = done.max ? formatCurrency(done.max, 'MXN') : '';
         return (
-            <section className={`rounded-3xl bg-blush p-5 md:p-6 ${className}`} aria-live="polite">
+            <div className={className}>
+            <section className="rounded-3xl bg-blush p-5 md:p-6" aria-live="polite">
                 <p className="flex items-center gap-2 text-xl font-bold leading-snug"><Check size={22} aria-hidden="true" className="flex-shrink-0 text-brand-700" />{c('Listo, ya está publicado.', 'Done, it is posted.', '发布好了。')}</p>
-                <p className="mt-2 text-[15px] leading-[22px]">{c(`Buscas ${done.q}${price && ` hasta ${price}`}${done.city ? ` en ${done.city}` : ''}. `, `You want ${done.q}${price && ` up to ${price}`}${done.city ? ` in ${done.city}` : ''}. `, `你在找${done.q}${price && `，${price} 以内`}${done.city ? `，${done.city}` : ''}。`)}{user ? c('Te aviso dentro de DESCU cuando alguien publique uno.', 'I tell you inside DESCU when somebody lists one.', '有人发布，我就在 DESCU 里通知你。') : c('Te escribimos cuando alguien publique uno.', 'We write to you when somebody lists one.', '有人发布，我们就联系你。')}</p>
+                <p className="mt-2 text-[15px] leading-[22px]">{c(`Buscas ${done.q}${price && ` hasta ${price}`}${done.city ? ` en ${done.city}` : ''}. `, `You want ${done.q}${price && ` up to ${price}`}${done.city ? ` in ${done.city}` : ''}. `, `你在找${done.q}${price && `，${price} 以内`}${done.city ? `，${done.city}` : ''}。`)}{user ? c('Te aviso cuando alguien publique uno.', 'I tell you when somebody lists one.', '有人发布，我就通知你。') : c('Te escribimos cuando alguien publique uno.', 'We write to you when somebody lists one.', '有人发布，我们就联系你。')}</p>
                 <p className="mt-2 text-[15px] leading-[22px] text-gray-700">{c('Mándalo también a tus grupos: así aparece más rápido.', 'Send it to your groups too: that finds one faster.', '也转发到你的群里，会更快找到。')}</p>
                 <div className="mt-4 flex flex-wrap gap-2.5">
                     <Button icon={<Share2 size={18} />} onClick={() => setSharing(true)}>{c('Compartir', 'Share', '转发')}</Button>
@@ -68,6 +70,8 @@ export const WantedForm: React.FC<{ wish: Wish; /** The town, when it is known. 
                 </div>
                 <ShareSheet open={sharing} onClose={() => setSharing(false)} path={`${done.page ? `/busco/${done.page}` : '/busco'}?utm_source=compartido&utm_medium=busco`} text={c(`Busco ${done.q}${price && `, hasta ${price}`}${done.city ? `, en ${done.city}` : ''}. ¿Alguien vende uno?`, `I want ${done.q}${price && `, up to ${price}`}${done.city ? `, in ${done.city}` : ''}. Is anybody selling one?`, `求购${done.q}${price && `，${price} 以内`}${done.city ? `，${done.city}` : ''}。有人卖吗？`)} />
             </section>
+            {user && <NoticeOffer className="mt-3" ask={c('¿Te avisamos en este teléfono o computadora cuando aparezca uno?', 'Shall we tell you on this device when one shows up?', '有人发布时，在这台设备上通知你？')} />}
+            </div>
         );
     }
     return (

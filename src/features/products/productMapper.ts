@@ -27,6 +27,7 @@ export interface ApiProduct {
     subcategory?: string;
     condition?: string | null;
     delivery_type: string;
+    parcel?: 's' | 'm' | 'l' | null;
     latitude?: number;
     longitude?: number;
     location_name?: string;
@@ -73,6 +74,7 @@ export const mapApiProduct = (p: ApiProduct, origin: MeasurePoint | null): Produ
         subcategory: p.subcategory,
         condition: p.condition === 'new' || p.condition === 'used' ? p.condition : undefined,
         deliveryType: p.delivery_type as Product['deliveryType'],
+        parcel: p.parcel,
         location,
         locationName: p.location_name || 'Unknown',
         country: p.country,

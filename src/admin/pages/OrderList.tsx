@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { showToast } from '../utils/toast';
+import { CLOSE_REASON, ORDER_FILTER, moment, money, orderState } from '../utils/deals';
+import { sellerNetOfOrder } from '@/lib/pricing';
+import { endingOf, type Ending } from '../../../api/_lib/domain/deadlines';
 import {
     ShoppingBag,
     Search,
@@ -13,6 +17,7 @@ import {
     Truck
 } from 'lucide-react';
 
+interface Person { name?: string | null; email: string | null }
 interface Order {
     id: string;
     /** Legacy column; current rows carry `total_amount`. */
@@ -28,16 +33,90 @@ interface Order {
         title: string;
         images: string[];
     };
-    buyer: {
-        email: string;
-    };
-    seller: {
-        email: string;
-    };
-    payment_intent_id?: string;
-    shipping_carrier?: string;
-    tracking_number?: string;
+    buyer: Person | null;
+    seller: Person | null;
+    stripe_payment_intent_id?: string | null;
+    shipping_carrier?: string | null;
+    tracking_number?: string | null;
+    product_amount?: number | null;
+    shipping_fee?: number | null;
+    platform_fee?: number | null;
+    seller_fee?: number | null;
+    meetup_location?: string | null;
+    meetup_time?: string | null;
+    closes_at?: string | null;
+    cancel_asked_at?: string | null;
+    buyer_confirmed_at?: string | null;
+    seller_confirmed_at?: string | null;
+    closed_reason?: string | null;
+    refund_error?: string | null;
 }
+
+/** What happens at `closes_at` when nobody does anything. */
+const ENDING: Record<Ending, string> = {
+    unpaid: '关闭订单，没有扣款', not_shipped: '全额退款给买家', cancel_unanswered: '全额退款给买家', no_meetup: '关闭订单', to_support: '交给平台核实', release: '算成交，货款给卖家',
+};
+
+const Line: React.FC<{ name: string; children: React.ReactNode }> = ({ name, children }) => (
+    <div className="flex items-baseline justify-between gap-4 border-t border-gray-100 py-2 text-sm"><dt className="flex-shrink-0 text-gray-500">{name}</dt><dd className="min-w-0 break-words text-right text-gray-900">{children}</dd></div>
+);
+
+const OrderDetail: React.FC<{ order: Order; onClose: () => void; onPaid: () => void }> = ({ order: o, onClose, onPaid }) => {
+    const [busy, setBusy] = useState(false);
+    const online = o.payment_method === 'online', sum = (n: number | null | undefined) => <span data-no-translate>{money(n, o.currency)}</span>;
+    const state = orderState(o), ending = o.closes_at ? endingOf({ ...o, payment_method: o.payment_method ?? null }) : null;
+    const who = (p: Person | null) => (p ? <span data-no-translate>{p.name || p.email}{p.name && p.email && <span className="block text-xs text-gray-500">{p.email}</span>}</span> : '账号已注销');
+    const paid = async () => {
+        if (!confirm('确认已经把钱打给卖家？订单会变成已完成。')) return;
+        setBusy(true);
+        try {
+            await adminApi.markOrderAsPaid(o.id);
+            showToast.success('操作成功');
+            onPaid();
+        } catch (e) {
+            showToast.error(`操作失败: ${getAdminErrorMessage(e)}`);
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+            <div role="dialog" aria-modal="true" aria-label="订单详情" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6" onClick={e => e.stopPropagation()}>
+                <div className="mb-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                        <h2 className="text-lg font-bold text-gray-900">{o.products ? <span data-no-translate>{o.products.title}</span> : '商品已删除'}</h2>
+                        <span className={`mt-1.5 inline-block rounded-full px-2.5 py-1 text-xs font-bold ${state.color}`}>{state.name}</span>
+                    </div>
+                    <button type="button" aria-label="关闭" onClick={onClose} className="-mr-2 -mt-2 rounded-full p-2 hover:bg-gray-100"><XCircle size={24} className="text-gray-400" /></button>
+                </div>
+                {o.refund_error && <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">退款没有成功: <span data-no-translate>{o.refund_error}</span> <Link to="/admin/disputes" className="font-bold underline">去处理</Link></p>}
+                <dl>
+                    <Line name="买家付">{sum(o.total_amount ?? o.amount)}</Line>
+                    {online && <Line name="其中">{'商品'} {sum(o.product_amount)}{Number(o.shipping_fee) > 0 && <> + {'运费'} {sum(o.shipping_fee)}</>}{Number(o.platform_fee) > 0 && <> + {'服务费'} {sum(o.platform_fee)}</>}</Line>}
+                    {online && <Line name="卖家收">{sum(sellerNetOfOrder(o).net)}</Line>}
+                    <Line name="方式">{o.order_type === 'shipping' ? '快递' : '当面交易'}: {online ? '线上付款' : '现金'}</Line>
+                    <Line name="买家">{who(o.buyer)}</Line>
+                    <Line name="卖家">{who(o.seller)}</Line>
+                    {o.tracking_number && <Line name="快递单号"><span data-no-translate>{[o.shipping_carrier, o.tracking_number].filter(Boolean).join(' ')}</span></Line>}
+                    {o.meetup_location && <Line name="见面"><span data-no-translate>{[o.meetup_location, moment(o.meetup_time)].filter(Boolean).join(', ')}</span></Line>}
+                    {(o.buyer_confirmed_at || o.seller_confirmed_at) && <Line name="已确认">{[o.buyer_confirmed_at && '买家', o.seller_confirmed_at && '卖家'].filter(Boolean).join('、')}</Line>}
+                    {o.cancel_asked_at && <Line name="买家申请取消"><span data-no-translate>{moment(o.cancel_asked_at)}</span></Line>}
+                    {o.closed_reason && <Line name="关闭原因">{CLOSE_REASON[o.closed_reason] ?? o.closed_reason}</Line>}
+                    {ending && <Line name="没人处理的话"><span data-no-translate>{moment(o.closes_at)}</span> {ENDING[ending]}</Line>}
+                    <Line name="下单时间"><span data-no-translate>{moment(o.created_at)}</span></Line>
+                    <Line name="订单号"><span className="select-all font-mono text-xs" data-no-translate>{o.id}</span></Line>
+                    {o.stripe_payment_intent_id && <Line name="Stripe"><a href={`https://dashboard.stripe.com/payments/${o.stripe_payment_intent_id}`} target="_blank" rel="noreferrer" className="break-all font-mono text-xs underline" data-no-translate>{o.stripe_payment_intent_id}</a></Line>}
+                </dl>
+                <div className="mt-5 flex flex-wrap justify-end gap-2">
+                    {o.status === 'disputed' && <Link to="/admin/disputes" className="inline-flex h-11 items-center rounded-xl bg-gray-900 px-4 text-sm font-bold text-white hover:bg-gray-800">去裁决</Link>}
+                    {o.status === 'completed_pending_payout' && <Link to="/admin/payouts" className="inline-flex h-11 items-center rounded-xl border border-gray-200 px-4 text-sm font-bold hover:bg-gray-50">看收款账户</Link>}
+                    {o.status === 'completed_pending_payout' && <button type="button" disabled={busy} onClick={() => void paid()} className="h-11 rounded-xl bg-gray-900 px-4 text-sm font-bold text-white hover:bg-gray-800 disabled:opacity-50">确认已打款</button>}
+                    <button type="button" onClick={onClose} className="h-11 rounded-xl px-4 text-sm font-bold text-gray-600 hover:bg-gray-100">关闭</button>
+                </div>
+            </div>
+        </div>
+    );
+};
 
 const OrderList: React.FC = () => {
     const [orders, setOrders] = useState<Order[]>([]);
@@ -82,41 +161,9 @@ const OrderList: React.FC = () => {
         return cancelPending;
     }, [cancelPending, fetchOrders]);
 
-    const getStatusBadge = (order: Pick<Order, "status" | "payment_method" | "order_type">) => {
-        const status = order.status;
-        const styles: Record<string, string> = {
-            pending_payment: 'bg-yellow-100 text-yellow-800',
-            paid: 'bg-blue-100 text-blue-800',
-            shipped: 'bg-indigo-100 text-indigo-800',
-            completed: 'bg-green-100 text-green-800',
-            completed_pending_payout: 'bg-orange-100 text-orange-800 border border-orange-200',
-            disputed: 'bg-red-100 text-red-800',
-            resolved_refund: 'bg-gray-100 text-gray-800',
-            resolved_release: 'bg-green-100 text-green-800',
-            refunded: 'bg-gray-200 text-gray-700',
-            cancelled: 'bg-red-50 text-red-600'
-        };
-
-        const labels: Record<string, string> = {
-            pending_payment: '待付款',
-            paid: order.payment_method === 'cash' ? '现金 · 待见面' : (order.order_type === 'meetup' ? '已付款 · 待见面' : '已付款 · 待发货'),
-            escrow_held: order.order_type === 'meetup' ? '担保中 · 待见面' : '担保中 · 待发货',
-            meetup_arranged: '已约见面',
-            shipped: '已发货',
-            completed: '已完成',
-            completed_pending_payout: '待人工打款', // NEW LABEL
-            disputed: '纠纷中',
-            resolved_refund: '已退款(纠纷)',
-            resolved_release: '已放款(纠纷)',
-            refunded: '已退款',
-            cancelled: '已取消'
-        };
-
-        return (
-            <span className={`px-2 py-1 rounded-full text-xs font-semibold ${styles[status] || 'bg-gray-100'}`}>
-                {labels[status] || status}
-            </span>
-        );
+    const getStatusBadge = (order: Order) => {
+        const { name, color } = orderState(order);
+        return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${color}`}>{name}</span>;
     };
 
     const displayedOrders = orders.filter(o => {
@@ -124,7 +171,7 @@ const OrderList: React.FC = () => {
         const low = searchTerm.toLowerCase();
         return o.id.toLowerCase().includes(low) ||
             o.products?.title?.toLowerCase().includes(low) ||
-            o.buyer?.email?.toLowerCase().includes(low);
+            [o.buyer?.name, o.buyer?.email, o.seller?.name, o.seller?.email, o.tracking_number].some(v => v?.toLowerCase().includes(low));
     });
 
     return (
@@ -148,7 +195,7 @@ const OrderList: React.FC = () => {
                     <Search className="w-5 h-5 text-gray-400" />
                     <input
                         type="text"
-                        placeholder="搜索本页订单、商品或买家邮箱"
+                        placeholder="搜索本页的订单号、商品、买家、卖家或单号"
                         className="bg-transparent border-none outline-none text-sm w-full"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
@@ -163,12 +210,7 @@ const OrderList: React.FC = () => {
                         className="bg-gray-50 border-none rounded-lg text-sm px-3 py-2 outline-none font-medium text-gray-700"
                     >
                         <option value="">所有状态</option>
-                        <option value="pending_payment">待付款</option>
-                        <option value="paid">已付款</option>
-                        <option value="shipped">已发货</option>
-                        <option value="completed">已完成</option>
-                        <option value="completed_pending_payout">待人工打款</option>
-                        <option value="disputed">纠纷中</option>
+                        {ORDER_FILTER.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
                     </select>
                 </div>
             </div>
@@ -190,7 +232,7 @@ const OrderList: React.FC = () => {
                         <tbody className="divide-y divide-gray-50">
                             {loading ? (
                                 <tr>
-                                    <td colSpan={6} className="py-12 text-center text-gray-400">Loading...</td>
+                                    <td colSpan={6} className="py-12 text-center text-gray-400">加载中</td>
                                 </tr>
                             ) : loadError ? (
                                 <tr>
@@ -211,11 +253,11 @@ const OrderList: React.FC = () => {
                                                     {order.products?.images?.[0] ? (
                                                         <img src={order.products.images[0]} className="w-full h-full object-cover" />
                                                     ) : (
-                                                        <div className="w-full h-full flex items-center justify-center text-gray-300 text-xs">No Img</div>
+                                                        null
                                                     )}
                                                 </div>
                                                 <div>
-                                                    <div className="font-bold text-gray-800 truncate max-w-[150px]">{order.products?.title || 'Unk'}</div>
+                                                    <div className="font-bold text-gray-800 truncate max-w-[150px]">{order.products ? <span data-no-translate>{order.products.title}</span> : '商品已删除'}</div>
                                                     <div
                                                         className="text-xs text-gray-400 font-mono cursor-pointer hover:text-brand-600 flex items-center gap-1 group/id"
                                                         onClick={() => {
@@ -242,11 +284,11 @@ const OrderList: React.FC = () => {
                                             <div className="text-sm">
                                                 <div className="flex items-center gap-1.5 mb-1">
                                                     <span className="text-xs bg-blue-50 text-blue-600 px-1.5 rounded">买</span>
-                                                    <div className="text-gray-700 truncate max-w-[120px]" title={order.buyer?.email}>{order.buyer?.email || 'N/A'}</div>
+                                                    <div className="text-gray-700 truncate max-w-[120px]" title={order.buyer?.email ?? ''} data-no-translate>{order.buyer?.name || order.buyer?.email || '—'}</div>
                                                 </div>
                                                 <div className="flex items-center gap-1.5">
                                                     <span className="text-xs bg-orange-50 text-orange-600 px-1.5 rounded">卖</span>
-                                                    <div className="text-gray-500 truncate max-w-[120px]" title={order.seller?.email}>{order.seller?.email || 'N/A'}</div>
+                                                    <div className="text-gray-500 truncate max-w-[120px]" title={order.seller?.email ?? ''} data-no-translate>{order.seller?.name || order.seller?.email || '—'}</div>
                                                 </div>
                                             </div>
                                         </td>
@@ -264,7 +306,7 @@ const OrderList: React.FC = () => {
                                         <td className="py-4 px-6 text-right">
                                             <button
                                                 className="text-gray-400 hover:text-blue-600 p-2 rounded-full hover:bg-blue-50 transition-colors"
-                                                title="View Details"
+                                                title="查看订单" aria-label="查看订单"
                                                 onClick={() => setSelectedOrder(order)}
                                             >
                                                 <ChevronRight size={18} />
@@ -279,7 +321,7 @@ const OrderList: React.FC = () => {
 
                 {/* Pagination */}
                 <div className="py-4 px-6 border-t border-gray-100 flex items-center justify-between">
-                    <span className="text-sm text-gray-500">Page {page} of {totalPages}</span>
+                    <span className="text-sm text-gray-500" data-no-translate>{page} / {totalPages}</span>
                     <div className="flex gap-2">
                         <button
                             onClick={() => setPage(p => Math.max(1, p - 1))}
@@ -299,93 +341,7 @@ const OrderList: React.FC = () => {
                 </div>
             </div>
 
-            {/* Detail Modal */}
-            {selectedOrder && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={() => setSelectedOrder(null)}>
-                    <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl p-6 animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
-                        <div className="flex justify-between items-center mb-6 border-b border-gray-100 pb-4">
-                            <h2 className="text-xl font-black text-gray-800">Order Details</h2>
-                            <button onClick={() => setSelectedOrder(null)} className="p-2 hover:bg-gray-100 rounded-full">
-                                <XCircle size={24} className="text-gray-400" />
-                            </button>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-6">
-                            <div className="space-y-4">
-                                <div>
-                                    <label className="text-xs font-bold text-gray-400 uppercase">Order ID</label>
-                                    <div className="font-mono text-sm bg-gray-50 p-2 rounded select-all break-all">{selectedOrder.id}</div>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-bold text-gray-400 uppercase">Created At</label>
-                                    <div className="text-sm">{new Date(selectedOrder.created_at).toLocaleString()}</div>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-bold text-gray-400 uppercase">Status</label>
-                                    <div className="mt-1">{getStatusBadge(selectedOrder)}</div>
-                                </div>
-                            </div>
-
-                            <div className="space-y-4">
-                                <div>
-                                    <label className="text-xs font-bold text-gray-400 uppercase">Product</label>
-                                    <div className="text-sm font-bold">{selectedOrder.products?.title}</div>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-bold text-gray-400 uppercase">Amount</label>
-                                    <div className="text-lg font-black text-brand-600">
-                                        {new Intl.NumberFormat('es-MX', { style: 'currency', currency: selectedOrder.currency || 'MXN' }).format(Number(selectedOrder.total_amount ?? selectedOrder.amount ?? 0))}
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="col-span-2 grid grid-cols-2 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
-                                <div>
-                                    <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Buyer</label>
-                                    <div className="text-sm truncate" title={selectedOrder.buyer?.email}>{selectedOrder.buyer?.email}</div>
-                                </div>
-                                <div>
-                                    <label className="text-xs font-bold text-gray-400 uppercase block mb-1">Seller</label>
-                                    <div className="text-sm truncate" title={selectedOrder.seller?.email}>{selectedOrder.seller?.email}</div>
-                                </div>
-                            </div>
-
-                            <div className="col-span-2">
-                                <label className="text-xs font-bold text-gray-400 uppercase">Payment Intent ID</label>
-                                <div className="font-mono text-xs bg-gray-100 p-2 rounded text-gray-600 break-all select-all">
-                                    {selectedOrder.payment_intent_id || 'N/A'}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="mt-8 flex justify-end gap-3">
-                            {selectedOrder.status === 'completed_pending_payout' && (
-                                <button
-                                    onClick={async () => {
-                                        if (confirm('确认已向卖家人工打款？订单状态将更为“已完成”。')) {
-                                            try {
-                                                await adminApi.markOrderAsPaid(selectedOrder.id);
-                                                showToast.success('操作成功');
-                                                setSelectedOrder(null);
-                                                fetchOrders(); // refresh list
-                                            } catch (e) {
-                                                console.error(e);
-                                                showToast.error(`操作失败: ${getAdminErrorMessage(e)}`);
-                                            }
-                                        }
-                                    }}
-                                    className="px-5 py-2 rounded-xl font-bold text-white bg-green-600 hover:bg-green-700 transition-colors shadow-lg shadow-green-200"
-                                >
-                                    确认已打款 (Mark Paid)
-                                </button>
-                            )}
-                            <button onClick={() => setSelectedOrder(null)} className="px-5 py-2 rounded-xl font-bold text-gray-500 hover:bg-gray-100 transition-colors">
-                                Close
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            {selectedOrder && <OrderDetail order={selectedOrder} onClose={() => setSelectedOrder(null)} onPaid={() => { setSelectedOrder(null); void fetchOrders(); }} />}
         </div>
     );
 };

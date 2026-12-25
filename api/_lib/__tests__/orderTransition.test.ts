@@ -10,7 +10,7 @@ import {
     ORDER_TRANSITIONS,
     TERMINAL_STATUSES,
     canTransition,
-    cancelBlockReason,
+    cancelWay,
     initialOrderStatus,
 } from '../domain/orderStatus';
 import { cancelOrder, expireUnpaidOrders, transitionOrder } from '../services/orderTransitionService';
@@ -46,14 +46,27 @@ describe('order state graph', () => {
         expect(canTransition('meetup_arranged', 'meetup_arranged')).toBe(true);
     });
 
-    it('cancel rules: buyer cancels unpaid online orders, either party cancels unfinished cash orders', () => {
-        expect(cancelBlockReason(order(), BUYER)).toBeNull();
-        expect(cancelBlockReason(order(), SELLER)).toMatch(/Only the buyer/);
-        expect(cancelBlockReason(order(), 'stranger')).toMatch(/Not authorized/);
-        expect(cancelBlockReason(order({ status: 'escrow_held', payment_captured: true }), BUYER)).toMatch(/dispute/);
-        expect(cancelBlockReason(order({ status: 'paid', payment_method: 'cash' }), SELLER)).toBeNull();
-        expect(cancelBlockReason(order({ status: 'meetup_arranged', payment_method: 'cash' }), BUYER)).toBeNull();
-        expect(cancelBlockReason(order({ status: 'completed', payment_method: 'cash' }), BUYER)).toMatch(/cannot be cancelled/);
+    it('cancelling closes what nobody paid, gives back what was paid, and asks when the thing may have changed hands', () => {
+        const way = (o: Record<string, any>, who: string) => { const w = cancelWay(order(o), who); return 'way' in w ? w.way : w.blocked; };
+        expect(way({}, BUYER)).toBe('close');
+        expect(way({}, SELLER)).toBe('close');
+        expect(way({}, 'stranger')).toMatch(/Not authorized/);
+        const paid = { status: 'paid', payment_captured: true };
+        // A parcel that has not left: either of them, everything back.
+        expect(way({ ...paid, order_type: 'shipping' }, BUYER)).toBe('refund');
+        expect(way({ ...paid, order_type: 'shipping' }, SELLER)).toBe('refund');
+        expect(way({ status: 'shipped', payment_captured: true, order_type: 'shipping' }, BUYER)).toMatch(/dispute/);
+        // Paid online for a deal in person: the buyer may have the thing already.
+        expect(way({ ...paid, order_type: 'meetup' }, SELLER)).toBe('refund');
+        expect(way({ ...paid, order_type: 'meetup' }, BUYER)).toBe('ask');
+        expect(way({ ...paid, order_type: 'meetup', cancel_asked_at: '2026-12-25T00:00:00Z' }, BUYER)).toMatch(/already asked/);
+        expect(way({ ...paid, order_type: 'meetup', seller_confirmed_at: '2026-12-25T00:00:00Z' }, BUYER)).toMatch(/already confirmed/);
+        // Cash: nothing is held here.
+        const cash = { payment_method: 'cash', order_type: 'meetup' };
+        expect(way({ ...cash, status: 'paid' }, SELLER)).toBe('close');
+        expect(way({ ...cash, status: 'meetup_arranged' }, BUYER)).toBe('close');
+        expect(way({ ...cash, status: 'completed' }, BUYER)).toMatch(/cannot be cancelled/);
+        expect(way({ ...cash, status: 'disputed' }, BUYER)).toMatch(/cannot be cancelled/);
     });
 });
 
@@ -95,16 +108,17 @@ describe('transitionOrder', () => {
 describe('cancelOrder', () => {
     beforeEach(() => resetDb({ orders: [order()], order_timeline: [], products: [{ id: 'prod-1', status: 'sold' }] }));
 
-    it('lets the buyer cancel an unpaid order, records who did it and puts the product back on sale', async () => {
+    it('lets the buyer cancel an unpaid order, records who did it and leaves the listing as it is', async () => {
         const out = await cancelOrder({ order: db.orders[0] as any, actorId: BUYER, reason: 'changed my mind' });
         expect(out.ok).toBe(true);
         expect(db.orders[0].status).toBe('cancelled');
         expect(db.order_timeline[0]).toMatchObject({ event_type: 'cancelled', created_by: BUYER, metadata: { by: 'buyer', reason: 'changed my mind' } });
-        expect(db.products[0].status).toBe('active');
+        expect(db.orders[0]).toMatchObject({ closed_reason: 'buyer', closes_at: null });
+        // An order that nobody paid never took it off sale, so whoever marked it sold meant it.
+        expect(db.products[0].status).toBe('sold');
     });
 
-    it('refuses the seller on an unpaid online order and anyone on a captured payment', async () => {
-        expect(await cancelOrder({ order: db.orders[0] as any, actorId: SELLER })).toMatchObject({ ok: false, code: 400 });
+    it('refuses strangers, and leaves captured payments to the refund', async () => {
         db.orders[0].status = 'escrow_held';
         db.orders[0].payment_captured = true;
         expect(await cancelOrder({ order: db.orders[0] as any, actorId: BUYER })).toMatchObject({ ok: false, code: 400 });
@@ -121,13 +135,14 @@ describe('cancelOrder', () => {
 });
 
 describe('expireUnpaidOrders', () => {
-    it('cancels only stale, unpaid, online pending_payment orders and reopens their products', async () => {
+    it('cancels only stale, unpaid, online pending_payment orders from before orders had an end of their own', async () => {
         const old = '2020-01-01T00:00:00.000Z';
         const future = '2999-01-01T00:00:00.000Z';
         resetDb({
             orders: [
                 order({ id: 'stale', expires_at: old }),
                 order({ id: 'fresh', expires_at: future }),
+                order({ id: 'newer', expires_at: old, closes_at: old }),
                 order({ id: 'paid-late', expires_at: old, payment_captured: true }),
                 order({ id: 'cash', expires_at: old, payment_method: 'cash', status: 'paid' }),
                 order({ id: 'arranged', expires_at: old, status: 'meetup_arranged' }),
@@ -138,8 +153,8 @@ describe('expireUnpaidOrders', () => {
         const result = await expireUnpaidOrders();
         expect(result).toMatchObject({ scanned: 1, cancelled: 1, orderIds: ['stale'] });
         const byId = Object.fromEntries(db.orders.map(o => [o.id, o.status]));
-        expect(byId).toEqual({ stale: 'cancelled', fresh: 'pending_payment', 'paid-late': 'pending_payment', cash: 'paid', arranged: 'meetup_arranged' });
+        expect(byId).toEqual({ stale: 'cancelled', fresh: 'pending_payment', newer: 'pending_payment', 'paid-late': 'pending_payment', cash: 'paid', arranged: 'meetup_arranged' });
         expect(db.order_timeline[0]).toMatchObject({ order_id: 'stale', event_type: 'cancelled', metadata: { reason: 'payment_expired' } });
-        expect(db.products[0].status).toBe('active');
+        expect(db.products[0].status).toBe('sold');
     });
 });

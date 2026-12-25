@@ -50,6 +50,8 @@ export interface Product {
   images: string[];
   category: Category;
   deliveryType: DeliveryType;
+  /** How big the parcel is; decides what shipping costs. */
+  parcel?: 's' | 'm' | 'l' | null;
   location: Coordinates;
   locationName: string;
   country?: string;  // New: Product country code (e.g., "MX", "US")
@@ -95,9 +97,32 @@ export interface Message {
 /** Preview of the most recent message in a conversation (from the conversations list API). */
 export interface ConversationLastMessage {
   text: string;
+  /** 'system' for what no person wrote. */
   senderId: string;
   messageType: string;
   createdAt: number;
+  /** What a card says (order event, offer…), as JSON. */
+  content?: string;
+}
+
+/** What a chat is about, as it stands now. `gone`: deleted or taken down. */
+export interface ConversationProduct {
+  status: 'active' | 'sold' | 'paused' | 'gone';
+  price: number;
+  currency: string;
+  delivery: 'meetup' | 'shipping' | 'both';
+  city: string | null;
+}
+
+/** The newest offer in a chat. */
+export interface ConversationOffer {
+  id: string;
+  status: 'pending' | 'accepted' | 'rejected' | 'countered';
+  /** What the buyer offered, and what the seller suggested instead. */
+  price: number;
+  counter: number | null;
+  /** Nobody answered it in time, or a newer one took its place. */
+  over: boolean;
 }
 
 export interface Conversation {
@@ -115,6 +140,10 @@ export interface Conversation {
   unreadCount?: number;
   /** The person deleted this chat before; only what was written later is shown. */
   cleared?: boolean;
+  /** Put out of the list by this person; it comes back with the next message. */
+  hidden?: boolean;
+  product?: ConversationProduct | null;
+  offer?: ConversationOffer | null;
   orderId?: string;
   orderStatus?: string;
 }
@@ -161,6 +190,20 @@ export interface Order {
   shipping_carrier?: string | null;
   tracking_number?: string | null;
   created_at: string;
+  updated_at?: string | null;
+  /** When it ends by itself (api/_lib/domain/deadlines.ts); orders from before there was an end have none. */
+  closes_at?: string | null;
+  paid_at?: string | null;
+  shipped_at?: string | null;
+  /** How often the buyer said that it had not arrived yet. */
+  more_time?: number | null;
+  /** A buyer who paid online for a deal in person asked to cancel; the seller says whether it was handed over. */
+  cancel_asked_at?: string | null;
+  closed_reason?: string | null;
+  payment_captured?: boolean | null;
+  escrow_status?: string | null;
+  refund_id?: string | null;
+  completed_at?: string | null;
   product?: Product;
   buyer?: User;
   seller?: User;

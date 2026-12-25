@@ -6,10 +6,11 @@ import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
 import { useOrders, requiresAction } from '@/features/orders';
+import { useBankReturn } from '@/features/orders/useBankReturn';
 import { useBackNavigation } from '@/lib/useBackNavigation';
 import OrderList from '@/features/orders/components/OrderList';
 import { SignedOutPlaceholder } from '@/components/SignedOutPlaceholder';
-import { Button, IconButton, Segmented } from '@/components/ui/primitives';
+import { AgentLine, Button, IconButton, Segmented } from '@/components/ui/primitives';
 
 type Role = 'buyer' | 'seller';
 
@@ -20,6 +21,7 @@ export const OrdersPage: React.FC<{ user: User | null }> = ({ user }) => {
     const goBack = useBackNavigation('/');
     const [params, setParams] = useSearchParams();
     const { orders, isLoading, failed } = useOrders();
+    const bank = useBankReturn(user?.id);
     useSEO({ title: `${t('orders.title')} | DESCU`, noindex: true });
 
     const waiting = useMemo(() => {
@@ -45,6 +47,15 @@ export const OrdersPage: React.FC<{ user: User | null }> = ({ user }) => {
                     : total === 1 ? c('Un pedido te espera.', 'One order is waiting for you.', '有 1 个订单等你处理。')
                     : c(`${total} pedidos te esperan.`, `${total} orders are waiting for you.`, `有 ${total} 个订单等你处理。`)}
             </h1>
+            {bank && (
+                <div role="status" className="mt-4 rounded-3xl bg-blush p-4">
+                    <AgentLine>{bank === 'booking' ? c('Estoy registrando tu pago…', 'Recording your payment…', '正在登记你的付款…')
+                        : bank === 'paid' ? c('Recibimos tu pago. Lo guardamos hasta que confirmes que lo tienes.', 'We have your payment. We hold it until you confirm you have it.', '已收到付款，由平台保管，你确认收货后才给卖家。')
+                        : bank === 'returned' ? c('El pedido ya estaba cerrado: te devolvemos todo. El banco tarda de 5 a 10 días hábiles.', 'The order was already closed: you get everything back. Banks take 5 to 10 business days.', '订单已经关闭，钱会全额退回，银行一般要 5 到 10 个工作日。')
+                        : bank === 'checking' ? c('Tu banco todavía lo está confirmando. No vuelvas a pagar: el pedido se actualiza solo.', "Your bank is still confirming it. Don't pay again: the order updates by itself.", '银行还在确认，请勿重复支付，订单会自动更新。')
+                        : c('Tu banco no aprobó el pago y no se cobró nada. Inténtalo otra vez o usa otra tarjeta.', 'Your bank did not approve the payment and nothing was charged. Try again or use another card.', '银行没有批准这笔付款，没有扣款。可以再试一次，或者换一张卡。')}</AgentLine>
+                </div>
+            )}
             {!focus && (
                 <Segmented<Role>
                     className="mt-5"

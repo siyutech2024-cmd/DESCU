@@ -79,7 +79,7 @@ export const activatePromotion = async (promotionId: string, paymentIntentId?: s
     if (productError) throw productError;
 
     notify({
-        userId: promo.seller_id, type: 'promotion_event', title: 'Tu anuncio está destacado',
+        userId: promo.seller_id, type: 'promotion_event',
         body: product.title, productId: product.id,
         data: { event: 'active', productTitle: product.title, endsAt: endsAt.toISOString() },
     });
@@ -103,7 +103,7 @@ export const expirePromotions = async (): Promise<{ products: number; promotions
     for (const p of ended ?? []) {
         if (!p.seller_id) continue;
         notify({
-            userId: p.seller_id, type: 'promotion_event', title: 'Terminó el destacado de tu anuncio',
+            userId: p.seller_id, type: 'promotion_event',
             body: p.title, productId: p.id, data: { event: 'ended', productTitle: p.title },
         });
     }

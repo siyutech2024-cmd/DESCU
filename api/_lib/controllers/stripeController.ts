@@ -3,7 +3,8 @@ import { getStripe, stripePublishableKey, currentStripeProblems } from '../lib/s
 import { HttpError, asyncHandler, badRequest, forbidden, notFound, parseBody } from '../lib/http.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { isAwaitingPayment, toCents } from '../domain/orders.js';
-
+import { closeOrder } from '../services/orderTransitionService.js';
+import { returnLatePayment } from '../services/refundService.js';
 import { processStripeEvent, markOrderPaid } from '../services/stripeWebhookService.js';
 import { ConfirmPaymentSchema, CreatePaymentIntentSchema } from '../schemas/stripe.js';
 import { verifyStripeSignature } from './paymentController.js';
@@ -171,6 +172,13 @@ export const getStripeConfig = asyncHandler(async (_req, res) => {
     res.json({ publishableKey: stripePublishableKey(), available: !currentStripeProblems().some(p => p.startsWith('secret_key')) });
 });
 
+/** States in which the card form can still use a PaymentIntent. */
+const USABLE = ['requires_payment_method', 'requires_confirmation', 'requires_action'];
+
+/**
+ * The payment of an order for the card form. One order has one PaymentIntent: opening the form again goes on with it, and only
+ * when Stripe no longer takes it (cancelled) is there a new one.
+ */
 export const createPaymentIntent = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const { orderId } = parseBody(CreatePaymentIntentSchema, req.body);
     const userId = req.user!.id;
@@ -181,20 +189,42 @@ export const createPaymentIntent = asyncHandler<AuthenticatedRequest>(async (req
     if (order.payment_method !== 'online') throw badRequest('This order is paid in cash');
     if (order.payment_captured === true || !isAwaitingPayment(order.status)) throw badRequest('Invalid order status');
 
+    const amount = toCents(Number(order.total_amount));
+    const saved = order.stripe_payment_intent_id?.startsWith('pi_') ? await getStripe().paymentIntents.retrieve(order.stripe_payment_intent_id) : null;
+    if (saved && saved.metadata?.order_id === order.id) {
+        // Paid in another window, or a moment ago: nothing to type in any more.
+        if (saved.status === 'succeeded') {
+            await markOrderPaid({ orderId, paymentIntentId: saved.id, amountReceivedCents: saved.amount_received, isEscrow: false, platformFeeCents: null, source: 'create-payment-intent' });
+            return res.json({ alreadyPaid: true, paymentIntentId: saved.id });
+        }
+        if (saved.status === 'processing') return res.json({ processing: true, paymentIntentId: saved.id });
+    }
+
+    // Sold in the meantime: better said here than after the card was charged.
+    const { data: product } = await supabase.from('products').select('status, deleted_at').eq('id', order.product_id).maybeSingle();
+    if (!product || product.status !== 'active' || product.deleted_at) {
+        await closeOrder(order as Parameters<typeof closeOrder>[0], product?.status === 'sold' ? 'sold' : 'seller', { description: 'Closed at the payment step: the listing is no longer on sale' });
+        throw new HttpError(409, 'Product is not available for purchase');
+    }
+    if (saved && USABLE.includes(saved.status) && saved.amount === amount && saved.metadata?.order_id === order.id) {
+        return res.json({ clientSecret: saved.client_secret, paymentIntentId: saved.id });
+    }
+
+    const { count: made } = await supabase.from('order_timeline').select('id', { count: 'exact', head: true }).eq('order_id', order.id).eq('event_type', 'payment_intent_created');
     const paymentIntent = await getStripe().paymentIntents.create({
-        amount: toCents(Number(order.total_amount)),
+        amount,
         currency: 'mxn',
         payment_method_types: ['card'],
         metadata: { order_id: order.id, buyer_id: order.buyer_id, seller_id: order.seller_id },
         description: `Order ${order.id}`,
-    }, {idempotencyKey:`descu-order-intent-${order.id}`});
+    }, { idempotencyKey: `descu-order-intent-${order.id}${made ? `-${made}` : ''}` });
 
-    const {data:saved,error}=await supabase.from('orders').update({ stripe_payment_intent_id: paymentIntent.id })
-        .eq('id', orderId).eq('status',order.status).select('id').maybeSingle();
-    if(error) throw error;
-    if(!saved) throw new HttpError(409,'Order changed');
+    const { data: kept, error } = await supabase.from('orders').update({ stripe_payment_intent_id: paymentIntent.id })
+        .eq('id', orderId).eq('status', order.status).select('id').maybeSingle();
+    if (error) throw error;
+    if (!kept) throw new HttpError(409, 'Order changed');
     await supabase.from('order_timeline').insert({
-        order_id: orderId, event_type: 'payment_intent_created', description: 'Payment Intent Created', created_by: userId,
+        order_id: orderId, event_type: 'payment_intent_created', description: 'Payment Intent Created', created_by: userId, metadata: { payment_intent: paymentIntent.id },
     });
 
     res.json({ clientSecret: paymentIntent.client_secret, paymentIntentId: paymentIntent.id });
@@ -214,12 +244,18 @@ export const confirmPayment = asyncHandler<AuthenticatedRequest>(async (req, res
     if (existing.buyer_id !== userId) throw forbidden('Unauthorized');
     if (existing.payment_method !== 'online') throw badRequest('This order is paid in cash');
     if (existing.payment_captured && existing.stripe_payment_intent_id===paymentIntentId) return res.json({success:true,order:existing,alreadyProcessed:true});
-    if (existing.payment_captured === true || !isAwaitingPayment(existing.status)) {
+    if (existing.payment_captured === true || (!isAwaitingPayment(existing.status) && existing.status !== 'cancelled')) {
         throw badRequest(`Order is not awaiting payment (status: ${existing.status})`);
     }
 
     const paymentIntent = await getStripe().paymentIntents.retrieve(paymentIntentId);
     if (paymentIntent.status !== 'succeeded') throw badRequest('Payment not succeeded');
+    if (existing.status === 'cancelled') {
+        // The order was closed while the bank was still checking the card: the money goes back at once.
+        if (paymentIntent.metadata?.order_id !== orderId) throw badRequest('Payment does not match this order');
+        await returnLatePayment(orderId, paymentIntent.id, paymentIntent.amount_received);
+        return res.json({ success: false, returned: true, order: existing });
+    }
 
     // The PaymentIntent must be the one created for THIS order, for the full amount, in the same currency.
     const belongsToOrder =
@@ -235,5 +271,6 @@ export const confirmPayment = asyncHandler<AuthenticatedRequest>(async (req, res
         isEscrow:paymentIntent.metadata?.escrow==='true', platformFeeCents:null, source:'confirm-payment'});
     const { data: current } = await supabase.from('orders').select('*').eq('id', orderId).maybeSingle();
     if (!current?.payment_captured || current.stripe_payment_intent_id !== paymentIntent.id) throw new HttpError(409,'Payment verification pending');
-    res.json({success:true, order:current});
+    // Somebody else paid for it a moment earlier: this payment is on its way back (services/stripeWebhookService.ts).
+    res.json({success:current.status!=='refunded', returned:current.status==='refunded', order:current});
 });

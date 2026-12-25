@@ -1,10 +1,13 @@
 import { supabase } from '../db/supabase.js';
+import { ONE_SIDED_MS } from '../domain/deadlines.js';
 import { confirmBlockReason } from '../domain/orders.js';
 import { releaseEscrow } from './escrowReleaseService.js';
+import { tellOrderEvent } from './orderTransitionService.js';
 
 /**
  * Orders that would otherwise never finish:
- *  - shipped, and the buyer neither confirmed nor disputed within AUTO_RELEASE_AFTER_SHIPPED_MS
+ *  - shipped before orders had `closes_at` (services/deadlineService.ts looks after the others), and the
+ *    buyer neither confirmed nor disputed within AUTO_RELEASE_AFTER_SHIPPED_MS
  *    → completed through the normal escrow release (seller gets paid)
  *  - one party confirmed (meetup / cash) and the other stayed silent for AUTO_COMPLETE_AFTER_ONE_CONFIRM_MS
  *    → completed the same way
@@ -12,7 +15,7 @@ import { releaseEscrow } from './escrowReleaseService.js';
  * releaseEscrow, so locking, idempotency and payout rules are exactly those of a manual confirm.
  */
 export const AUTO_RELEASE_AFTER_SHIPPED_MS = 7 * 24 * 60 * 60 * 1000;
-export const AUTO_COMPLETE_AFTER_ONE_CONFIRM_MS = 48 * 60 * 60 * 1000;
+export const AUTO_COMPLETE_AFTER_ONE_CONFIRM_MS = ONE_SIDED_MS;
 /** The buyer gets a reminder this long before the automatic release. */
 export const AUTO_RELEASE_REMINDER_MS = 2 * 24 * 60 * 60 * 1000;
 
@@ -39,7 +42,7 @@ export const autoCompleteOrders = async (limit = 50): Promise<AutoCompleteResult
 
     // 1. Shipped orders past the confirmation window (or close to it → remind the buyer once).
     const { data: shipped, error: shippedError } = await supabase.from('orders')
-        .select('*').eq('status', 'shipped')
+        .select('*').eq('status', 'shipped').is('closes_at', null)
         .lt('updated_at', iso(AUTO_RELEASE_AFTER_SHIPPED_MS - AUTO_RELEASE_REMINDER_MS))
         .order('updated_at', { ascending: true }).limit(limit);
     if (shippedError) throw shippedError;
@@ -103,8 +106,6 @@ const remindOnce = async (orderId: string): Promise<boolean> => {
         event_type: 'auto_release_reminder',
         description: 'Confirma la recepción o abre una disputa: en 2 días el pago se liberará al vendedor automáticamente',
     });
-    import('./orderNotificationService.js')
-        .then(({ notifyOrderStatus }) => notifyOrderStatus(orderId, 'auto_release_reminder').catch(() => undefined))
-        .catch(() => undefined);
+    tellOrderEvent(orderId, 'auto_release_reminder');
     return true;
 };

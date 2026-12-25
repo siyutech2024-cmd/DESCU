@@ -49,3 +49,13 @@ export const GetMessagesQuerySchema = z.object({
     ),
 });
 export type GetMessagesQuery = z.infer<typeof GetMessagesQuerySchema>;
+
+const Ids = z.array(z.guid()).min(1).max(100);
+export const DeleteConversationsSchema = z.object({ ids: Ids });
+export const MarkConversationsSchema = z.object({ ids: Ids, hidden: z.boolean() });
+export const SendManySchema = z.object({ conversation_ids: z.array(z.guid()).min(1).max(30), text: z.string().trim().min(1).max(1000) });
+export const ListConversationsQuerySchema = z.object({
+    before: z.preprocess(v => (typeof v === 'string' && v ? v : undefined), z.string().regex(ISO_TIMESTAMP_RE, 'Invalid `before` cursor').optional()),
+});
+/** `ask`: the buyer. `yes` (with the size, where prices depend on it) and `no`: the seller. */
+export const ShippingTalkSchema = z.object({ action: z.enum(['ask', 'yes', 'no']), parcel: z.enum(['s', 'm', 'l']).optional(), text: z.string().trim().min(1).max(300) });
