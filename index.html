@@ -187,13 +187,30 @@
   }
   </script>
 
-  <!-- Google Tag (gtag.js) -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-28QG45QVWS"></script>
+  <!-- Google Analytics and Tag Manager. What happens before they are here waits in `dataLayer`. The two weigh more than the whole
+       app, so they come once the page stands, or as soon as somebody touches it. -->
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag() { dataLayer.push(arguments); }
     gtag('js', new Date());
     gtag('config', 'G-28QG45QVWS');
+    (function (w, d) {
+      var touched = ['pointerdown', 'keydown', 'scroll'], here = false;
+      function tags() {
+        if (here) return;
+        here = true;
+        touched.forEach(function (what) { w.removeEventListener(what, tags); });
+        w.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+        ['gtag/js?id=G-28QG45QVWS', 'gtm.js?id=GTM-MNNHDHX6'].forEach(function (file) {
+          var tag = d.createElement('script');
+          tag.async = true;
+          tag.src = 'https://www.googletagmanager.com/' + file;
+          d.head.appendChild(tag);
+        });
+      }
+      touched.forEach(function (what) { w.addEventListener(what, tags, { passive: true }); });
+      w.addEventListener('load', function () { setTimeout(tags, 1000); });
+    })(window, document);
   </script>
 
   <style>
@@ -210,17 +227,6 @@
       /* Firefox */
     }
   </style>
-
-  <!-- Google Tag Manager -->
-  <script>(function (w, d, s, l, i) {
-      w[l] = w[l] || []; w[l].push({
-        'gtm.start':
-          new Date().getTime(), event: 'gtm.js'
-      }); var f = d.getElementsByTagName(s)[0],
-        j = d.createElement(s), dl = l != 'dataLayer' ? '&l=' + l : ''; j.async = true; j.src =
-          'https://www.googletagmanager.com/gtm.js?id=' + i + dl; f.parentNode.insertBefore(j, f);
-    })(window, document, 'script', 'dataLayer', 'GTM-MNNHDHX6');</script>
-  <!-- End Google Tag Manager -->
 
 </head>
 
