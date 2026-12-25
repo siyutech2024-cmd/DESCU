@@ -28,6 +28,7 @@ export interface RefundableOrder {
     transferred_to_seller?: boolean | null;
     stripe_payment_intent_id?: string | null;
     payment_intent_id?: string | null;
+    refund_id?: string | null;
 }
 /** What becomes of the listing: back on sale, paused until the seller can deliver, or left alone because it is gone. */
 export type AfterRefund = 'sale' | 'pause' | 'keep';
@@ -35,17 +36,29 @@ export type RefundOutcome = { ok: true; paidBack: boolean } | { ok: false; code:
 
 const intentOf = (o: RefundableOrder): string | null => [o.stripe_payment_intent_id, o.payment_intent_id].find(x => x?.startsWith('pi_')) ?? null;
 
+/** Written in `refund_error` while Stripe holds a refund back because the account has too little in it. The admin panel knows it. */
+export const HELD = 'insufficient_funds';
+const isDead = (r: Stripe.Refund) => r.status === 'failed' || r.status === 'canceled';
+interface Asked { id: string; held: boolean }
+const read = (r: Stripe.Refund): Asked => {
+    if (isDead(r)) throw new Error(`The bank did not take it back: ${r.failure_reason ?? r.status}`);
+    return { id: r.id, held: r.status === 'pending' && r.pending_reason === 'insufficient_funds' };
+};
 /**
- * Asks Stripe for the refund. The key is the same for every attempt until one is refused, because Stripe repeats its first
- * answer to a key for a day, also when that was a refusal.
+ * Asks Stripe for the refund, or how the one it already has (`before`) is getting on. The key is the same for every attempt until
+ * one is refused, because Stripe repeats its first answer to a key for a day, also when that was a refusal.
  */
-const askStripe = async (paymentIntentId: string, about: Record<string, string>, key: string): Promise<{ id: string }> => {
+const askStripe = async (paymentIntentId: string, about: Record<string, string>, key: string, before?: string | null): Promise<Asked> => {
+    if (before?.startsWith('re_')) {
+        const known = await getStripe().refunds.retrieve(before);
+        if (!isDead(known)) return read(known);
+    }
     try {
-        return await getStripe().refunds.create({ payment_intent: paymentIntentId, metadata: about }, { idempotencyKey: key });
+        return read(await getStripe().refunds.create({ payment_intent: paymentIntentId, metadata: about }, { idempotencyKey: key }));
     } catch (err) {
         if ((err as Stripe.errors.StripeError).code !== 'charge_already_refunded') throw err;
-        const { data } = await getStripe().refunds.list({ payment_intent: paymentIntentId, limit: 1 });
-        return { id: data[0]?.id ?? 'refunded_before' };
+        const { data } = await getStripe().refunds.list({ payment_intent: paymentIntentId, limit: 10 }), alive = data.find(r => !isDead(r));
+        return alive ? read(alive) : { id: 'refunded_before', held: false };
     }
 };
 const failuresOf = async (orderId: string): Promise<number> => {
@@ -59,7 +72,13 @@ export const sendRefund = async (order: RefundableOrder): Promise<boolean> => {
     try {
         if (order.transferred_to_seller) throw new Error('The money was already sent to the seller');
         if (!intent) throw new Error('The order has no payment to refund');
-        const refund = await askStripe(intent, { order_id: order.id }, `order_refund_${order.id}_${await failuresOf(order.id)}`);
+        const refund = await askStripe(intent, { order_id: order.id }, `order_refund_${order.id}_${await failuresOf(order.id)}`, order.refund_id);
+        if (refund.held) {
+            // Stripe sends it by itself once there is enough; until then the order stays on the list and is looked at every hour.
+            await supabase.from('orders').update({ refund_id: refund.id, refund_error: HELD, updated_at: now }).eq('id', order.id);
+            if (order.refund_id !== refund.id) await supabase.from('order_timeline').insert({ order_id: order.id, event_type: 'refund_held', description: `Refund ${refund.id} waits: the Stripe balance is too low`, metadata: { refund_id: refund.id, payment_intent: intent } });
+            return false;
+        }
         await supabase.from('orders').update({ escrow_status: 'refunded', refund_id: refund.id, refunded_at: now, refund_error: null, updated_at: now }).eq('id', order.id);
         await supabase.from('order_timeline').insert({ order_id: order.id, event_type: 'refund_sent', description: `Refund ${refund.id}`, metadata: { refund_id: refund.id, payment_intent: intent } });
         return true;
@@ -118,6 +137,10 @@ export const returnLatePayment = async (orderId: string, paymentIntentId: string
     if ((before ?? []).some(b => b.metadata?.payment_intent === paymentIntentId)) return true;
     try {
         const refund = await askStripe(paymentIntentId, { order_id: orderId, late: 'true' }, `late_refund_${paymentIntentId}_${await failuresOf(orderId)}`);
+        if (refund.held) {
+            await supabase.from('orders').update({ refund_error: HELD, ...(running ? {} : { refund_id: refund.id, stripe_payment_intent_id: paymentIntentId, escrow_status: REFUND_PENDING }) }).eq('id', orderId);
+            return true;
+        }
         // The page and Stripe's message can both bring it here at once: whoever writes it down tells the buyer.
         const { data: first } = running ? { data: [orderId] }
             : await supabase.from('orders').update({ refund_id: refund.id, refunded_at: new Date().toISOString(), refund_error: null }).eq('id', orderId).is('refund_id', null).select('id');
@@ -136,7 +159,7 @@ export const returnLatePayment = async (orderId: string, paymentIntentId: string
     }
 };
 
-const REFUND_COLUMNS = 'id, status, seller_id, product_id, payment_method, payment_captured, escrow_status, transferred_to_seller, stripe_payment_intent_id, payment_intent_id, updated_at';
+const REFUND_COLUMNS = 'id, status, seller_id, product_id, payment_method, payment_captured, escrow_status, transferred_to_seller, stripe_payment_intent_id, payment_intent_id, refund_id, updated_at';
 
 /** Every hour: refunds that did not go through, or were cut off halfway. */
 export const retryRefunds = async (limit = 20): Promise<{ tried: number; sent: number }> => {
@@ -153,6 +176,32 @@ const sendAgain = async (order: RefundableOrder): Promise<boolean> => {
     const sent = await sendRefund(order);
     if (sent && order.status === 'cancelled') tellOrderEvent(order.id, 'refunded', { reason: 'late' });
     return sent;
+};
+
+/**
+ * Once a day: refunds of the last month that Stripe took and the buyer's bank sent back later (a card that no longer exists, say).
+ * They go on the list of those that need somebody.
+ */
+export const recheckRefunds = async (now = Date.now(), limit = 60): Promise<{ checked: number; bounced: number }> => {
+    if (new Date(now).getUTCHours() !== 9) return { checked: 0, bounced: 0 };
+    const { data, error } = await supabase.from('orders').select('id, refund_id')
+        .eq('escrow_status', 'refunded').is('refund_error', null).not('refund_id', 'is', null).gte('refunded_at', new Date(now - 30 * 86_400_000).toISOString())
+        .order('refunded_at', { ascending: false }).limit(limit);
+    if (error) throw error;
+    let bounced = 0;
+    for (const order of (data ?? []).filter(o => String(o.refund_id).startsWith('re_'))) {
+        try {
+            const refund = await getStripe().refunds.retrieve(order.refund_id);
+            if (!isDead(refund)) continue;
+            bounced++;
+            const why = `The bank did not take it back: ${refund.failure_reason ?? refund.status}`;
+            await supabase.from('orders').update({ escrow_status: REFUND_PENDING, refund_error: why, updated_at: new Date(now).toISOString() }).eq('id', order.id);
+            await supabase.from('order_timeline').insert({ order_id: order.id, event_type: 'refund_failed', description: `Refund ${refund.id} came back: ${why}`, metadata: { refund_id: refund.id } });
+        } catch (err) {
+            console.error('[Refund] look again', order.id, (err as Error)?.message ?? err);
+        }
+    }
+    return { checked: data?.length ?? 0, bounced };
 };
 
 /** From the admin panel: try this one now. */

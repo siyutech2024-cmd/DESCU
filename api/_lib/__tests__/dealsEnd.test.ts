@@ -4,7 +4,7 @@ import { db, postgres, resetDb, type Row } from './helpers/fakeSupabase';
 jest.mock('../db/supabase', () => ({ supabase: require('./helpers/fakeSupabase').fakeSupabase }));
 
 /** A Stripe that remembers what it was asked and can be told to refuse. */
-const stripe = { intents: {} as Record<string, any>, refunds: [] as any[], transfers: [] as any[], refuse: '' };
+const stripe = { intents: {} as Record<string, any>, refunds: [] as any[], transfers: [] as any[], refuse: '', /** How a refund is getting on. */ refund: {} as Row };
 jest.mock('../lib/stripe', () => ({
     getStripe: () => ({
         paymentIntents: {
@@ -22,9 +22,10 @@ jest.mock('../lib/stripe', () => ({
             create: async (what: any, how: any) => {
                 stripe.refunds.push({ ...what, key: how.idempotencyKey });
                 if (stripe.refuse) throw Object.assign(new Error(stripe.refuse), stripe.refuse.includes('already') ? { code: 'charge_already_refunded' } : {});
-                return { id: `re_${stripe.refunds.length}` };
+                return { id: `re_${stripe.refunds.length}`, ...stripe.refund };
             },
-            list: async () => ({ data: [{ id: 're_before' }] }),
+            retrieve: async (id: string) => ({ id, ...stripe.refund }),
+            list: async () => ({ data: [{ id: 're_failed', status: 'failed' }, { id: 're_before' }] }),
         },
         transfers: { create: async (what: any) => { stripe.transfers.push(what); return { id: 'tr_1' }; } },
     }),
@@ -38,7 +39,7 @@ const notices: any[] = [];
 jest.mock('../services/notificationService', () => ({ notify: (n: any) => { notices.push(n); }, createNotifications: async (n: any[]) => { notices.push(...n); } }));
 
 import { runDeadlines } from '../services/deadlineService';
-import { retryRefunds, refundOrder } from '../services/refundService';
+import { recheckRefunds, retryRefunds, refundOrder, returnLatePayment } from '../services/refundService';
 import { autoCompleteOrders } from '../services/autoCompleteService';
 import { answerCancel, askMoreTime, cancelOrder, confirmOrderByParty, createOrder } from '../controllers/orderController';
 import { createDispute, getUserOrders, markOrderAsShipped } from '../controllers/paymentController';
@@ -61,7 +62,7 @@ const start = (orders: Row[], product: Row = { status: 'sold' }) => {
         orders, order_timeline: [], disputes: [], price_negotiations: [], sellers: [], users: [], system_settings: [],
         products: [{ id: P, seller_id: SELLER, title: 'Lentes', price: 450, currency: 'MXN', delivery_type: 'both', deleted_at: null, review_note: 'ok', ...product }],
     });
-    Object.assign(stripe, { intents: { pi_a: { id: 'pi_a', status: 'succeeded', amount_received: 52250, currency: 'mxn', metadata: { order_id: O } } }, refunds: [], transfers: [], refuse: '' });
+    Object.assign(stripe, { intents: { pi_a: { id: 'pi_a', status: 'succeeded', amount_received: 52250, currency: 'mxn', metadata: { order_id: O } } }, refunds: [], transfers: [], refuse: '', refund: {} });
     told.length = 0; notices.length = 0;
 };
 const settle = () => new Promise(done => setTimeout(done, 5));
@@ -176,6 +177,52 @@ describe('giving money back', () => {
         stripe.refuse = '';
         expect(await retryRefunds()).toEqual({ tried: 1, sent: 1 });
         expect(db.orders[0]).toMatchObject({ escrow_status: 'refunded', refund_id: 're_2', refund_error: null });
+        expect(stripe.refunds.map(r => r.key)).toEqual([`order_refund_${O}_0`, `order_refund_${O}_1`]);
+    });
+    it('waits with the order while Stripe has too little money, and is asked for only once', async () => {
+        start([order()]);
+        stripe.refund = { status: 'pending', pending_reason: 'insufficient_funds' };
+        expect(await refundOrder(db.orders[0] as any, { actorId: BUYER, because: 'buyer', listing: 'sale' })).toEqual({ ok: true, paidBack: false });
+        expect(db.orders[0]).toMatchObject({ status: 'refunded', escrow_status: 'refund_pending', refund_id: 're_1', refund_error: 'insufficient_funds' });
+        db.orders[0].updated_at = ago(1);
+        expect(await retryRefunds()).toEqual({ tried: 1, sent: 0 });
+        db.orders[0].updated_at = ago(1);
+        stripe.refund = { status: 'succeeded' };
+        expect(await retryRefunds()).toEqual({ tried: 1, sent: 1 });
+        expect(db.orders[0]).toMatchObject({ escrow_status: 'refunded', refund_id: 're_1', refund_error: null });
+        expect(stripe.refunds).toHaveLength(1);
+        expect(db.order_timeline.filter(t => t.event_type === 'refund_held')).toHaveLength(1);
+        // Being on its way to the bank is not the same as being held back.
+        start([order()]);
+        stripe.refund = { status: 'pending', pending_reason: 'processing' };
+        expect(await refundOrder(db.orders[0] as any, { actorId: BUYER, because: 'buyer', listing: 'sale' })).toEqual({ ok: true, paidBack: true });
+    });
+    it('the buyer of a closed order hears of the money when it is really on its way', async () => {
+        start([order({ status: 'cancelled', payment_captured: null })]);
+        stripe.refund = { status: 'pending', pending_reason: 'insufficient_funds' };
+        expect(await returnLatePayment(O, 'pi_a', 52250)).toBe(true);
+        await settle();
+        expect([db.orders[0].refund_error, told.length]).toEqual(['insufficient_funds', 0]);
+        db.orders[0].updated_at = ago(1);
+        stripe.refund = { status: 'succeeded' };
+        expect(await retryRefunds()).toEqual({ tried: 1, sent: 1 });
+        await settle();
+        expect(told).toEqual([expect.objectContaining({ event: 'refunded', extra: expect.objectContaining({ reason: 'late' }) })]);
+        expect(stripe.refunds).toHaveLength(1);
+    });
+    it('one that the bank sends back later comes on the list again and is tried anew', async () => {
+        start([order()]);
+        await refundOrder(db.orders[0] as any, { actorId: BUYER, because: 'buyer', listing: 'sale' });
+        const nine = new Date(); nine.setUTCHours(9, 30, 0, 0);
+        const morning = nine.getTime() + (nine.getTime() < Date.now() ? DAY : 0);
+        expect(await recheckRefunds(morning)).toEqual({ checked: 1, bounced: 0 });
+        stripe.refund = { status: 'failed', failure_reason: 'expired_or_canceled_card' };
+        expect(await recheckRefunds(morning + 3 * 3_600_000)).toEqual({ checked: 0, bounced: 0 });
+        expect(await recheckRefunds(morning)).toEqual({ checked: 1, bounced: 1 });
+        expect(db.orders[0]).toMatchObject({ escrow_status: 'refund_pending', refund_error: 'The bank did not take it back: expired_or_canceled_card' });
+        expect(await recheckRefunds(morning)).toEqual({ checked: 0, bounced: 0 });
+        db.orders[0].updated_at = ago(1);
+        expect(await retryRefunds()).toEqual({ tried: 1, sent: 0 });
         expect(stripe.refunds.map(r => r.key)).toEqual([`order_refund_${O}_0`, `order_refund_${O}_1`]);
     });
     it('counts as done when Stripe says that it was given back before', async () => {

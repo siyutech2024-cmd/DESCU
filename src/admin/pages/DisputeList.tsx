@@ -5,7 +5,7 @@ import { ExternalLink, MessageSquare, RefreshCw, Shield } from 'lucide-react';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import { ErrorBanner } from '../components/ErrorBanner';
 import type { AdminDispute, DealOrder, DealPerson, RefundProblem } from '../types/admin';
-import { DISPUTE_REASON, STEP, moment, money, orderState } from '../utils/deals';
+import { DISPUTE_REASON, STEP, moment, money, orderState, refundReason } from '../utils/deals';
 import { sellerNetOfOrder } from '@/lib/pricing';
 
 type Tab = 'open' | 'done';
@@ -117,11 +117,15 @@ const DisputeList: React.FC = () => {
                             <li key={o.id} className="rounded-2xl bg-white p-4">
                                 <Thing order={o}>
                                     <Person role="退给买家" who={o.buyer} />
-                                    <p className="mt-2 text-sm text-gray-700">原因: <span data-no-translate>{o.refund_error}</span></p>
-                                    <p className="mt-1 text-sm text-gray-500">{o.retry ? '每小时自动重试一次。' : '不会自动重试，请核对后处理。'}</p>
+                                    {refundReason(o.refund_error)
+                                        ? <p className="mt-2 text-sm text-gray-700">{refundReason(o.refund_error)}</p>
+                                        : <>
+                                            <p className="mt-2 text-sm text-gray-700">原因: <span data-no-translate>{o.refund_error}</span></p>
+                                            <p className="mt-1 text-sm text-gray-500">{o.retry ? '每小时自动重试一次。' : '不会自动重试，请核对后处理。'}</p>
+                                        </>}
                                 </Thing>
                                 <div className="mt-4 flex flex-wrap gap-2">
-                                    <button type="button" disabled={busy === o.id} onClick={() => void again(o)} className={`${button} bg-gray-900 text-white hover:bg-gray-800`}>现在重试</button>
+                                    {o.retry && <button type="button" disabled={busy === o.id} onClick={() => void again(o)} className={`${button} bg-gray-900 text-white hover:bg-gray-800`}>现在重试</button>}
                                     {o.stripe_payment_intent_id && <a href={`https://dashboard.stripe.com/payments/${o.stripe_payment_intent_id}`} target="_blank" rel="noreferrer" className={`${button} border border-gray-200 hover:bg-gray-50`}><ExternalLink className="h-4 w-4" />查看这笔付款</a>}
                                     <button type="button" disabled={busy === o.id} onClick={() => settled(o)} className={`${button} border border-gray-200 hover:bg-gray-50`}>我已手动退款</button>
                                 </div>

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { showToast } from '../utils/toast';
-import { CLOSE_REASON, ORDER_FILTER, moment, money, orderState } from '../utils/deals';
+import { CLOSE_REASON, ORDER_FILTER, moment, money, orderState, refundReason } from '../utils/deals';
 import { sellerNetOfOrder } from '@/lib/pricing';
 import { endingOf, type Ending } from '../../../api/_lib/domain/deadlines';
 import {
@@ -89,7 +89,7 @@ const OrderDetail: React.FC<{ order: Order; onClose: () => void; onPaid: () => v
                     </div>
                     <button type="button" aria-label="关闭" onClick={onClose} className="-mr-2 -mt-2 rounded-full p-2 hover:bg-gray-100"><XCircle size={24} className="text-gray-400" /></button>
                 </div>
-                {o.refund_error && <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">退款没有成功: <span data-no-translate>{o.refund_error}</span> <Link to="/admin/disputes" className="font-bold underline">去处理</Link></p>}
+                {o.refund_error && <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">{refundReason(o.refund_error) ?? <>退款没有成功: <span data-no-translate>{o.refund_error}</span></>} <Link to="/admin/disputes" className="font-bold underline">去处理</Link></p>}
                 <dl>
                     <Line name="买家付">{sum(o.total_amount ?? o.amount)}</Line>
                     {online && <Line name="其中">{'商品'} {sum(o.product_amount)}{Number(o.shipping_fee) > 0 && <> + {'运费'} {sum(o.shipping_fee)}</>}{Number(o.platform_fee) > 0 && <> + {'服务费'} {sum(o.platform_fee)}</>}</Line>}

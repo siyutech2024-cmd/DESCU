@@ -14,7 +14,7 @@ import { collectHotWords } from '../services/hotService.js';
 import { dailyDraft } from '../services/dailyDraft.js';
 import { runDeadlines } from '../services/deadlineService.js';
 import { mailWaiting } from '../services/messageNotices.js';
-import { retryRefunds } from '../services/refundService.js';
+import { recheckRefunds, retryRefunds } from '../services/refundService.js';
 
 /**
  * Cron job handlers — triggered by an external scheduler holding CRON_SECRET
@@ -78,13 +78,14 @@ export const runExpireOrders = asyncHandler(async (_req, res) => {
     const autoComplete = await autoCompleteOrders(50);
     const deadlines = await runDeadlines().catch(err => { console.error('[Cron] deadlines failed:', err); return null; });
     const refunds = await retryRefunds().catch(err => { console.error('[Cron] refunds failed:', err); return null; });
+    const bounced = await recheckRefunds().catch(err => { console.error('[Cron] sent refunds not checked:', err); return null; });
     await tidyNotices().catch(err => console.error('[Cron] notices not tidied:', err));
     // Paid promotions whose window ended are un-pinned in the same run; identity photos past retention are deleted.
     const promotions = await expirePromotions();
     const identityFiles = await purgeReviewedIdentityFiles(20);
-    console.log('[Cron] expire-orders:', result, 'reconcile:', reconcile, 'auto-complete:', autoComplete, 'deadlines:', deadlines, 'refunds:', refunds, 'promotions:', promotions, 'identity:', identityFiles);
+    console.log('[Cron] expire-orders:', result, 'reconcile:', reconcile, 'auto-complete:', autoComplete, 'deadlines:', deadlines, 'refunds:', refunds, 'came back:', bounced, 'promotions:', promotions, 'identity:', identityFiles);
 
-    res.json({ success: true, ...result, reconcile, autoComplete, deadlines, refunds, promotions, identityFiles, timestamp: new Date().toISOString() });
+    res.json({ success: true, ...result, reconcile, autoComplete, deadlines, refunds, bounced, promotions, identityFiles, timestamp: new Date().toISOString() });
 });
 
 /** Every ten minutes: e-mails to people with messages nobody has read. */

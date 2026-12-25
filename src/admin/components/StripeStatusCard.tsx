@@ -91,6 +91,7 @@ export const StripeStatusCard: React.FC = () => {
                         <div className="flex justify-between gap-3"><dt className="text-gray-500">账户余额</dt><dd className="text-gray-900 tabular-nums" data-no-translate>{status.balance.length ? status.balance.map(b => `${b.currency} ${b.available.toFixed(2)} (+${b.pending.toFixed(2)})`).join(' · ') : '—'}</dd></div>
                         <div className="flex justify-between gap-3"><dt className="text-gray-500">已处理的回调事件</dt><dd className="text-gray-900 tabular-nums" data-no-translate>{status.webhook.eventsProcessed}{status.webhook.lastEvent ? ` · ${new Date(status.webhook.lastEvent.created_at).toLocaleDateString()}` : ''}</dd></div>
                     </dl>
+                    {status.balance.some(b => b.available < 0) && <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">余额是负数：退款会先排队，有新的付款到账或充值以后才退得出去。</p>}
 
                     <div className="text-sm">
                         <p className="text-gray-500 mb-1">指向本站的回调地址</p>

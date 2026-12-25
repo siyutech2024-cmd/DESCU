@@ -143,9 +143,13 @@ export const refundAgain = asyncHandler<AdminRequest>(async (req, res) => {
 /** POST /api/admin/orders/:id/refund-settled — somebody gave the money back by hand in Stripe: the note goes away. */
 export const refundSettled = asyncHandler<AdminRequest>(async (req, res) => {
     const { id } = parseParams(AdminIdParamSchema, req.params);
-    const { data, error } = await supabase.from('orders').update({ refund_error: null, escrow_status: 'refunded', refunded_at: new Date().toISOString() }).eq('id', id).not('refund_error', 'is', null).select('id');
+    const { data: order, error: missing } = await supabase.from('orders').select('escrow_status').eq('id', id).not('refund_error', 'is', null).maybeSingle();
+    if (missing) throw missing;
+    if (!order) throw conflict('Nothing is waiting to be refunded for this order');
+    // Only a second payment for a deal that goes on was returned: the deal itself keeps its money.
+    const whole = order.escrow_status === REFUND_PENDING;
+    const { error } = await supabase.from('orders').update({ refund_error: null, ...(whole ? { escrow_status: 'refunded', refunded_at: new Date().toISOString() } : {}) }).eq('id', id);
     if (error) throw error;
-    if (!data?.length) throw conflict('Nothing is waiting to be refunded for this order');
     await supabase.from('order_timeline').insert({ order_id: id, event_type: 'refund_sent', description: 'Refunded by hand', created_by: req.admin?.id ?? null });
     if (req.admin) await logAdminAction(req.admin.id, req.admin.email, 'refund_by_hand', 'order', id, {});
     res.json({ success: true });

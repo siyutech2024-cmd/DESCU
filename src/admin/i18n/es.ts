@@ -4,6 +4,7 @@
  * (src/admin/i18n/__tests__/coverage.test.ts fails when a Chinese UI string has no entry).
  */
 export const ADMIN_ES: ReadonlyArray<readonly [string, string]> = [
+    ["收款账户余额不够，退款已经在排队，有新的付款到账就会自动退出去，也可以先给账户充值。一个半月还不够，这笔退款会失败。", "La cuenta de cobro no tiene saldo suficiente. El reembolso está en espera y sale solo cuando entre otro pago; también puedes agregar saldo. Si en mes y medio no alcanza, el reembolso falla."],
     ["每天早上按热搜、节日和我们的货选一个题目写好，放在草稿里等你看，不会自己发布。没看的草稿满十二篇就先停。", "Cada mañana se escribe un texto según lo que se busca, las fiestas y lo que tenemos. Queda como borrador hasta que lo leas; no se publica solo. Con doce borradores sin leer, se detiene."],
     ["先把采购单发给供应商问有没有货，没货的在下面关掉。看好每个仓库几个包裹、运费多少，再把回复发给客户。", "Manda la lista de compra al proveedor y apaga abajo lo que no tenga. Revisa cuántos paquetes salen de cada bodega y el envío, y manda la respuesta al cliente."],
     ["搜索词和商品每小时汇总一次，其他数字是现在的。打开过后台的浏览器不计入。不记录姓名、电话和网络地址。", "Las búsquedas y los productos se suman cada hora; lo demás es de ahora. No cuenta el navegador que abrió este panel. No se guardan nombres, teléfonos ni direcciones IP."],
@@ -35,6 +36,7 @@ export const ADMIN_ES: ReadonlyArray<readonly [string, string]> = [
     ["个待审核商品。安全且分类正确的商品将自动通过，有风险的将被标记。", " anuncios pendientes. Los seguros y bien categorizados se aprobarán automáticamente. Los demás quedarán marcados."],
     ["客户说收到了，就可以结束这个订单。少货或破损记在下面的售后里。", "Cuando diga que llegó, cierra el pedido. Lo que falte o llegue dañado se anota abajo, en Posventa."],
     ["价格不一样时，卖家发布时要选大小；没选过大小的旧商品按中件收。", "Si los precios son distintos, el vendedor elige el tamaño al publicar; los anuncios sin tamaño cuentan como mediano."],
+    ["余额是负数：退款会先排队，有新的付款到账或充值以后才退得出去。", "El saldo es negativo: los reembolsos quedan en espera hasta que entre otro pago o agregues saldo."],
     ["服务端密钥一栏填成了前端公钥，现在无法收款，请换回服务端密钥", "En la clave secreta del servidor se pegó la clave pública: ahora no se puede cobrar. Vuelve a poner la clave secreta"],
     ["客户下单后，这里会自动多一条，订单号和他发来的消息里的一样。", "Cuando un cliente pide, aparece aquí solo, con el mismo número que trae su mensaje."],
     ["这段文字里没有订单号，也没有商品清单。请复制客户的整条消息。", "Aquí no hay número de pedido ni lista de productos. Copia el mensaje completo del cliente."],
@@ -348,6 +350,7 @@ export const ADMIN_ES: ReadonlyArray<readonly [string, string]> = [
     ["提醒买家确认收货", "Recordatorio de confirmar"],
     ["问双方有没有见面", "Se preguntó si se vieron"],
     ["迟到的付款已退回", "Se devolvió un pago tardío"],
+    ["退款排队，等余额", "Reembolso en espera de saldo"],
     ["个商品审核失败", "anuncios con error de revisión"],
     ["个商品设为推荐", "anuncios marcados como destacados"],
     ["个用户操作失败", "usuarios con error"],
