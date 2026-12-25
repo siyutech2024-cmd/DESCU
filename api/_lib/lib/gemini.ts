@@ -157,68 +157,99 @@ export const quickModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
     return [...new Set([...own, ...small, ...configured])];
 };
 
-/** The model's own word for it; undefined when it has no such setting. */
+/** The model's own word for it; undefined when it has no such setting. The big ones since 6.1 cannot do without thinking. */
 export const reasoningFor = (model: string, effort: Effort): string | undefined => {
-    const family = /(?:^|\/)gpt-(\d+)(?:\.(\d+))?/.exec(model);
+    const family = /(?:^|\/)gpt-(\d+)(?:\.(\d+))?(-(?:sol|astra))?/.exec(model);
     if (effort === 'normal' || !family || Number(family[1]) < 5) return undefined;
-    return effort === 'light' ? 'low' : Number(family[1]) > 5 || Number(family[2] ?? 0) >= 1 ? 'none' : 'minimal';
+    const version = Number(family[1]) + Number(family[2] ?? 0) / 10;
+    return effort === 'light' || (version > 6 && family[3]) ? 'low' : version > 5 ? 'none' : 'minimal';
 };
 
-/** Settings an endpoint turned down, and models it does not serve: not tried again for a while. */
-const refused = new Map<string, Set<string>>();
+/** A model that thinks takes no temperature; without thinking it does. */
+const takesTemperature = (model: string, effort: Effort): boolean =>
+    reasoningFor(model, effort) === 'none' || !/(?:^|\/)gpt-(?:[5-9]|\d{2,})/.test(model);
+
+/** What to send instead of settings an endpoint turned down (nothing, or thinking "low"), and models it does not serve: not tried again for a while. */
+const refused = new Map<string, Record<string, unknown>>();
 const missingUntil = new Map<string, number>();
 const MISSING_MS = 30 * 60_000;
 
 type ChatAnswer = { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+type Pieces = AsyncGenerator<string, void>;
 
-const chat = async (key: string, model: string, messages: unknown[], settings: Record<string, unknown>, signal?: AbortSignal): Promise<{ response: Response; body: ChatAnswer }> => {
-    const turnedDown = refused.get(model);
-    const allowed = Object.fromEntries(Object.entries(settings).filter(([name, value]) => value !== undefined && !turnedDown?.has(name)));
+/** The words of a streamed answer ("data: {…}" lines) as they arrive. */
+async function* piecesOf(body: ReadableStream<Uint8Array>): Pieces {
+    const decoder = new TextDecoder();
+    let rest = '';
+    for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+        rest += decoder.decode(chunk, { stream: true });
+        const lines = rest.split('\n');
+        rest = lines.pop()!;
+        for (const line of lines) {
+            const data = /^data:\s*(\{.*\})\s*$/.exec(line)?.[1];
+            if (!data) continue;
+            const piece = JSON.parse(data) as { choices?: { delta?: { content?: string | null } }[]; error?: { message?: string } };
+            if (piece.error) throw new Error(piece.error.message ?? 'The answer broke off');
+            const words = piece.choices?.[0]?.delta?.content;
+            if (words) yield words;
+        }
+    }
+}
+
+const chat = async (key: string, model: string, messages: unknown[], settings: Record<string, unknown>, signal?: AbortSignal): Promise<{ response: Response; body: ChatAnswer; pieces?: Pieces }> => {
+    const allowed = Object.fromEntries(Object.entries({ ...settings, ...refused.get(model) }).filter(([name, value]) => value !== undefined && settings[name] !== undefined));
     const response = await fetch(`${openAiBaseUrl()}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
         body: JSON.stringify({ model, messages, ...allowed }),
         signal,
     });
+    if (response.ok && response.body && /event-stream/.test(response.headers?.get('content-type') ?? '')) return { response, body: {}, pieces: piecesOf(response.body) };
     const body = await response.json().catch(() => ({})) as ChatAnswer;
-    // "Unsupported parameter: 'reasoning_effort'" → the same question without it.
+    // "Unsupported parameter: 'reasoning_effort'" → the same question without it. Without thinking it may only
+    // be too little: a model left to itself would think longer than the lowest it offers.
     const culprit = response.status === 400 ? Object.keys(allowed).find(name => name !== 'response_format' && (body.error?.message ?? '').includes(name)) : undefined;
     if (!culprit) return { response, body };
-    refused.set(model, new Set([...(turnedDown ?? []), culprit]));
+    refused.set(model, { ...refused.get(model), [culprit]: /^(?:none|minimal)$/.test(String(allowed[culprit])) ? 'low' : undefined });
     return chat(key, model, messages, settings, signal);
 };
 
-type Ask = (model: string, signal?: AbortSignal) => Promise<string>;
 /** Quick answers normally take about 3 s here; when one drags on, the next model gets the same question. */
 const HEDGE_MS = 3500;
 /** The first good answer of several models: the next one starts when the last one fails or takes too long. */
-const firstAnswer = (models: string[], ask: Ask): Promise<string> => new Promise((resolve, reject) => {
-    const stop = new AbortController();
-    let next = 0, running = 0, over = false;
+const firstAnswer = <T>(models: string[], ask: (model: string, signal: AbortSignal) => Promise<T>): Promise<T> => new Promise((resolve, reject) => {
+    const stops: AbortController[] = [];
+    let running = 0, over = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const start = (reason?: unknown) => {
         clearTimeout(timer);
         if (over) return;
-        if (next >= models.length) {
+        const model = models[stops.length];
+        if (model === undefined) {
             if (running === 0) { over = true; reject(reason); }
             return;
         }
+        const stop = new AbortController();
+        stops.push(stop);
         running++;
-        ask(models[next++], stop.signal).then(text => {
+        ask(model, stop.signal).then(answer => {
             if (over) return;
             over = true;
             clearTimeout(timer);
-            resolve(text);
-            stop.abort();
+            resolve(answer);
+            // Not the one that answered: it may still be writing.
+            for (const other of stops) if (other !== stop) other.abort();
         }, error => { running--; start(error); });
         timer = setTimeout(() => start(new Error('Every model is taking too long')), HEDGE_MS);
     };
     start();
 });
 
-const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort: Effort, only?: string): Promise<string> => {
-    const key = openAiKey();
-    if (!key) throw new Error('OpenAI is not configured (OPENAI_API_KEY)');
+type Params = Omit<GenerateParams, 'model'>;
+const emptyAnswer = (model: string) => Object.assign(new Error(`Empty response from ${model}`), { tryNext: true });
+
+/** A question in the endpoint's words, and the models to put it to. The errors say `tryNext` when another model may do better. */
+const openAiQuestion = (key: string, params: Params, effort: Effort, only?: string, models = effort === 'quick' ? quickModels() : openAiModels()) => {
     const config = (params.config ?? {}) as { responseMimeType?: string; responseSchema?: unknown; temperature?: number; mediaResolution?: string };
     const wantsJson = config.responseMimeType === 'application/json';
     const system = wantsJson
@@ -226,12 +257,12 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort:
         : undefined;
     const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: toOpenAiContent(params.contents, config.mediaResolution === 'MEDIA_RESOLUTION_LOW') }];
 
-    /** Throws with `tryNext` when another model may do better. */
-    const ask: Ask = async (model, signal) => {
-        const { response, body } = await chat(key, model, messages, {
+    const put = async (model: string, signal?: AbortSignal, stream?: true) => {
+        const { response, body, pieces } = await chat(key, model, messages, {
             response_format: wantsJson ? { type: 'json_object' } : undefined,
-            temperature: typeof config.temperature === 'number' ? config.temperature : undefined,
+            temperature: takesTemperature(model, effort) ? config.temperature : undefined,
             reasoning_effort: reasoningFor(model, effort),
+            stream,
         }, signal);
         if (!response.ok) {
             const message = body.error?.message ?? 'request failed';
@@ -243,16 +274,39 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort:
             }
             throw error;
         }
-        const text = body.choices?.[0]?.message?.content;
-        if (!text) throw Object.assign(new Error(`Empty response from ${model}`), { tryNext: true });
+        return { text: body.choices?.[0]?.message?.content ?? '', pieces };
+    };
+    const answered = (model: string) => {
         lastWorkingModel = `openai:${model}`;
         if (!only && !openAiModels().includes(model) && !quickModels().includes(model)) discoveredModel = model;
-        return stripCodeFence(text);
     };
-
-    const wanted = only ? [only] : effort === 'quick' ? quickModels() : openAiModels();
+    const wanted = only ? [only] : models;
     const served = wanted.filter(m => (missingUntil.get(m) ?? 0) < Date.now());
-    const candidates = [...new Set([...(discoveredModel && !only ? [discoveredModel] : []), ...(served.length ? served : wanted)])];
+    return {
+        wanted,
+        candidates: [...new Set([...(discoveredModel && !only ? [discoveredModel] : []), ...(served.length ? served : wanted)])],
+        /** The whole answer. */
+        ask: async (model: string, signal?: AbortSignal): Promise<string> => {
+            const { text } = await put(model, signal);
+            if (!text) throw emptyAnswer(model);
+            answered(model);
+            return stripCodeFence(text);
+        },
+        /** Resolves with the first words, so that the quicker of two models can be told; `pieces` brings the rest. */
+        begin: async (model: string, signal?: AbortSignal): Promise<{ text: string; pieces?: Pieces }> => {
+            const { text, pieces } = await put(model, signal, true);
+            const words = pieces ? (await pieces.next()).value || '' : text;
+            if (!words) throw emptyAnswer(model);
+            answered(model);
+            return { text: words, pieces };
+        },
+    };
+};
+
+const generateWithOpenAi = async (params: Params, effort: Effort, only?: string): Promise<string> => {
+    const key = openAiKey();
+    if (!key) throw new Error('OpenAI is not configured (OPENAI_API_KEY)');
+    const { ask, wanted, candidates } = openAiQuestion(key, params, effort, only);
     let lastError: unknown = null;
     if (effort === 'quick' && candidates.length > 1) {
         try {
@@ -285,7 +339,7 @@ const generateWithOpenAi = async (params: Omit<GenerateParams, 'model'>, effort:
  * quota, every model retired) and OPENAI_API_KEY is set, the same request goes to OpenAI.
  */
 /** `only`: this model or nothing (the admin's speed test). */
-export const generateText = async (params: Omit<GenerateParams, 'model'>, effort: Effort = 'normal', only?: string): Promise<string> => {
+export const generateText = async (params: Params, effort: Effort = 'normal', only?: string): Promise<string> => {
     let geminiError: unknown = null;
     if (isGeminiConfigured() && !only) {
         try {
@@ -300,7 +354,7 @@ export const generateText = async (params: Omit<GenerateParams, 'model'>, effort
     throw geminiError ?? new Error('No AI provider configured (GEMINI_API_KEY or OPENAI_API_KEY)');
 };
 
-const generateWithGemini = async (params: Omit<GenerateParams, 'model'>): Promise<string> => {
+const generateWithGemini = async (params: Params): Promise<string> => {
     const ai = getGemini();
     if (!ai) throw new Error('Gemini is not configured (GEMINI_API_KEY)');
 
@@ -325,13 +379,59 @@ const generateWithGemini = async (params: Omit<GenerateParams, 'model'>): Promis
     throw lastError ?? new Error('No Gemini model available');
 };
 
+const asJson = (params: Params): Params => ({ ...params, config: { responseMimeType: 'application/json', ...(params.config ?? {}) } });
+
 /** generateText + JSON.parse; asks for application/json output. */
-export const generateJson = async <T>(params: Omit<GenerateParams, 'model'>, effort: Effort = 'normal', only?: string): Promise<T> => {
-    const text = await generateText({
-        ...params,
-        config: { responseMimeType: 'application/json', ...(params.config ?? {}) },
-    }, effort, only);
-    return JSON.parse(text) as T;
+export const generateJson = async <T>(params: Params, effort: Effort = 'normal', only?: string): Promise<T> =>
+    JSON.parse(await generateText(asJson(params), effort, only)) as T;
+
+/**
+ * generateJson for somebody who is watching: `onText` gets the text so far after every piece, so that
+ * its first fields can be shown while the last ones are written (see finishedFields). The main model
+ * answers, with as much thinking as `effort` says; when it has not begun after a few seconds, a second
+ * one gets the same question.
+ */
+export const streamJson = async <T>(params: Params, effort: Effort, onText: (soFar: string) => void, only?: string): Promise<T> => {
+    const key = openAiKey();
+    const whole = async (): Promise<T> => {
+        const text = await generateText(asJson(params), effort, only);
+        onText(text);
+        return JSON.parse(text) as T;
+    };
+    if (!key || (isGeminiConfigured() && !only)) return whole();
+    try {
+        const { begin, candidates } = openAiQuestion(key, asJson(params), effort, only, [...new Set([...openAiModels(), ...quickModels()])]);
+        const { text: first, pieces } = await firstAnswer(candidates.slice(0, 2), begin);
+        let text = first;
+        onText(text);
+        for await (const words of pieces ?? []) onText(text += words);
+        const fields = finishedFields(text);
+        if (!Object.keys(fields).length) throw new Error('No JSON in the answer');
+        return fields as T;
+    } catch (error) {
+        console.warn('[AI] The answer broke off, asking for it in one piece:', (error as Error)?.message ?? error);
+        return whole();
+    }
+};
+
+/** The finished fields of a JSON object that is still being written. */
+export const finishedFields = (text: string): Record<string, unknown> => {
+    const from = text.indexOf('{');
+    let depth = 0, quoted = false, end = 0;
+    for (let i = from; i >= 0 && i < text.length; i++) {
+        const ch = text[i];
+        if (quoted) {
+            if (ch === '\\') i++;
+            else if (ch === '"') quoted = false;
+        } else if (ch === '"') quoted = true;
+        else if (ch === '{' || ch === '[') depth++;
+        else if (ch === '}' || ch === ']') depth--;
+        if (!quoted && depth === 0 && i > from) { end = i + 1; break; }
+        if (!quoted && depth === 1 && ch === ',') end = i;
+    }
+    if (!end) return {};
+    const done = text.slice(from, end);
+    try { return JSON.parse(depth ? done + '}' : done) as Record<string, unknown>; } catch { return {}; }
 };
 
 export const stripCodeFence = (text: string): string =>

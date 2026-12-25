@@ -15,6 +15,8 @@ export interface Draft {
     title: string;
     /** The title in a sentence, as the assistant put it: "Es un sillón de terciopelo". */
     said: string;
+    /** Other names for the pink words: what else the assistant thought it could be, and names it had before. */
+    maybe: string[];
     description: string;
     price: string;
     category: Category;
@@ -37,7 +39,7 @@ export interface Draft {
     assistant: AssistantDraft;
     /** What the person wrote or chose: the assistant never writes over it. Everything else follows the photos. */
     mine: (keyof Draft)[];
-    /** The photos that name, text and price were read from (photosKey). */
+    /** What name, text and price were read from: the photos, and the name if the person gave it (readingKey). */
     readFrom: string;
     /** What the person was looking at when they last wrote something by hand. */
     about: { photos: string; title: string } | null;
@@ -46,7 +48,7 @@ export interface Draft {
 }
 
 export const emptyDraft: Draft = {
-    photos: [], title: '', said: '', description: '', price: '', category: Category.Other, delivery: DeliveryType.Meetup, parcel: null, grade: '', place: null,
+    photos: [], title: '', said: '', maybe: [], description: '', price: '', category: Category.Other, delivery: DeliveryType.Meetup, parcel: null, grade: '', place: null,
     note: '', pace: 'fair', pricing: null, pricedFor: '', newPrice: null, factors: [], photoTips: [], ask: '',
     assistant: { enabled: false, floor: null, negotiate: true, answer: true, meetup: '' },
     mine: [], readFrom: '', about: null, looksLike: '',
@@ -62,13 +64,18 @@ export const photosKey = (photos: string[]): string => photos.map(mark).sort().j
 
 /** The person filled this in. Something they emptied again is free for the assistant. */
 export const isMine = (d: Draft, k: keyof Draft): boolean => d.mine.includes(k) && (typeof d[k] !== 'string' || !!(d[k] as string).trim());
+/** Text and price follow the photos, and the name when the person corrects it. */
+export const readingKey = (d: Draft): string => photosKey(d.photos) + (isMine(d, 'title') ? `|${d.title.trim().toLowerCase()}` : '');
+/** Read from these photos, whatever it was called then. */
+export const readFromThese = (d: Draft): boolean => d.readFrom.split('|')[0] === photosKey(d.photos);
+
 /** What the assistant writes from the photos. */
 const READ = ['title', 'description', 'price', 'grade', 'category', 'delivery'] as const;
 /** Without anything that was read from the photos. What the person wrote stays. */
 export const withoutReading = (d: Draft): Draft => ({
     ...d,
     ...Object.fromEntries(READ.filter(k => !isMine(d, k)).map(k => [k, emptyDraft[k]])),
-    said: '', ask: '', readFrom: '', looksLike: '', pricing: null, pricedFor: '', newPrice: null, factors: [], photoTips: [],
+    said: '', maybe: [], ask: '', readFrom: '', looksLike: '', pricing: null, pricedFor: '', newPrice: null, factors: [], photoTips: [],
     // How fast to sell is a wish; the lowest price for the assistant belonged to the old price.
     ...(isMine(d, 'price') ? {} : { pace: d.pace ?? 'fair', assistant: { ...d.assistant, floor: null } }),
 });
@@ -103,12 +110,28 @@ export const sameThing = (a: string, b: string): boolean => {
     const own = things(a);
     return !own.length || !other.length || own.some(x => other.some(y => alike(x, y)));
 };
-/** All the photos the person wrote about are gone, and the new ones show something else. */
-export const isOtherThing = (d: Draft, seen: string): boolean => {
-    if (!d.about?.photos || !d.about.title || !WORDS.some(k => isMine(d, k))) return false;
-    const then = d.about.photos.split(' ');
-    return !d.photos.some(p => then.includes(mark(p))) && !sameThing(seen, d.about.title);
+/**
+ * Another name, picked or typed. The ones it had stay at hand, for whoever changes their mind. When it is
+ * the name of another thing, what the assistant wrote about the first one is gone at once.
+ */
+export const renamed = (d: Draft, title: string): Draft => ({
+    ...byHand(d, { title }),
+    ...(sameThing(d.title, title) ? {} : {
+        ...(isMine(d, 'description') ? {} : { description: '' }),
+        ...(isMine(d, 'price') ? {} : { price: '', assistant: { ...d.assistant, floor: null } }),
+        ask: '', pricing: null, pricedFor: '', newPrice: null, factors: [], photoTips: [],
+    }),
+    maybe: [...new Set([d.title.trim(), ...d.maybe])].filter(name => name && name.toLowerCase() !== title.trim().toLowerCase()).slice(0, 3),
+});
+
+/** What the person wrote last was written with one of these photos in front of them. */
+export const wroteAboutThese = (d: Draft): boolean => {
+    const then = d.about?.photos.split(' ') ?? [];
+    return d.photos.some(p => then.includes(mark(p)));
 };
+/** The person wrote about something else than these photos show: before there was one, or about photos that are gone. */
+export const isOtherThing = (d: Draft, seen: string): boolean =>
+    !!d.about?.title && WORDS.some(k => isMine(d, k)) && !wroteAboutThese(d) && !sameThing(seen, d.about.title);
 
 export const pricingKey = (d: Pick<Draft, 'title' | 'grade'>) => `${d.title.trim().toLowerCase()}|${d.grade}`;
 /**
@@ -140,6 +163,7 @@ export const parseDraft = (raw: string | null): Draft | null => {
             grade: ['new', 'like_new', 'good', 'fair'].includes(data.grade) ? data.grade : old,
             factors: Array.isArray(data.factors) ? data.factors : [],
             photoTips: Array.isArray(data.photoTips) ? data.photoTips : [],
+            maybe: Array.isArray(data.maybe) ? data.maybe : [],
             assistant: { ...emptyDraft.assistant, ...(data.assistant ?? {}) },
         };
         if (Array.isArray(data.mine)) return draft;

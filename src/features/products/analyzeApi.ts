@@ -7,6 +7,8 @@ export interface ListingName {
     title: string;
     /** The title in a sentence: "Es un sillón de terciopelo". */
     said?: string;
+    /** What else it could be, when the photos leave a doubt. */
+    maybe?: string[];
     /** lowercase: electronics | furniture | clothing | books | sports | vehicles | real_estate | services | other */
     category: string;
     suggestedDeliveryType?: 'meetup' | 'shipping' | 'both';
@@ -47,10 +49,19 @@ const readingCopy = (src: string, side: number): Promise<string> =>
         img.src = src;
     });
 
-/** Name, description and price of the item in the photos, each handed over as soon as it is known. */
-export const readPhotos = async (photos: string[], { language, note = '', currency = 'MXN' }: { language: Language; note?: string; currency?: string }, onFound: (found: PhotoFinding) => void): Promise<void> => {
+export interface PhotoQuestion {
+    language: Language;
+    note?: string;
+    currency?: string;
+    /** What the seller calls it: text and price are about that. */
+    named?: string;
+    /** They named it with these photos in front of them, so there is nothing to doubt. */
+    sure?: boolean;
+}
+/** Name, price and description of the item in the photos, each handed over as soon as it is known. */
+export const readPhotos = async (photos: string[], { language, note = '', currency = 'MXN', named = '', sure = false }: PhotoQuestion, onFound: (found: PhotoFinding) => void): Promise<void> => {
     const [image, ...otherImages] = await Promise.all(photos.map((p, i) => readingCopy(p, i === 0 ? 1100 : 800)));
-    await apiLines<PhotoFinding>('/api/analyze', { method: 'POST', body: { image, otherImages, language, note, currency, stream: true }, auth: 'required' }, onFound);
+    await apiLines<PhotoFinding>('/api/analyze', { method: 'POST', body: { image, otherImages, language, note, named, sure, currency, stream: true }, auth: 'required' }, onFound);
 };
 
 /** Second-hand price for an item described in words. */

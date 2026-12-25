@@ -19,7 +19,13 @@ export const CompletePayoutSchema = z.object({
 });
 export type CompletePayoutInput = z.infer<typeof CompletePayoutSchema>;
 
-export const AiTestSchema = z.object({ model: z.string().trim().min(1).max(100).regex(/^[\w./:@-]+$/) });
+export const AiTestSchema = z.object({
+    model: z.string().trim().min(1).max(100).regex(/^[\w./:@-]+$/),
+    /** With a photo the question is what it shows, as sellers get it answered. */
+    photo: z.string().regex(/^data:image\/(?:jpeg|webp);base64,/).max(2_000_000).optional(),
+    /** Let it think before it answers. */
+    think: z.boolean().default(false),
+});
 
 export const AdminMessageSchema = z.object({
     text: z.string().trim().min(1, 'text is required').max(4000, 'Message too long'),

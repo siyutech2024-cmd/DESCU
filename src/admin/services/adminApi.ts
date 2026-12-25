@@ -497,7 +497,8 @@ export const adminApi = {
         return apiRequest<AdminTypes.AiStatus>('/api/admin/ai-status');
     },
 
-    testAiModel: async (model: string) => {
-        return apiRequest<AdminTypes.AiTest>('/api/admin/ai-test', { method: 'POST', body: JSON.stringify({ model }) });
+    /** With a photo: what the model sees in it, the way sellers get it answered. */
+    testAiModel: async (model: string, photo?: string, think?: boolean) => {
+        return apiRequest<AdminTypes.AiTest>('/api/admin/ai-test', { method: 'POST', body: JSON.stringify({ model, photo, think }) });
     },
 };

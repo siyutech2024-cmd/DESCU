@@ -187,7 +187,13 @@ export interface AiStatus {
     openAiAvailableModels: string[];
     lastWorkingModel: string | null;
 }
-export interface AiTest { model: string; ok: boolean; ms: number; problem?: string; answer?: { q: string; wish: string; words: string[]; max_price?: number } | null }
+export interface AiTest {
+    model: string; ok: boolean; ms: number; problem?: string;
+    answer?: { q: string; wish: string; words: string[]; max_price?: number } | null;
+    /** What it saw in a photo, and when it had named it. */
+    seen?: { title: string; maybe: string[]; clues: string; estimate: { mid: number } | null; description: string } | null;
+    nameMs?: number;
+}
 
 // ==================== 批发 ====================
 

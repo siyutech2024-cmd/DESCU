@@ -80,6 +80,9 @@ export const AnalyzeImageSchema = z.object({
     otherImages:z.array(z.string().max(2000000)).max(4).default([]),
     currency:z.string().regex(/^[A-Z]{3}$/).default('MXN'),
     note:z.string().max(500).default(''),
+    /** What the seller calls it, and whether they said so with these photos in front of them. */
+    named: z.string().trim().max(200).default(''),
+    sure: z.boolean().default(false),
     image: z.string().min(1, 'Image data is required').max(15_000_000),
     language: z.enum(PRODUCT_LANGUAGES).optional().catch(undefined),
     /** Answer line by line, each part as soon as it is known. */

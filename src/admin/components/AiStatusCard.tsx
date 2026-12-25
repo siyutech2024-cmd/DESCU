@@ -1,17 +1,24 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, Sparkles } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ImagePlus, RefreshCw, Sparkles, X } from 'lucide-react';
+import { compressImage, getFullDataUrl } from '@/services/utils';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import type { AiStatus, AiTest } from '../types/admin';
 
 /** Models that answer in words; the endpoint also lists ones for sound, pictures and embeddings. */
 const TALKS = (id: string) => !/audio|realtime|tts|whisper|transcribe|embed|image|dall|video|sora|moderation|rerank/i.test(id);
 
-/** Which AI model does what, and how fast each one understands a real question. */
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+/** Which AI model does what, and how fast each one understands a real question or a photo. */
 export const AiStatusCard: React.FC = () => {
     const [status, setStatus] = useState<AiStatus | null>(null);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(true);
     const [tests, setTests] = useState<Record<string, AiTest | 'busy'>>({});
+    /** Asked about this photo instead of about a sentence. */
+    const [photo, setPhoto] = useState('');
+    const [think, setThink] = useState(false);
+    const picker = useRef<HTMLInputElement>(null);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -28,8 +35,15 @@ export const AiStatusCard: React.FC = () => {
 
     const test = async (model: string) => {
         setTests(t => ({ ...t, [model]: 'busy' }));
-        const result = await adminApi.testAiModel(model).then(r => r.data).catch(err => ({ model, ok: false, ms: 0, problem: getAdminErrorMessage(err) }));
+        const result = await adminApi.testAiModel(model, photo || undefined, think).then(r => r.data).catch(err => ({ model, ok: false, ms: 0, problem: getAdminErrorMessage(err) }));
         setTests(t => ({ ...t, [model]: result ?? { model, ok: false, ms: 0 } }));
+    };
+
+    const choosePhoto = async (file?: File) => {
+        if (!file) return;
+        setTests({});
+        // As small as the copy a phone sends when somebody sells something.
+        setPhoto(await getFullDataUrl(await compressImage(file, 1100, 0.74, 220)).catch(() => ''));
     };
 
     const models = status ? [...new Set([...status.quickModels, ...status.openAiModels, ...status.openAiAvailableModels.filter(TALKS)])] : [];
@@ -61,14 +75,26 @@ export const AiStatusCard: React.FC = () => {
                         <div className="flex justify-between gap-3"><dt className="text-gray-500">看照片、估价、审核、代答</dt><dd className="font-mono text-gray-900 text-right" data-no-translate>{status.openAiModels.join(' → ')}</dd></div>
                     </dl>
                     <div>
-                        <p className="text-gray-500 mb-2">点一个模型，看它几秒能听懂一句话</p>
+                        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <p className="text-gray-500">{photo ? '点一个模型，看它几秒能看懂这张照片' : '点一个模型，看它几秒能听懂一句话'}</p>
+                            <input ref={picker} type="file" accept="image/*" className="hidden" aria-label="选一张照片来测试" onChange={e => { void choosePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+                            {photo ? (
+                                <span className="inline-flex items-center gap-2">
+                                    <img src={photo} alt="" className="h-9 w-9 rounded-lg object-cover" />
+                                    <button type="button" onClick={() => { setPhoto(''); setTests({}); }} aria-label="不用照片" className="grid h-9 w-9 place-items-center rounded-lg border border-gray-200 hover:bg-gray-50"><X className="w-4 h-4" /></button>
+                                    <label className="inline-flex items-center gap-1.5 text-gray-900"><input type="checkbox" checked={think} onChange={e => { setThink(e.target.checked); setTests({}); }} />先想一下再回答</label>
+                                </span>
+                            ) : (
+                                <button type="button" onClick={() => picker.current?.click()} className="h-9 px-3 rounded-xl border border-gray-200 hover:bg-gray-50 inline-flex items-center gap-2 text-xs font-medium"><ImagePlus className="w-4 h-4" />用一张照片测试</button>
+                            )}
+                        </div>
                         <div className="flex flex-wrap gap-2" data-no-translate>
                             {models.map(m => {
                                 const t = tests[m];
                                 return (
                                     <button key={m} type="button" disabled={t === 'busy'} onClick={() => void test(m)}
                                         className={`h-9 px-3 rounded-full border text-xs font-medium ${t && t !== 'busy' ? t.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-900' : 'border-gray-200 text-gray-900 hover:bg-gray-50'} disabled:opacity-60`}>
-                                        {m}{t === 'busy' ? ' …' : t ? t.ok ? ` · ${(t.ms / 1000).toFixed(1)} s` : ' ×' : ''}
+                                        {m}{t === 'busy' ? ' …' : t ? t.ok ? ` · ${seconds(t.nameMs || t.ms)}` : ' ×' : ''}
                                     </button>
                                 );
                             })}
@@ -77,7 +103,7 @@ export const AiStatusCard: React.FC = () => {
                     {done.length > 0 && (
                         <ul className="space-y-1 text-xs text-gray-500" data-no-translate>
                             {done.map(t => (
-                                <li key={t.model}><b className="text-gray-900">{t.model}</b> · {t.answer ? [t.answer.q, t.answer.wish, t.answer.max_price && `≤ ${t.answer.max_price}`, t.answer.words.join(', ')].filter(Boolean).join(' · ') : t.problem}</li>
+                                <li key={t.model}><b className="text-gray-900">{t.model}</b> · {t.seen ? [t.seen.title, ...t.seen.maybe.map(m => `? ${m}`), t.seen.estimate && `MX$${Math.round(t.seen.estimate.mid)}`, seconds(t.ms), t.seen.clues, t.seen.description].filter(Boolean).join(' · ') : t.answer ? [t.answer.q, t.answer.wish, t.answer.max_price && `≤ ${t.answer.max_price}`, t.answer.words.join(', ')].filter(Boolean).join(' · ') : t.problem}</li>
                             ))}
                         </ul>
                     )}

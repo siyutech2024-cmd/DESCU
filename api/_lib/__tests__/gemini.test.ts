@@ -49,6 +49,7 @@ describe('how much a task may think', () => {
         expect(openAiModels({} as any)).toEqual(['gpt-4o-mini']);
         expect(pickModel(['text-embedding-3', 'gpt-7-nova'])).toBe('gpt-7-nova');
         expect(['gpt-5.6-sol', 'gpt-5-mini', 'gpt-4o-mini'].map(m => reasoningFor(m, 'quick'))).toEqual(['none', 'minimal', undefined]);
+        expect(['gpt-6-sol', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6.2-astra', 'x/gpt-7-luna'].map(m => reasoningFor(m, 'quick'))).toEqual(['none', 'none', 'low', 'low', 'none']);
         expect(reasoningFor('gpt-5.6-sol', 'light')).toBe('low');
         expect(reasoningFor('gpt-5.6-sol', 'normal')).toBeUndefined();
     });
@@ -95,10 +96,26 @@ describe('how much a task may think', () => {
         expect(await generateJson({ contents: 'x' })).toEqual({ a: 1 });
         expect(asked).toEqual(['gpt-5.6-luna', 'gpt-5.6-sol', 'nova-1', 'nova-1']);
     });
+    it('sends a temperature only where it is taken', async () => {
+        answers(ok);
+        const ask = (model: string, effort: 'quick' | 'light' | 'normal') => generateJson({ contents: 'x', config: { temperature: 0 } }, effort, model);
+        for (const [model, effort] of [['gpt-5.6-sol', 'quick'], ['gpt-6.1-sol', 'quick'], ['gpt-5.6-sol', 'light'], ['gpt-5.6-sol', 'normal'], ['gpt-4o-mini', 'normal'], ['qwen-vl', 'quick']] as const) await ask(model, effort);
+        expect(asked.map(a => a.temperature)).toEqual([0, undefined, undefined, undefined, 0, 0]);
+    });
+    it('lets a model think a little when it cannot do without', async () => {
+        answers({ status: 400, body: { error: { message: "Unsupported value: 'reasoning_effort' does not support 'none' with this model." } } }, ok);
+        await generateJson({ contents: 'x' }, 'quick');
+        await generateJson({ contents: 'x' }, 'quick');
+        // Tasks that leave it to the model still do.
+        await generateJson({ contents: 'x' }, 'normal', 'gpt-5.6-luna');
+        expect(asked.map(a => a.reasoning_effort)).toEqual(['none', 'low', 'low', undefined]);
+    });
     it('drops a setting the endpoint turns down', async () => {
-        answers({ status: 400, body: { error: { message: "Unsupported parameter: 'reasoning_effort'" } } }, ok);
+        const no = { status: 400, body: { error: { message: "Unsupported parameter: 'reasoning_effort'" } } };
+        answers(no, no, ok);
         await generateJson({ contents: 'x' }, 'quick');
         await generateJson({ contents: 'x' }, 'quick');
-        expect(asked.map(a => a.reasoning_effort)).toEqual(['none', undefined, undefined]);
+        // Too little thinking for it, perhaps; no such setting, then.
+        expect(asked.map(a => a.reasoning_effort)).toEqual(['none', 'low', undefined, undefined]);
     });
 });

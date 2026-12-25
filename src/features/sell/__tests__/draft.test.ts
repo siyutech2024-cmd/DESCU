@@ -1,4 +1,4 @@
-import { byHand, emptyDraft, forOtherThing, isMine, isOtherThing, parseDraft, photosKey, sameThing, splitSaid, validPrice, withoutPhoto, type Draft } from '../draft';
+import { byHand, emptyDraft, forOtherThing, isMine, isOtherThing, parseDraft, photosKey, readFromThese, readingKey, renamed, sameThing, splitSaid, validPrice, withoutPhoto, wroteAboutThese, type Draft } from '../draft';
 
 const photo = 'data:image/jpeg;base64,AAAA';
 test('a draft from the previous version still opens', () => {
@@ -55,6 +55,44 @@ describe('what was read from a photo goes with it', () => {
     });
 });
 
+describe('a corrected name', () => {
+    const blanket = read({ photos: [quilt], readFrom: photosKey([quilt]), title: 'Cobija de retazos', said: 'Es una cobija de retazos', maybe: ['Pantalón con cordón'] });
+    test('is a reason to read again, a corrected condition is not', () => {
+        expect(blanket.readFrom).toBe(readingKey(blanket));
+        expect(readingKey(byHand(blanket, { grade: 'fair', price: '90', pace: null }))).toBe(blanket.readFrom);
+        const trousers = renamed(blanket, 'Pantalón con cordón');
+        expect(readingKey(trousers)).not.toBe(trousers.readFrom);
+        // The photos are the same: only the name changed.
+        expect(readFromThese(trousers)).toBe(true);
+        expect(readFromThese({ ...trousers, photos: [quilt, pad] })).toBe(false);
+        // Read for this name now: nothing left to do, however it is written.
+        expect(readingKey({ ...trousers, title: ' pantalón con Cordón' })).toBe(readingKey(trousers));
+        // The person had these photos in front of them.
+        expect(wroteAboutThese(trousers)).toBe(true);
+        expect(wroteAboutThese({ ...trousers, photos: [pad] })).toBe(false);
+        expect(wroteAboutThese(blanket)).toBe(false);
+    });
+    test('takes along what was written about the wrong thing, not about the same one', () => {
+        const trousers = renamed(blanket, 'Pantalón con cordón');
+        expect(trousers).toMatchObject({ description: '', price: '', pricing: null, photoTips: [], ask: '', grade: 'good', photos: [quilt] });
+        expect(trousers.assistant.floor).toBeNull();
+        // The brand was missing, that is all.
+        expect(renamed(blanket, 'Cobija Zara')).toMatchObject({ description: blanket.description, price: '180', photoTips: blanket.photoTips });
+        // What the person wrote is theirs.
+        expect(renamed(byHand(byHand(blanket, { description: 'Casi no lo usé' }), { price: '90', pace: null }), 'Pantalón')).toMatchObject({ description: 'Casi no lo usé', price: '90' });
+        // There was no name to begin with.
+        expect(renamed({ ...emptyDraft, photos: [quilt], description: 'Suave' }, 'Pantalón').description).toBe('Suave');
+    });
+    test('keeps the other names at hand', () => {
+        const trousers = renamed(blanket, 'Pantalón con cordón');
+        expect(trousers).toMatchObject({ title: 'Pantalón con cordón', maybe: ['Cobija de retazos'], mine: ['title'] });
+        expect(renamed(trousers, 'cobija de retazos').maybe).toEqual(['Pantalón con cordón']);
+        expect(renamed(renamed(trousers, 'Pants Zara'), 'Pants Zara talla M').maybe).toEqual(['Pants Zara', 'Pantalón con cordón', 'Cobija de retazos']);
+        expect(withoutPhoto(blanket, 0).maybe).toEqual([]);
+        expect(parseDraft(JSON.stringify({ ...blanket, maybe: undefined }))!.maybe).toEqual([]);
+    });
+});
+
 describe('another thing in the photos', () => {
     test('is noticed when nothing is left of what the person wrote about', () => {
         const typed = byHand(read(), { title: 'Control para PC' });
@@ -67,6 +105,10 @@ describe('another thing in the photos', () => {
         expect(isOtherThing({ ...byHand(read(), { price: '200' }), title: 'Edredón de retazos', photos: [quilt] }, 'Edredón de retazos')).toBe(true);
         // Nothing written by hand: nothing to ask about.
         expect(isOtherThing({ ...read(), photos: [quilt] }, 'Edredón de retazos')).toBe(false);
+        // Named before there was a photo. Only a price: no word about what it is.
+        const said = { ...byHand(emptyDraft, { title: 'Control de Xbox' }), photos: [quilt] };
+        expect([isOtherThing(said, 'Edredón de retazos'), isOtherThing(said, 'Control de Xbox')]).toEqual([true, false]);
+        expect(isOtherThing({ ...byHand(emptyDraft, { price: '200' }), photos: [quilt] }, 'Edredón de retazos')).toBe(false);
     });
     test('starting on it keeps the photos and the place, nothing else', () => {
         const place = { lat: 19.4, lng: -99.1, label: 'Centro' } as unknown as Draft['place'];

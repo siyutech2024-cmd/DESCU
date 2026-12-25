@@ -1,5 +1,6 @@
 import { supabase } from '../db/supabase.js';
 import { SYSTEM_SENDER } from '../domain/chatMessages.js';
+import type { ListingAnalysis } from '../domain/listingAnalysis.js';
 import { asyncHandler, notFound, parseBody, parseParams } from '../lib/http.js';
 import { later } from '../lib/later.js';
 import { isUuid } from '../lib/uuid.js';
@@ -7,6 +8,7 @@ import type { AdminRequest } from '../middleware/adminAuth.js';
 import { AdminMessageSchema, AiTestSchema, ConversationIdParamSchema } from '../schemas/admin.js';
 import { autoReviewPendingProducts } from '../services/auditService.js';
 import { deliver } from '../services/noticeDelivery.js';
+import { readListingPhotos } from '../services/photoReading.js';
 import { understandWith } from '../services/searchUnderstanding.js';
 import { isAiConfigured as isAnyAiConfigured, lastGeminiModel, geminiModelChain, openAiModels, quickModels, servedModels } from '../lib/gemini.js';
 import { logAdminAction } from './adminController.js';
@@ -58,13 +60,23 @@ export const getAiStatus = asyncHandler<AdminRequest>(async (_req, res) => {
 
 /** POST /api/admin/ai-test — one real question to one model: does it answer, how fast, what does it say. */
 export const testAiModel = asyncHandler<AdminRequest>(async (req, res) => {
-    const { model } = parseBody(AiTestSchema, req.body);
+    const { model, photo, think } = parseBody(AiTestSchema, req.body);
     const start = Date.now();
+    const problemOf = (error: unknown) => String((error as Error)?.message ?? error).slice(0, 200);
+    if (photo) {
+        let nameMs = 0, seen: ListingAnalysis | null = null;
+        const problem = await readListingPhotos({ photos: [photo], language: 'zh', currency: 'MXN' }, (part, read) => {
+            if (part === 'name') nameMs = Date.now() - start;
+            seen = read ?? seen;
+        }, { model, effort: think ? 'light' : 'quick' });
+        res.json({ model, ms: Date.now() - start, nameMs, ok: !!seen, seen, problem: problem ? problemOf(problem) : undefined });
+        return;
+    }
     try {
         const answer = await understandWith(model, '想给八岁的女儿买个生日礼物，她喜欢画画，五百块以内', 'zh');
         res.json({ model, ms: Date.now() - start, ok: !!answer, answer });
     } catch (error) {
-        res.json({ model, ms: Date.now() - start, ok: false, problem: String((error as Error)?.message ?? error).slice(0, 200) });
+        res.json({ model, ms: Date.now() - start, ok: false, problem: problemOf(error) });
     }
 });
 
