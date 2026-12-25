@@ -28,14 +28,14 @@ import { Dictate } from '@/components/Dictate';
 import { ConfirmSheet, Sheet } from '@/components/ui/Sheet';
 import { Choices, Sentence } from '@/components/ui/Sentence';
 import { AgentLine, Button, Field, IconButton, Segmented, inputClass } from '@/components/ui/primitives';
-import { draftIsEmpty, emptyDraft, loadDraft, pricingKey, splitSaid, storeDraft, validPrice, type Draft, type Grade } from './draft';
+import { byHand, draftIsEmpty, emptyDraft, forOtherThing, isMine, isOtherThing, loadDraft, photosKey, pricingKey, splitSaid, storeDraft, validPrice, withoutPhoto, type Draft, type Grade } from './draft';
 import { PricePlot } from './PricePlot';
 import { adjustRange, factorAmount, priceFor, startingFloor, type Pace } from './priceAdvice';
 import type { SellStep, SellSteps } from './useSellSteps';
 
 const MAX_PHOTOS = 5;
 /** Photo analyses that start by themselves; after that the seller asks for them. */
-const AUTO_ANALYSES = 3;
+const AUTO_ANALYSES = 6;
 interface SellFlowProps {
     user: User | null;
     /** What the person already said or photographed before opening the flow. */
@@ -78,14 +78,15 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
     const [typing, setTyping] = useState(false);
     const phone = useMediaQuery('(pointer: coarse)');
 
-    // Fields the person filled in: the assistant never writes over them.
-    const mine = useRef(new Set<keyof Draft>(
-        (['title', 'description', 'price', 'grade'] as const).filter(k => !!draft[k]).concat(draftIsEmpty(draft) ? [] : (['category', 'delivery'] as never[])),
-    ));
+    /** It was already here when the flow opened: started some other time, or before signing in. */
+    const [resumed, setResumed] = useState(() => !draftIsEmpty(draft));
     const job = useRef(0);
     const textJob = useRef(0);
     const priceJob = useRef(0);
     const analyses = useRef(0);
+    /** The photos that were looked at last, and how long to wait before looking at others. */
+    const [looked, setLooked] = useState('');
+    const calm = useRef(0);
     const uploaded = useRef(new Map<string, string>());
     const gallery = useRef<HTMLInputElement>(null);
     const camera = useRef<HTMLInputElement>(null);
@@ -103,19 +104,25 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
     useEffect(() => () => { job.current++; textJob.current++; priceJob.current++; }, []);
 
     const patch = useCallback((p: Partial<Draft>) => setDraft(d => ({ ...d, ...p })), []);
-    const change = (p: Partial<Draft>) => { for (const k of Object.keys(p)) mine.current.add(k as keyof Draft); patch(p); };
+    const change = (p: Partial<Draft>) => setDraft(d => byHand(d, p));
+    const writeNote = (text: string) => change({ note: text });
 
     // ---------- What the photos show ----------
 
-    const free = (k: keyof Draft) => !mine.current.has(k);
-    const applyName = (r: ListingName) => setDraft(d => {
+    const free = (d: Draft, k: keyof Draft) => !isMine(d, k);
+    const applyName = (r: ListingName, readFrom: string) => setDraft(d => {
         const next: Draft = {
             ...d,
-            title: free('title') ? r.title.slice(0, 200) : d.title,
-            said: free('title') ? r.said ?? '' : d.said,
-            category: free('category') ? normalizeCategory(r.category) : d.category,
-            grade: free('grade') && r.conditionGrade ? r.conditionGrade : d.grade,
-            delivery: free('delivery') && currency === 'MXN' && r.suggestedDeliveryType ? (r.suggestedDeliveryType as DeliveryType) : d.delivery,
+            title: free(d, 'title') ? r.title.slice(0, 200) : d.title,
+            said: free(d, 'title') ? r.said ?? '' : d.said,
+            category: free(d, 'category') ? normalizeCategory(r.category) : d.category,
+            grade: free(d, 'grade') && r.conditionGrade ? r.conditionGrade : d.grade,
+            delivery: free(d, 'delivery') && currency === 'MXN' && r.suggestedDeliveryType ? (r.suggestedDeliveryType as DeliveryType) : d.delivery,
+            ask: r.ask ?? '',
+            readFrom,
+            looksLike: isOtherThing(d, r.title) ? r.title.slice(0, 200) : '',
+            // Named before there was a photo: these are the ones it is about.
+            about: d.about && !d.about.photos ? { ...d.about, photos: readFrom } : d.about,
         };
         // The price of these photos is on its way, for the item as it is named now.
         return { ...next, pricedFor: pricingKey(next) };
@@ -126,7 +133,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         const dictated = /\d/.test(d.note) && Number(r.suggestedPrice) > 0 && r.suggestedPrice !== r.pricing?.mid;
         return {
             ...d,
-            price: free('price') && (dictated || suggested > 0) ? String(dictated ? r.suggestedPrice : suggested) : d.price,
+            price: free(d, 'price') && (dictated || suggested > 0) ? String(dictated ? r.suggestedPrice : suggested) : d.price,
             pace: dictated ? null : d.pace,
             pricing: r.pricing ?? null,
             newPrice: r.newPrice ?? null,
@@ -137,8 +144,9 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
 
     /** Name first, then the text and the price while the seller reads it or moves on. */
     const analyze = async (photos: string[], note: string) => {
-        const id = ++job.current, textId = ++textJob.current, priceId = ++priceJob.current;
+        const id = ++job.current, textId = ++textJob.current, priceId = ++priceJob.current, readFrom = photosKey(photos);
         analyses.current++;
+        setLooked(readFrom);
         setAnalyzing(true);
         setPricing(true);
         setFailed(false);
@@ -152,12 +160,12 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         };
         await readPhotos(photos, { language, note, currency }, found => {
             if (found.part === 'text') {
-                if (!found.failed && textId === textJob.current) setDraft(d => (free('description') ? { ...d, description: found.description.slice(0, 5000) } : d));
+                if (!found.failed && textId === textJob.current) setDraft(d => (free(d, 'description') ? { ...d, description: found.description.slice(0, 5000) } : d));
             } else if (found.part === 'worth') {
                 if (!found.failed && priceId === priceJob.current) applyWorth(found);
                 finish('worth', !found.failed);
             } else {
-                if (!found.failed && id === job.current) applyName(found);
+                if (!found.failed && id === job.current) applyName(found, readFrom);
                 finish('name', !found.failed);
             }
         }).catch(() => undefined);
@@ -165,9 +173,20 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         finish('worth', false);
     };
 
+    /** Name, text and price on the screen were read from other photos than these. */
+    const photosNow = photosKey(draft.photos), unread = draft.photos.length > 0 && draft.readFrom !== photosNow;
+    const willLook = step === 'photos' && !!user && unread && looked !== photosNow && analyses.current < AUTO_ANALYSES, looking = analyzing || willLook;
+    // Every change of the photos is read again: whoever takes one away or brings another may be selling something else.
+    useEffect(() => {
+        if (!willLook || reading) return;
+        const timer = setTimeout(() => void analyze(latest.current.photos, latest.current.note), calm.current);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [willLook, reading, photosNow]);
+
     const addPhotos = async (files: File[]) => {
         setReading(true);
-        const before = latest.current.photos.length;
+        calm.current = 0;
         const next = [...latest.current.photos];
         try {
             for (const f of files.slice(0, MAX_PHOTOS - next.length)) {
@@ -179,7 +198,19 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         } finally {
             setReading(false);
         }
-        if (user && next.length > before && analyses.current < AUTO_ANALYSES) void analyze(next, latest.current.note);
+    };
+    const removePhoto = (index: number) => {
+        job.current++;
+        textJob.current++;
+        priceJob.current++;
+        setAnalyzing(false);
+        setPricing(false);
+        setFailed(false);
+        // Several taken away one after the other are read once.
+        calm.current = 700;
+        // Nothing is left of what was looked at; the same photo again is read again.
+        if (draft.photos.length === 1) { setResumed(false); setLooked(''); }
+        setDraft(d => withoutPhoto(d, index));
     };
 
     const openCamera = useCamera();
@@ -195,8 +226,9 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         textJob.current++;
         priceJob.current++;
         analyses.current = 0;
-        mine.current.clear();
+        setLooked('');
         uploaded.current.clear();
+        setResumed(false);
         setAnalyzing(false);
         setPricing(false);
         setFailed(false);
@@ -371,19 +403,26 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                 <Button size="lg" variant={phone ? 'secondary' : 'primary'} className="sm:flex-1" loading={!phone && reading} disabled={reading} icon={<Images size={20} />} onClick={() => gallery.current?.click()}>{c('Elegir fotos', 'Choose photos', '选照片')}</Button>
             </div>
             <p className="mt-3 text-[13px] text-gray-500">{c('Hasta 5 fotos. La primera es la portada.', 'Up to 5 photos. The first one is the cover.', '最多 5 张，第一张是封面。')}</p>
+            {!draftIsEmpty(draft) && !reading && <div className="mt-6"><Button size="sm" variant="secondary" onClick={startOver}>{c('Vender otra cosa', 'Sell something else', '卖别的')}</Button></div>}
         </div>
     ) : (
         <>
+            {resumed && (
+                <div className="mb-3 flex items-center justify-between gap-3">
+                    <p className="min-w-0 text-[15px] text-gray-600">{c('Este quedó a medias.', 'Unfinished listing.', '这个商品上次没发完。')}</p>
+                    <Button size="sm" variant="secondary" className="flex-shrink-0" onClick={() => setAsking('discard')}>{c('Vender otra cosa', 'Sell something else', '卖别的')}</Button>
+                </div>
+            )}
             <div className="relative overflow-hidden rounded-[28px] bg-gray-100">
                 <img src={draft.photos[0]} alt="" className="mx-auto h-[min(38dvh,340px)] w-full object-contain" />
             </div>
             <ul className="mt-2.5 grid grid-cols-5 gap-2">
                 {draft.photos.map((src, i) => (
                     <li key={src.slice(-40) + i} className="relative">
-                        <button type="button" disabled={reading} aria-label={i === 0 ? t('modal.cover') : c('Usar como portada', 'Use as cover', '设为封面')} onClick={() => change({ photos: [src, ...draft.photos.filter((_, j) => j !== i)] })} className={`block aspect-square w-full overflow-hidden rounded-2xl border-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${i === 0 ? 'border-gray-900' : 'border-transparent'}`}>
+                        <button type="button" disabled={reading} aria-label={i === 0 ? t('modal.cover') : c('Usar como portada', 'Use as cover', '设为封面')} onClick={() => patch({ photos: [src, ...draft.photos.filter((_, j) => j !== i)] })} className={`block aspect-square w-full overflow-hidden rounded-2xl border-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${i === 0 ? 'border-gray-900' : 'border-transparent'}`}>
                             <img src={src} alt="" className="h-full w-full object-cover" />
                         </button>
-                        <button type="button" disabled={reading} aria-label={c('Quitar foto', 'Remove photo', '删除照片')} onClick={() => { job.current++; textJob.current++; setAnalyzing(false); change({ photos: draft.photos.filter((_, j) => j !== i) }); }} className="absolute -right-1.5 -top-1.5 grid h-9 w-9 place-items-center focus:outline-none">
+                        <button type="button" disabled={reading} aria-label={c('Quitar foto', 'Remove photo', '删除照片')} onClick={() => removePhoto(i)} className="absolute -right-1.5 -top-1.5 grid h-9 w-9 place-items-center focus:outline-none">
                             <span className="grid h-6 w-6 place-items-center rounded-full bg-gray-900 text-white"><X size={14} strokeWidth={2.5} /></span>
                         </button>
                     </li>
@@ -398,10 +437,10 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
             </ul>
 
             <div className="mt-6" aria-live="polite">
-                {analyzing ? (
+                {looking ? (
                     <div className="flex min-h-11 items-center justify-between gap-3">
                         <AgentLine className="animate-pulse !text-[15px]">{c('Estoy viendo tus fotos…', 'Looking at your photos…', '正在看你的照片…')}</AgentLine>
-                        <Button size="sm" variant="ghost" onClick={() => { job.current++; setAnalyzing(false); }}>{t('chat.cancel')}</Button>
+                        <Button size="sm" variant="ghost" onClick={() => { job.current++; setLooked(photosNow); setAnalyzing(false); }}>{t('chat.cancel')}</Button>
                     </div>
                 ) : (
                     <>
@@ -429,33 +468,45 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                         <p className="mt-1 text-sm text-gray-600">
                             {!user ? c('Entra y lo escribo yo. O toca lo rosa y hazlo a mano.', 'Sign in and I write it. Or tap the pink words and do it yourself.', '登录后我来写，或者点粉色的字自己填。')
                                 : failed ? c('No pude leer las fotos. Toca lo rosa y escríbelo, o inténtalo otra vez.', "I couldn't read the photos. Tap the pink words to type it, or try again.", '照片没读出来。点粉色的字自己填，或者再试一次。')
+                                : unread && draft.title ? c('Cambiaste las fotos y esto es de antes.', 'The photos changed and this is from before.', '照片换过了，这里还是之前的内容。')
                                 : c('Si me equivoqué, toca lo rosa y lo corriges.', 'If I got it wrong, tap the pink words to fix it.', '不对的话，点粉色的字就能改。')}
                         </p>
                         {!user && <Button size="sm" className="mt-3" onClick={onSignIn}>{t('nav.login')}</Button>}
-                        {user && (failed || (analyses.current === 0 && !draft.pricing)) && <Button size="sm" variant="secondary" className="mt-3" onClick={() => analyze(draft.photos, draft.note)}>{failed ? c('Volver a mirar', 'Look again', '再看一次') : c('Que lo escriba la IA', 'Let the AI write it', '让 AI 来写')}</Button>}
+                        {user && (failed || unread) && <Button size="sm" variant="secondary" className="mt-3" onClick={() => analyze(draft.photos, draft.note)}>{failed || draft.title ? c('Volver a mirar', 'Look again', '再看一次') : c('Que lo escriba la IA', 'Let the AI write it', '让 AI 来写')}</Button>}
+                        {draft.looksLike && draft.about && (
+                            <div role="status" className="mt-4 rounded-3xl bg-blush p-4">
+                                <AgentLine>{c(`En la foto veo “${draft.looksLike}”, pero lo que escribiste es de “${draft.about.title}”. ¿Lo escribo de nuevo?`, `The photo shows “${draft.looksLike}”, but what you wrote is about “${draft.about.title}”. Shall I write it again?`, `照片里是“${draft.looksLike}”，你之前填的是“${draft.about.title}”。要按照片重写吗？`)}</AgentLine>
+                                <div className="mt-3 flex flex-wrap gap-2.5">
+                                    <Button size="sm" onClick={() => { setLooked(''); analyses.current = 0; calm.current = 0; setDraft(forOtherThing); }}>{c('Sí, de nuevo', 'Yes, again', '重写')}</Button>
+                                    <Button size="sm" variant="secondary" onClick={() => patch({ looksLike: '', about: { photos: photosNow, title: draft.title.trim() } })}>{c('No, déjalo así', 'No, leave it', '不用')}</Button>
+                                </div>
+                            </div>
+                        )}
                     </>
                 )}
             </div>
 
             <div className="mt-7">
-                <label htmlFor="sell-note" className="block text-base font-bold">{c('¿Algo que no se vea?', 'Anything the photos don’t show?', '照片里看不出来的？')}</label>
+                <label htmlFor="sell-note" className="block text-base font-bold">{c('Cuéntame lo que no se ve', 'Tell me what the photos don’t show', '照片看不出来的，告诉我')}</label>
+                <p id="sell-ask" className="mt-0.5 text-[15px] leading-[22px] text-gray-600">{(!unread && draft.ask) || c('Cuánto lo usaste, qué incluye, si tiene algún detalle.', 'How long you used it, what comes with it, any damage.', '用了多久、带什么配件、有没有坏的地方。')}</p>
                 <div className="mt-2 flex items-center rounded-full bg-gray-100 pl-4 pr-1 focus-within:ring-2 focus-within:ring-brand-300">
                     <input
                         id="sell-note"
                         value={draft.note}
                         maxLength={500}
                         enterKeyHint="done"
-                        onChange={e => patch({ note: e.target.value })}
+                        aria-describedby="sell-ask"
+                        onChange={e => writeNote(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); applyNote(); } }}
-                        placeholder={c('Lo usé un año, tengo la caja', 'Used it for a year, I have the box', '用了一年，盒子还在')}
+                        placeholder={c('Dilo o escríbelo', 'Say it or type it', '说一句，或打字')}
                         className="h-[52px] min-w-0 flex-1 bg-transparent text-base text-gray-900 placeholder-gray-600 outline-none"
                     />
-                    <Dictate onText={note => patch({ note })} />
+                    <Dictate onText={writeNote} />
                 </div>
-                {draft.note.trim() && !analyzing && <Button size="sm" variant="agent" className="mt-2.5" onClick={applyNote}>{user ? c('Tenerlo en cuenta', 'Take it into account', '算进去') : c('Añadir al texto', 'Add to the text', '加到介绍里')}</Button>}
+                {draft.note.trim() && !looking && <Button size="sm" variant="agent" className="mt-2.5" onClick={applyNote}>{user ? c('Tenerlo en cuenta', 'Take it into account', '算进去') : c('Añadir al texto', 'Add to the text', '加到介绍里')}</Button>}
             </div>
 
-            {!analyzing && draft.photoTips.length > 0 && draft.photos.length < MAX_PHOTOS && (
+            {!looking && !unread && draft.photoTips.length > 0 && draft.photos.length < MAX_PHOTOS && (
                 <section className="mt-7">
                     <AgentLine>{c('Con estas fotos calculo mejor', 'With these photos I can price it better', '补上这些照片，我估得更准')}</AgentLine>
                     <ul className="mt-3 border-b border-gray-200">
@@ -635,8 +686,8 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
     const footer = step === 'done' || (step === 'photos' && draft.photos.length === 0) ? undefined : (
         <div className="mx-auto w-full max-w-xl">
             {!kept && <p className="mb-2 text-[13px] font-semibold text-red-700">{c('No pude guardar el borrador en este dispositivo.', "I couldn't save the draft on this device.", '草稿没能保存在这台设备上。')}</p>}
-            {missing && !analyzing && !reading && <p role="status" className="mb-2 text-center text-[13px] text-gray-600">{missing}</p>}
-            {step === 'photos' && <Button block size="lg" disabled={!!missing || reading} onClick={leavePhotos}>{analyzing ? c('Seguir a mano', 'Continue by hand', '先自己填') : c('Ver cuánto vale usado', 'See what it is worth used', '看看二手值多少')}</Button>}
+            {missing && !looking && !reading && <p role="status" className="mb-2 text-center text-[13px] text-gray-600">{missing}</p>}
+            {step === 'photos' && <Button block size="lg" disabled={!!missing || reading || (looking && !isMine(draft, 'title'))} onClick={leavePhotos}>{looking && isMine(draft, 'title') ? c('Seguir a mano', 'Continue by hand', '先自己填') : c('Ver cuánto vale usado', 'See what it is worth used', '看看二手值多少')}</Button>}
             {step === 'price' && <Button block size="lg" disabled={!!missing} onClick={next}>{priced ? c(`Usar ${money(price)}`, `Use ${money(price)}`, `就用 ${money(price)}`) : c('Continuar', 'Continue', '继续')}</Button>}
             {step === 'delivery' && <Button block size="lg" disabled={!!missing} onClick={next}>{c('Continuar', 'Continue', '继续')}</Button>}
             {step === 'help' && (

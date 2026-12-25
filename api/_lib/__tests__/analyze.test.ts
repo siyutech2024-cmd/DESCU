@@ -6,12 +6,14 @@ import { resetDb } from './helpers/fakeSupabase';
 jest.mock('../db/supabase', () => ({ supabase: require('./helpers/fakeSupabase').fakeSupabase }));
 const answers: Record<string, () => unknown> = {};
 const asked: string[] = [];
+const prompts: Record<string, string> = {};
 jest.mock('../lib/gemini', () => ({
     isAiConfigured: () => true,
     generateJson: async (p: any) => {
         const text = p.contents.parts.at(-1).text as string;
         const part = /TASK: name/.test(text) ? 'name' : /TASK: write/.test(text) ? 'text' : 'worth';
         asked.push(part);
+        prompts[part] = text;
         return answers[part]();
     },
 }));
@@ -53,6 +55,16 @@ describe('reading the photos of a listing', () => {
         expect(lines!.find(l => l.part === 'name')).toMatchObject({ title: 'Bici Trek', said: 'Es una bici Trek', category: 'sports' });
         expect(lines!.find(l => l.part === 'worth')).toMatchObject({ suggestedPrice: 3200, pricing: { mid: 3200 } });
         expect(lines!.find(l => l.part === 'text')).toEqual({ part: 'text', failed: true });
+    });
+    it('asks the seller something that fits the thing, and lets the first photo decide what it is', async () => {
+        answers.name = () => ({ title: 'Edredón de retazos', category: 'furniture', conditionGrade: 'good', ask: ' ¿Qué medidas tiene? ' });
+        const { lines } = await run({ stream: true, language: 'zh' });
+        expect(lines!.find(l => l.part === 'name')).toMatchObject({ title: 'Edredón de retazos', ask: '¿Qué medidas tiene?' });
+        expect(prompts.name).toContain('ask: in Chinese');
+        // All three are asked separately: they must speak about the same thing.
+        for (const part of ['name', 'text', 'worth']) expect(prompts[part]).toContain('the item is the one in the FIRST photo');
+        answers.name = () => ({ title: 'Bici Trek', category: 'sports' });
+        expect((await run({ stream: true })).lines!.find(l => l.part === 'name').ask).toBe('');
     });
     it('keeps the price the seller says in the note', async () => {
         answers.worth = () => ({ itemName: 'Bici', usedPriceMid: 3200, suggestedPrice: 2500 });

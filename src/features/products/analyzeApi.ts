@@ -11,6 +11,8 @@ export interface ListingName {
     category: string;
     suggestedDeliveryType?: 'meetup' | 'shipping' | 'both';
     conditionGrade?: 'new' | 'like_new' | 'good' | 'fair' | null;
+    /** What a buyer would want to know and the photos cannot show, as a question to the seller. */
+    ask?: string;
 }
 /** What the item in the photos is worth used. */
 export interface ListingWorth {
