@@ -89,6 +89,18 @@ describe('a corrected name', () => {
         expect(renamed(trousers, 'cobija de retazos').maybe).toEqual(['Pantalón con cordón']);
         expect(renamed(renamed(trousers, 'Pants Zara'), 'Pants Zara talla M').maybe).toEqual(['Pants Zara', 'Pantalón con cordón', 'Cobija de retazos']);
         expect(withoutPhoto(blanket, 0).maybe).toEqual([]);
+        // Picked from the assistant's names: it said what is in this photo, so it goes with it. A typed one stays.
+        const picked = renamed(blanket, 'Pantalón con cordón', true);
+        expect(withoutPhoto(picked, 0)).toMatchObject({ title: '', mine: [], picked: false, photos: [] });
+        expect(withoutPhoto(renamed(blanket, 'Pantalón con cordón'), 0).title).toBe('Pantalón con cordón');
+        // Another photo is there already: the name is the assistant's to write again.
+        const two = withoutPhoto({ ...picked, photos: [quilt, pad] }, 0);
+        expect([two.photos, isMine(two, 'title'), readingKey(two) === two.readFrom]).toEqual([[pad], false, false]);
+        // One of the photos it was picked for is left.
+        expect(isMine(withoutPhoto({ ...picked, photos: [quilt, pad] }, 1), 'title')).toBe(true);
+        expect(byHand(picked, { price: '90' }).picked).toBe(true);
+        expect(renamed(picked, 'Pants Zara').picked).toBe(false);
+        expect([byHand(picked, { title: 'Pants' }).picked, forOtherThing(picked).picked]).toEqual([false, false]);
         expect(parseDraft(JSON.stringify({ ...blanket, maybe: undefined }))!.maybe).toEqual([]);
     });
 });

@@ -203,7 +203,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [willLook, reading, readingNow]);
-    const rename = (title: string) => { calm.current = 0; setDraft(d => renamed(d, title)); };
+    const rename = (title: string, picked = false) => { calm.current = 0; setDraft(d => renamed(d, title, picked)); };
     const [tricky, setTricky] = useState(false);
     useEffect(() => {
         setTricky(false);
@@ -481,7 +481,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                                 title: {
                                     text: what || c('…¿qué?', '…what?', '……什么？'),
                                     label: c('Qué es', 'What it is', '是什么'),
-                                    panel: close => <Choices<string> options={draft.maybe.map(name => ({ value: name, label: name }))} value={undefined} onPick={name => { rename(name); close(); }} custom={{ placeholder: c('Marca, modelo, tamaño…', 'Brand, model, size…', '品牌、型号、尺寸…'), submitLabel: c('Listo', 'Done', '好了'), initial: draft.title, maxLength: 200, onSubmit: name => { if (name !== draft.title.trim()) rename(name); close(); } }} />,
+                                    panel: close => <Choices<string> options={draft.maybe.map(name => ({ value: name, label: name }))} value={undefined} onPick={name => { rename(name, true); close(); }} custom={{ placeholder: c('Marca, modelo, tamaño…', 'Brand, model, size…', '品牌、型号、尺寸…'), submitLabel: c('Listo', 'Done', '好了'), initial: draft.title, maxLength: 200, onSubmit: name => { if (name !== draft.title.trim()) rename(name); close(); } }} />,
                                 },
                                 grade: {
                                     text: gradeName || (draft.title ? c('¿en qué estado?', 'in what condition?', '成色怎样？') : c('¿En qué estado?', 'In what condition?', '成色怎样？')),
@@ -499,7 +499,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
                         {looking ? busyLine(c('Escribo el texto y calculo el precio con ese nombre…', 'Writing the text and working out the price for that name…', '正在按这个名字写介绍、算价格…')) : doubt ? (
                             <div className="mt-3">
                                 <AgentLine>{c('No estoy seguro. También puede ser:', 'I’m not sure. It could also be:', '我拿不准，也可能是：')}</AgentLine>
-                                <div className="mt-2.5 flex flex-wrap gap-2">{draft.maybe.map(name => <ChoiceChip key={name} selected={false} onClick={() => rename(name)}>{name}</ChoiceChip>)}</div>
+                                <div className="mt-2.5 flex flex-wrap gap-2">{draft.maybe.map(name => <ChoiceChip key={name} selected={false} onClick={() => rename(name, true)}>{name}</ChoiceChip>)}</div>
                             </div>
                         ) : (
                             <p className="mt-1 text-sm text-gray-600">

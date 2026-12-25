@@ -17,6 +17,8 @@ export interface Draft {
     said: string;
     /** Other names for the pink words: what else the assistant thought it could be, and names it had before. */
     maybe: string[];
+    /** The name was picked from those, not typed: it answers what is in the photos, and goes when they go. */
+    picked: boolean;
     description: string;
     price: string;
     category: Category;
@@ -48,7 +50,7 @@ export interface Draft {
 }
 
 export const emptyDraft: Draft = {
-    photos: [], title: '', said: '', maybe: [], description: '', price: '', category: Category.Other, delivery: DeliveryType.Meetup, parcel: null, grade: '', place: null,
+    photos: [], title: '', said: '', maybe: [], picked: false, description: '', price: '', category: Category.Other, delivery: DeliveryType.Meetup, parcel: null, grade: '', place: null,
     note: '', pace: 'fair', pricing: null, pricedFor: '', newPrice: null, factors: [], photoTips: [], ask: '',
     assistant: { enabled: false, floor: null, negotiate: true, answer: true, meetup: '' },
     mine: [], readFrom: '', about: null, looksLike: '',
@@ -81,17 +83,12 @@ export const withoutReading = (d: Draft): Draft => ({
 });
 /** Another thing altogether: only the photos stay, and where the person hands things over. */
 export const forOtherThing = (d: Draft): Draft =>
-    withoutReading({ ...d, mine: d.mine.filter(k => k === 'place'), note: '', parcel: null, pace: 'fair', about: null });
-/** One photo taken away. With the last one goes everything that was read from it. */
-export const withoutPhoto = (d: Draft, index: number): Draft => {
-    const photos = d.photos.filter((_, i) => i !== index);
-    return { ...(photos.length ? d : withoutReading(d)), photos };
-};
+    withoutReading({ ...d, mine: d.mine.filter(k => k === 'place'), picked: false, note: '', parcel: null, pace: 'fair', about: null });
 
 const WORDS = ['title', 'description', 'price', 'grade', 'note'] as const;
 /** Something the person wrote or chose. */
 export const byHand = (d: Draft, change: Partial<Draft>): Draft => {
-    const next = { ...d, ...change, mine: [...new Set([...d.mine, ...Object.keys(change) as (keyof Draft)[]])] };
+    const next = { ...d, ...change, picked: d.picked && !('title' in change), mine: [...new Set([...d.mine, ...Object.keys(change) as (keyof Draft)[]])] };
     return WORDS.some(k => k in change) ? { ...next, looksLike: '', about: { photos: photosKey(d.photos), title: next.title.trim() } } : next;
 };
 
@@ -114,8 +111,9 @@ export const sameThing = (a: string, b: string): boolean => {
  * Another name, picked or typed. The ones it had stay at hand, for whoever changes their mind. When it is
  * the name of another thing, what the assistant wrote about the first one is gone at once.
  */
-export const renamed = (d: Draft, title: string): Draft => ({
+export const renamed = (d: Draft, title: string, picked = false): Draft => ({
     ...byHand(d, { title }),
+    picked,
     ...(sameThing(d.title, title) ? {} : {
         ...(isMine(d, 'description') ? {} : { description: '' }),
         ...(isMine(d, 'price') ? {} : { price: '', assistant: { ...d.assistant, floor: null } }),
@@ -128,6 +126,12 @@ export const renamed = (d: Draft, title: string): Draft => ({
 export const wroteAboutThese = (d: Draft): boolean => {
     const then = d.about?.photos.split(' ') ?? [];
     return d.photos.some(p => then.includes(mark(p)));
+};
+/** One photo taken away. With the last one goes everything that was read from it, and a picked name with its photos. */
+export const withoutPhoto = (d: Draft, index: number): Draft => {
+    const left = { ...d, photos: d.photos.filter((_, i) => i !== index) };
+    const next = d.picked && !wroteAboutThese(left) ? { ...left, picked: false, mine: d.mine.filter(k => k !== 'title') } : left;
+    return next.photos.length ? next : withoutReading(next);
 };
 /** The person wrote about something else than these photos show: before there was one, or about photos that are gone. */
 export const isOtherThing = (d: Draft, seen: string): boolean =>
@@ -164,6 +168,7 @@ export const parseDraft = (raw: string | null): Draft | null => {
             factors: Array.isArray(data.factors) ? data.factors : [],
             photoTips: Array.isArray(data.photoTips) ? data.photoTips : [],
             maybe: Array.isArray(data.maybe) ? data.maybe : [],
+            picked: data.picked === true,
             assistant: { ...emptyDraft.assistant, ...(data.assistant ?? {}) },
         };
         if (Array.isArray(data.mine)) return draft;
