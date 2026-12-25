@@ -10,7 +10,7 @@ import { cleanAnalysis } from '../domain/listingAnalysis';
 import { __resetGeminiForTests, finishedFields } from '../lib/gemini';
 
 /** What the model writes about a bike, in the order it is asked for. */
-const NAME = { photo: true, clues: 'two wheels, frame reads Trek', title: 'Bici Trek', said: 'Es una bici Trek', maybe: [], category: 'sports', suggestedDeliveryType: 'meetup', conditionGrade: 'good', ask: ' ¿Qué rodada es? ' };
+const NAME = { photo: true, clues: 'two wheels, frame reads Trek', title: 'Bici Trek', said: 'Es una bici Trek', certain: true, maybe: [], category: 'sports', suggestedDeliveryType: 'meetup', conditionGrade: 'good', ask: ' ¿Qué rodada es? ' };
 const WORTH = { itemName: 'Trek Marlin 5', usedPriceLow: 2800, usedPriceMid: 3200, usedPriceHigh: 3600, newPrice: 9900, suggestedPrice: 3200, priceFactors: [{ label: 'Raspón', percent: -5, seen: true }], missingPhotos: [] };
 const TEXT = { description: 'Roja, con frenos de disco.' };
 const BIKE = { ...NAME, ...WORTH, ...TEXT };
@@ -151,7 +151,7 @@ describe('reading the photos of a listing', () => {
 
     describe('two models look at once', () => {
         const blind = { ...BIKE, photo: false, title: '无法识别商品', description: '没有收到照片。' };
-        const blanket = { ...BIKE, title: 'Cobija de retazos', maybe: ['Pantalón con cordón'], description: 'Tela con cuadros.' };
+        const blanket = { ...BIKE, title: 'Cobija de retazos', certain: false, maybe: ['Pantalón con cordón'], description: 'Tela con cuadros.' };
         const trousers = { ...BIKE, title: 'Pantalón de retazos', description: 'Con cordón en la cintura.' };
         const wait = (ms: number, then: Answer): Answer => (body, signal) => new Promise(r => setTimeout(() => r(then(body, signal)), ms));
 
@@ -166,11 +166,26 @@ describe('reading the photos of a listing', () => {
             const r = await run({ stream: true });
             expect([part(r, 'name').map(n => n.title), part(r, 'text')[0].description]).toEqual([['Pantalón de retazos'], 'Con cordón en la cintura.']);
             // Neither is sure: the second look counts for more.
-            models({ one: written(blanket), two: wait(30, written({ ...trousers, maybe: ['Falda'] })) });
+            models({ one: written(blanket), two: wait(30, written({ ...trousers, certain: false, maybe: ['Falda'] })) });
             expect(await nameOf(run({ stream: true }))).toMatchObject({ title: 'Pantalón de retazos', maybe: ['Falda'] });
             // The other one sees nothing.
             models({ one: written(blanket), two: wait(30, written(blind)) });
             expect(await nameOf(run({ stream: true }))).toMatchObject({ title: 'Cobija de retazos', maybe: ['Pantalón con cordón'] });
+        });
+        it('a list of other words is no doubt', async () => {
+            models({ one: written({ ...BIKE, maybe: ['Bicicleta de montaña'] }), two: wait(30, written(trousers)) });
+            expect(await nameOf(run({ stream: true }))).toMatchObject({ title: 'Bici Trek', maybe: [] });
+            // Left out: it goes on all the same, and the name does not wait for the rest.
+            const { certain: _c, ...rest } = BIKE, hand = byHand(), text = JSON.stringify(rest), cut = text.indexOf('"itemName"') + 14;
+            models({ one: hand.answer });
+            const { seen, done } = start({ stream: true });
+            await settle();
+            hand.write(text.slice(0, cut));
+            await settle();
+            expect(seen.lines.map(l => l.title)).toEqual(['Bici Trek']);
+            hand.write(text.slice(cut));
+            hand.end();
+            await done;
         });
         it('but not for ever', async () => {
             jest.useFakeTimers();
@@ -233,6 +248,12 @@ describe('reading the photos of a listing', () => {
 describe('what the model says is cleaned up', () => {
     it('other names are other names', () => {
         expect(cleanAnalysis({ title: 'Cobija de retazos', maybe: ['cobija de retazos.', ' Pantalón con cordón ', '', 'Pantalón con cordón', 'Cortina', 'Mantel'] })!.maybe).toEqual(['Pantalón con cordón', 'Cortina']);
+        // The same thing in other words, by the noun it begins with.
+        expect(cleanAnalysis({ title: 'Correa para perro de cuerda', maybe: ['Correa de entrenamiento', 'Línea de paseo'] })!.maybe).toEqual(['Línea de paseo']);
+        expect(cleanAnalysis({ title: 'Patchwork throw', maybe: ['Patchwork trousers'] }, 'en')!.maybe).toEqual(['Patchwork trousers']);
+        expect(cleanAnalysis({ title: 'Zara 拼布长裤', maybe: ['Zara 拼布半身裙'] }, 'zh')!.maybe).toEqual(['Zara 拼布半身裙']);
+        expect(cleanAnalysis({ title: 'Cobija', certain: true, maybe: ['Mantel'] })!.maybe).toEqual([]);
+        expect(cleanAnalysis({ title: 'Cobija', certain: false, maybe: ['Mantel'] })!.maybe).toEqual(['Mantel']);
         expect(cleanAnalysis({ title: 'Bici', maybe: 'Moto' })!.maybe).toEqual([]);
         expect(cleanAnalysis({ title: 'Bici' })!.maybe).toEqual([]);
     });

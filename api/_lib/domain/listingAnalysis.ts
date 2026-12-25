@@ -23,7 +23,7 @@ const STRING = { type: 'STRING' }, NUMBER = { type: 'NUMBER' };
 const list = (properties: Record<string, unknown>) => ({ type: 'ARRAY', items: { type: 'OBJECT', properties, required: Object.keys(properties) } });
 const FIELDS: Record<AnalysisPart, Record<string, unknown>> = {
     name: {
-        clues: STRING, title: STRING, said: STRING, maybe: { type: 'ARRAY', items: STRING },
+        clues: STRING, title: STRING, said: STRING, certain: { type: 'BOOLEAN' }, maybe: { type: 'ARRAY', items: STRING },
         category: { type: 'STRING', enum: ['electronics', 'furniture', 'clothing', 'books', 'sports', 'vehicles', 'real_estate', 'services', 'other'] },
         suggestedDeliveryType: { type: 'STRING', enum: ['meetup', 'shipping', 'both'] },
         conditionGrade: { type: 'STRING', enum: [...CONDITION_GRADES] }, ask: STRING,
@@ -42,18 +42,20 @@ export const analysisSchema = { type: 'OBJECT', properties: { photo: { type: 'BO
 export const PHOTO_RULE = 'photo: true if you can see a photo here, false if none reached you; then leave everything else empty.';
 /**
  * Whether a model knows what the photo shows, by the field with its name (`title`, `q`): useless when it got
- * no photo or cannot tell, unsure when it wrote other names into `others`; undefined while that is not written.
+ * no photo or cannot tell, unsure when it says so itself (`certain`); undefined while that is not written.
  */
-export const knowsIt = (field: string, others?: string) => (fields: Record<string, unknown>): 'good' | 'unsure' | 'useless' | undefined => {
+export const knowsIt = (field: string, certain?: string) => (fields: Record<string, unknown>): 'good' | 'unsure' | 'useless' | undefined => {
     if (String(fields.photo) === 'false') return 'useless';
     if (!(field in fields)) return undefined;
     if (!String(fields[field] ?? '').trim()) return 'useless';
-    if (!others) return 'good';
-    if (!(others in fields)) return undefined;
-    return Array.isArray(fields[others]) && fields[others].length > 0 ? 'unsure' : 'good';
+    if (!certain) return 'good';
+    if (certain in fields) return String(fields[certain]) === 'false' ? 'unsure' : 'good';
+    // Three fields further on it has skipped the question.
+    const written = Object.keys(fields);
+    return written.length - written.indexOf(field) > 3 ? 'good' : undefined;
 };
-/** Everything of this part has been written. */
-export const isWritten = (part: AnalysisPart, fields: Record<string, unknown>): boolean => Object.keys(FIELDS[part]).every(name => name in fields);
+/** Everything of this part has been written; whether the model is certain is nothing to wait for. */
+export const isWritten = (part: AnalysisPart, fields: Record<string, unknown>): boolean => Object.keys(FIELDS[part]).every(name => name in fields || name === 'certain');
 
 export interface PriceFactor { label: string; percent: number; seen: boolean }
 export interface PhotoTip { what: string; why: string }
@@ -65,6 +67,7 @@ const Raw = z.object({
     clues: text(300),
     title: text(200),
     said: text(240),
+    certain: z.coerce.string().catch(''),
     maybe: z.array(text(200)).catch([]),
     ask: text(110),
     description: text(5000),
@@ -103,7 +106,7 @@ export interface ListingAnalysis {
 }
 
 /** null when the answer has no usable title (the caller reports a failed analysis). */
-export const cleanAnalysis = (raw: unknown): ListingAnalysis | null => {
+export const cleanAnalysis = (raw: unknown, language = 'es'): ListingAnalysis | null => {
     const parsed = Raw.safeParse(raw);
     if (!parsed.success || !parsed.data.title) return null;
     const a = parsed.data;
@@ -116,9 +119,11 @@ export const cleanAnalysis = (raw: unknown): ListingAnalysis | null => {
     const high = a.usedPriceHigh >= mid && (!newPrice || a.usedPriceHigh <= newPrice) ? a.usedPriceHigh : mid * 1.2;
 
     const plain = (name: string) => name.toLowerCase().replace(/[\s.。]+$/, '');
+    /** In Spanish the thing itself comes first: "Correa de cuerda" is no other thing than "Correa para perro". */
+    const thing = (name: string) => (language === 'es' && /^[a-záéíóúüñ]{4,}(?= )/.exec(plain(name))?.[0]) || plain(name);
     return {
         clues: a.clues, title: a.title, said: a.said, ask: a.ask,
-        maybe: a.maybe.filter((name, i, all) => name && plain(name) !== plain(a.title) && all.findIndex(other => plain(other) === plain(name)) === i).slice(0, 2), description: a.description, category: a.category,
+        maybe: a.certain === 'true' ? [] : a.maybe.filter((name, i, all) => name && thing(name) !== thing(a.title) && all.findIndex(other => plain(other) === plain(name)) === i).slice(0, 2), description: a.description, category: a.category,
         suggestedPrice: a.suggestedPrice, suggestedDeliveryType: a.suggestedDeliveryType,
         itemName: a.itemName || a.title, conditionGrade: a.conditionGrade,
         estimate: mid > 0 ? { low, mid, high } : null,
@@ -149,7 +154,7 @@ export interface AnalysisQuestion {
     sure?: boolean;
 }
 const nameGiven = (named: string, sure = false): string => (sure
-    ? `The seller has it at hand and says it is: ${JSON.stringify(named)}. It IS that, whatever it looks like: title is those words exactly, maybe is empty, and everything else is about that.`
+    ? `The seller has it at hand and says it is: ${JSON.stringify(named)}. It IS that, whatever it looks like: title is those words exactly, certain is true, and everything else is about that.`
     : `Before taking these photos the seller called it: ${JSON.stringify(named)}. If the photos can be that, it IS that: title is those words exactly, and everything else is about that. Only if they clearly show another kind of thing, title says what they show.`);
 
 export const analysisPrompt = ({ langName, currency, note, named, sure }: AnalysisQuestion): string => {
@@ -164,7 +169,8 @@ ${PHOTO_RULE}
 ${cluesRule(25)}
 title: in ${langName}, what a buyer would search for: the most exact kind of thing the clues point to ("trousers", not "clothing"), then brand, model or size if known, at most 9 words. If you cannot tell what it is, leave it empty: never a name like "unknown item" or "piece of fabric".
 said: in ${langName}, a short sentence that says what the thing is: the verb and article that fit, then exactly the words of the title in the same order, lower case unless a word is a name. Like ${like.said}.
-maybe: only when the clues really leave open what KIND of thing it is: up to 2 other things it could be, each written like title, in ${langName}. Empty when you are sure, and never another word for the same thing.
+certain: true when the clues settle what KIND of thing it is, even if brand, model or exact use stay open; false when it could just as well be another kind of thing.
+maybe: only when certain is false: up to 2 other KINDS of thing it could be, each written like title, in ${langName}. Never another word for the same thing.
 category: one of the enum values. A car is 'vehicles', a house or apartment is 'real_estate'.
 suggestedDeliveryType: 'meetup' for large items.
 conditionGrade: what the photos show. 'new' only if sealed or tagged, 'like_new' no visible wear, 'good' normal light wear, 'fair' visible damage or heavy wear. Holes, patches, raw edges or fading that belong to the design are not wear.

@@ -232,7 +232,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         // Several taken away one after the other are read once.
         calm.current = 700;
         // Nothing is left of what was looked at; the same photo again is read again.
-        if (draft.photos.length === 1) { setResumed(false); setLooked(''); }
+        if (draft.photos.length === 1) { setResumed(false); setLooked(''); analyses.current = 0; }
         setDraft(d => withoutPhoto(d, index));
     };
 

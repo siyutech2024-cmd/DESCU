@@ -32,7 +32,7 @@ export const readListingPhotos = async (
         for (const part of ANALYSIS_PARTS) {
             if (given.has(part) || !isWritten(part, fields)) continue;
             given.add(part);
-            onPart(part, cleanAnalysis(fields));
+            onPart(part, cleanAnalysis(fields, language));
         }
     };
     const images = photos.map(photo => ({
@@ -44,17 +44,17 @@ export const readListingPhotos = async (
         last = await withTimeout(streamJson<Record<string, unknown>>({
             contents: { parts: [...images, { text: question }] },
             config: { responseSchema: analysisSchema as never },
-        }, effort, soFar => give(finishedFields(soFar)), { only: model, verdict: knowsIt('title', 'maybe'), secondOpinion: !sure }), PATIENCE_MS, 'Reading the photos');
+        }, effort, soFar => give(finishedFields(soFar)), { only: model, verdict: knowsIt('title', 'certain'), secondOpinion: !sure }), PATIENCE_MS, 'Reading the photos');
     } catch (error) {
         console.error('AI Analysis failed:', error);
         problem = error as Error;
     }
-    if (!problem && !cleanAnalysis(last)) problem = new Error(`No name in the answer: ${JSON.stringify(last).slice(0, 150)}`);
+    if (!problem && !cleanAnalysis(last, language)) problem = new Error(`No name in the answer: ${JSON.stringify(last).slice(0, 150)}`);
     // A field the model left out does not take the rest of its part along.
     for (const part of ANALYSIS_PARTS) {
         if (given.has(part)) continue;
         given.add(part);
-        onPart(part, cleanAnalysis(last));
+        onPart(part, cleanAnalysis(last, language));
     }
     return problem;
 };
