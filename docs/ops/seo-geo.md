@@ -43,6 +43,8 @@ refuses one without Latin letters. Coordinates leave the server rounded to about
   text never goes stale: `{{mayoreo: peluches, 8}}` (a slug or words), `{{codigos: M-0001 M-0002}}`, `{{cuenta: M-0001, 35}}` (what is
   left when a piece sells for 35), `{{lista: papeleria, 3000}}` (a first order for a budget), `{{usado: "iphone 13", 6}}`,
   `{{busco: iphone-13-usado}}`. A line there is nothing for today shows nothing.
+- 导入 takes a file with a list of pages (`SitePageInput` in `src/admin/types/admin.ts`) and makes drafts of them; what is
+  published already stays as it is.
 - A draft is seen by nobody. A page with a day in the future appears by itself on that day; the hourly round tells search engines.
 - 助手先写一稿 (`draftService.ts`) writes from goods we really have. Somebody reads it before it goes out.
 - Ideas: 热词 (`hotService.ts`) reads the public feed of Google Trends for Mexico every four hours and says how much of it we

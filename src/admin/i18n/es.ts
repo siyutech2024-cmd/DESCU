@@ -356,6 +356,8 @@ export const ADMIN_ES: ReadonlyArray<readonly [string, string]> = [
     ["删除这个页面？", "¿Borrar esta página?"],
     ["最近十天没有。", "Nada en diez días."],
     ["每天自动写一稿", "Un borrador cada día"],
+    ["已发布，没有动", "Publicados, sin tocar"],
+    ["这个文件读不了", "Este archivo no se puede leer"],
     ["个商品的推荐", "anuncios: destacado"],
     ["个用户的认证", "usuarios: verificación"],
     ["个，分类纠正", ", categoría corregida"],

@@ -3,6 +3,7 @@ import { HttpError } from '../lib/http.js';
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import { amount, minimum, unitPrice } from '../domain/wholesaleOrder.js';
 import { readText } from '../domain/pageText.js';
+import { branded } from '../domain/wholesaleChecks.js';
 import type { PageKind } from '../schemas/pages.js';
 import { searchListings } from './agentSearch.js';
 import { suggestUsedPrice } from './comparablesService.js';
@@ -36,7 +37,7 @@ const factsFor = async (kind: PageKind, subject: string): Promise<string> => {
         return [`On sale second-hand now: ${listings.map(l => `${l.title} (${amount(l.price)} ${l.currency})`).join('; ') || 'nothing'}`, price && price.basis !== 'estimate' ? `Prices on DESCU from ${price.sample} ${price.basis === 'sold' ? 'sales' : 'listings'}: ${amount(price.low)} to ${amount(price.high)} pesos, usually ${amount(price.mid)}` : 'Not enough prices on DESCU to name one.'].join('\n');
     }
     const [shelf, held] = await Promise.all([orNothing(lookAt({ q: subject }, { per: kind === 'tema' ? 48 : 24 }), null).catch(() => null), orNothing(directory(), [])]);
-    const goods = (shelf?.cards ?? []).map(c => c[0]).filter(p => p.in_stock);
+    const goods = (shelf?.cards ?? []).map(c => c[0]).filter(p => p.in_stock && !branded(`${p.title_es} ${p.title_zh ?? ''}`));
     return [`Wholesale categories (slug: designs, from pesos a piece): ${held.flatMap(c => [c, ...c.groups.filter(g => g.id !== c.id)]).map(g => `${g.id}: ${g.designs}, ${g.from ?? '-'}`).join('; ')}`,
         `Goods that fit the subject (code | name | price a piece | smallest order): ${goods.map(p => `${p.code} | ${p.title_es} | ${amount(unitPrice(p, minimum(p)))} | ${minimum(p)}`).join('\n') || 'none found'}`].join('\n');
 };

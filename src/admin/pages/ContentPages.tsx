@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, FileUp, Plus, Trash2 } from 'lucide-react';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import { getAdminLang } from '../i18n';
 import type { SitePage, SitePageInput } from '../types/admin';
@@ -29,6 +29,35 @@ const INSERTS: { name: string; text: string }[] = [
     { name: '批发商品', text: '{{mayoreo: peluches, 8}}' }, { name: '指定商品', text: '{{codigos: M-0001 M-0002}}' }, { name: '算一笔账', text: '{{cuenta: M-0001, 35}}' },
     { name: '一份清单', text: '{{lista: papeleria, 3000}}' }, { name: '二手商品', text: '{{usado: "iphone 13", 6}}' }, { name: '去求购页', text: '{{busco: iphone-13-usado}}' },
 ];
+
+/**
+ * Several texts at once, from a file somebody or an assistant wrote: a list of pages with the fields of `SitePageInput`. All of them
+ * become drafts. A draft at the same address is replaced; what is published already stays as it is.
+ */
+const Import: React.FC<{ pages: SitePage[]; onDone: () => void }> = ({ pages, onDone }) => {
+    const file = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false);
+    const read = async (chosen: File) => {
+        setBusy(true);
+        let done = 0, left = 0;
+        try {
+            const list = JSON.parse(await chosen.text()) as Partial<SitePageInput>[];
+            if (!Array.isArray(list)) throw new Error('[]');
+            for (const p of list) {
+                const kind = p.kind ?? 'guia', slug = p.slug || slugOf(p.title ?? ''), there = pages.find(x => x.kind === kind && x.slug === slug);
+                if (there?.status === 'published') { left++; continue; }
+                try { await adminApi.savePage({ ...EMPTY(kind), ...p, slug, status: 'draft' }, there?.id); done++; } catch (err) { toast.error(`${p.title ?? slug}: ${getAdminErrorMessage(err, '没有保存成功')}`, { duration: 8000 }); }
+            }
+            toast.success([`草稿 ${done}`, ...(left > 0 ? [`已发布，没有动 ${left}`] : [])].join(' · '), { duration: 6000 });
+            onDone();
+        } catch { toast.error('这个文件读不了'); } finally { setBusy(false); }
+    };
+    return (
+        <>
+            <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-label="导入文件" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f); }} />
+            <Button variant="secondary" loading={busy} icon={<FileUp size={18} />} onClick={() => file.current?.click()}>导入</Button>
+        </>
+    );
+};
 
 const DAILY = 'daily_draft';
 /** One draft every morning (api/_lib/services/dailyDraft.ts); on unless somebody switched it off. */
@@ -87,7 +116,7 @@ export const ContentPages: React.FC = () => {
     if (editing) return <Editor key={editing.id ?? 'new'} id={editing.id} start={editing.page} onClose={() => { setEditing(null); load(); }} />;
     return (
         <div className="mx-auto max-w-4xl pb-10">
-            <div className="flex items-center justify-between gap-3"><h1 className="text-2xl font-bold text-gray-900">文章和页面</h1><Button icon={<Plus size={18} />} onClick={() => setStarting({ kind: kind ?? 'guia', subject: '' })}>新建</Button></div>
+            <div className="flex items-center justify-between gap-3"><h1 className="text-2xl font-bold text-gray-900">文章和页面</h1><div className="flex gap-2">{pages !== null && ready && <Import pages={pages} onDone={load} />}<Button icon={<Plus size={18} />} onClick={() => setStarting({ kind: kind ?? 'guia', subject: '' })}>新建</Button></div></div>
             {failed ? <section className={card} role="alert"><p className="text-[15px]">{failed}</p></section> : pages === null ? <div className="mt-4 h-64 animate-pulse rounded-3xl bg-white" role="status" aria-label="加载中" /> : !ready ? <section className={card}><p className="text-[15px]">数据表还没有装好。</p></section> : (
                 <section className={card}>
                     <Segmented<typeof show> className="max-w-md" label="看什么" value={show} onChange={setShow} options={[{ value: 'all', label: '全部' }, { value: 'draft', label: '草稿', badge: drafts.length }, { value: 'published', label: '已发布' }]} />

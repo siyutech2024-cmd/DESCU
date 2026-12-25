@@ -119,6 +119,11 @@ describe('pages from the back office', () => {
         expect(body.parts[2].total).toBeLessThanOrEqual(3000);
         expect(JSON.stringify(body)).not.toMatch(/floor_price|note_zh|proveedor/);
     });
+    it('do not put brands and characters of others in front', async () => {
+        db.wholesale_products.find(p => p.code === 'M-0007')!.title_es = 'Estuche Labubu para lápices';
+        await create(guide({ body: '{{mayoreo: papeleria, 3}}' }));
+        expect((await run(readPage, { params: { kind: 'guia', slug: 'que-vender-en-febrero' } })).body.parts[0].goods.map((g: any) => g.code).sort()).toEqual(['M-0001', 'M-0008']);
+    });
     it('are not there before their day, as a draft or at a wrong address', async () => {
         await create(guide({ slug: 'manana', publish_at: new Date(Date.now() + 86_400_000).toISOString() }));
         await create(guide({ slug: 'borrador', status: 'draft' }));
