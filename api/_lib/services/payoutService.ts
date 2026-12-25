@@ -1,6 +1,6 @@
 import { supabase } from '../db/supabase.js';
 import { computeReleaseAmounts, type OrderStatus } from '../domain/orders.js';
-import { transitionOrder } from './orderTransitionService.js';
+import { tellOrderEvent, transitionOrder } from './orderTransitionService.js';
 
 /**
  * Manual payout queue (SPEI bank transfer by the admin).
@@ -238,6 +238,7 @@ export const completeManualPayout = async ({ orderId, adminId, reference, notes 
         if (updateError) throw updateError;
         if (!paid || paid.length === 0) return { ok: false, code: 409, error: 'Order is no longer pending payout' };
         await supabase.from('order_timeline').insert({ order_id: orderId, ...timeline });
+        tellOrderEvent(orderId, 'payout_sent', {}, adminId);
         return { ok: true, order: paid[0] };
     }
 
@@ -250,6 +251,7 @@ export const completeManualPayout = async ({ orderId, adminId, reference, notes 
         timeline,
     });
     if (!outcome.ok) return { ok: false, code: 409, error: 'Order is no longer pending payout' };
+    tellOrderEvent(orderId, 'payout_sent', {}, adminId);
     return outcome;
 };
 

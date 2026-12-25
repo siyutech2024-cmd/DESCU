@@ -10,7 +10,7 @@ Facebook、Instagram、TikTok 里点开的网页，用的是它们自己的小�
 ## 要做的事
 
 1. 选一家发信服务（Resend、Brevo、Postmark 等都可以），用 `descu.ai` 这个域名注册，把它给的几条 DNS 记录加到域名里。
-   加的是新记录，网站原来的记录不要动。
+   加的是新记录，网站原来的记录不要动。订单和消息的邮件通知只认 Resend（`docs/ops/deals-and-notices.md`），选 Resend 一次就能配好两样。
 2. 把它接到 Supabase。
    - Resend 有现成的连接：在 Resend 的 Integrations 里选 Supabase 项目和域名，按提示确认。
    - 其他服务：Supabase → Authentication → Emails → SMTP Settings，打开 Enable custom SMTP，填它给的地址、端口、用户名和密码。

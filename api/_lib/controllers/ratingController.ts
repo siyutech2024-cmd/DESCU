@@ -4,6 +4,12 @@ import { asyncHandler, badRequest, forbidden, parseBody, parseParams, unauthoriz
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { RatingUserIdParamSchema, SubmitRatingSchema } from '../schemas/ratings.js';
 
+const ratingBy = async (rater: string, target: string): Promise<{ id: string; score: number; comment: string | null } | null> => {
+    const { data, error } = await supabase.from('ratings').select('id, score, comment').eq('rater_id', rater).eq('target_user_id', target).limit(1).maybeSingle();
+    if (error) throw error;
+    return data;
+};
+
 export const submitRating = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     // The rater is ALWAYS the authenticated user — never trust a rater_id from the body.
     const rater_id = req.user?.id;
@@ -15,11 +21,12 @@ export const submitRating = asyncHandler<AuthenticatedRequest>(async (req, res) 
         throw forbidden('You can rate someone only after completing an order with them');
     }
 
-    const { data, error } = await supabase
-        .from('ratings')
-        .upsert({ rater_id, target_user_id, score, comment: comment || null })
-        .select()
-        .single();
+    // One rating for each person: a second one replaces what was said before.
+    const said = { score, comment: comment || null };
+    const before = await ratingBy(rater_id, target_user_id);
+    const { data, error } = await (before
+        ? supabase.from('ratings').update(said).eq('id', before.id)
+        : supabase.from('ratings').insert({ rater_id, target_user_id, ...said })).select().single();
     if (error) throw error;
 
     res.json(data);
@@ -52,9 +59,11 @@ export const haveCompletedOrder = async (a: string, b: string): Promise<boolean>
     return !!data && data.length > 0;
 };
 
-/** GET /api/ratings/:userId/can-rate — whether the caller may rate this user (drives the button). */
+/** GET /api/ratings/:userId/can-rate — whether the caller may rate this user (drives the button), and what they said before. */
 export const canRateUser = asyncHandler<AuthenticatedRequest>(async (req, res) => {
     const { userId } = parseParams(RatingUserIdParamSchema, req.params);
     const me = req.user!.id;
-    res.json({ canRate: me !== userId && await haveCompletedOrder(me, userId) });
+    const canRate = me !== userId && await haveCompletedOrder(me, userId);
+    const mine = canRate ? await ratingBy(me, userId) : null;
+    res.json({ canRate, mine: mine && { score: mine.score, comment: mine.comment } });
 });

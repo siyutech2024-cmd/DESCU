@@ -12,6 +12,9 @@ import { fillMissingTranslations } from '../services/productTranslation.js';
 import { announceChanged, announceNewTexts } from '../services/indexing.js';
 import { collectHotWords } from '../services/hotService.js';
 import { dailyDraft } from '../services/dailyDraft.js';
+import { runDeadlines } from '../services/deadlineService.js';
+import { mailWaiting } from '../services/messageNotices.js';
+import { recheckRefunds, retryRefunds } from '../services/refundService.js';
 
 /**
  * Cron job handlers — triggered by an external scheduler holding CRON_SECRET
@@ -57,22 +60,37 @@ export const runAutoReview = asyncHandler(async (req, res) => {
     res.json({ success: true, message: 'Auto-review completed', stats, recheck, translations, reconcile, timestamp: new Date().toISOString() });
 });
 
+/** What was sent is kept for two months, addresses nobody has used for half a year not at all. */
+const tidyNotices = async (): Promise<void> => {
+    await supabase.from('notice_log').delete().lt('created_at', new Date(Date.now() - 60 * 86_400_000).toISOString());
+    await supabase.from('push_devices').delete().lt('seen_at', new Date(Date.now() - 180 * 86_400_000).toISOString());
+};
+
 /**
- * Expire unpaid online orders (pending_payment past expires_at + grace) → cancelled,
- * and put their products back on sale. See domain/orderStatus.ts for the window.
+ * The hourly look at every order that is waiting for something: what ends by itself, what people are reminded of,
+ * and refunds that did not go through (domain/deadlines.ts).
  */
 export const runExpireOrders = asyncHandler(async (_req, res) => {
     // First ask Stripe about every payment still marked pending, so a paid order is never expired as unpaid.
     const reconcile = await reconcilePendingPayments(40).catch(err => { console.error('[Cron] reconcile failed:', err); return null; });
     const result = await expireUnpaidOrders(200);
-    // Same hourly slot: shipped orders past 7 days and one-sided confirmations past 48 h complete themselves.
+    // Same hourly slot: one-sided confirmations past 48 h complete themselves, then everything whose time is up.
     const autoComplete = await autoCompleteOrders(50);
+    const deadlines = await runDeadlines().catch(err => { console.error('[Cron] deadlines failed:', err); return null; });
+    const refunds = await retryRefunds().catch(err => { console.error('[Cron] refunds failed:', err); return null; });
+    const bounced = await recheckRefunds().catch(err => { console.error('[Cron] sent refunds not checked:', err); return null; });
+    await tidyNotices().catch(err => console.error('[Cron] notices not tidied:', err));
     // Paid promotions whose window ended are un-pinned in the same run; identity photos past retention are deleted.
     const promotions = await expirePromotions();
     const identityFiles = await purgeReviewedIdentityFiles(20);
-    console.log('[Cron] expire-orders:', result, 'reconcile:', reconcile, 'auto-complete:', autoComplete, 'promotions:', promotions, 'identity:', identityFiles);
+    console.log('[Cron] expire-orders:', result, 'reconcile:', reconcile, 'auto-complete:', autoComplete, 'deadlines:', deadlines, 'refunds:', refunds, 'came back:', bounced, 'promotions:', promotions, 'identity:', identityFiles);
 
-    res.json({ success: true, ...result, reconcile, autoComplete, promotions, identityFiles, timestamp: new Date().toISOString() });
+    res.json({ success: true, ...result, reconcile, autoComplete, deadlines, refunds, bounced, promotions, identityFiles, timestamp: new Date().toISOString() });
+});
+
+/** Every ten minutes: e-mails to people with messages nobody has read. */
+export const runNotices = asyncHandler(async (_req, res) => {
+    res.json({ success: true, ...await mailWaiting(), timestamp: new Date().toISOString() });
 });
 
 /** Tells search engines about every page that changed since the last run, whoever or whatever changed it. */

@@ -4,6 +4,7 @@
  * The status graph itself lives in ./orderStatus.ts.
  */
 import { IN_FLIGHT_STATUSES } from './orderStatus.js';
+import { shippingFeeFor } from './shippingPrices.js';
 export * from './orderStatus.js';
 
 export const ORDER_TYPES = ['meetup', 'shipping'] as const;
@@ -13,8 +14,8 @@ export type PaymentMethod = typeof PAYMENT_METHODS[number];
 
 /** Platform commission on online payments (buyer pays it on top of the price). */
 export const PLATFORM_FEE_RATE = 0.05;
-/** Flat shipping fee in MXN. */
-export const SHIPPING_FEE_MXN = 50;
+/** Less than this cannot be charged to a card (Stripe's smallest amount in pesos): then it is cash in person. */
+export const ONLINE_MIN_TOTAL_MXN = 10;
 /**
  * Seller-side service fee on orders paid online: a share of the item price plus a fixed
  * amount per order, deducted from the seller's payout. Cash sales in person carry no fee.
@@ -94,10 +95,10 @@ export const computeSellerFee = (productAmount: number, paymentMethod: PaymentMe
         ? Math.min(round2(productAmount), round2(productAmount * SELLER_FEE_RATE + SELLER_FEE_FIXED_MXN))
         : 0;
 
-/** Amounts in major units (MXN) as stored on the order row. */
-export const computeOrderAmounts = (price: number, orderType: OrderType, paymentMethod: PaymentMethod): OrderAmounts => {
+/** Amounts in major units (MXN) as stored on the order row. `parcel`: the size the seller gave (domain/shippingPrices.ts). */
+export const computeOrderAmounts = (price: number, orderType: OrderType, paymentMethod: PaymentMethod, parcel?: unknown): OrderAmounts => {
     const productAmount = round2(price);
-    const shippingFee = orderType === 'shipping' ? SHIPPING_FEE_MXN : 0;
+    const shippingFee = orderType === 'shipping' ? shippingFeeFor(parcel) : 0;
     const platformFee = paymentMethod === 'online' ? round2(productAmount * PLATFORM_FEE_RATE) : 0;
     const sellerFee = computeSellerFee(productAmount, paymentMethod);
     return {

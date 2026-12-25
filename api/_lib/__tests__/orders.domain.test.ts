@@ -67,7 +67,7 @@ describe('computeReleaseAmounts', () => {
 });
 
 describe('seller fee', () => {
-    const { computeReleaseAmounts, computeSellerFee, SELLER_FEE_RATE, SELLER_FEE_FIXED_MXN, PLATFORM_FEE_RATE, SHIPPING_FEE_MXN } = require('../domain/orders');
+    const { computeReleaseAmounts, computeSellerFee, SELLER_FEE_RATE, SELLER_FEE_FIXED_MXN, PLATFORM_FEE_RATE, ONLINE_MIN_TOTAL_MXN } = require('../domain/orders');
     const pricing = require('../../../src/lib/pricing');
 
     it('is 5% of the item price plus MX$5, on online orders only', () => {
@@ -103,7 +103,11 @@ describe('seller fee', () => {
         expect(pricing.SELLER_FEE_RATE).toBe(SELLER_FEE_RATE);
         expect(pricing.SELLER_FEE_FIXED_MXN).toBe(SELLER_FEE_FIXED_MXN);
         expect(pricing.PLATFORM_FEE_RATE).toBe(PLATFORM_FEE_RATE);
-        expect(pricing.SHIPPING_FEE_MXN).toBe(SHIPPING_FEE_MXN);
+        expect(pricing.ONLINE_MIN_TOTAL_MXN).toBe(ONLINE_MIN_TOTAL_MXN);
+        for (const parcel of ['s', 'm', 'l', null]) {
+            const { shippingFee, platformFee, totalAmount } = computeOrderAmounts(450, 'shipping', 'online', parcel);
+            expect(pricing.previewOrderAmounts(450, 'shipping', 'online', parcel)).toEqual({ shippingFee, platformFee, total: totalAmount });
+        }
         for (const price of [3, 19.9, 100, 199.99, 1000, 25999]) {
             const a = computeOrderAmounts(price, 'meetup', 'online');
             expect(pricing.previewSellerPayout(price)).toEqual({ sellerFee: a.sellerFee, payout: a.sellerPayout });

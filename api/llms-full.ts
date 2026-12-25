@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { normalizeCategory } from './_lib/domain/categories.js';
 import { conditionOf } from './_lib/domain/condition.js';
+import { WAITS } from './_lib/domain/deadlines.js';
 import { categoryById, groupById } from './_lib/domain/wholesaleGroups.js';
 import { measuresOf } from './_lib/domain/wholesaleKinds.js';
 import { WHOLESALE_SHIPPING } from './_lib/domain/wholesaleOrder.js';
@@ -9,8 +10,9 @@ import { sendText, streamText } from './_lib/lib/bigAnswer.js';
 import { truncate } from './_lib/seo/html.js';
 import { llmsText } from './_lib/seo/llms.js';
 import { livePages } from './_lib/services/pageService.js';
-import { BASE_URL, WHOLESALE_PATH, categoryLabel, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
+import { BASE_URL, WHOLESALE_PATH, categoryLabel, shippingText, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
 import { IVA, SHIPS_IN_DAYS, pesos, slugTitle, unitOf } from './_lib/seo/wholesaleText.js';
+import { loadShippingPrices } from './_lib/services/shippingPriceService.js';
 import { allRows, directory, everything, type Held, type HeldCategory, type Piece } from './_lib/services/wholesaleCatalogue.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
@@ -97,7 +99,7 @@ const listing = (p: any) => {
         `- Condition: ${conditionOf(p) ?? 'the seller did not say'}`,
         `- Location: ${place ? `${place}, México` : 'México'}`,
         `- Listed: ${String(p.created_at).slice(0, 10)}`,
-        `- Delivery: ${p.delivery_type === 'meetup' ? 'in person only' : p.delivery_type === 'shipping' ? 'shipped within Mexico, flat MX$50' : p.delivery_type === 'both' ? 'in person, or shipped within Mexico for a flat MX$50' : 'to agree with the seller'}`,
+        `- Delivery: ${p.delivery_type === 'meetup' ? 'in person only' : p.delivery_type === 'shipping' ? `shipped within Mexico, ${shippingText('en')}` : p.delivery_type === 'both' ? `in person, or shipped within Mexico for ${shippingText('en')}` : 'to agree with the seller'}`,
         `- URL: ${BASE_URL}/product/${p.id}`,
         ...(p.images?.[0] ? [`- Image: ${p.images[0]}`] : []),
         ...(p.description_es || p.description || p.description_en ? [`Description: ${truncate(oneLine(p.description_es || p.description || p.description_en), 300)}`] : []),
@@ -114,7 +116,7 @@ const fullText = async () => {
 
 > DESCU is a secondhand marketplace in Mexico. Listing is free; the AI writes and prices the listing from a photo.
 > Payments: card via Stripe, held in escrow until the buyer confirms receipt, or cash at an in-person handoff.
-> Fees apply to online (card) payments only: buyers pay a 5% service fee on top of the price and sellers pay 5% of the price + MX$5 per order, deducted from the payout. Cash sales carry no fee. Home shipping is a flat MX$50.
+> Fees apply to online (card) payments only: buyers pay a 5% service fee on top of the price and sellers pay 5% of the price + MX$5 per order, deducted from the payout. Cash sales carry no fee. Home shipping is ${shippingText('en')}, only for listings that offer it and only with online payment.
 > Available in Spanish, English and Chinese.
 ${goods > 0 ? `> DESCU also sells new goods wholesale to small shops: ${BASE_URL}${WHOLESALE_PATH}, plain-text catalogue ${BASE_URL}/llms-mayoreo.txt.\n` : ''}
 ## Categories
@@ -128,8 +130,8 @@ ${goods > 0 ? `\n# Wholesale (Mayoreo): new goods for small shops in Mexico\n${a
 # How to buy on DESCU
 1. Browse items at ${BASE_URL} (sorted by distance) or the landing pages above
 2. Chat with the seller in the app; offers can be accepted, rejected or countered
-3. Choose meetup or shipping (flat MX$50) and pay by card (escrow) or cash at handoff
-4. Confirm receipt: the money is released to the seller; disputes are handled by the DESCU team
+3. Choose meetup or shipping (${shippingText('en')}) and pay by card (escrow) or cash at handoff; for a listing that is handed over in person only you can ask the seller to ship it
+4. Confirm receipt: the money is released to the seller; disputes are handled by the DESCU team. Until it is sent you can cancel and get everything back; what is not sent within ${Math.round(WAITS.ship / 86_400_000)} days is refunded by itself
 
 # Contact
 - Website: ${BASE_URL}
@@ -153,6 +155,7 @@ const facts = async (): Promise<string> => {
 
 export default async function handler(req: any, res: any) {
     try {
+        await loadShippingPrices();
         if (req.query?.de === 'llms') { res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400'); return sendText(res, 'text/plain; charset=utf-8', await facts()); }
         const asked = typeof req.query?.de === 'string' ? /^mayoreo(?:-([a-z0-9-]{1,60}))?$/.exec(req.query.de) : null;
         if (req.query?.de !== undefined && !asked) return res.status(404).send('Not found');

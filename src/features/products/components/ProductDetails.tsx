@@ -8,7 +8,7 @@ import { useLanguage } from '@/i18n';
 import { useRegion } from '@/contexts/RegionContext';
 import { useAuth } from '@/features/auth';
 import { useUrlModal } from '@/lib/useUrlModal';
-import { previewOrderAmounts } from '@/lib/pricing';
+import { ONLINE_MIN_TOTAL_MXN, previewOrderAmounts } from '@/lib/pricing';
 import { timeAgo } from '@/lib/timeAgo';
 import { queryKeys } from '@/lib/queryClient';
 import { api } from '@/lib/api/client';
@@ -16,6 +16,9 @@ import { notify } from '@/lib/toast';
 import { submitRating, getUserRatingStats } from '@/services/ratingService';
 import { searchPath } from '@/features/discovery/intent';
 import { headWord } from '../../../../api/_lib/domain/headWord';
+import { isEnded } from '@/features/orders/orderActions';
+import { useOrders } from '@/features/orders/useOrders';
+import { useShippingPrices } from '@/features/orders/useShippingPrices';
 import { ReportModal } from '@/features/users/components/ReportModal';
 import { RatingModal } from '@/features/users/components/RatingModal';
 import { AgentLine, Button, IconButton, buttonClass } from '@/components/ui/primitives';
@@ -25,6 +28,7 @@ import { distanceOf } from '../distance';
 import { listProducts } from '../productsApi';
 import { mapApiProduct } from '../productMapper';
 import { conditionOf } from '../../../../api/_lib/domain/condition';
+import { listingPicturePath } from '../../../../api/_lib/domain/pictureNames';
 import { useFavorites } from '../useFavorites';
 import { useCountView, useListingInsights } from '../useListingInsights';
 import { CheckoutModal } from './CheckoutModal';
@@ -144,7 +148,11 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
     const category = subcategory && !/^\[?subcat\./.test(subcategory) ? subcategory : t(categoryLabelKey(product.category));
     const meets = product.deliveryType !== DeliveryType.Shipping || !pesos;
     const ships = product.deliveryType !== DeliveryType.Meetup && pesos;
-    const online = (type: 'meetup' | 'shipping') => money(previewOrderAmounts(Number(product.price), type, 'online').total);
+    useShippingPrices(ships);
+    const online = (type: 'meetup' | 'shipping') => previewOrderAmounts(Number(product.price), type, 'online', product.parcel).total;
+    // Whoever has ordered it already goes on with that order.
+    const { orders } = useOrders();
+    const running = user && !own ? orders.find(o => o.product_id === product.id && o.buyer_id === user.id && o.status !== 'pending_payment' && !isEnded(o)) : undefined;
 
     const away = own || sold ? '' : distanceOf(product);
     const buy = () => { about('checkout', 'usado', product.id, { value: product.price, extra: { signed: !!user } }); if (user) checkout.open(); else onRequireLogin(); };
@@ -156,6 +164,11 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
         <>
             {!sold && <Button size="lg" variant="secondary" className="flex-1" icon={<Share2 size={18} />} onClick={share}>{t('product.share')}</Button>}
             <Link to={`/ventas?id=${product.id}`} className={buttonClass('primary', 'lg', 'flex-1')}>{c('Administrar', 'Manage', '管理这件')}</Link>
+        </>
+    ) : running ? (
+        <>
+            <IconButton onClick={() => onContactSeller(product)} aria-label={c(`Escribir a ${firstName}`, `Message ${firstName}`, `联系 ${firstName}`)} className="!h-[52px] !w-[52px] border-[1.5px] border-gray-300 hover:!bg-white hover:border-gray-900"><MessageCircle size={21} /></IconButton>
+            <Link to={`/orders?id=${running.id}`} className={buttonClass('primary', 'lg', 'flex-1')}>{c('Ver mi pedido', 'See my order', '查看订单')}</Link>
         </>
     ) : sold ? (
         <Button size="lg" className="flex-1" onClick={similar}>{c('Buscar uno parecido', 'Find one like it', '找类似的')}</Button>
@@ -238,8 +251,8 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                             {!sold && (
                                 <Fact label={c('Pago', 'Payment', '付款')}>
                                     {meets && <span className="block">{c(`${money(product.price)} en efectivo al recibirlo`, `${money(product.price)} in cash on receipt`, `见面付现 ${money(product.price)}`)}</span>}
-                                    {meets && pesos && <span className="block">{c(`${online('meetup')} en línea, protegido hasta que confirmes`, `${online('meetup')} online, held until you confirm`, `线上付 ${online('meetup')}，确认收货后才放款`)}</span>}
-                                    {ships && <span className="block">{c(`${online('shipping')} en línea con envío incluido`, `${online('shipping')} online, shipping included`, `线上付 ${online('shipping')}，含运费`)}</span>}
+                                    {meets && pesos && online('meetup') >= ONLINE_MIN_TOTAL_MXN && <span className="block">{c(`${money(online('meetup'))} en línea, protegido hasta que confirmes`, `${money(online('meetup'))} online, held until you confirm`, `线上付 ${money(online('meetup'))}，确认收货后才放款`)}</span>}
+                                    {ships && <span className="block">{c(`${money(online('shipping'))} en línea con envío incluido`, `${money(online('shipping'))} online, shipping included`, `线上付 ${money(online('shipping'))}，含运费`)}</span>}
                                 </Fact>
                             )}
                             <Fact label={c('Categoría', 'Category', '分类')}>{category}</Fact>
@@ -282,7 +295,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
             {/* Phones: the deal stays within reach of the thumb. */}
             <div className="fixed inset-x-0 bottom-0 z-sticky flex gap-2.5 border-t border-gray-200 bg-white px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 md:hidden">{actions}</div>
 
-            <ShareSheet open={sharing} onClose={() => setSharing(false)} path={`/product/${product.id}`} text={`${title} · ${money(product.price)}`} />
+            <ShareSheet open={sharing} onClose={() => setSharing(false)} path={`/product/${product.id}`} text={`${title} · ${money(product.price)}`} picture={listingPicturePath({ id: product.id, price: product.price, currency, status: product.status, title: product.title, title_es: product.title_es, images: product.images, city: product.city, delivery_type: product.deliveryType }, 'card')} />
             <ReportModal isOpen={reporting} onClose={() => setReporting(false)} targetType="product" targetId={product.id} />
             {user && <CheckoutModal isOpen={checkout.isOpen} onClose={checkout.close} product={product} user={user} />}
             {user && !own && <RatingModal isOpen={rating} onClose={() => setRating(false)} targetUser={product.seller} onSubmit={sendRating} />}

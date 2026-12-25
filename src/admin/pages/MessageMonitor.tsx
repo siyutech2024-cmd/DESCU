@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import { AdminConversation } from '../types/admin';
 import { ErrorBanner } from '../components/ErrorBanner';
@@ -6,12 +7,27 @@ import { showToast } from '../utils/toast';
 import { MessageSquare, Flag, Trash2, Send, AlertCircle } from 'lucide-react';
 import { api } from '@/lib/api/client';
 
+/** Pictures somebody sent: in a dispute they matter as much as the words. */
+const photosOf = (m: { message_type?: string; content?: string | null }): string[] => {
+    if (m.message_type !== 'images' && m.message_type !== 'image') return [];
+    try {
+        const said: unknown = JSON.parse(m.content ?? 'null'), list = Array.isArray(said) ? said : (said as { images?: unknown } | null)?.images;
+        return Array.isArray(list) ? list.filter((u): u is string => typeof u === 'string' && u.startsWith('http')) : [];
+    } catch {
+        return m.content?.startsWith('http') ? [m.content] : [];
+    }
+};
+
 export const MessageMonitor: React.FC = () => {
     const [conversations, setConversations] = useState<AdminConversation[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
+    const [total, setTotal] = useState(0);
+    /** Opened from a dispute: that chat, wherever it stands in the list. */
+    const [params] = useSearchParams();
+    const asked = params.get('chat');
     const [filterDeleted, setFilterDeleted] = useState(false);
     const [selectedConv, setSelectedConv] = useState<string | null>(null);
     const [messages, setMessages] = useState<any[]>([]);
@@ -28,6 +44,7 @@ export const MessageMonitor: React.FC = () => {
             });
             setConversations(res.data?.conversations ?? []);
             setTotalPages(res.data?.pagination?.totalPages ?? 1);
+            setTotal(res.data?.pagination?.total ?? 0);
         } catch (error) {
             console.error(error);
             const message = getAdminErrorMessage(error, '加载对话失败');
@@ -52,6 +69,9 @@ export const MessageMonitor: React.FC = () => {
     useEffect(() => {
         fetchConversations();
     }, [page, filterDeleted]);
+    useEffect(() => {
+        if (asked) loadConversationDetails(asked);
+    }, [asked]);
 
     const handleDeleteConversation = async (id: string) => {
         if (confirm('确定要删除此对话吗？')) {
@@ -142,7 +162,7 @@ export const MessageMonitor: React.FC = () => {
                 <div className="lg:col-span-1 bg-white rounded-xl shadow-sm border overflow-hidden">
                     <div className="p-4 border-b bg-gray-50">
                         <h3 className="font-semibold text-gray-900">对话列表</h3>
-                        <p className="text-xs text-gray-500 mt-1">共 {conversations.length} 个对话</p>
+                        <p className="text-xs text-gray-500 mt-1">共 {total} 个对话</p>
                     </div>
                     <div className="overflow-y-auto max-h-[600px] divide-y">
                         {loading ? (
@@ -244,7 +264,7 @@ export const MessageMonitor: React.FC = () => {
                                             <div className="flex items-center gap-2">
                                                 <span className={`text-xs font-medium ${msg.sender_id === 'system' ? 'text-yellow-700' : 'text-gray-600'
                                                     }`}>
-                                                    {msg.sender_id === 'system' ? '系统' : msg.sender_email?.split('@')[0]}
+                                                    {msg.sender_id === 'system' ? '系统' : <>{msg.sender_role === 'seller' ? '卖家' : msg.sender_role === 'buyer' ? '买家' : ''} <span data-no-translate>{msg.sender_name}</span></>}
                                                 </span>
                                                 <span className="text-xs text-gray-400">
                                                     {new Date(msg.created_at).toLocaleString('zh-CN')}
@@ -261,7 +281,8 @@ export const MessageMonitor: React.FC = () => {
                                                 <Flag className="w-4 h-4" />
                                             </button>
                                         </div>
-                                        <p className="text-gray-900 text-sm">{msg.text || msg.content}</p>
+                                        <p className="whitespace-pre-wrap break-words text-gray-900 text-sm" data-no-translate>{msg.text || msg.content}</p>
+                                        {photosOf(msg).length > 0 && <div className="mt-2 flex flex-wrap gap-2">{photosOf(msg).map(src => <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt="照片" className="h-24 w-24 rounded-lg border object-cover" /></a>)}</div>}
                                         {msg.is_flagged && msg.flag_reason && (
                                             <div className="mt-2 text-xs text-red-700">
                                                 标记原因: {msg.flag_reason}

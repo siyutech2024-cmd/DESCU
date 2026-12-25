@@ -2,6 +2,7 @@ import { supabase } from '../db/supabase.js';
 import { getStripe } from '../lib/stripe.js';
 import { toCents } from '../domain/orders.js';
 import { markOrderPaid } from './stripeWebhookService.js';
+import { returnLatePayment } from './refundService.js';
 import { activatePromotion } from './promotionService.js';
 
 /**
@@ -13,6 +14,7 @@ import { activatePromotion } from './promotionService.js';
  * "waiting for payment" and is later cancelled as unpaid. This job closes that gap:
  * every run it re-checks PaymentIntents of orders and promotions that are still pending
  * and books the ones Stripe reports as succeeded (same guards as the webhook; idempotent).
+ * It also looks at orders closed in the last days: a payment that went through after that goes back.
  *
  * Runs from the hourly crons, always BEFORE unpaid orders are expired.
  */
@@ -21,13 +23,14 @@ export interface ReconcileResult {
     ordersBooked: number;
     promotionsChecked: number;
     promotionsActivated: number;
+    lateReturned: number;
     errors: number;
 }
 
 const LOOKBACK_MS = 7 * 24 * 3600_000;
 
 export const reconcilePendingPayments = async (limit = 40): Promise<ReconcileResult> => {
-    const result: ReconcileResult = { ordersChecked: 0, ordersBooked: 0, promotionsChecked: 0, promotionsActivated: 0, errors: 0 };
+    const result: ReconcileResult = { ordersChecked: 0, ordersBooked: 0, promotionsChecked: 0, promotionsActivated: 0, lateReturned: 0, errors: 0 };
     if (!process.env.STRIPE_SECRET_KEY) return result;
     const since = new Date(Date.now() - LOOKBACK_MS).toISOString();
 
@@ -58,6 +61,21 @@ export const reconcilePendingPayments = async (limit = 40): Promise<ReconcileRes
         } catch (err: any) {
             result.errors++;
             console.error('[Reconcile] order', order.id, err?.message ?? err);
+        }
+    }
+
+    const { data: closed } = await supabase.from('orders').select('id, stripe_payment_intent_id')
+        .eq('status', 'cancelled').eq('payment_method', 'online').not('stripe_payment_intent_id', 'is', null).is('refund_id', null)
+        .gte('updated_at', new Date(Date.now() - 3 * 24 * 3600_000).toISOString()).limit(limit);
+    for (const order of closed ?? []) {
+        const piId = String(order.stripe_payment_intent_id ?? '');
+        if (!piId.startsWith('pi_')) continue;
+        try {
+            const pi = await getStripe().paymentIntents.retrieve(piId);
+            if (pi.status === 'succeeded' && pi.metadata?.order_id === order.id && await returnLatePayment(order.id, piId, pi.amount_received)) result.lateReturned++;
+        } catch (err: any) {
+            result.errors++;
+            console.error('[Reconcile] closed order', order.id, err?.message ?? err);
         }
     }
 

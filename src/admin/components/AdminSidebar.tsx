@@ -45,6 +45,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     const [pendingVerifications, setPendingVerifications] = useState<number>(0);
     const [openReports, setOpenReports] = useState<number>(0);
     const [newWholesale, setNewWholesale] = useState<number>(0);
+    /** Deals that wait for a person. */
+    const [deals, setDeals] = useState({ disputes: 0, payouts: 0, refunds: 0 });
 
     const isActive = (path: string) => {
         return location.pathname === `/admin/${path}` || location.pathname.startsWith(`/admin/${path}/`);
@@ -89,7 +91,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             } catch { /* shown on its own page */ }
         };
 
-        const refresh = () => { fetchPendingCount(); fetchPendingVerifications(); fetchOpenReports(); fetchNewWholesale(); };
+        const fetchDeals = async () => {
+            try {
+                const { data } = await adminApi.getAttention();
+                if (data) setDeals(data);
+            } catch { /* shown on their own pages */ }
+        };
+
+        const refresh = () => { fetchPendingCount(); fetchPendingVerifications(); fetchOpenReports(); fetchNewWholesale(); fetchDeals(); };
         refresh();
         const interval = setInterval(refresh, 60000); // 每分钟刷新
         return () => clearInterval(interval);
@@ -218,13 +227,15 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     path: 'payouts',
                     icon: Banknote,
                     label: '转账管理',
-                    color: 'text-emerald-600'
+                    color: 'text-emerald-600',
+                    badge: deals.payouts > 0 ? String(deals.payouts) : undefined
                 },
                 {
                     path: 'disputes',
                     icon: Shield,
                     label: '交易纠纷',
-                    color: 'text-red-600'
+                    color: 'text-red-600',
+                    badge: deals.disputes + deals.refunds > 0 ? String(deals.disputes + deals.refunds) : undefined
                 }
             ]
         },

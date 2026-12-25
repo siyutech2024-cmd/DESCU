@@ -5,8 +5,6 @@ import {
     getAdminInfo,
     getAdminLogs,
     getAdminOrders,
-    getAdminDisputes,
-    resolveDispute,
     markOrderAsPaid,
     getReportsData,
     getSystemSettings,
@@ -36,6 +34,7 @@ import {
     deleteAdminMessage,
     flagAdminMessage
 } from '../controllers/adminMessageController.js';
+import { getAdminDisputes, getAttention, getRefundProblems, refundAgain, refundSettled, resolveDispute } from '../controllers/adminDealsController.js';
 import { completePayout, getPayoutQueue, markPayoutProcessing } from '../controllers/adminPayoutController.js';
 import { getAiStatus, sendAdminMessage, testAiModel, triggerAiReview } from '../controllers/adminSystemController.js';
 import { batchTranslateProducts, missingTranslations } from '../services/batchTranslateService.js';
@@ -57,6 +56,10 @@ router.get('/api/admin/orders', requireAdmin, getAdminOrders);
 router.post('/api/admin/orders/:id/mark-paid', requireAdmin, markOrderAsPaid);
 router.get('/api/admin/disputes', requireAdmin, getAdminDisputes);
 router.post('/api/admin/disputes/resolve', requireAdmin, resolveDispute);
+router.get('/api/admin/attention', requireAdmin, getAttention);
+router.get('/api/admin/refunds', requireAdmin, getRefundProblems);
+router.post('/api/admin/orders/:id/refund-again', requireAdmin, refundAgain);
+router.post('/api/admin/orders/:id/refund-settled', requireAdmin, refundSettled);
 
 // Admin Product Management
 router.get('/api/admin/products', requireAdmin, getAdminProducts);

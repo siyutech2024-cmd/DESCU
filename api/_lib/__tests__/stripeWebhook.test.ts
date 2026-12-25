@@ -6,6 +6,9 @@ import { db, FakeQuery, resetDb as resetTables, type Row } from './helpers/fakeS
 jest.mock('../db/supabase', () => ({ supabase: require('./helpers/fakeSupabase').fakeSupabase }));
 jest.mock('../services/orderNotificationService', () => ({ notifyOrderStatus: jest.fn().mockResolvedValue(undefined) }));
 
+const refunds: any[] = [];
+jest.mock('../lib/stripe', () => ({ getStripe: () => ({ refunds: { create: async (what: any, how: any) => { refunds.push({ ...what, key: how.idempotencyKey }); return { id: `re_${refunds.length}` }; } } }) }));
+
 import { processStripeEvent } from '../services/stripeWebhookService';
 
 const ORDER = 'order-1';
@@ -58,11 +61,25 @@ describe('Stripe webhook processing', () => {
         expect(db.order_timeline.map(t => t.event_type)).toContain('payment_amount_mismatch');
     });
 
-    it('records an orphaned payment when money arrives for an order that stopped waiting', async () => {
+    it('gives the money back, once, when it arrives for an order that is closed already', async () => {
+        refunds.length = 0;
         db.orders[0].status = 'cancelled';
         await processStripeEvent(checkoutEvent('evt_6'), 'test');
-        expect(db.orders[0].status).toBe('cancelled');
-        expect(db.order_timeline.map(t => t.event_type)).toContain('payment_orphaned');
+        await processStripeEvent(checkoutEvent('evt_7'), 'test');
+        expect(db.orders[0]).toMatchObject({ status: 'cancelled', refund_id: 're_1', refund_error: null });
+        expect(refunds).toEqual([expect.objectContaining({ payment_intent: 'pi_1' })]);
+        expect(db.order_timeline.filter(t => t.event_type === 'late_payment_returned')).toHaveLength(1);
+    });
+
+    it('gives the second of two buyers everything back', async () => {
+        refunds.length = 0;
+        db.orders[0].payment_method = 'online';
+        db.orders.push({ id: 'order-2', status: 'paid', total_amount: 100, payment_captured: true, payment_method: 'online', product_id: 'prod-1', buyer_id: 'first' });
+        db.products[0].status = 'sold';
+        await processStripeEvent(checkoutEvent('evt_8'), 'test');
+        expect(db.orders[0]).toMatchObject({ status: 'refunded', escrow_status: 'refunded', closed_reason: 'sold', refund_id: 're_1' });
+        expect(db.orders[1].status).toBe('paid');
+        expect(db.products[0].status).toBe('sold');
     });
 
     it('releases the event claim when the handler throws so a retry is processed', async () => {

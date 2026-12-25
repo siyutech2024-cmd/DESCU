@@ -13,6 +13,7 @@ import {
     UpdateProductStatusSchema,
 } from '../schemas/adminProducts.js';
 import { logAdminAction } from './adminController.js';
+import { listingsBefore, tellListings } from '../services/listingNews.js';
 
 // 辅助函数：格式化日期
 const formatISOStart = (dateStr: string) => {
@@ -185,13 +186,17 @@ export const updateAdminProduct = asyncHandler<AdminRequest>(async (req, res) =>
     const updates = parseBody(UpdateAdminProductSchema, req.body);
 
     const reviewing = 'review_note' in updates && ('status' in updates);
+    const before = 'status' in updates ? await listingsBefore([id]) : [];
     let query = supabase.from('products').update(updates).eq('id', id).is('deleted_at', null);
     if (reviewing) query = query.eq('status', 'pending_review');
     const { data, error } = await query.select().maybeSingle();
     if (error) throw error;
     if (!data && reviewing) throw new HttpError(409, '商品已处理，请刷新审核列表');
     if (!data) throw notFound('商品不存在');
-    if ('status' in updates) await endSellerPause([id]);
+    if ('status' in updates) {
+        await endSellerPause([id]);
+        await tellListings(before, String(updates.status), { note: typeof updates.review_note === 'string' ? updates.review_note : null, by: req.admin!.id });
+    }
 
     // 记录操作日志
     await logAdminAction(
@@ -213,6 +218,7 @@ export const updateAdminProduct = asyncHandler<AdminRequest>(async (req, res) =>
  */
 export const deleteAdminProduct = asyncHandler<AdminRequest>(async (req, res) => {
     const { id } = parseParams(AdminIdParamSchema, req.params);
+    const before = await listingsBefore([id]);
 
     const { data, error } = await supabase
         .from('products')
@@ -224,6 +230,7 @@ export const deleteAdminProduct = asyncHandler<AdminRequest>(async (req, res) =>
         .select()
         .single();
     if (error) throw error;
+    await tellListings(before, 'deleted', { by: req.admin!.id });
 
     // 记录操作日志
     await logAdminAction(
@@ -278,6 +285,7 @@ export const restoreAdminProduct = asyncHandler<AdminRequest>(async (req, res) =
 export const updateProductStatus = asyncHandler<AdminRequest>(async (req, res) => {
     const { id } = parseParams(AdminIdParamSchema, req.params);
     const { status } = parseBody(UpdateProductStatusSchema, req.body);
+    const before = await listingsBefore([id]);
 
     const { data, error } = await supabase
         .from('products')
@@ -287,6 +295,7 @@ export const updateProductStatus = asyncHandler<AdminRequest>(async (req, res) =
         .single();
     if (error) throw error;
     await endSellerPause([id]);
+    await tellListings(before, status, { by: req.admin!.id });
 
     // 记录操作日志
     await logAdminAction(
@@ -385,13 +394,17 @@ export const batchUpdateProducts = asyncHandler<AdminRequest>(async (req, res) =
     // 执行批量更新
     // 注意：Supabase JS 客户端的 update().in() 只能更新所有匹配的行为相同的值
     // 这对于我们的场景是适用的（批量设为推荐、批量删除等）
+    const before = 'status' in updates ? await listingsBefore(ids) : [];
     const { data, error } = await supabase
         .from('products')
         .update(updates)
         .in('id', ids)
         .select();
     if (error) throw error;
-    if ('status' in updates) await endSellerPause(ids);
+    if ('status' in updates) {
+        await endSellerPause(ids);
+        await tellListings(before, String(updates.status), { by: req.admin!.id });
+    }
 
     // 记录操作日志
     await logAdminAction(

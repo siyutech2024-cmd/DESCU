@@ -1,5 +1,6 @@
 import { normalizeCategory } from '../domain/categories.js';
 import { conditionOf } from '../domain/condition.js';
+import { shippingFeeFor } from '../domain/shippingPrices.js';
 import { amount } from '../domain/wholesaleOrder.js';
 import { ALL_MEXICO_SLUG } from './cities.js';
 import { breadcrumbSchema, faqSchema } from './schema.js';
@@ -14,7 +15,7 @@ export interface ListingFacts {
     id: string; price?: number | string | null; currency?: string | null; category?: string | null; subcategory?: string | null; status?: string | null;
     title?: string | null; title_es?: string | null; title_en?: string | null; title_zh?: string | null;
     description?: string | null; description_es?: string | null; description_en?: string | null; description_zh?: string | null;
-    condition?: string | null; delivery_type?: string | null; images?: string[] | null; seller_name?: string | null;
+    condition?: string | null; delivery_type?: string | null; parcel?: string | null; images?: string[] | null; seller_name?: string | null;
     city?: string | null; town?: string | null; location_display_name?: string | null; latitude?: number | null; longitude?: number | null;
 }
 
@@ -28,7 +29,7 @@ export const listingCity = (l: ListingFacts): string => [l.city, l.town].find(c 
 
 const money = (l: ListingFacts) => `$${amount(Number(l.price) || 0)} ${l.currency || 'MXN'}`;
 const ships = (l: ListingFacts) => l.delivery_type === 'shipping' || l.delivery_type === 'both';
-const SHIPPING = `$${SITE_FACTS.shippingFeeMxn} MXN`, FEE = `${SITE_FACTS.platformFeePercent}%`;
+const FEE = `${SITE_FACTS.platformFeePercent}%`;
 
 const CONDITION: Record<SeoLang, Record<'new' | 'used', string>> = { es: { new: 'nuevo', used: 'usado' }, en: { new: 'new', used: 'used' }, zh: { new: '全新', used: '二手' } };
 
@@ -46,7 +47,7 @@ const calm = (name: string) => name.replace(/\s+[-–|]\s*[^-–|]{1,40}[!！]$/
 
 /** What buyers ask about every listing, answered from this one. */
 export const listingFaq = (l: ListingFacts, lang: SeoLang): QA[] => {
-    const name = calm(listingWord(l, 'title', lang)), price = money(l), city = listingCity(l), said = conditionOf(l), way = l.delivery_type;
+    const name = calm(listingWord(l, 'title', lang)), price = money(l), city = listingCity(l), said = conditionOf(l), way = l.delivery_type, SHIPPING = `$${shippingFeeFor(l.parcel)} MXN`;
     if (l.status === 'sold') return [{
         es: { q: `¿Sigue disponible ${name}?`, a: `No, ya se vendió. Se anunció en ${price}.` },
         en: { q: `Is ${name} still available?`, a: `No, it has been sold. It was listed for ${price}.` },
@@ -101,7 +102,7 @@ export const listingSchema = (l: ListingFacts, lang: SeoLang): object[] => {
                 ...condition,
                 seller: { '@type': 'Person', name: l.seller_name || { es: 'Vendedor DESCU', en: 'DESCU seller', zh: 'DESCU 卖家' }[lang] },
                 areaServed: { '@type': 'Country', name: 'Mexico' },
-                ...(ships(l) ? { shippingDetails: { '@type': 'OfferShippingDetails', shippingRate: { '@type': 'MonetaryAmount', value: SITE_FACTS.shippingFeeMxn, currency: 'MXN' }, shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'MX' } } } : {}),
+                ...(ships(l) ? { shippingDetails: { '@type': 'OfferShippingDetails', shippingRate: { '@type': 'MonetaryAmount', value: shippingFeeFor(l.parcel), currency: 'MXN' }, shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'MX' } } } : {}),
                 ...(city ? {
                     availableAtOrFrom: {
                         '@type': 'Place', name: l.location_display_name || city,

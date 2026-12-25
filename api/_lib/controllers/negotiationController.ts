@@ -3,7 +3,7 @@ import { asyncHandler, badRequest, forbidden, notFound, parseBody, parseParams }
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
 import { isParticipant } from './chatController.js';
 import { createNotifications } from '../services/notificationService.js';
-import { settleNegotiation } from '../services/negotiationService.js';
+import { endOffer, hasEnded, offerEnds, settleNegotiation } from '../services/negotiationService.js';
 import { answerOffer } from '../services/sellerAssistantService.js';
 import {
     NegotiationIdParamSchema,
@@ -60,6 +60,11 @@ export const proposeNegotiation = asyncHandler<AuthenticatedRequest>(async (req,
     // Only the buyer may open a negotiation.
     if (buyerId !== userId) throw forbidden('Only the buyer can propose a price');
 
+    // A new offer takes the place of the one before it. Offers from before there was an end stay as they are.
+    const { data: earlier } = await supabase.from('price_negotiations').select('id, conversation_id, status')
+        .eq('conversation_id', conversationId).in('status', ['pending', 'countered']).not('expires_at', 'is', null).is('expired_at', null);
+    for (const offer of earlier ?? []) await endOffer(offer);
+
     const { data: negotiation, error: negError } = await supabase
         .from('price_negotiations')
         .insert({
@@ -71,6 +76,7 @@ export const proposeNegotiation = asyncHandler<AuthenticatedRequest>(async (req,
             offered_price: offeredPrice,
             proposed_by: userId,
             status: 'pending',
+            expires_at: offerEnds(),
         })
         .select()
         .single();
@@ -88,6 +94,7 @@ export const proposeNegotiation = asyncHandler<AuthenticatedRequest>(async (req,
             proposedPrice: offeredPrice,
             productTitle: product.title,
             status: 'pending',
+            expiresAt: negotiation.expires_at ?? null,
         }),
         is_pinned: true,
         pinned_until: new Date(Date.now() + PROPOSAL_PIN_MS),
@@ -97,8 +104,8 @@ export const proposeNegotiation = asyncHandler<AuthenticatedRequest>(async (req,
     const countered = await answerOffer({ negotiation, product });
     if (!countered) {
         await createNotifications([{
-            userId: sellerId, type: 'offer_event', title: 'Recibiste una oferta', body: product.title ?? '',
-            productId, conversationId, data: { event: 'proposed', price: offeredPrice, productTitle: product.title ?? null },
+            userId: sellerId, type: 'offer_event', body: product.title ?? '',
+            productId, conversationId, data: { event: 'proposed', role: 'seller', price: offeredPrice, currency: product.currency ?? 'MXN', productTitle: product.title ?? null },
         }]);
     }
 
@@ -118,6 +125,7 @@ export const respondToNegotiation = asyncHandler<AuthenticatedRequest>(async (re
     if (negError) throw negError;
     if (!negotiation) throw notFound('Negotiation not found');
 
+    if (hasEnded(negotiation)) throw badRequest('This offer has ended');
     // A counter is a seller offer: only its original buyer can settle it.
     const counter = negotiation.status === 'countered';
     if (counter) {

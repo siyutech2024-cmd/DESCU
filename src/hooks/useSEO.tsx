@@ -87,9 +87,10 @@ export const useSEO = ({ title, description, image, url, product, schema: own, n
         upsertMeta('name', 'twitter:title', title);
         upsertMeta('name', 'twitter:description', desc);
         upsertMeta('name', 'twitter:image', img);
-        // index.html declares the default 1200×630 image; a product photo has unknown dimensions
-        upsertMeta('property', 'og:image:width', image ? undefined : '1200');
-        upsertMeta('property', 'og:image:height', image ? undefined : '630');
+        // The default image and the ones made of listings are 1200×630; any other has unknown dimensions.
+        const known = !image || image.startsWith(`${BASE_URL}/foto/`);
+        upsertMeta('property', 'og:image:width', known ? '1200' : undefined);
+        upsertMeta('property', 'og:image:height', known ? '630' : undefined);
 
         upsertMeta('property', 'product:price:amount', product ? String(product.price || 0) : undefined);
         upsertMeta('property', 'product:price:currency', product ? product.currency || 'MXN' : undefined);

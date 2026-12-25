@@ -19,7 +19,7 @@ jest.mock('../lib/stripe', () => ({}));
 jest.mock('../services/escrowReleaseService', () => ({}));
 jest.mock('../services/payoutService', () => ({}));
 jest.mock('../services/orderTransitionService', () => ({}));
-jest.mock('../services/notificationService', () => ({ notify: jest.fn() }));
+jest.mock('../services/notificationService', () => ({ createNotifications: jest.fn(), notify: jest.fn() }));
 jest.mock('../services/productTranslation', () => ({ translateProductContent: async () => null }));
 jest.mock('../lib/gemini', () => ({ isAiConfigured: () => true, generateJson: jest.fn() }));
 

@@ -186,16 +186,34 @@ export const adminApi = {
         });
     },
 
-    getDisputes: async (params?: any) => {
-        const queryString = new URLSearchParams(cleanParams(params || {})).toString();
-        return apiRequest(`/api/admin/disputes?${queryString}`);
+    getDisputes: async (status: 'open' | 'done', page = 1) => {
+        return apiRequest<{ disputes: AdminTypes.AdminDispute[]; total: number }>(`/api/admin/disputes?status=${status}&page=${page}&limit=50`);
+    },
+    /** `paidBack` false: the refund did not go through yet and is tried again every hour. */
+    resolveDispute: async (disputeId: string, action: 'refund' | 'release', adminNote: string) => {
+        return apiRequest<{ paidBack: boolean | null }>('/api/admin/disputes/resolve', { method: 'POST', body: JSON.stringify({ disputeId, action, adminNote }) });
+    },
+    /** How many deals wait for a person. */
+    getAttention: async () => {
+        return apiRequest<{ disputes: number; payouts: number; refunds: number }>('/api/admin/attention');
+    },
+    getRefundProblems: async () => {
+        return apiRequest<{ orders: AdminTypes.RefundProblem[] }>('/api/admin/refunds');
+    },
+    refundAgain: async (id: string) => {
+        return apiRequest<{ success: boolean; why: string | null }>(`/api/admin/orders/${id}/refund-again`, { method: 'POST' });
+    },
+    refundSettled: async (id: string) => {
+        return apiRequest(`/api/admin/orders/${id}/refund-settled`, { method: 'POST' });
     },
 
-    resolveDispute: async (data: any) => {
-        return apiRequest(`/api/admin/disputes/resolve`, {
-            method: 'POST',
-            body: JSON.stringify(data)
-        });
+    // ==================== 通知 ====================
+
+    getNoticeStatus: async () => {
+        return apiRequest<AdminTypes.NoticeStatus>('/api/admin/notices');
+    },
+    testNotice: async () => {
+        return apiRequest<{ success: boolean; to: string; why: string | null }>('/api/admin/notices/test', { method: 'POST' });
     },
 
     // ==================== 用户管理 ====================

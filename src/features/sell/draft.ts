@@ -1,5 +1,6 @@
 import { Category, DeliveryType } from '@/types';
 import type { PlaceValue } from '@/features/location/mapLinks';
+import type { Parcel } from '../../../api/_lib/domain/shippingPrices';
 import type { UsedPrice } from '../../../api/_lib/domain/usedPrice';
 import { guestDraft } from '@/features/products/listingDraft';
 import type { Pace, PriceFactor } from './priceAdvice';
@@ -18,6 +19,8 @@ export interface Draft {
     price: string;
     category: Category;
     delivery: DeliveryType;
+    /** How big the parcel is, asked only while that changes what shipping costs. */
+    parcel: Parcel | null;
     grade: Grade | '';
     place: PlaceValue | null;
     /** Something the photos cannot show, in the seller's words. */
@@ -33,7 +36,7 @@ export interface Draft {
 }
 
 export const emptyDraft: Draft = {
-    photos: [], title: '', said: '', description: '', price: '', category: Category.Other, delivery: DeliveryType.Meetup, grade: '', place: null,
+    photos: [], title: '', said: '', description: '', price: '', category: Category.Other, delivery: DeliveryType.Meetup, parcel: null, grade: '', place: null,
     note: '', pace: 'fair', pricing: null, pricedFor: '', newPrice: null, factors: [], photoTips: [],
     assistant: { enabled: false, floor: null, negotiate: true, answer: true, meetup: '' },
 };

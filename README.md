@@ -53,8 +53,10 @@ settings; locally put them in `.env`.
 - **Web + API**: Vercel. `vercel.json` rewrites `/api/(.*)` to `api/index.ts` and routes
   crawlers to `api/prerender.ts`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and
   [docs/VERCEL_DEPLOYMENT.md](docs/VERCEL_DEPLOYMENT.md).
-- **Scheduled jobs**: Vercel Cron (`crons` in `vercel.json`) calls `/api/cron/auto-review` (hourly, :00)
-  and `/api/cron/expire-orders` (hourly, :30); Vercel sends `CRON_SECRET` as a Bearer token.
+- **Scheduled jobs**: Vercel Cron (`crons` in `vercel.json`) calls `/api/cron/auto-review` (hourly, :00),
+  `/api/cron/expire-orders` (hourly, :30: closes, refunds and reminds), `/api/cron/notices` (every 10 minutes: e-mails about
+  unread messages) and three more; Vercel sends `CRON_SECRET` as a Bearer token. Deadlines, refunds and notices:
+  [docs/ops/deals-and-notices.md](docs/ops/deals-and-notices.md).
   `/api/health` reports `review.oldestPendingMinutes`, so a stalled queue is visible.
   The old GitHub Actions workflow was disabled by GitHub for inactivity and is no longer needed.
 - **Gemini**: model ids are configuration — `GEMINI_MODEL` (default `gemini-2.5-flash`) and
@@ -71,6 +73,7 @@ settings; locally put them in `.env`.
 | Architecture & conventions | `docs/ARCHITECTURE.md` |
 | First-time setup, Google OAuth, admin account | `docs/setup/` |
 | Database schema & migrations | `docs/setup/DATABASE_SCHEMA.md`, `database/` |
+| Deadlines, refunds, shipping prices, notices | `docs/ops/deals-and-notices.md` |
 | ChatGPT plugin: handoff, interface, listing | `docs/chatgpt/`, `plugins/descu/`, `scripts/package-descu-plugin.py` |
 | Change log | `CHANGELOG.md` |
 | Android build, signing, Play Store | `docs/android/` |

@@ -10,14 +10,16 @@ import { conditionOf } from './_lib/domain/condition.js';
 import { headWord } from './_lib/domain/headWord.js';
 import { ALL_MEXICO_SLUG, SEO_CITIES, findCity, productInCity, type SeoCity } from './_lib/seo/cities.js';
 import {
-    BASE_URL, GUIDES_PATH, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_FACTS, SITE_TEXT, WANTED_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categoryFromSlug, categoryLabel, categorySlug,
-    howItWorksContent, htmlLangFor, landingPath, parseSeoLang, type SeoLang,
+    BASE_URL, GUIDES_PATH, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_TEXT, WANTED_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categoryFromSlug, categoryLabel, categorySlug,
+    howItWorksContent, htmlLangFor, landingPath, parseSeoLang, shippingText, type SeoLang,
 } from './_lib/seo/site.js';
 import { UI, escapeHtml, formatPrice, shell, withLang } from './_lib/seo/html.js';
 import { listingCity, listingFaq, listingHead, listingSchema, listingWord, type ListingFacts } from './_lib/seo/listingText.js';
 import { breadcrumbSchema, faqSchema, organizationSchema, websiteSchema } from './_lib/seo/schema.js';
 import { contentPage, guidesPage, pageLinks, wantedPage } from './_lib/seo/contentPages.js';
 import { VERIFICATION_KEY, verificationTags } from './_lib/seo/verification.js';
+import { loadShippingPrices } from './_lib/services/shippingPriceService.js';
+import { listingPicturePath } from './_lib/domain/pictureNames.js';
 import { wholesaleCategoryPage, wholesaleHomePage, wholesaleListPage, wholesalePartnersPage, wholesaleProductPage, wholesaleTeaser } from './_lib/seo/wholesalePages.js';
 
 /**
@@ -44,7 +46,7 @@ import { wholesaleCategoryPage, wholesaleHomePage, wholesaleListPage, wholesaleP
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
 
-const LISTING_COLUMNS = 'id, title, title_es, title_en, title_zh, price, currency, images, category, subcategory, city, town, location_display_name, created_at, updated_at';
+const LISTING_COLUMNS = 'id, title, title_es, title_en, title_zh, price, currency, status, delivery_type, images, category, subcategory, city, town, location_display_name, created_at, updated_at';
 
 type Listing = ListingFacts & { district?: string | null; created_at?: string | null; updated_at?: string | null; deleted_at?: string | null };
 
@@ -52,6 +54,9 @@ type Listing = ListingFacts & { district?: string | null; created_at?: string | 
 
 const cityName = (city: SeoCity, lang: SeoLang) => (lang === 'en' ? city.nameEn : lang === 'zh' ? city.nameZh : city.name);
 const countryName = (lang: SeoLang) => (lang === 'en' ? 'Mexico' : lang === 'zh' ? '墨西哥' : 'México');
+
+/** The picture under a shared link: always a JPEG, since many chat apps do not show the WebP photos themselves. */
+const preview = (p: Listing): string => (p.images?.[0] ? `${BASE_URL}${listingPicturePath(p)}` : OG_IMAGE);
 
 // ---------- shared fragments ----------
 
@@ -232,9 +237,9 @@ function landingPage(products: Listing[], category: CanonicalCategory | null, ci
         zh: `${place}${city ? `（${city.state}）` : ''}共 ${products.length} 件二手${catLabel}在售。就近购买，支持担保支付（银行卡）或当面付现。在 DESCU 拍照免费发布。`,
     };
     const intro: Record<SeoLang, string> = {
-        es: `Anuncios de ${catLabel.toLowerCase()} publicados por personas en ${place}. Cada anuncio muestra precio, fotos y ubicación aproximada; escribe al vendedor por el chat de DESCU para acordar la entrega en persona o el envío ($${SITE_FACTS.shippingFeeMxn} MXN fijos).`,
-        en: `${catLabel} listed by people in ${place}. Every listing shows the price, photos and approximate location; message the seller in the DESCU chat to arrange an in-person handoff or shipping (flat MX$${SITE_FACTS.shippingFeeMxn}).`,
-        zh: `${place}的用户发布的二手${catLabel}。每个商品都有价格、照片和大致位置；通过 DESCU 聊天联系卖家，约定当面交易或配送（固定 ${SITE_FACTS.shippingFeeMxn} 比索）。`,
+        es: `Anuncios de ${catLabel.toLowerCase()} publicados por personas en ${place}. Cada anuncio muestra precio, fotos y ubicación aproximada; escribe al vendedor por el chat de DESCU para acordar la entrega en persona o el envío (${shippingText('es')}).`,
+        en: `${catLabel} listed by people in ${place}. Every listing shows the price, photos and approximate location; message the seller in the DESCU chat to arrange an in-person handoff or shipping (${shippingText('en')}).`,
+        zh: `${place}的用户发布的二手${catLabel}。每个商品都有价格、照片和大致位置；通过 DESCU 聊天联系卖家，约定当面交易或配送（${shippingText('zh')}）。`,
     };
 
     const crumbs = [
@@ -265,7 +270,7 @@ function landingPage(products: Listing[], category: CanonicalCategory | null, ci
 
     // Thin page guard: an empty combination is crawlable (links) but not indexable.
     const robots = products.length === 0 ? 'noindex, follow' : undefined;
-    const ogImage = products.find(p => p.images?.[0])?.images?.[0];
+    const shown = products.find(p => p.images?.[0]), ogImage = shown && preview(shown);
     return shell({
         lang, path, title: titles[lang], description: descs[lang], robots, schema, body, breadcrumbs: crumbs, ogImage,
         extraHead: `<meta name="geo.placename" content="${escapeHtml(city ? city.name : 'México')}" />`,
@@ -318,7 +323,7 @@ function productPage(p: Listing, related: Listing[], lang: SeoLang): string {
     ${p.latitude && p.longitude ? `<meta name="geo.position" content="${p.latitude};${p.longitude}" />` : ''}`;
 
     return shell({
-        lang, path, title: head.title, description: head.desc, ogType: 'product', ogImage: images[0] || OG_IMAGE,
+        lang, path, title: head.title, description: head.desc, ogType: 'product', ogImage: preview(p),
         // sold items stay indexable (SoldOut) — they still rank and link on; unreviewed / inactive ones do not
         robots: ['active', 'sold'].includes(status) ? undefined : 'noindex, follow',
         schema: { '@context': 'https://schema.org', '@graph': schema }, body, extraHead,
@@ -361,6 +366,8 @@ export default async function handler(req: any, res: any) {
     try {
         if (!supabaseUrl || !supabaseKey) throw new Error('Supabase not configured');
         const supabase = createClient(supabaseUrl, supabaseKey);
+        // The pages name them.
+        await loadShippingPrices();
 
         if (pathParam === '/') {
             const [products, wholesale, pages, codes] = await Promise.all([

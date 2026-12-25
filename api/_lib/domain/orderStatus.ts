@@ -7,12 +7,13 @@
  * it has no I/O so routes, services and tests can all share it.
  *
  *   pending_payment ──payment──▶ paid | escrow_held
- *        │  └──expiry / buyer cancel──▶ cancelled
+ *        │  └──expiry / either cancels──▶ cancelled
  *        └──(meetup details saved while still unpaid: stays pending_payment)
  *
  *   paid | escrow_held ──▶ meetup_arranged | shipped | completed(_pending_payout) | disputed
  *   paid (cash) ────────▶ cancelled                    (either party, before it is done)
- *   meetup_arranged ────▶ meetup_arranged (re-arranged) | completed(_pending_payout) | disputed | cancelled (cash)
+ *   paid (online) ──────▶ refunded                     (cancelled before it was handed over: services/refundService.ts)
+ *   meetup_arranged ────▶ meetup_arranged (re-arranged) | completed(_pending_payout) | disputed | cancelled (cash) | refunded (online)
  *   shipped ────────────▶ completed(_pending_payout) | disputed
  *   delivered (legacy) ─▶ completed(_pending_payout) | disputed      nothing writes it any more
  *   disputed ───────────▶ refunded | completed(_pending_payout)      admin ruling
@@ -61,10 +62,10 @@ const COMPLETE_OR_DISPUTE: readonly OrderStatus[] = [...COMPLETION_STATUSES, 'di
 
 export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
     pending_payment: ['paid', 'escrow_held', 'cancelled'],
-    paid: ['meetup_arranged', 'shipped', ...COMPLETE_OR_DISPUTE, 'cancelled'],
-    escrow_held: ['meetup_arranged', 'shipped', ...COMPLETE_OR_DISPUTE],
+    paid: ['meetup_arranged', 'shipped', ...COMPLETE_OR_DISPUTE, 'cancelled', 'refunded'],
+    escrow_held: ['meetup_arranged', 'shipped', ...COMPLETE_OR_DISPUTE, 'refunded'],
     // `paid`/`escrow_held` here cover legacy meetup orders arranged before they were paid.
-    meetup_arranged: ['meetup_arranged', 'paid', 'escrow_held', ...COMPLETE_OR_DISPUTE, 'cancelled'],
+    meetup_arranged: ['meetup_arranged', 'paid', 'escrow_held', ...COMPLETE_OR_DISPUTE, 'cancelled', 'refunded'],
     shipped: COMPLETE_OR_DISPUTE,
     delivered: COMPLETE_OR_DISPUTE,
     disputed: ['refunded', ...COMPLETION_STATUSES],
@@ -81,36 +82,43 @@ export const canTransition = (from: OrderStatus, to: OrderStatus): boolean =>
 export const initialOrderStatus = (paymentMethod: 'online' | 'cash'): OrderStatus =>
     paymentMethod === 'cash' ? 'paid' : 'pending_payment';
 
-/** How long an unpaid online order is held before it can be expired. */
+/** How long an unpaid online order stays open. Cards are the only way to pay online, so there is nothing slow to wait for. */
 export const ORDER_PAYMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
-/**
- * Extra time after `expires_at` before the expiry job cancels the order. OXXO/SPEI
- * vouchers issued inside the window can take up to 3 days to settle, and the cancel
- * only ever applies to rows whose payment has not been captured.
- */
+/** Orders from before `closes_at` were promised two days more than that. */
 export const ORDER_EXPIRY_GRACE_MS = 48 * 60 * 60 * 1000;
 
+export interface CancellableOrder {
+    status: string;
+    order_type?: string | null;
+    payment_method?: string | null;
+    payment_captured?: boolean | null;
+    escrow_status?: string | null;
+    buyer_id: string;
+    seller_id: string;
+    buyer_confirmed_at?: string | null;
+    seller_confirmed_at?: string | null;
+    cancel_asked_at?: string | null;
+}
+
 /**
- * Whether `actor` may cancel `order` right now; returns the reason when not.
- * Unpaid online orders: buyer only. Cash orders that are not yet finished: either party.
- * Once money has been captured, only a dispute (and the admin) can unwind the order.
+ * What cancelling does right now for this person:
+ *   close   nothing was paid here
+ *   refund  the buyer gets everything back at once
+ *   ask     a buyer who paid online for a deal in person: the seller says first whether it was handed over
+ *           (otherwise somebody could take the thing home and then the money back)
  */
-export const cancelBlockReason = (
-    order: { status: string; payment_method?: string | null; payment_captured?: boolean | null; buyer_id: string; seller_id: string },
-    actorId: string,
-): string | null => {
+export type CancelWay = 'close' | 'refund' | 'ask';
+export const cancelWay = (order: CancellableOrder, actorId: string): { way: CancelWay } | { blocked: string } => {
     const isBuyer = order.buyer_id === actorId;
-    const isSeller = order.seller_id === actorId;
-    if (!isBuyer && !isSeller) return 'Not authorized for this order';
-    if (isTerminal(order.status)) return `Order cannot be cancelled in status "${order.status}"`;
-    if (order.payment_method === 'online') {
-        if (order.payment_captured === true || order.status !== 'pending_payment') {
-            return 'A paid order cannot be cancelled; open a dispute instead';
-        }
-        if (!isBuyer) return 'Only the buyer can cancel an unpaid order';
+    if (!isBuyer && order.seller_id !== actorId) return { blocked: 'Not authorized for this order' };
+    if (isTerminal(order.status)) return { blocked: `Order cannot be cancelled in status "${order.status}"` };
+    if (order.status === 'pending_payment') return order.payment_captured === true ? { blocked: 'The payment is being recorded; reload and try again' } : { way: 'close' };
+    if (order.status === 'shipped' || order.status === 'delivered') return { blocked: 'It is already on its way; open a dispute instead' };
+    if (!isOrderStatus(order.status) || !canTransition(order.status, order.payment_method === 'online' ? 'refunded' : 'cancelled') || order.status === 'disputed') {
+        return { blocked: `Order cannot be cancelled in status "${order.status}"` };
     }
-    if (!isOrderStatus(order.status) || !canTransition(order.status, 'cancelled')) {
-        return `Order cannot be cancelled in status "${order.status}"`;
-    }
-    return null;
+    if (order.buyer_confirmed_at || order.seller_confirmed_at) return { blocked: 'One of you already confirmed the handover; open a dispute instead' };
+    if (order.payment_method !== 'online') return { way: 'close' };
+    if (order.order_type === 'shipping' || !isBuyer) return { way: 'refund' };
+    return order.cancel_asked_at ? { blocked: 'The seller was already asked' } : { way: 'ask' };
 };

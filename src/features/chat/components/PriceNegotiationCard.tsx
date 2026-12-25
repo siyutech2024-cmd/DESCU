@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useCopy } from '@/i18n/useCopy';
-import { useLanguage } from '@/i18n';
+import { useLanguage, useLocale } from '@/i18n';
 import { useRegion } from '@/contexts/RegionContext';
 import { previewSellerPayout } from '@/lib/pricing';
 import { api } from '@/lib/api/client';
@@ -15,7 +15,9 @@ interface PriceNegotiationCardProps {
         proposedPrice: number;
         counterPrice?: number;
         productTitle: string;
-        status: 'pending' | 'accepted' | 'rejected' | 'countered';
+        status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'expired';
+        /** Until when it can be answered; offers from before there was an end have none. */
+        expiresAt?: string | null;
         finalPrice?: number;
         currency?: string;
         /** The counter was written by the seller's assistant. */
@@ -25,23 +27,28 @@ interface PriceNegotiationCardProps {
     actionable?: boolean;
     /** An offer that was answered in a later message: shows only what was proposed then. */
     past?: boolean;
+    /** Nobody answered in time, or a newer offer took its place (known from the list of chats). */
+    over?: boolean;
     onUpdate?: () => void;
 }
 
-const STATUS_TONE: Record<PriceNegotiationCardProps['content']['status'], ChipTone> = { pending: 'warning', accepted: 'success', rejected: 'neutral', countered: 'info' };
+const STATUS_TONE: Record<PriceNegotiationCardProps['content']['status'], ChipTone> = { pending: 'warning', accepted: 'success', rejected: 'neutral', countered: 'info', expired: 'neutral' };
 
 /** An offer in the chat: what is on the table, and the buttons of whoever has to answer. */
-export const PriceNegotiationCard: React.FC<PriceNegotiationCardProps> = ({ content, isSeller, actionable = true, past = false, onUpdate }) => {
+export const PriceNegotiationCard: React.FC<PriceNegotiationCardProps> = ({ content, isSeller, actionable = true, past = false, over = false, onUpdate }) => {
     const { negotiationId, originalPrice = 0, proposedPrice = 0, productTitle, finalPrice, currency = 'MXN', assistant } = content;
     const counterPrice = past ? undefined : content.counterPrice;
-    const status = past ? 'pending' : content.status;
+    const late = !!content.expiresAt && Date.parse(content.expiresAt) <= Date.now();
+    const status = past ? 'pending' : (over || late) && ['pending', 'countered'].includes(content.status) ? 'expired' : content.status;
     const c = useCopy();
+    const locale = useLocale();
     const { t } = useLanguage();
     const { formatCurrency } = useRegion();
     const [answering, setAnswering] = useState<'accept' | 'reject' | 'counter' | null>(null);
     const [counter, setCounter] = useState<string | null>(null);
 
     const money = (v: number) => formatCurrency(v, currency);
+    const until = (iso: string) => new Date(iso).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
     const onTable = (status === 'accepted' ? finalPrice : undefined) ?? counterPrice ?? proposedPrice;
     const discount = originalPrice > 0 ? Math.round((1 - onTable / originalPrice) * 100) : 0;
     const net = previewSellerPayout(Number(counter) || Number(proposedPrice));
@@ -66,7 +73,7 @@ export const PriceNegotiationCard: React.FC<PriceNegotiationCardProps> = ({ cont
     };
 
     return (
-        <MessageCard label={t('nego.title')} title={productTitle} status={past ? undefined : { text: t(`nego.status.${status}`), tone: STATUS_TONE[status] }}>
+        <MessageCard label={t('nego.title')} title={productTitle} status={past ? undefined : { text: status === 'expired' ? c('Vencida', 'Ended', '已失效') : t(`nego.status.${status}`), tone: STATUS_TONE[status] }}>
             <div className="pb-2.5">
                 <p className="px-4 pb-1 text-[32px] font-bold leading-10 tracking-[-0.02em]">{money(onTable)}</p>
                 <CardRow label={t('nego.original_price')} value={money(originalPrice)} muted />
@@ -93,7 +100,8 @@ export const PriceNegotiationCard: React.FC<PriceNegotiationCardProps> = ({ cont
                     </div>
                 </CardFooter>
             )}
-            {status === 'pending' && !past && !isSeller && <CardFooter><p className="text-[13px] text-gray-600">{t('meetup.waiting')}</p></CardFooter>}
+            {status === 'pending' && !past && !isSeller && <CardFooter><p className="text-[13px] text-gray-600">{t('meetup.waiting')}{content.expiresAt && c(` Vence el ${until(content.expiresAt)}.`, ` Ends on ${until(content.expiresAt)}.`, `${until(content.expiresAt)}失效。`)}</p></CardFooter>}
+            {status === 'expired' && <CardFooter><p className="text-sm text-gray-600">{isSeller ? c('Pasaron 3 días. Si te interesa, escríbele.', 'Three days went by. Write to them if you are interested.', '已过 3 天。有兴趣的话给对方发消息。') : c('Pasaron 3 días. Puedes hacer otra oferta.', 'Three days went by. You can make another offer.', '已过 3 天，可以再出一次价。')}</p></CardFooter>}
             {status === 'accepted' && (
                 <CardFooter>
                     <p className="text-sm font-semibold text-green-800">{t('nego.success.accepted')} {money(onTable)}</p>

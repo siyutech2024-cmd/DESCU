@@ -1,5 +1,5 @@
 import type { Order } from '@/types';
-import { nextStep, requiresAction, waitingFirst } from '../orderActions';
+import { isEnded, nextStep, requiresAction, waitingFirst } from '../orderActions';
 
 const base: Order = {
     id: 'o1',
@@ -15,6 +15,7 @@ const base: Order = {
     total_amount: 100,
     currency: 'MXN',
     created_at: '2026-01-01T00:00:00Z',
+    closes_at: '2999-01-01T00:00:00Z',
 };
 
 const order = (patch: Partial<Order>): Order => ({ ...base, ...patch });
@@ -63,8 +64,25 @@ describe('requiresAction', () => {
     it('the buyer pays an unpaid online order, whatever else is pending', () => {
         const unpaid = order({ status: 'pending_payment', order_type: 'meetup', meetup_proposal: { id: 'x', by: 'buyer', time: '2999-01-01T00:00:00Z', location: 'Metro' } });
         expect(nextStep(unpaid, 'buyer')).toBe('pay');
-        expect(nextStep(unpaid, 'seller')).toBe('proposal');
+        expect(nextStep(unpaid, 'seller')).toBeNull();
         expect(requiresAction(order({ status: 'pending_payment' }), 'seller')).toBe(false);
+    });
+
+    it('an agreed meetup asks for nothing until it is time', () => {
+        const ahead = order({ order_type: 'meetup', status: 'meetup_arranged', meetup_location: 'Metro', meetup_time: '2999-01-01T00:00:00Z' });
+        expect([nextStep(ahead, 'buyer'), requiresAction(ahead, 'buyer'), requiresAction(ahead, 'seller')]).toEqual(['meet', false, false]);
+        expect(requiresAction({ ...ahead, meetup_time: '2026-01-01T00:00:00Z' }, 'buyer')).toBe(true);
+    });
+
+    it('when the buyer wants out, the seller has to say whether it was handed over', () => {
+        const asked = order({ order_type: 'meetup', status: 'paid', cancel_asked_at: '2026-01-02T00:00:00Z' });
+        expect([nextStep(asked, 'seller'), nextStep(asked, 'buyer')]).toEqual(['cancel', null]);
+    });
+
+    it('a deal from before the deadlines that nobody has moved for a month asks for nothing', () => {
+        const old = order({ order_type: 'meetup', status: 'paid', closes_at: null });
+        expect([requiresAction(old, 'buyer'), requiresAction(old, 'seller'), isEnded(old)]).toEqual([false, false, true]);
+        expect(isEnded({ ...old, updated_at: new Date().toISOString() })).toBe(false);
     });
 
     it('closed and waiting states are not actionable', () => {

@@ -1,8 +1,6 @@
 import { AdminRequest } from '../middleware/adminAuth.js';
 import { supabase } from '../db/supabase.js';
 import { createClient } from '@supabase/supabase-js';
-import { getStripe } from '../lib/stripe.js';
-import { canTransition, isOrderStatus, isPaymentSettled } from '../domain/orders.js';
 import { normalizeCategory } from '../domain/categories.js';
 
 /** Rows of the admin_product_stats view keyed by canonical category (the view groups by raw spelling). */
@@ -18,19 +16,15 @@ const mergeCategoryStats = (rows: any[]): any[] => {
     }
     return [...merged.values()].sort((a, b) => b.count - a.count);
 };
-import { HttpError, asyncHandler, conflict, notFound, parseBody, parseParams, parseQuery, unauthorized } from '../lib/http.js';
-import { releaseEscrow } from '../services/escrowReleaseService.js';
+import { HttpError, asyncHandler, parseBody, parseParams, parseQuery, unauthorized } from '../lib/http.js';
 import { completeManualPayout } from '../services/payoutService.js';
-import { transitionOrder } from '../services/orderTransitionService.js';
 import {
-    AdminDisputesQuerySchema,
     AdminIdParamSchema,
     AdminLogsQuerySchema,
     AdminOrdersQuerySchema,
     BatchUpdateSettingsSchema,
     MarkOrderPaidSchema,
     ReportsQuerySchema,
-    ResolveDisputeSchema,
     UpdateSettingSchema,
 } from '../schemas/adminGeneral.js';
 
@@ -457,141 +451,6 @@ export const getAdminOrders = asyncHandler<AdminRequest>(async (req, res) => {
         page,
         totalPages: Math.ceil((count || 0) / limit)
     });
-});
-
-/**
- * 获取纠纷列表 (Disputes)
- */
-export const getAdminDisputes = asyncHandler<AdminRequest>(async (req, res) => {
-    const { page, limit, status } = parseQuery(AdminDisputesQuerySchema, req.query);
-    const offset = (page - 1) * limit;
-
-    let query = supabase
-        .from('disputes')
-        .select('*, order:order_id(*)', { count: 'exact' });
-
-    if (status) query = query.eq('status', status);
-
-    const { data, error, count } = await query
-        .order('created_at', { ascending: false })
-        .range(offset, offset + limit - 1);
-    if (error) throw error;
-
-    res.json({
-        disputes: data,
-        total: count || 0
-    });
-});
-
-/**
- * 裁决纠纷 (Resolve Dispute)
- * action: 'refund' (退款给买家) | 'release' (放款给卖家)
- */
-export const resolveDispute = asyncHandler<AdminRequest>(async (req, res) => {
-    const { disputeId, action, adminNote } = parseBody(ResolveDisputeSchema, req.body);
-
-    // 1. Fetch Dispute & Order
-    const { data: dispute, error: disputeError } = await supabase
-        .from('disputes')
-        .select('*, order:order_id(*)')
-        .eq('id', disputeId)
-        .maybeSingle();
-    if (disputeError) throw disputeError;
-    if (!dispute || !dispute.order) throw notFound('Dispute or Order not found');
-    if (dispute.status !== 'open') throw conflict(`Dispute already ${dispute.status}`);
-    // The ruling must be representable in the state graph *before* any money moves.
-    const target = action === 'refund' ? 'refunded' : 'completed';
-    if (!isOrderStatus(dispute.order.status) || !canTransition(dispute.order.status, target)) {
-        throw conflict(`Order is in status "${dispute.order.status}" and cannot be ${target}; reconcile manually`);
-    }
-
-    // 2. Claim the dispute first so a double click / concurrent admin cannot move money twice.
-    const resolvedStatus = action === 'refund' ? 'resolved_refund' : 'resolved_release';
-    const { data: claimed, error: claimError } = await supabase
-        .from('disputes')
-        .update({ status: 'resolving', admin_note: adminNote ?? null })
-        .eq('id', disputeId)
-        .eq('status', 'open')
-        .select('id');
-    if (claimError) throw claimError;
-    if (!claimed || claimed.length === 0) throw conflict('Dispute is already being resolved');
-
-    const order = dispute.order;
-    // Current schema: stripe_payment_intent_id (legacy rows may still carry payment_intent_id)
-    const paymentIntentId: string | null = order.stripe_payment_intent_id || order.payment_intent_id || null;
-    // Same settlement rule as every other endpoint (legacy rows have payment_captured = null).
-    const isOnline = order.payment_method === 'online' && isPaymentSettled(order);
-
-    try {
-        if (action === 'refund') {
-            if (isOnline) {
-                if (order.transferred_to_seller) throw new Error('Funds were already transferred to the seller; refund manually');
-                if (!paymentIntentId) throw new Error('Order has no payment intent to refund');
-                // Stripe caches the *result* of an idempotency key (including failures) for 24h,
-                // so each retry after a recorded failure gets a fresh key.
-                const { count: failedAttempts } = await supabase
-                    .from('order_timeline')
-                    .select('id', { count: 'exact', head: true })
-                    .eq('order_id', order.id)
-                    .eq('event_type', 'dispute_refund_failed');
-                const attempt = failedAttempts ?? 0;
-                try {
-                    await getStripe().refunds.create(
-                        { payment_intent: paymentIntentId, metadata: { order_id: order.id, dispute_id: disputeId } },
-                        { idempotencyKey: `dispute_refund_${disputeId}_${attempt}` }
-                    );
-                } catch (refundError: any) {
-                    await supabase.from('order_timeline').insert({
-                        order_id: order.id, event_type: 'dispute_refund_failed',
-                        description: `Refund failed: ${refundError?.message ?? 'unknown error'}`,
-                        created_by: req.admin?.id ?? null, metadata: { dispute_id: disputeId, attempt },
-                    });
-                    throw refundError;
-                }
-            }
-            const refunded = await transitionOrder({
-                orderId: order.id,
-                from: order.status,
-                to: 'refunded',
-                patch: { escrow_status: isOnline ? 'refunded' : order.escrow_status },
-                select: 'id, product_id',
-            });
-            if (!refunded.ok) throw new Error(`Order changed state during refund (${refunded.error}); reconcile manually`);
-            // The item goes back on sale once the buyer has been refunded.
-            if (refunded.order.product_id) {
-                await supabase.from('products').update({ status: 'active' }).eq('id', refunded.order.product_id).eq('status', 'sold');
-            }
-        } else {
-            // Release to the seller through the shared escrow path (transfer / manual payout queue / cash).
-            const outcome = await releaseEscrow(order, {
-                actorId: req.admin?.id ?? null,
-                source: 'dispute',
-                description: adminNote || 'Dispute resolved in favour of the seller',
-            });
-            if (!outcome.ok) throw new Error(outcome.error);
-        }
-    } catch (moneyError: any) {
-        // Money movement failed: reopen the dispute so it can be retried, then surface a generic
-        // failure (the Stripe / state-machine detail stays in the log, never in the response).
-        await supabase.from('disputes').update({ status: 'open' }).eq('id', disputeId).eq('status', 'resolving');
-        console.error('裁决失败:', moneyError);
-        throw new HttpError(500, 'Failed to resolve dispute');
-    }
-
-    await supabase.from('disputes').update({ status: resolvedStatus }).eq('id', disputeId);
-    await supabase.from('order_timeline').insert({
-        order_id: order.id,
-        event_type: action === 'refund' ? 'dispute_refunded' : 'dispute_released',
-        description: adminNote || `Dispute resolved: ${action}`,
-        created_by: req.admin?.id ?? null,
-        metadata: { dispute_id: disputeId, action },
-    });
-
-    if (req.admin) {
-        await logAdminAction(req.admin.id, req.admin.email, 'resolve_dispute', 'dispute', disputeId, { action, adminNote });
-    }
-
-    res.json({ success: true, action });
 });
 
 /**

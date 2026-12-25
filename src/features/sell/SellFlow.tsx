@@ -20,13 +20,14 @@ import { CATEGORIES, categoryLabelKey, normalizeCategory } from '@/features/prod
 import { photoRatio } from '@/features/products/photoRatio';
 import type { ApiProduct } from '@/features/products/productMapper';
 import type { NewProductInput } from '@/features/products/useCreateProduct';
+import { DeliveryChoice, parcelMissing } from '@/features/products/components/DeliveryChoice';
 import { SellerFeeHint } from '@/features/products/components/SellerFeeHint';
 import { AssistantForm } from '@/features/assistant/AssistantForm';
 import { saveAssistant, useAssistants } from '@/features/assistant/useAssistants';
 import { Dictate } from '@/components/Dictate';
 import { ConfirmSheet, Sheet } from '@/components/ui/Sheet';
 import { Choices, Sentence } from '@/components/ui/Sentence';
-import { AgentLine, Button, ChoiceChip, Field, IconButton, Segmented, inputClass } from '@/components/ui/primitives';
+import { AgentLine, Button, Field, IconButton, Segmented, inputClass } from '@/components/ui/primitives';
 import { draftIsEmpty, emptyDraft, loadDraft, pricingKey, splitSaid, storeDraft, validPrice, type Draft, type Grade } from './draft';
 import { PricePlot } from './PricePlot';
 import { adjustRange, factorAmount, priceFor, startingFloor, type Pace } from './priceAdvice';
@@ -281,7 +282,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
             : !draft.title.trim() ? c('Toca lo rosa y dime qué es.', 'Tap the pink words and tell me what it is.', '点粉色的字，告诉我这是什么。')
             : !draft.grade ? c('¿En qué estado está?', 'What condition is it in?', '成色怎么样？') : '')
         : step === 'price' ? (priced ? '' : c('Escribe un precio.', 'Enter a price.', '请填写价格。'))
-        : step === 'delivery' ? (hasCoords(draft.place) ? '' : c('Falta la zona.', 'Choose the area.', '还没选区域。'))
+        : step === 'delivery' ? (currency === 'MXN' && parcelMissing(draft.delivery, draft.parcel) ? c('Falta el tamaño del paquete.', 'Choose the size of the parcel.', '还没选包裹大小。') : hasCoords(draft.place) ? '' : c('Falta la zona.', 'Choose the area.', '还没选区域。'))
         : step === 'preview' && !draft.title.trim() ? c('Falta el título.', 'Add a title.', '还没有标题。') : '';
 
     const leavePhotos = () => {
@@ -328,7 +329,7 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
             }
             const created = await onCreate({
                 seller: user, title: draft.title.trim(), price, currency, images, description: fullDescription,
-                condition: draft.grade === 'new' ? 'new' : 'used', category: draft.category, deliveryType: draft.delivery,
+                condition: draft.grade === 'new' ? 'new' : 'used', category: draft.category, deliveryType: draft.delivery, parcel: draft.delivery === DeliveryType.Meetup ? null : draft.parcel,
                 location: { latitude: Number(draft.place.lat.toFixed(2)), longitude: Number(draft.place.lng.toFixed(2)) }, locationName: '',
             });
             if (!created) return; // the reason was already shown
@@ -551,18 +552,12 @@ export const SellFlow: React.FC<SellFlowProps> = ({ user, seed, steps, onSignIn,
         </>
     );
 
-    const deliveries: { value: DeliveryType; label: string }[] = [
-        { value: DeliveryType.Meetup, label: c('En persona', 'In person', '当面交易') },
-        { value: DeliveryType.Shipping, label: c('Por envío', 'Shipped', '邮寄') },
-        { value: DeliveryType.Both, label: c('Las dos', 'Either', '都可以') },
-    ];
     const deliveryStep = (
         <>
             <h1 id="sell-title" className={h1}>{c('¿Cómo lo entregas?', 'How do you hand it over?', '怎么交货？')}</h1>
             {currency === 'MXN'
-                ? <div className="mt-3 flex flex-wrap gap-2">{deliveries.map(d => <ChoiceChip key={d.value} selected={draft.delivery === d.value} onClick={() => change({ delivery: d.value })}>{d.label}</ChoiceChip>)}</div>
+                ? <div className="mt-3"><DeliveryChoice delivery={draft.delivery} parcel={draft.parcel} onChange={change} /></div>
                 : <p className="mt-2 text-[15px] text-gray-600">{c('En persona. Los envíos solo funcionan en México.', 'In person. Shipping only works in Mexico.', '当面交易。邮寄目前只支持墨西哥。')}</p>}
-            {draft.delivery !== DeliveryType.Meetup && currency === 'MXN' && <p className="mt-2 text-[13px] text-gray-500">{c('El comprador paga el envío (MX$50) y el pago es en línea.', 'The buyer pays shipping (MX$50) and pays online.', '买家付运费（MX$50），线上付款。')}</p>}
             <h2 className="mt-8 text-base font-bold">{c('¿En qué zona está?', 'What area is it in?', '商品在哪个区域？')}</h2>
             <p className="mb-3 mt-0.5 text-sm text-gray-600">{c('Mostramos la zona aproximada, nunca tu dirección.', 'We show the rough area, never your address.', '只显示大概区域，不会显示你的地址。')}</p>
             {!draft.place && origin && (

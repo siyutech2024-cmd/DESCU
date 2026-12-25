@@ -7,7 +7,7 @@ import { useSEO } from '@/hooks/useSEO';
 import { useAuth } from '@/features/auth';
 import { timeAgo } from '@/lib/timeAgo';
 import { useBackNavigation } from '@/lib/useBackNavigation';
-import { useMarkAllRead, useNotificationList, notificationTarget, notificationTitle, type AppNotification } from '@/features/notifications';
+import { NoticeOffer, useMarkAllRead, useNotificationList, notificationTarget, notificationWords } from '@/features/notifications';
 import { SignedOutPlaceholder } from '@/components/SignedOutPlaceholder';
 import { Button, EmptyState, IconButton } from '@/components/ui/primitives';
 
@@ -35,7 +35,6 @@ export const NotificationsPage: React.FC = () => {
     const items = data?.notifications ?? [];
     // Opening the page marks everything as read; what was new stays marked until the person leaves.
     for (const n of items) if (!n.is_read) fresh.current.add(n.id);
-    const open = (n: AppNotification) => { const to = notificationTarget(n); if (to) navigate(to); };
 
     return (
         <main className="mx-auto w-full min-w-0 max-w-2xl px-4 pb-16 pt-1 md:px-6 md:pt-8">
@@ -49,19 +48,23 @@ export const NotificationsPage: React.FC = () => {
             ) : (
                 <>
                     <h1 className="mt-1 text-[27px] font-semibold leading-9 tracking-[-0.015em] md:text-[34px] md:leading-[44px]">{c('Mientras no estabas.', 'While you were away.', '你不在的时候。')}</h1>
+                    <NoticeOffer className="mt-4" />
                     <ul className="mt-4 border-b border-gray-200">
-                        {items.map(n => (
+                        {items.map(n => {
+                            const { title, text } = notificationWords(n, language), thing = n.data?.productTitle || n.body;
+                            return (
                             <li key={n.id} className="border-t border-gray-200">
-                                <button type="button" onClick={() => open(n)} className="flex w-full items-start gap-3 py-3.5 text-left transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+                                <button type="button" onClick={() => navigate(notificationTarget(n))} className="flex w-full items-start gap-3 py-3.5 text-left transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                                     <span className="min-w-0 flex-1">
-                                        <span className={`block text-[15px] leading-[21px] ${fresh.current.has(n.id) ? 'font-bold' : 'font-medium'}`}>{notificationTitle(n, t)}{fresh.current.has(n.id) && <span className="sr-only"> ({t('notif.unread')})</span>}</span>
-                                        {(n.data?.question || n.data?.productTitle || n.body) && <span className="mt-0.5 block truncate text-sm text-gray-600">{n.data?.question ? `“${n.data.question}”` : n.data?.productTitle || n.body}</span>}
-                                        <span className="mt-0.5 block text-[13px] text-gray-500">{timeAgo(n.created_at, language)}</span>
+                                        <span className={`block text-[15px] leading-[21px] ${fresh.current.has(n.id) ? 'font-bold' : 'font-medium'}`}>{title}{fresh.current.has(n.id) && <span className="sr-only"> ({t('notif.unread')})</span>}</span>
+                                        {(n.data?.question || text) && <span className="mt-0.5 block text-sm leading-5 text-gray-700">{n.data?.question ? `“${n.data.question}”` : text}</span>}
+                                        <span className="mt-0.5 block truncate text-[13px] text-gray-500">{[thing, timeAgo(n.created_at, language)].filter(Boolean).join(' · ')}</span>
                                     </span>
                                     {fresh.current.has(n.id) && <span aria-hidden="true" className="mr-1 mt-[7px] h-2 w-2 flex-shrink-0 rounded-full bg-brand-600" />}
                                 </button>
                             </li>
-                        ))}
+                            );
+                        })}
                     </ul>
                 </>
             )}

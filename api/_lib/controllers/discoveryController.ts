@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { supabase } from '../db/supabase.js';
+import { deliverRows } from '../services/notificationService.js';
 import { asyncHandler, parseBody, parseParams, HttpError, badRequest, conflict } from '../lib/http.js';
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
 import type { AuthenticatedRequest } from '../middleware/userAuth.js';
@@ -176,9 +177,12 @@ export const updateSaved = asyncHandler<AuthenticatedRequest>(async (req, res) =
     res.json({ success: true });
 });
 export const matchSaved = asyncHandler(async (_req, res) => {
+    const since = new Date(Date.now() - 5_000).toISOString();
     const { data, error } = await supabase.rpc('match_saved_searches');
     if (error) throw error;
-    // Requests everybody can see, in the same round.
+    // The database wrote these notices; here they go to phones, browsers and e-mail.
+    const told = data ? await deliverRows(since, ['search_match', 'price_drop']).catch(err => { console.error('[Saved searches] not told:', err?.message ?? err); return 0; }) : 0;
+    // Requests everybody can see, in the same round; their notices are written and sent at once, so they come after.
     const requests = await matchRequests().catch(err => { console.error('[Cron] Requests:', (err as Error).message); return 0; });
-    res.json({ notifications: data, requests });
+    res.json({ notifications: data, requests, told });
 });

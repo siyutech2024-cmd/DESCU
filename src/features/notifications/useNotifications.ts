@@ -14,13 +14,21 @@ export interface AppNotification {
     created_at: string;
 }
 
+interface NoticeList { notifications: AppNotification[]; unread: number }
 const KEY = ['notifications'] as const;
 
 /** Unread count for the badge: polled every minute while signed in, and on focus. */
 export const useUnreadNotifications = (enabled: boolean) => {
+    const qc = useQueryClient();
     const { data = 0 } = useQuery({
         queryKey: [...KEY, 'unread'],
-        queryFn: () => api.get<{ unread: number }>('/api/notifications/unread-count', { auth: 'required' }).then(d => d.unread ?? 0),
+        queryFn: async () => {
+            const { unread = 0 } = await api.get<{ unread: number }>('/api/notifications/unread-count', { auth: 'required' });
+            // The list on the page knows of fewer, or of some that were read elsewhere: it is read again.
+            const list = qc.getQueryData<NoticeList>([...KEY, 'list']);
+            if (list && list.unread !== unread) void qc.invalidateQueries({ queryKey: [...KEY, 'list'] });
+            return unread;
+        },
         enabled,
         refetchInterval: 60_000,
         staleTime: 30_000,
@@ -31,7 +39,7 @@ export const useUnreadNotifications = (enabled: boolean) => {
 export const useNotificationList = (enabled: boolean) =>
     useQuery({
         queryKey: [...KEY, 'list'],
-        queryFn: () => api.get<{ notifications: AppNotification[]; unread: number }>('/api/notifications', { auth: 'required' }),
+        queryFn: () => api.get<NoticeList>('/api/notifications', { auth: 'required' }),
         enabled,
     });
 

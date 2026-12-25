@@ -1,4 +1,4 @@
-import type { Conversation, ConversationLastMessage, User } from '@/types';
+import type { Conversation, ConversationLastMessage, ConversationOffer, User } from '@/types';
 import { avatarFor } from '@/features/auth/authService';
 import type { Language } from '@/types';
 import { localTitle } from '@/lib/localTitle';
@@ -16,6 +16,7 @@ export interface ApiLastMessage {
     message_type?: string | null;
     created_at: string;
     is_read?: boolean;
+    content?: string | null;
 }
 
 /** Conversation row as returned by GET /api/users/:id/conversations. */
@@ -40,6 +41,9 @@ export interface ApiConversation {
     unread_count?: number | null;
     /** When this person deleted the chat on their side; earlier messages are not sent. */
     cleared_at?: string | null;
+    hidden?: boolean;
+    product?: Conversation['product'];
+    offer?: { id: string; status: string; offered_price: number | string; counter_price?: number | string | null; expires_at?: string | null; expired_at?: string | null } | null;
     orderId?: string | null;
     orderStatus?: string | null;
 }
@@ -65,11 +69,20 @@ const mapLastMessage = (m: ApiLastMessage | null | undefined): ConversationLastM
         senderId: m.sender_id,
         messageType: m.message_type || 'text',
         createdAt: parseTime(m.created_at) ?? 0,
+        ...(m.content ? { content: m.content } : {}),
     };
 };
 
+const mapOffer = (o: ApiConversation['offer']): ConversationOffer | null => (o ? {
+    id: o.id,
+    status: o.status as ConversationOffer['status'],
+    price: Number(o.offered_price) || 0,
+    counter: o.counter_price != null ? Number(o.counter_price) : null,
+    over: !!o.expired_at || (['pending', 'countered'].includes(o.status) && !!o.expires_at && Date.parse(o.expires_at) < Date.now()),
+} : null);
+
 /** Work out who the *other* participant is from the current user's perspective. */
-const resolveOtherUser = (c: ApiConversation, currentUserId: string, buyerId: string, sellerId: string): User => {
+const resolveOtherUser = (c: ApiConversation, currentUserId: string, buyerId: string): User => {
     const isBuyer = currentUserId === buyerId;
     const sellerInfo = c.sellerInfo || c.seller_info;
 
@@ -92,12 +105,15 @@ export const mapApiConversation = (c: ApiConversation, currentUserId: string, la
         productId: c.product_id,
         productTitle: localTitle({ title: c.productTitle || c.product_title, ...c.productTitles }, language), // empty → ChatList shows the localized unknown-product label
         productImage: c.productImage || c.product_image || '',
-        otherUser: resolveOtherUser(c, currentUserId, buyerId, sellerId),
+        otherUser: resolveOtherUser(c, currentUserId, buyerId),
         messages: [],
         lastMessage,
         lastMessageTime: (lastMessage && lastMessage.createdAt) || parseTime(c.updated_at) || 0,
         unreadCount: Math.max(0, Number(c.unread_count) || 0),
         cleared: !!c.cleared_at || undefined,
+        hidden: c.hidden || undefined,
+        product: c.product ?? undefined,
+        offer: mapOffer(c.offer) ?? undefined,
         buyerId,
         sellerId,
         orderId: c.orderId || undefined,

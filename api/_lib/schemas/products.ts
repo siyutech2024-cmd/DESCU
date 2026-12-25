@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PARCELS } from '../domain/shippingPrices.js';
 
 /** Client-input schemas for /api/products (productController.ts). */
 
@@ -28,6 +29,7 @@ export const CreateProductSchema = z.object({
     subcategory: optionalText(100),
     source_language: z.enum(PRODUCT_LANGUAGES).nullable().optional(),
     delivery_type: z.enum(PRODUCT_DELIVERY_TYPES).nullable().optional(),
+    parcel: z.enum(PARCELS).nullable().optional(),
     latitude: z.number().min(-90).max(90).nullable().optional(),
     longitude: z.number().min(-180).max(180).nullable().optional(),
     location_name: optionalText(300),
@@ -90,6 +92,8 @@ export const ProductIdParamSchema = z.object({ id: z.guid() });
 /** Seller-side status changes: mark sold, pause, or bring back (through review unless it was only paused). */
 export const UpdateOwnProductStatusSchema = z.object({
     status: z.enum(['sold', 'active', 'paused']),
+    /** Sold to the buyer of this order: it goes on, every other open order on the listing is closed. */
+    order_id: z.guid().nullable().optional(),
 });
 export type UpdateOwnProductStatusInput = z.infer<typeof UpdateOwnProductStatusSchema>;
 
@@ -105,8 +109,18 @@ export const UpdateOwnProductSchema = z.object({
     category: z.string().max(100).optional(),
     subcategory: z.string().max(100).nullable().optional(),
     delivery_type: z.enum(PRODUCT_DELIVERY_TYPES).optional(),
+    parcel: z.enum(PARCELS).nullable().optional(),
 }).refine(v => Object.keys(v).length > 0, 'Nothing to update');
 export type UpdateOwnProductInput = z.infer<typeof UpdateOwnProductSchema>;
 
 /** Fields whose change needs a new review. */
 export const REVIEWED_PRODUCT_FIELDS = ['title', 'description', 'images', 'category'] as const;
+
+export const BULK_ACTIONS = ['pause', 'resume', 'delete', 'ship', 'meet'] as const;
+export type BulkAction = typeof BULK_ACTIONS[number];
+/** Several of one's own listings at once. `ship`: can be sent too; `meet`: in person only. */
+export const BulkProductsSchema = z.object({
+    ids: z.array(z.guid()).min(1).max(500),
+    action: z.enum(BULK_ACTIONS),
+    parcel: z.enum(PARCELS).optional(),
+});

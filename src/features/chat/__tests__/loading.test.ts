@@ -4,7 +4,7 @@ jest.mock('@/services/supabase', () => ({ supabase: { auth: { getSession: async 
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api/client';
 import { hasFailed, isSettled, persistent } from '@/lib/queryClient';
-import { getConversation, getMessages, getUserConversations } from '@/services/chatService';
+import { getConversation, getMessages, listConversations } from '@/services/chatService';
 import { getFavorites } from '@/services/favoriteService';
 
 const answer = (status: number, body: unknown) => { global.fetch = jest.fn(async () => ({ ok: status < 400, status, text: async () => JSON.stringify(body) })) as unknown as typeof fetch; };
@@ -12,14 +12,14 @@ const answer = (status: number, body: unknown) => { global.fetch = jest.fn(async
 describe('a failed request is never "there is none"', () => {
     it.each([400, 500])('lists throw on %i instead of returning nothing', async status => {
         answer(status, { error: 'Invalid value' });
-        await expect(getUserConversations('u')).rejects.toMatchObject({ status });
+        await expect(listConversations()).rejects.toMatchObject({ status });
         await expect(getMessages('c')).rejects.toMatchObject({ status });
         await expect(getFavorites('u')).rejects.toMatchObject({ status });
         await expect(getConversation('c')).rejects.toMatchObject({ status });
     });
     it('an empty answer is an empty list', async () => {
-        answer(200, []);
-        await expect(getUserConversations('u')).resolves.toEqual([]);
+        answer(200, { conversations: [], next: null });
+        await expect(listConversations()).resolves.toEqual({ conversations: [], next: null });
     });
 });
 

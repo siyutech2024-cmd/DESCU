@@ -1,6 +1,6 @@
-import { waitUntil } from '@vercel/functions';
 import { supabase } from '../db/supabase.js';
 import { generateJson, isAiConfigured } from '../lib/gemini.js';
+import { later } from '../lib/later.js';
 import { checkedReply, decideOffer, introduction, mayReply, type ReplyLanguage } from '../domain/sellerAssistant.js';
 import { createNotifications } from './notificationService.js';
 import { settleNegotiation, type NegotiationRow } from './negotiationService.js';
@@ -110,9 +110,9 @@ export const answerOffer = async ({ negotiation, product }: {
         const changed = await settleNegotiation({ negotiation, action: 'counter', counterPrice: decision.price, actorId: product.seller_id, assistant: true });
         if (!changed) return null;
         await createNotifications([{
-            userId: product.seller_id, type: 'offer_event', title: 'Tu asistente contraofertó por ti', body: product.title ?? '',
+            userId: product.seller_id, type: 'offer_event', body: product.title ?? '',
             productId: product.id, conversationId: negotiation.conversation_id,
-            data: { event: 'assistant_countered', price: decision.price, offer: Number(negotiation.offered_price), productTitle: product.title ?? null },
+            data: { event: 'assistant_countered', role: 'seller', price: decision.price, offer: Number(negotiation.offered_price), currency: product.currency ?? 'MXN', productTitle: product.title ?? null },
         }]);
         return changed;
     } catch (error) {
@@ -196,23 +196,16 @@ export const answerMessage = async ({ conversationId, productId, buyerId, messag
     if (needsSeller) {
         const question = typeof answer.question === 'string' && answer.question.trim() ? answer.question.trim().slice(0, 200) : talk[talk.length - 1]?.text ?? '';
         await createNotifications([{
-            userId: settings.seller_id, type: 'offer_event', title: 'Un comprador pregunta algo que tu anuncio no dice', body: question,
-            productId, conversationId, data: { event: 'assistant_question', question, productTitle: product.title ?? null },
+            userId: settings.seller_id, type: 'offer_event', body: question,
+            productId, conversationId, data: { event: 'assistant_question', role: 'seller', question, productTitle: product.title ?? null },
         }]);
         return 'asked_seller';
     }
     return reply ? 'answered' : 'quiet';
 };
 
-/** Runs after the HTTP response was sent; on Vercel `waitUntil` keeps the function alive for it. */
-export const answerMessageLater = (input: Parameters<typeof answerMessage>[0]): void => {
-    const work = answerMessage(input).then(
-        result => { if (result !== 'quiet') console.log(`[Assistant] ${result} in ${input.conversationId}`); },
-        error => console.error('[Assistant] message not answered:', error),
-    );
-    try {
-        waitUntil(work);
-    } catch {
-        /* outside Vercel the promise simply runs */
-    }
-};
+/** Runs after the HTTP response was sent. */
+export const answerMessageLater = (input: Parameters<typeof answerMessage>[0]): void => later('Assistant', async () => {
+    const result = await answerMessage(input);
+    if (result !== 'quiet') console.log(`[Assistant] ${result} in ${input.conversationId}`);
+});

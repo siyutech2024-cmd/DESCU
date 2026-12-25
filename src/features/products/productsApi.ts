@@ -63,6 +63,7 @@ export interface CreateProductPayload {
     subcategory: string | null;
     source_language: Language;
     delivery_type: string;
+    parcel: 's' | 'm' | 'l' | null;
     latitude: number;
     longitude: number;
     location_name: string;

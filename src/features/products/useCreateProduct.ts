@@ -43,6 +43,7 @@ export const useCreateProduct = (user: User | null, { onCreated }: Options = {})
                 subcategory: input.subcategory || null,
                 source_language: language,
                 delivery_type: input.deliveryType,
+                parcel: input.parcel ?? null,
                 latitude: input.location.latitude,
                 longitude: input.location.longitude,
                 // The city the coordinates resolve to — never a hard-coded label.

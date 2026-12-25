@@ -1,7 +1,7 @@
 import { supabase } from '../db/supabase.js';
 import { getStripe } from '../lib/stripe.js';
 import { canTransition, computeReleaseAmounts, isOrderStatus, isPaymentSettled, type OrderLike, type OrderStatus } from '../domain/orders.js';
-import { closeCompetingOrders, transitionOrder } from './orderTransitionService.js';
+import { closeCompetingOrders, tellOrderEvent, transitionOrder } from './orderTransitionService.js';
 
 /**
  * The single place where an order is completed and (for online payments) the escrowed
@@ -138,7 +138,7 @@ export const releaseEscrow = async (order: ReleasableOrder, ctx: ReleaseContext)
     // 2. Finalise — conditional on still holding the lock so a stale retry cannot
     //    overwrite a live one (or a dispute opened in between).
     const now = new Date().toISOString();
-    const updateData: Record<string, unknown> = { completed_at: now };
+    const updateData: Record<string, unknown> = { completed_at: now, closes_at: null, reminded_at: null, cancel_asked_at: null };
     if (isOnlinePayment) {
         updateData.escrow_status = transferId ? 'released' : 'pending_release';
     }
@@ -198,9 +198,7 @@ export const releaseEscrow = async (order: ReleasableOrder, ctx: ReleaseContext)
         },
     });
 
-    import('./orderNotificationService.js')
-        .then(({ notifyOrderStatus }) => notifyOrderStatus(orderId, 'completed').catch(console.error))
-        .catch(console.error);
+    tellOrderEvent(orderId, 'completed', {}, ctx.actorId);
 
     return { ok: true, status: newStatus, transferId, transferAmount: transferAmount / 100, platformFee: platformFeeCollected / 100 };
 };

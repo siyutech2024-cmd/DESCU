@@ -10,9 +10,12 @@ import { useRegion } from '@/contexts/RegionContext';
 import { regionName } from '@/lib/regionName';
 import { useAuth } from '@/features/auth';
 import { useGeolocation } from '@/features/location';
-import { useConversations } from '@/features/chat';
-import { useOrders } from '@/features/orders';
-import { useNotificationList, useUnreadNotifications } from '@/features/notifications';
+import { waitingCount } from '@/features/chat/chatState';
+import { useConversations } from '@/features/chat/useConversations';
+import { useOrders } from '@/features/orders/useOrders';
+import { useNotificationList, useUnreadNotifications } from '@/features/notifications/useNotifications';
+import { useNoticeLink } from '@/features/notifications/useNotices';
+import { useSeenNotices } from '@/features/notifications/useSeenNotices';
 import { useProducts } from '@/features/products/useProducts';
 import { useProductFilters } from '@/features/products/useProductFilters';
 import { useFavorites } from '@/features/products/useFavorites';
@@ -116,8 +119,11 @@ export const MarketplaceApp: React.FC = () => {
     const { favorites, toggleFavorite } = useFavorites();
     const chat = useConversations();
     const { orders, actionRequiredCount } = useOrders();
+    useNoticeLink();
     const notices = useUnreadNotifications(!!user);
     const { data: inbox } = useNotificationList(!!user && notices > 0);
+    useSeenNotices(inbox?.notifications);
+    const waiting = useMemo(() => (user ? waitingCount(chat.conversations, orders, user.id) : 0), [user, chat.conversations, orders]);
     const tasks = useMemo(
         () => (user ? agentTasks({ userId: user.id, orders, conversations: chat.conversations, notifications: inbox?.notifications ?? [] }) : []),
         [user, orders, chat.conversations, inbox],
@@ -216,7 +222,7 @@ export const MarketplaceApp: React.FC = () => {
 
     return (
         <div className="flex min-h-dvh flex-col bg-white font-sans text-gray-900 selection:bg-brand-200 selection:text-brand-900">
-            <TopBar user={user} onLogin={openLoginModal} onSell={() => startSelling()} onMenu={() => setMenu(true)} waiting={chat.unreadCount + actionRequiredCount} notices={notices} hideOnMobile={ownHeader} />
+            <TopBar user={user} onLogin={openLoginModal} onSell={() => startSelling()} onMenu={() => setMenu(true)} waiting={waiting} notices={notices} hideOnMobile={ownHeader} />
 
             <div className={`relative flex w-full min-w-0 flex-1 flex-col ${composer ? 'pb-composer' : ''}`}>
                 <React.Suspense fallback={<PageLoader />}>
@@ -225,7 +231,7 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/buy/:category/in/:city" element={homeElement} />
                         <Route path="/buscar" element={<SearchPage origin={origin} from={geo.from} rough={geo.rough} onExact={measureHere} area={area} onPlace={openPlace} favorites={favorites} onToggleFavorite={toggleFavorite} onAsk={(p, question) => { void chat.contactSeller(p, 'ask', question); }} />} />
                         <Route path="/product/:id" element={<ProductPage origin={geo.from} locate={measureHere} onContactSeller={chat.contactSeller} onRequireLogin={openLoginModal} user={user} />} />
-                        <Route path="/ventas" element={<SalesPage user={user} conversations={chat.conversations} onSell={() => startSelling()} />} />
+                        <Route path="/ventas" element={<SalesPage user={user} chat={chat} onSell={() => startSelling()} />} />
                         <Route path="/profile" element={<ProfilePage user={user} onUpdateUser={updateUser} onVerifyUser={markVerified} />} />
                         <Route path="/chat/:id?" element={<ChatPage chat={chat} user={user} />} />
                         <Route

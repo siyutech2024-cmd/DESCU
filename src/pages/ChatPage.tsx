@@ -1,13 +1,13 @@
 import React from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import type { Conversation, User } from '@/types';
+import type { User } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useBackNavigation } from '@/lib/useBackNavigation';
-import { useConversation } from '@/features/chat';
+import { useConversation, type useConversations } from '@/features/chat';
 import { ChatList } from '@/features/chat/components/ChatList';
 import { ChatWindow } from '@/features/chat/components/ChatWindow';
 import { LoadFailed } from '@/components/LoadFailed';
@@ -15,7 +15,7 @@ import { SignedOutPlaceholder } from '@/components/SignedOutPlaceholder';
 import { Button, EmptyState, IconButton } from '@/components/ui/primitives';
 
 interface ChatPageProps {
-    chat: { conversations: Conversation[]; isLoading: boolean; failed: boolean; isFetching: boolean; refresh: () => void };
+    chat: ReturnType<typeof useConversations>;
     user: User | null;
 }
 
@@ -25,6 +25,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ chat, user }) => {
     const { conversations } = chat;
     const { conversation: open, missing, failed, isFetching, retry } = useConversation(id, conversations);
     const navigate = useNavigate();
+    const { search } = useLocation();
     const c = useCopy();
     const { t } = useLanguage();
     const goBack = useBackNavigation('/chat');
@@ -33,14 +34,15 @@ export const ChatPage: React.FC<ChatPageProps> = ({ chat, user }) => {
 
     if (!user) return <SignedOutPlaceholder hintKey="auth.signed_out_hint_chat" />;
 
-    const select = (conv: string) => navigate(`/chat/${conv}`);
+    // Side by side, the list stays as it is while another chat opens.
+    const select = (conv: string) => navigate(`/chat/${conv}${wide ? search : ''}`);
     const waiting = (
         <div className="animate-pulse space-y-4 p-5" role="status" aria-label={t('common.loading')}>
             {[0, 1, 2, 3].map(i => <div key={i} className="flex gap-3.5"><div className="h-[60px] w-[60px] rounded-2xl bg-gray-100" /><div className="flex-1 space-y-2 pt-2"><div className="h-4 w-1/2 rounded-full bg-gray-100" /><div className="h-4 w-3/4 rounded-full bg-gray-100" /></div></div>)}
         </div>
     );
     const thread = (hideBack: boolean) => {
-        if (open) return <ChatWindow key={open.id} conversation={open} currentUser={user} onBack={goBack} hideBack={hideBack} />;
+        if (open) return <ChatWindow key={open.id} conversation={open} chat={chat} currentUser={user} onBack={goBack} hideBack={hideBack} />;
         const state = missing ? (
             <EmptyState
                 className="px-5 !pt-4"
@@ -59,7 +61,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ chat, user }) => {
     };
     const list = (selectedId?: string) => chat.isLoading ? waiting
         : chat.failed ? <LoadFailed className="px-5" title={c('No pude cargar tus chats.', "I couldn't load your chats.", '聊天列表没加载出来。')} retry={chat.refresh} busy={chat.isFetching} />
-        : <ChatList conversations={conversations} currentUser={user} onSelectConversation={select} selectedId={selectedId} compact={wide} />;
+        : <ChatList chat={chat} currentUser={user} onSelectConversation={select} selectedId={selectedId} compact={wide} />;
 
     if (!wide) return id ? thread(false) : list();
     return (
