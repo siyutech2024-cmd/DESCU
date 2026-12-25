@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { db, resetDb } from './helpers/fakeSupabase';
-import { closeWholesale, sql } from './helpers/wholesaleDb';
+import { closeWholesale, sql, wholesaleSupabase } from './helpers/wholesaleDb';
 import { wholesaleGoods } from './helpers/wholesaleGoods';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: () => jest.requireActual('./helpers/wholesaleDb').wholesaleSupabase }));
@@ -182,6 +182,16 @@ describe('sitemap', () => {
         expect(goods).not.toContain('hreflang');
         expect(goods).not.toContain('M-0103');
         for (const part of ['articulos-2', 'mayoreo-0', 'otra', '']) expect((await ask(sitemap, { part })).status).toBe(404);
+    });
+    it('is an error when the catalogue could not be read, not a map with pages missing', async () => {
+        const rpc = jest.spyOn(wholesaleSupabase, 'rpc').mockResolvedValue({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } } as any);
+        const quiet = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        for (const query of [{}, { part: 'paginas' }]) expect((await ask(sitemap, query)).status).toBe(500);
+        // Not installed is no failure: there is nothing yet.
+        rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } as any);
+        expect(paths((await ask(sitemap, { part: 'paginas' })).body)).toContain('/mayoreo');
+        rpc.mockRestore();
+        quiet.mockRestore();
     });
     it('splits thousands, so that no answer is too big, and new goods only touch the last part', async () => {
         await sql('truncate wholesale_products');

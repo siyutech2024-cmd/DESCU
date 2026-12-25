@@ -6,7 +6,7 @@ import { WHOLESALE_PAGES } from './_lib/services/indexing.js';
 import { coverPath, pagePath, type PageCard } from './_lib/domain/pages.js';
 import { livePages } from './_lib/services/pageService.js';
 import { BASE_URL, GUIDES_PATH, HOW_IT_WORKS_PATH, WANTED_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categorySlug, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
-import { allRows, directory, everything, partsOf } from './_lib/services/wholesaleCatalogue.js';
+import { allRows, directory, everything, isNotInstalled, partsOf } from './_lib/services/wholesaleCatalogue.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -62,8 +62,8 @@ const listings = async (): Promise<Listing[]> => {
     if (error) throw error;
     return rows;
 };
-/** A catalogue that cannot be read leaves the rest of the map alone. */
-const orLess = <T>(work: Promise<T[]>): Promise<T[]> => work.catch((err: Error) => { console.error('[Sitemap] wholesale:', err.message); return []; });
+/** Before their migration has run there are none. Any other failure is an error: a map with pages missing would be kept for hours, and Google comes back for one it could not read. */
+const orNone = <T>(work: Promise<T[]>): Promise<T[]> => work.catch(err => { if (isNotInstalled(err)) return []; throw err; });
 
 const pages = (all: Listing[], categories: Awaited<ReturnType<typeof directory>>, written: PageCard[]): Url[] => {
     const urls: Url[] = [
@@ -98,7 +98,7 @@ export default async function handler(req: any, res: any) {
         if (part !== undefined && !asked) return res.status(404).send('Not found');
         let xml: string;
         if (!asked) {
-            const [all, goods, written] = await Promise.all([listings(), orLess(partsOf(PART)), orLess(livePages())]);
+            const [all, goods, written] = await Promise.all([listings(), orNone(partsOf(PART)), orNone(livePages())]);
             const changed = goods.map(g => ({ name: `mayoreo-${g.part}`, lastmod: goodsPage(g.changed) }));
             xml = index([
                 { name: 'paginas', lastmod: newest([...all.map(since), ...changed.map(g => g.lastmod), ...written.map(p => day(p.changed)), STATIC_LASTMOD]) },
@@ -108,7 +108,7 @@ export default async function handler(req: any, res: any) {
         } else {
             const [, name, nth] = asked, from = (Number(nth ?? 1) - 1) * PART;
             let urls: Url[] = [];
-            if (name === 'paginas') urls = pages(...await Promise.all([listings(), orLess(directory()), orLess(livePages())]));
+            if (name === 'paginas') urls = pages(...await Promise.all([listings(), orNone(directory()), orNone(livePages())]));
             else if (name === 'articulos') urls = (await listings()).slice(Math.max(0, from), Math.max(0, from + PART)).map(l => ({ path: `/product/${l.id}`, lastmod: pageOf(l), image: l.images?.[0] }));
             else if (from >= 0) for await (const some of everything({ after: from, to: from + PART })) urls.push(...some.map(p => ({ path: wholesalePath(p.code), lastmod: goodsPage(p.changed), image: p.images?.[0], alone: true })));
             if (urls.length === 0) return res.status(404).send('Not found');
