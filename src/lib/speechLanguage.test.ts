@@ -8,16 +8,14 @@ beforeEach(() => {
     browser('es-MX');
 });
 
-test('listens in the language of the page', () => expect([speechLanguage('es'), speechLanguage('en')]).toEqual(['es', 'en']));
-test('listens in Chinese in a Chinese browser, whatever the page is set to', () => {
+test('listens in Spanish, whatever the page and the browser are set to', () => {
     browser('zh-CN');
-    expect(speechLanguage('en')).toBe('zh');
+    expect([speechLanguage('es'), speechLanguage('en'), speechLanguage('zh')]).toEqual(['es', 'es', 'es']);
 });
-test('remembers what was last spoken, until the page changes language', () => {
-    browser('zh-CN');
-    rememberSpeech('en', 'es');
-    expect(speechLanguage('en')).toBe('es');
-    expect(speechLanguage('es')).toBe('zh');
+test('remembers the language somebody chose to speak, for the page in that language', () => {
+    rememberSpeech('en', 'zh');
+    expect(speechLanguage('en')).toBe('zh');
+    expect(speechLanguage('es')).toBe('es');
 });
 test('works without storage', () => {
     Object.defineProperty(globalThis, 'localStorage', { get: () => { throw new Error('blocked'); }, configurable: true });

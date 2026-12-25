@@ -24,7 +24,14 @@ export function Dictate({ onText }: { onText: (text: string) => void }) {
     const explain = useDictationProblem();
     const voice = useDictation({ onDone: onText, onProblem: p => notify.error(explain(p)) });
     if (!voice.supported) return null;
+    const next = voice.language === 'es' ? 'en' : voice.language === 'en' ? 'zh' : 'es';
     return (
+        <>
+        {voice.listening && (
+            <button type="button" onClick={() => voice.listen(next)} aria-label={c('Cambiar el idioma en que hablas', 'Change the language you speak', '切换说话的语言')} className="grid h-11 min-w-11 place-items-center rounded-full text-[13px] font-bold text-gray-700 hover:bg-gray-100">
+                {{ es: 'ES', en: 'EN', zh: '中' }[voice.language]}
+            </button>
+        )}
         <button
             type="button"
             className={'grid h-11 min-w-11 place-items-center rounded-full ' + (voice.listening ? 'bg-brand-600 text-white' : 'text-gray-700 hover:bg-gray-100')}
@@ -34,5 +41,6 @@ export function Dictate({ onText }: { onText: (text: string) => void }) {
         >
             {voice.listening ? <Square size={18} /> : <Mic size={20} />}
         </button>
+        </>
     );
 }

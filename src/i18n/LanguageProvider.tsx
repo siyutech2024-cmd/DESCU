@@ -41,7 +41,8 @@ const isLanguage = (value: unknown): value is Language =>
     typeof value === 'string' && (SUPPORTED_LANGUAGES as string[]).includes(value);
 
 /**
- * Resolve the initial language: `?lang=` in the URL → saved preference → browser language → default.
+ * The initial language: `?lang=` in the URL → what this person chose before → Spanish. The language of the browser does not
+ * count: DESCU is a shop in Mexico, and it opens in Spanish for everybody until they choose another one themselves.
  * The URL parameter is what the hreflang alternates (`/product/x?lang=en`) and the bot prerender
  * use, so a visitor arriving from an English or Chinese search result lands in that language.
  */
@@ -58,12 +59,6 @@ const detectInitialLanguage = (): Language => {
         if (isLanguage(saved)) return saved;
     } catch {
         /* storage unavailable */
-    }
-
-    if (typeof navigator !== 'undefined') {
-        const browserLang = navigator.language.toLowerCase();
-        const match = SUPPORTED_LANGUAGES.find(lang => browserLang.startsWith(lang));
-        if (match) return match;
     }
 
     return DEFAULT_LANGUAGE;
