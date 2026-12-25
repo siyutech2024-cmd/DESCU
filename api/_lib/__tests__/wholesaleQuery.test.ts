@@ -1,0 +1,74 @@
+import { canon, meantBy, meantByThings, rightWord } from '../domain/wholesaleQuery';
+import { groupById } from '../domain/wholesaleGroups';
+import { OCCASIONS, SHOP_WORDS, THINGS, TRAITS } from '../domain/wholesaleThings';
+import { FOCUS } from '../domain/wholesaleShelf';
+
+const names = (way: { name?: string; start?: string } | undefined, text: string) => new RegExp(way?.name ?? way?.start ?? '$^').test(` ${text} `);
+const wish = (q: string, i = 0) => meantBy(q)!.wishes[i]?.ways[0];
+
+describe('the book of words', () => {
+    test('every group it names exists, and every thing an occasion sells is in it', () => {
+        for (const line of THINGS) for (const g of (/@\+?([a-z, -]+)/.exec(line)?.[1] ?? '').split(',').map(x => x.trim()).filter(Boolean)) expect([line.slice(0, 30), g, g === 'merceria' || !!groupById(g)]).toEqual([line.slice(0, 30), g, true]);
+        for (const o of OCCASIONS) for (const t of o.things.split(',').map(x => x.trim())) expect([t, meantBy(t)!.unknown]).toEqual([t, []]);
+        expect(Object.keys(SHOP_WORDS).sort()).toEqual(Object.keys(FOCUS).sort());
+    });
+    test('every pattern can be read, also by PostgreSQL (no lookbehind, no \\p)', () => {
+        for (const line of [...THINGS, ...TRAITS]) for (const way of meantBy(line.split(',')[0].split(';')[0].replace('^', ''))!.head) for (const p of [way.name, way.start, way.after, way.not]) if (p) { expect(() => new RegExp(p)).not.toThrow(); expect(p).not.toMatch(/\(\?<|\\p/); }
+    });
+    test('PostgreSQL keeps 32 patterns ready: no search needs more', () => {
+        for (const o of OCCASIONS) {
+            const { head } = meantBy(o.said.split(',')[0])!, all = new Set(head.flatMap(w => [w.name, w.start, w.after, w.not, ...w.find.flat()]).filter(Boolean));
+            expect([o.said.slice(0, 20), all.size, all.size <= 29]).toEqual([o.said.slice(0, 20), all.size, true]);
+        }
+    });
+});
+
+describe('what somebody means', () => {
+    test('one and many are the same', () => { for (const [a, b] of [['arete', 'aretes'], ['flor', 'flores'], ['luz', 'luces'], ['lapiz', 'lapices'], ['dulce', 'dulces'], ['diente', 'dientes']]) expect(canon(a)).toBe(canon(b)); });
+    test('a phrase before its words: a brush for hair is no brush for teeth, and "pelo" is "cabello"', () => {
+        const [head] = meantBy('cepillo de pelo')!.head;
+        expect(names(head, 'cepillo para el cabello')).toBe(true);
+        expect(names(head, 'cepillo de dientes')).toBe(false);
+        expect(names(head, 'pelota saltarina')).toBe(false);
+    });
+    test('the Chinese name tells a pen from a feather', () => expect(meantBy('plumas')!.head[0].zh!.flat()).toContain('% 笔 %'));
+    test('what is said around the thing does not count', () => {
+        for (const q of ['quiero comprar vasos', 'busco vasos por mayoreo', '¿tienen vasos?', 'vasos', 'necesito unos vasos para mi tienda']) expect(names(meantBy(q)!.head[0], 'vaso 30 oz')).toBe(true);
+        expect(meantBy('quiero comprar vasos')!.wishes).toEqual([]);
+    });
+    test('first the thing, then what it should be like', () => {
+        expect(names(meantBy('mochila rosa para niña')!.head[0], 'mochila escolar')).toBe(true);
+        expect(names(wish('mochila rosa para niña'), 'mochila color rosa')).toBe(true);
+        expect(names(wish('estuche para lentes'), 'estuche para lentes')).toBe(true);
+        expect(names(meantBy('estuche para lentes')!.head[0], 'estuche cuadrado')).toBe(true);
+        expect(names(meantBy('set de cuchillos')!.head[0], 'cuchillo para fruta')).toBe(true);
+    });
+    test('prices, cheap, codes, ages', () => {
+        expect(meantBy('vasos menos de 20 pesos')).toMatchObject({ max: 20, wishes: [] });
+        expect(meantBy('calcetines baratos')).toMatchObject({ cheap: true, wishes: [] });
+        expect(meantBy('M-0005, m7')).toMatchObject({ codes: ['M-0005', 'M-0007'] });
+        expect(meantBy('juguetes para niños de 8 años')!.wishes).toHaveLength(1);
+        expect(meantBy('   ')).toBeNull();
+    });
+    test('a day, an occasion or a kind of shop is many things', () => {
+        for (const q of ['día de las madres', 'regalo para mi mamá', '10 de mayo', '母亲节', 'regreso a clases', '14 de febrero', 'cosas para papelería', 'recuerditos']) { expect([q, meantBy(q)!.broad]).toEqual([q, true]); expect(meantBy(q)!.head.length).toBeGreaterThan(4); }
+    });
+    test('English and Chinese ask for the same thing', () => {
+        for (const q of ['hair clips', '发夹', 'cheap hair clips', '我想要批发一些发夹']) expect(names(meantBy(q)!.head[0], 'pinza para el cabello')).toBe(true);
+        expect(names(meantBy('red backpack')!.head[0], 'mochila')).toBe(true);
+        expect(names(wish('生日气球'), 'cumpleanos')).toBe(true);
+    });
+    test('misspelt words are put right', () => {
+        for (const [wrong, right] of [['mochlas', 'mochila'], ['audifnos', 'audifono'], ['llabero', 'llavero'], ['cepiyo', 'cepillo'], ['basos', 'vaso'], ['juguetez', 'juguete']]) expect([wrong, rightWord(wrong)]).toEqual([wrong, right]);
+        expect(rightWord('xqzwk')).toBeNull();
+        expect(names(meantBy('mochlas', { mochlas: 'mochila' })!.head[0], 'mochila')).toBe(true);
+    });
+    test('patterns stay harmless whatever is typed', () => {
+        for (const q of ["'; drop table x; --", '((((', '%_%', '\\d+', '.*', 'a'.repeat(80), '🎁🎁', '+++']) { const m = meantBy(q); for (const w of m?.head ?? []) for (const p of [w.name, w.start, w.after]) if (p) expect(() => new RegExp(p)).not.toThrow(); }
+    });
+    test('what the assistant names is looked for like any other thing', () => {
+        const m = meantByThings(['dulce', 'llavero', 'cosa rara'], ['rojo'], { said: 'algo para vender' });
+        expect(names(m.head[1], 'llavero')).toBe(true);
+        expect(names(m.wishes[0].ways[0], 'color rojo')).toBe(true);
+    });
+});

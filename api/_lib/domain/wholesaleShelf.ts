@@ -30,6 +30,12 @@ export interface Shelf {
     cards: WholesaleProduct[][];
     /** Nothing has all the words; these have most of them. */
     near: boolean;
+    /** After a search: how many cards are the thing with everything that was asked of it; the others only come close and follow after them. */
+    exact?: number;
+    /** What was looked for, without the words around it; for the numbers. */
+    said?: string;
+    /** Words that were put right: "mochlas" was read as "mochila". */
+    right?: string;
     /** Price per piece at the smallest order, from and to, and the smallest order in pieces; with the first page only, like all below. */
     from?: number | null;
     to?: number | null;

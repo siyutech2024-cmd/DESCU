@@ -52,6 +52,9 @@ const ALIKE: readonly string[][] = [
 const alike = new Map<string, string[]>();
 for (const set of ALIKE) for (const w of set) alike.set(w, [...new Set([...(alike.get(w) ?? []), ...set.filter(x => x !== w)])]);
 
+/** What else a word is called. */
+export const alikeOf = (w: string): string[] => [...new Set(singular(fold(w)).flatMap(s => alike.get(s) ?? alike.get(`${s}e`) ?? []))];
+
 /** "flores" is looked for as "flor", "luces" as "luz" and "luc", "vasos" as "vaso". */
 const singular = (w: string): string[] =>
     /\d/.test(w) || w.length < 4 ? [w] : w.length > 4 && w.endsWith('ces') ? [`${w.slice(0, -3)}z`, w.slice(0, -2)] : w.length > 4 && w.endsWith('es') ? [w.slice(0, -2)] : w.endsWith('s') ? [w.slice(0, -1)] : [w];
@@ -95,6 +98,13 @@ const called = (id: string, ...names: { es: string; en: string; zh: string }[]):
 const NAMED = ALL_CATEGORIES.flatMap(c => c.groups.map(g => called(g.id, g.name, c.name))), OWN = ALL_CATEGORIES.flatMap(c => c.groups.map(g => called(g.id, g.name)));
 const groupsNamed = (spellings: string[], all: Called[] = NAMED): string[] => all.filter(g => spellings.some(s => (isHan(s) ? g.zh.includes(s) : s.length > 2 && g.words.some(w => w.startsWith(s))))).map(g => g.id);
 
+/** The category that is called like this word: "electrónica", "blancos", "jardín". */
+const CATEGORY_WORDS = new Map(ALL_CATEGORIES.flatMap(c => called(c.id, c.name).words.flatMap(w => singular(w).map(s => [s, c] as const))).reverse());
+export const categoryCalled = (w: string) => singular(fold(w)).map(s => CATEGORY_WORDS.get(s)).find(Boolean) ?? null;
+
+/** The groups that are called like this word, or else those of a category that is. */
+export const groupsCalled = (w: string): string[] => { const said = isHan(w) ? [w] : singular(fold(w)), own = groupsNamed(said, OWN); return own.length > 0 ? own : groupsNamed(said); };
+
 const word = (w: string): Word => {
     if (isHan(w)) return { like: [w.length === 1 ? `% ${w}%` : `% ${w} %`] };
     // Short words only count as a word of their own: "usb c" is not every cable, "día" no "diadema".
@@ -106,7 +116,7 @@ const word = (w: string): Word => {
 const own3 = (w: string): string[] => [`% ${w} %`, `% ${w}s %`, ...(w.endsWith('z') ? [`% ${w.slice(0, -1)}ces %`] : [`% ${w}es %`])];
 /** "M-0005", "m 5", "m0005" */
 const CODE = /^m[\s-]*(\d{1,9})$/;
-const codesIn = (q: string): string[] => {
+export const codesIn = (q: string): string[] => {
     const parts = q.toLowerCase().split(/[,;\n]+|(?<=\d)\s+(?=m)/).map(s => s.trim()).filter(Boolean), codes = parts.map(s => CODE.exec(s)?.[1]);
     return codes.length > 0 && codes.every(Boolean) ? codes.slice(0, 100).map(n => `M-${String(Number(n)).padStart(4, '0')}`) : [];
 };

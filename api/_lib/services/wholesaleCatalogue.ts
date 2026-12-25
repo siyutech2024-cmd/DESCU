@@ -7,6 +7,8 @@ import { MAX_LINES, buildOrder, linesFor, linesOf, listOf, type Order, type Whol
 import { BY_MOTIF, CARDS, FOCUS, NO_DEPOT, TURNS, type Ask, type Choice, type Proposal, type Shelf } from '../domain/wholesaleShelf.js';
 import { STOCK_PAGE, type StockAsk, type StockFound, type StockItem } from '../domain/wholesaleStock.js';
 import { isMissingTable } from './sellerAssistantService.js';
+import { askAssistant, understandAsk } from './wholesaleSearch.js';
+import type { Meant } from '../domain/wholesaleQuery.js';
 
 /**
  * The wholesale catalogue lives in the database, however many products it has: searched, counted, sorted and paged there by the
@@ -66,7 +68,7 @@ const dressed = (p: WholesaleProduct): WholesaleProduct => (p.shops?.length > 0 
 /** Null: not asked for here, between bags and cables a motif says nothing. */
 type Counted = Record<string, { designs: number; picture: string | null }> | null;
 interface Found {
-    products: number; designs: number; page: number; pages: number; near: boolean; category: string | null; group: string | null; cards: WholesaleProduct[][];
+    products: number; designs: number; exact?: number; page: number; pages: number; near: boolean; category: string | null; group: string | null; cards: WholesaleProduct[][];
     from?: number | null; to?: number | null; least?: number | null; categories?: Counted; groups?: Counted; kinds?: Counted; sizes?: Counted;
 }
 const inOrder = (ids: readonly string[], by?: Counted): Choice[] => ids.flatMap(id => (by?.[id] ? [{ id, designs: Number(by[id].designs), picture: by[id].picture }] : []));
@@ -78,13 +80,38 @@ export interface Only { plugin?: boolean; stock?: boolean; shop?: string; max?: 
 
 const shelfOf = (f: Found): Shelf => {
     const { category, group, products, designs, page, pages, near } = f;
-    const shelf: Shelf = { category, group, products: Number(products), designs: Number(designs), page, pages: Number(pages), near, cards: f.cards.map(card => card.map(dressed)) };
+    const shelf: Shelf = { category, group, products: Number(products), designs: Number(designs), ...(f.exact === undefined ? {} : { exact: Number(f.exact) }), page, pages: Number(pages), near, cards: f.cards.map(card => card.map(dressed)) };
     if (page > 1) return shelf;
     return {
         ...shelf, from: f.from ?? null, to: f.to ?? null, least: f.least ?? null,
         categories: inOrder(CATEGORY_IDS, f.categories), groups: category ? inOrder(categoryById(category)?.groups.map(g => g.id) ?? [], f.groups) : [],
         kinds: inOrder(KINDS.map(k => k.id), f.kinds), sizes: inOrder(SIZES.map(k => k.id), f.sizes),
     };
+};
+
+/** Less than this of what was asked for: then the assistant may read the sentence again. */
+const FEW = 1;
+type Limits = Record<string, unknown>;
+/** The search that looks for the thing itself; null while its function is not installed (then the older one searches). */
+const searchFor = async (q: string, p: Limits): Promise<Shelf | null> => {
+    const understood = await understandAsk(q);
+    if (!understood) return null;
+    const { meant, right } = understood;
+    const look = async ({ max, cheap, unknown: _unknown, codes: _codes, ...rest }: Meant) => shelfOf(await call<Found>('wholesale_search', {
+        p: { ...p, ...rest, ...(cheap ? { thrifty: true } : {}), ...(max !== undefined && p.max === undefined ? { max, quantity: 0 } : {}) },
+    }));
+    let shelf = await look(meant), read = right;
+    // No name says it, but a part of the catalogue is called so.
+    if (shelf.designs === 0 && meant.head.some(w => w.grp && !w.all)) shelf = await look({ ...meant, head: meant.head.map(w => (w.grp ? { ...w, all: true } : w)) });
+    // Several words and nothing that is all of them, or nothing at all: a sentence, a need, a language the book does not read.
+    if (shelf.exact! < FEW && (shelf.designs === 0 || meant.wishes.length > 0 || meant.unknown.length > 0)) {
+        const again = await askAssistant(q, meant.said);
+        if (again) {
+            const other = await look(again);
+            if (other.exact! > 0 || other.designs > shelf.designs) { shelf = { ...other, near: other.designs > 0 }; read = undefined; }
+        }
+    }
+    return { ...shelf, said: meant.said, ...(read ? { right: read } : {}) };
 };
 
 /** One screen of what was asked for and, with the first page, the ways to narrow it further. */
@@ -103,13 +130,14 @@ export const lookAt = async (ask: Ask = {}, only: Only = {}): Promise<Shelf> => 
         const ways = await call<Pick<Found, 'kinds' | 'sizes'>>('wholesale_traits', { p_grp: found.group, p_depot: p.depot ?? null, p_kinds: BY_MOTIF.has(found.category!) });
         return shelfOf({ ...found, ...ways });
     }
-    const shelf = shelfOf(await call<Found>('wholesale_find', {
-        p: {
-            ...p, ...sought, motifs: [...BY_MOTIF], ...(ask.kind ? { kind: ask.kind } : {}), ...(ask.size ? { size: ask.size } : {}),
-            ...(only.plugin ? { plugin: true } : {}), ...(only.stock ? { stock: true } : {}), ...(only.max === undefined ? {} : { max: only.max, quantity: only.quantity ?? 0 }),
-            ...(only.shop ? { shop: only.shop, shop_cats: ALL_CATEGORIES.filter(c => c.shops.length === 0 || c.shops.some(s => s === only.shop)).map(c => c.id) } : {}),
-        },
-    }));
+    const asked = {
+        ...p, motifs: [...BY_MOTIF], ...(ask.kind ? { kind: ask.kind } : {}), ...(ask.size ? { size: ask.size } : {}),
+        ...(only.plugin ? { plugin: true, strict: true } : {}), ...(only.stock ? { stock: true } : {}), ...(only.max === undefined ? {} : { max: only.max, quantity: only.quantity ?? 0 }),
+        ...(only.shop ? { shop: only.shop, shop_cats: ALL_CATEGORIES.filter(c => c.shops.length === 0 || c.shops.some(s => s === only.shop)).map(c => c.id) } : {}),
+    };
+    const byWords = sought && !sought.codes;
+    const shelf = (byWords ? await searchFor(ask.q!, asked).catch(err => { if (isNotInstalled(err)) return null; throw err; }) : null)
+        ?? shelfOf(await call<Found>('wholesale_find', { p: { ...asked, ...sought } }));
     // After a search the way on that holds most of it comes first: "mochila" is bags, and three of nine hundred are gift bags.
     if (sought) for (const ways of [shelf.categories, shelf.groups]) ways?.sort((a, b) => b.designs - a.designs);
     return shelf;
@@ -188,6 +216,16 @@ export async function* everything({ slug, after = 0, to }: { slug?: string; afte
         if (some.length > 0) yield some;
         if (some.length < PAGE) return;
         last = some[some.length - 1].no;
+    }
+}
+/** The whole catalogue, a thousand numbers at a time and in order, but five of them are read at once: a hundred thousand products in seconds. */
+export async function* everythingAtOnce(ahead = 5): AsyncGenerator<Piece[]> {
+    const parts = await partsOf(PAGE), waiting: Promise<Piece[]>[] = [];
+    const read = (part: number) => { const work = call<Piece[]>('wholesale_after', { p_after: (part - 1) * PAGE, p_many: PAGE, p_to: part * PAGE, p_cat: null, p_grp: null }); work.catch(() => undefined); return work; };
+    for (let i = 0; i < parts.length || waiting.length > 0;) {
+        while (waiting.length < ahead && i < parts.length) waiting.push(read(parts[i++].part));
+        const some = await waiting.shift()!;
+        if (some.length > 0) yield some;
     }
 }
 export const partsOf = (size: number) => call<{ part: number; goods: number; changed: string }[]>('wholesale_parts', { p_size: size });

@@ -36,7 +36,8 @@ const codes = async (ask: Ask) => (await lookAt(ask)).cards.map(c => c.map(p => 
 describe('the shelf', () => {
     it('finds names in Spanish or Chinese, codes and categories, with or without accents and plurals', async () => {
         expect(await codes({ q: 'unicornio' })).toEqual([['M-0002', 'M-0003', 'M-0001']]);
-        expect(await codes({ q: 'flor chicas' })).toEqual([['M-0004'], ['M-0006']]);
+        // Bags with flowers; the Chinese name of all of them says small.
+        expect((await codes({ q: 'flor chicas' })).flat().sort()).toEqual(['M-0004', 'M-0005', 'M-0006']);
         expect(await codes({ q: 'JARDIN' })).toEqual([['M-0006']]);
         expect(await codes({ q: 'm-0007' })).toEqual([['M-0007']]);
         expect(await codes({ q: 'M7, m-10' })).toEqual([['M-0007'], ['M-0010']]);
@@ -47,7 +48,7 @@ describe('the shelf', () => {
         // Under another name, from the middle of a word, and misspelled.
         expect((await codes({ q: 'globo' })).flat()).toEqual(['M-0009']);
         expect(await lookAt({ q: 'nicornio' })).toMatchObject({ designs: 1, near: false });
-        expect(await lookAt({ q: 'peluhce' })).toMatchObject({ designs: 1, near: true });
+        expect(await lookAt({ q: 'peluhce' })).toMatchObject({ designs: 1, near: false, right: 'peluche' });
     });
     it('a short word counts as a word of its own', async () => {
         seed(() => [make('Cable micro USB'), make('Cable USB tipo C'), make('Diadema de moño'), make('Vela día de muertos')]);
@@ -56,7 +57,8 @@ describe('the shelf', () => {
     });
     it('what is meant goes first: the group that is called so, names that begin with the word, then what only its group says', async () => {
         seed(() => [make('Termómetro para niños'), make('Vaso con tapa', 9, { title_zh: '保温杯' }), make('Tapa para termo'), make('Termo de acero 600 ml')]);
-        expect(await codes({ q: 'termo' })).toEqual([['M-0004'], ['M-0003'], ['M-0001'], ['M-0002']]);
+        // The Chinese name of the cup says it keeps things warm; a lid is only for one; a thermometer is something else.
+        expect(await codes({ q: 'termo' })).toEqual([['M-0004'], ['M-0002'], ['M-0003']]);
         seed(() => [make('Mochila transportadora para mascotas', 9, { filed: '宠物包' }), make('Bolsa no tejida'), make('Mochila escolar'), make('Bolsa de regalo grande')]);
         expect(await codes({ q: 'mochila' })).toEqual([['M-0003'], ['M-0001']]);
         expect((await codes({ q: 'bolsa de regalo' }))[0]).toEqual(['M-0004']);
