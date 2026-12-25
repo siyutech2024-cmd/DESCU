@@ -109,6 +109,16 @@ describe('pages from the back office', () => {
         expect((await ask(prerender, { path: '/guias/manana' })).status).toBe(404);
         expect((await ask(sitemap, { part: 'paginas' })).body).not.toMatch(/manana|borrador|\/guias</);
     });
+    it('lead on to others like them, and every one is linked from some', async () => {
+        for (let i = 0; i < 16; i++) await create(wanted({ slug: `cosa-${i}`, q: `Cosa${i}`, words: [`cosa${i}`], publish_at: new Date(Date.now() - i * 60_000).toISOString() }));
+        await create(wanted());
+        await create(wanted({ slug: 'iphone-15-usado', q: 'iPhone 15', words: ['iphone 15'], publish_at: '2026-01-01T00:00:00Z' }));
+        const related = async (slug: string) => (await run(readPage, { params: { kind: 'busco', slug } })).body.related.map((p: any) => p.slug) as string[];
+        expect((await related('iphone-13-usado'))[0]).toBe('iphone-15-usado');
+        const linked = new Set((await Promise.all(Array.from({ length: 16 }, (_, i) => related(`cosa-${i}`)))).flat());
+        expect(linked.size).toBe(18);
+        expect(await related('cosa-3')).not.toContain('cosa-3');
+    });
     it('can be changed and taken away, and need what their kind needs', async () => {
         const page = await create(guide());
         expect((await run(adminUpdatePage, { params: { id: page.id }, body: guide({ title: 'Otra cosa' }) })).body.page.title).toBe('Otra cosa');

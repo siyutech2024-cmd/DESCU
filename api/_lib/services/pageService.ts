@@ -49,9 +49,13 @@ export const pagesAbout = (pages: PageCard[], slug: string, many = 4): PageCard[
     return pages.filter(p => p.kind !== 'busco' && near(p.category) > 0).sort((a, b) => near(b.category) - near(a.category)).slice(0, many);
 };
 const relatedTo = (page: PageRow, all: PageCard[]): PageCard[] => {
-    const others = all.filter(p => p.slug !== page.slug || p.kind !== page.kind), same = others.filter(p => p.kind === page.kind);
-    const about = page.category ? pagesAbout(others, page.category, 3) : [];
-    return [...new Map([...(page.kind === 'busco' ? [] : about), ...same].map(p => [`${p.kind}/${p.slug}`, p])).values()].slice(0, page.kind === 'busco' ? 12 : 6);
+    const same = all.filter(p => p.kind === page.kind), at = same.findIndex(p => p.slug === page.slug);
+    // From its own place on, so that every page is linked from some others, the old ones too.
+    const after = [...same.slice(at + 1), ...same.slice(0, Math.max(at, 0))];
+    if (page.kind !== 'busco') return [...new Map([...(page.category ? pagesAbout(all.filter(p => p !== same[at]), page.category, 3) : []), ...after].map(p => [`${p.kind}/${p.slug}`, p])).values()].slice(0, 6);
+    // The other iPhones first.
+    const make = (q: string | null) => (q ?? '').toLowerCase().split(' ')[0];
+    return [...after.filter(p => make(p.q) === make(page.q)), ...after.filter(p => make(p.q) !== make(page.q))].slice(0, 12);
 };
 
 // ---------- requests ----------
