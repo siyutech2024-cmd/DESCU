@@ -16,6 +16,11 @@ plain-text catalogue and the feeds as soon as it is on sale. The SPA mirrors the
 `vercel.json` sends crawler user agents to the function; the list of agents is the same in every rule (a test checks it).
 Beware of words that in-app browsers of real people use as well: `[Pinterest/iOS]` is a person, `Pinterest/0.2` is not.
 
+Of a single wholesale product only the Spanish page is indexed (the English and Chinese ones say `noindex`): a hundred
+thousand goods in three languages are more pages than search engines read of a young shop. Crawlers get that page from
+`glanceAt` (`wholesaleCatalogue.ts`), which asks the database for a few rows by number. On 2026-12-24 Googlebot read
+fifty thousand of them in an hour, and `detailOf`, which compares names, kept the database busy without a pause.
+
 Texts: `api/_lib/seo/site.ts` (facts, fees, how it works), `listingText.ts` (title, description, questions and structured
 data of a second-hand listing, the same for people and crawlers), `wholesaleText.ts` (titles, descriptions, questions of
 wholesale, written from today's goods), `wholesaleSchema.ts` and `schema.ts` (structured data). Names of categories that

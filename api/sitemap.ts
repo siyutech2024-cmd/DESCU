@@ -103,7 +103,7 @@ export default async function handler(req: any, res: any) {
             let urls: Url[] = [];
             if (name === 'paginas') urls = pages(...await Promise.all([listings(), orLess(directory())]));
             else if (name === 'articulos') urls = (await listings()).slice(Math.max(0, from), Math.max(0, from + PART)).map(l => ({ path: `/product/${l.id}`, lastmod: pageOf(l), image: l.images?.[0] }));
-            else if (from >= 0) for await (const some of everything({ after: from, to: from + PART })) urls.push(...some.map(p => ({ path: wholesalePath(p.code), lastmod: goodsPage(p.changed), image: p.images?.[0] })));
+            else if (from >= 0) for await (const some of everything({ after: from, to: from + PART })) urls.push(...some.map(p => ({ path: wholesalePath(p.code), lastmod: goodsPage(p.changed), image: p.images?.[0], alone: true })));
             if (urls.length === 0) return res.status(404).send('Not found');
             xml = urlset(urls);
         }

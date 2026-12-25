@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { orderFromList, readList } from './_lib/domain/wholesaleOrder.js';
 import { SHOP_TYPES } from './_lib/domain/shops.js';
 import { isSlug } from './_lib/domain/wholesaleShelf.js';
-import { detailOf, directory, goodsBy, lookAt, orNothing, propose, type HeldCategory } from './_lib/services/wholesaleCatalogue.js';
+import { directory, glanceAt, goodsBy, lookAt, orNothing, propose, type HeldCategory } from './_lib/services/wholesaleCatalogue.js';
 import { CANONICAL_CATEGORIES, categoryVariants, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
 import { conditionOf } from './_lib/domain/condition.js';
 import { headWord } from './_lib/domain/headWord.js';
@@ -401,7 +401,7 @@ export default async function handler(req: any, res: any) {
 
         const wholesaleMatch = pathParam.match(/^\/mayoreo\/([A-Za-z]{1,3}-\d{1,9})$/);
         if (wholesaleMatch) {
-            const found = await orNothing(detailOf(wholesaleMatch[1], 12), null);
+            const found = await orNothing(glanceAt(wholesaleMatch[1], 12), null);
             if (!found) return res.status(404).send(notFoundPage(lang));
             res.setHeader('Cache-Control', CACHE_SHORT);
             return res.status(200).send(wholesaleProductPage(found, lang));

@@ -9,6 +9,7 @@ const told: string[][] = [];
 jest.mock('@vercel/functions', () => ({ waitUntil: (p: Promise<unknown>) => { void p; } }));
 
 import { announce, announceChanged, listingPages, wholesalePages } from '../services/indexing';
+import { glanceAt } from '../services/wholesaleCatalogue';
 
 jest.setTimeout(60_000);
 afterAll(closeWholesale);
@@ -50,5 +51,24 @@ describe('telling search engines', () => {
         expect(pages).toContain('/mayoreo/M-0001');
         expect(pages).not.toContain('/mayoreo/M-0002');
         expect(pages).toContain('/mayoreo/c/globos');
+    });
+});
+
+describe('a product as crawlers get it', () => {
+    const codes = (found: Awaited<ReturnType<typeof glanceAt>>) => found!.similar.map(p => p.code);
+    const many = (n: number, title: (i: number) => string, from = 0) => Array.from({ length: n }, (_, i) => row(1, { id: `g-${from + i}`, code: `M-${String(from + i + 1).padStart(4, '0')}`, title_es: title(i), in_stock: i !== 5 }));
+    it('comes with what stands next to it in its group, in stock, on both sides at the end', async () => {
+        resetDb({ wholesale_products: [...many(20, i => (i % 2 ? `Globo ${i}` : `Libreta ${i}`))] });
+        const middle = await glanceAt('m-0004', 4);
+        expect(middle!.product.code).toBe('M-0004');
+        expect(middle!.sizes).toHaveLength(1);
+        expect(codes(middle)).toEqual(['M-0008', 'M-0010', 'M-0012', 'M-0014']); // M-0006 is sold out, the odd ones are no balloons
+        expect(codes(await glanceAt('M-0018', 4))).toEqual(['M-0020', 'M-0016', 'M-0014', 'M-0012']);
+        expect(await glanceAt('M-9999')).toBeNull();
+    });
+    it('has all its sizes, however far apart their numbers are', async () => {
+        const bag = (n: number, size: string) => row(1, { id: `b-${n}`, code: `M-${String(n).padStart(4, '0')}`, title_es: `Bolsa de regalo ${size} · Unicornios · ${size === 'chica' ? '18 × 23 × 10' : '30 × 42 × 12'} cm` });
+        resetDb({ wholesale_products: [bag(1, 'chica'), ...many(8, i => `Bolsa de regalo ${i}`, 1), bag(4000, 'grande')] });
+        expect((await glanceAt('M-0001'))!.sizes.map(p => p.code)).toEqual(['M-0001', 'M-4000']);
     });
 });

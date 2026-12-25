@@ -178,7 +178,8 @@ describe('sitemap', () => {
         expect(listings).toContain('<image:loc>https://img/p-1.jpg</image:loc>');
         const goods = (await ask(sitemap, { part: 'mayoreo-1' })).body;
         expect(paths(goods)).toHaveLength(13);
-        expect(goods).toContain('hreflang="en" href="https://descu.ai/mayoreo/M-0101?lang=en"');
+        // Of single goods only the Spanish page is offered: a hundred thousand of them are enough to read.
+        expect(goods).not.toContain('hreflang');
         expect(goods).not.toContain('M-0103');
         for (const part of ['articulos-2', 'mayoreo-0', 'otra', '']) expect((await ask(sitemap, { part })).status).toBe(404);
     });

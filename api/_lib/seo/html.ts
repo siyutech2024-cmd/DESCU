@@ -67,6 +67,8 @@ export interface Page {
     schema: unknown;              // JSON-LD @graph root
     body: string;                 // <main> content
     breadcrumbs?: { name: string; path: string }[];
+    /** Only in this language: no other version is offered to search engines. */
+    alone?: boolean;
     /** Under the logo; the second-hand marketplace when left out. */
     tagline?: string;
 }
@@ -76,7 +78,7 @@ export function shell(p: Page): string {
     const ui = UI[lang];
     const canonical = withLang(p.path, lang);
     const indexable = !p.robots || p.robots.startsWith('index');
-    const alternates = indexable ? `
+    const alternates = indexable && !p.alone ? `
     <link rel="alternate" hreflang="es-MX" href="${BASE_URL}${p.path}" />
     <link rel="alternate" hreflang="en" href="${withLang(p.path, 'en')}" />
     <link rel="alternate" hreflang="zh" href="${withLang(p.path, 'zh')}" />

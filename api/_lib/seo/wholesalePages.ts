@@ -155,7 +155,8 @@ export function wholesaleProductPage({ product: p, sizes, similar: related }: { 
     <meta property="product:price:currency" content="MXN" />
     <meta property="product:condition" content="new" />
     <meta property="product:availability" content="${p.in_stock ? 'in stock' : 'out of stock'}" />`;
-    return shell({ lang, path, title: text.title, description: truncate(text.desc, 300), ogType: 'product', ogImage: images[0], schema, body, breadcrumbs: crumbs, extraHead });
+    // A hundred thousand goods in three languages are more pages than search engines read of a young shop: of each they get the Spanish one.
+    return shell({ lang, path, title: text.title, description: truncate(text.desc, 300), ogType: 'product', ogImage: images[0], schema, body, breadcrumbs: crumbs, extraHead, alone: true, robots: lang === 'es' ? undefined : 'noindex, follow' });
 }
 
 /**
