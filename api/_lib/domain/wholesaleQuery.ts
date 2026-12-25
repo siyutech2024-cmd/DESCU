@@ -66,8 +66,8 @@ const signs = (zh: string): { all: string[]; end: string[] } | null => {
 /** `lite`: only what a name begins with and what the Chinese one ends with, for ways that are one of many. PostgreSQL keeps 32 patterns ready; with more, every row takes a hundred times as long. */
 const wayOf = (given: string[], zh: string[], { q = 1, grp = [], all = false, not = [], lite = false }: { q?: number; grp?: string[]; all?: boolean; not?: string[]; lite?: boolean } = {}): Way => {
     const only = new Set(given.filter(n => n.startsWith('^')).map(n => n.slice(1))), names = given.map(n => n.replace('^', '')), anywhere = given.filter(n => !n.startsWith('^'));
-    const cut = names.map(n => split(n).filter(w => !SMALL.has(w))).filter(n => n.length > 0);
-    const said = (list: string[]) => { const all = list.map(n => split(n).filter(w => !SMALL.has(w))).filter(n => n.length > 0); return all.length > 0 ? any(all.map(n => n.map(w => (only.has(w) ? w : grown(w))).join(` ${LINK}`))) : undefined; };
+    const cut = [...new Map(names.map(n => split(n).filter(w => !SMALL.has(w))).filter(n => n.length > 0).map(n => [n.join(' '), n])).values()];
+    const said = (list: string[]) => { const all = list.map(n => split(n).filter(w => !SMALL.has(w))).filter(n => n.length > 0); return all.length > 0 ? any([...new Set(all.map(n => n.map(w => (only.has(w) ? w : grown(w))).join(` ${LINK}`)))]) : undefined; };
     const start = said(names), name = said(anywhere);
     const seen = zh.map(signs).filter(x => x !== null);
     const single = new Set(cut.filter(n => n.length === 1).map(n => n[0]));
