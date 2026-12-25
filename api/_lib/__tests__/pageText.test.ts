@@ -17,6 +17,8 @@ describe('texts written in the back office', () => {
         expect(readAsk('{{usado: "iphone 13", 6}}')).toEqual({ do: 'usado', what: 'iphone 13', many: 6 });
         expect(readAsk('{{lista: papeleria, 3000}}')).toEqual({ do: 'lista', shop: 'papeleria', budget: 3000 });
         expect(readAsk('{{codigos: M-0001, m-0002 x}}')).toEqual({ do: 'codigos', codes: ['M-0001', 'M-0002'] });
+        expect(readAsk('{{codigos: M-0001 M-0002, calcetines}}')).toEqual({ do: 'codigos', codes: ['M-0001', 'M-0002'], more: 'calcetines' });
+        expect(readAsk('{{codigos: M-0001, M-0002, "rosa artificial"}}')).toEqual({ do: 'codigos', codes: ['M-0001', 'M-0002'], more: 'rosa artificial' });
         for (const odd of ['{{lista: zapatos, 3000}}', '{{cuenta: M-1}}', '{{otra: cosa}}', '{{busco: ¿qué?}}', 'mayoreo: x']) expect(readAsk(odd)).toBeNull();
         expect(readText('{{otra: cosa}}\n\nTexto')).toHaveLength(1);
         expect(slugOf('¿Qué vender el 14 de febrero?')).toBe('que-vender-el-14-de-febrero');

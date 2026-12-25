@@ -1,5 +1,5 @@
 import { ALL_CATEGORIES, GROUP_IDS, OTHER, categoryById, classify, file, filedAs, groupById, groupOf } from '../domain/wholesaleGroups';
-import { branded, forbidden } from '../domain/wholesaleChecks';
+import { branded, forbidden, presentable } from '../domain/wholesaleChecks';
 
 describe('categories and groups', () => {
     it('every address is used once: ids are never shared, except by what is in no category', () => {
@@ -46,5 +46,8 @@ describe('what a supplier file may hold and a shop front may not', () => {
     it('others’ brands and characters are left for a person to decide', () => {
         for (const name of ['Mochila de Stitch', 'Peluche Pikachu', '史迪仔公仔', 'Tenis Nike', '仿牌包', 'Termo Stanley']) expect(branded(name)?.id).toBe('marca');
         for (const name of ['Funda para iPhone 15', 'Soporte para carro', 'Bolsa de regalo · Osito', '非仿牌']) expect(branded(name)).toBeNull();
+        // Behind these the photo shows a brand: they may be on sale, but no text puts them in front.
+        for (const title_zh of ['1:64 风火轮单只滑行合金车', '可开盖易拉罐惯性车', '豪車陶瓷杯']) { expect(presentable({ title_es: 'Carrito', title_zh })).toBe(false); expect(branded(title_zh)).toBeNull(); }
+        expect(presentable({ title_es: 'Peluche de oso', title_zh: '小熊毛绒公仔' })).toBe(true);
     });
 });

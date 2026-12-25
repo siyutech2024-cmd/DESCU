@@ -44,5 +44,7 @@ export const forbidden = (names: string): Doubt | null => {
 };
 /** Somebody else's brand or character, as far as the name tells. */
 export const branded = (names: string): Doubt | null => find(BRANDS, fold(names));
+/** Words of the supplier behind which the photo shows a brand: too little to hold goods back, enough not to put them in front. */
+const HINTED = /风火轮|泡泡马特|豪车|豪車|易拉罐|可乐|明星公仔|nice-?sicle|needoh/;
 /** May stand in front, in a text or a selection: nobody else's brand and nothing that only looks like it slipped in. */
-export const presentable = (p: { title_es: string; title_zh?: string | null }): boolean => { const names = `${p.title_es} ${p.title_zh ?? ''}`; return !forbidden(names) && !branded(names); };
+export const presentable = (p: { title_es: string; title_zh?: string | null }): boolean => { const names = fold(`${p.title_es} ${p.title_zh ?? ''}`); return !forbidden(names) && !branded(names) && !HINTED.test(names); };

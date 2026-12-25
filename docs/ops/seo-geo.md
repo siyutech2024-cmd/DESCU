@@ -41,7 +41,8 @@ refuses one without Latin letters. Coordinates leave the server rounded to about
 
 - `guia`: an article. `busco`: one thing people want to buy second-hand. `tema`: chosen wholesale goods.
 - The text is a small Markdown (`api/_lib/domain/pageText.ts`). Lines in `{{…}}` are goods of today with today's price, so a
-  text never goes stale: `{{mayoreo: peluches, 8}}` (a slug or words), `{{codigos: M-0001 M-0002}}`, `{{cuenta: M-0001, 35}}` (what is
+  text never goes stale: `{{mayoreo: peluches, 8}}` (a slug or words), `{{codigos: M-0001 M-0002, calcetines}}` (these, and the way on to a slug or a search; one that
+  has sold out is replaced by another from there), `{{cuenta: M-0001, 35}}` (what is
   left when a piece sells for 35), `{{lista: papeleria, 3000}}` (a first order for a budget), `{{usado: "iphone 13", 6}}`,
   `{{busco: iphone-13-usado}}`. A line there is nothing for today shows nothing.
 - 导入 takes a file with a list of pages (`SitePageInput` in `src/admin/types/admin.ts`) and makes drafts of them; what is

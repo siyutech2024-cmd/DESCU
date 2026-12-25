@@ -124,6 +124,15 @@ describe('pages from the back office', () => {
         await create(guide({ body: '{{mayoreo: papeleria, 3}}' }));
         expect((await run(readPage, { params: { kind: 'guia', slug: 'que-vender-en-febrero' } })).body.parts[0].goods.map((g: any) => g.code).sort()).toEqual(['M-0001', 'M-0008']);
     });
+    it('put others of the same kind where a chosen one has sold out', async () => {
+        await create(guide({ body: '{{codigos: M-0006 M-0001, papeleria}}\n\n{{codigos: M-0006}}\n\n{{codigos: M-0005 M-0001, termo}}' }));
+        const [some, none, all] = (await run(readPage, { params: { kind: 'guia', slug: 'que-vender-en-febrero' } })).body.parts;
+        expect(some).toMatchObject({ slug: 'papeleria', q: null });
+        expect(some.goods.map((g: any) => g.code)).toEqual(['M-0001', expect.stringMatching(/^M-000[78]$/)]);
+        expect(none).toBeNull();
+        expect(all).toMatchObject({ slug: null, q: 'termo', goods: [{ code: 'M-0005' }, { code: 'M-0001' }] });
+        expect((await ask(prerender, { path: '/guias/que-vender-en-febrero' })).body).toContain('https://descu.ai/mayoreo/c/papeleria');
+    });
     it('are not there before their day, as a draft or at a wrong address', async () => {
         await create(guide({ slug: 'manana', publish_at: new Date(Date.now() + 86_400_000).toISOString() }));
         await create(guide({ slug: 'borrador', status: 'draft' }));

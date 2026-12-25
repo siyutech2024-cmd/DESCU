@@ -3,7 +3,7 @@ import { asksOf, readText, type Ask } from '../domain/pageText.js';
 import type { PageCard, PageView, Part, Wanted } from '../domain/pages.js';
 import { presentable } from '../domain/wholesaleChecks.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
-import { lineTotal, minimum, orderFromList, orderTotal, readList } from '../domain/wholesaleOrder.js';
+import { lineTotal, minimum, orderFromList, orderTotal, readList, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { isSlug } from '../domain/wholesaleShelf.js';
 import type { AgentListing } from '../domain/agentListing.js';
 import { searchListings, toAgentListing } from './agentSearch.js';
@@ -81,16 +81,20 @@ const second = async (words: string[], many: number): Promise<AgentListing[]> =>
     if (error) return searchListings({ q: said[0], limit: many });
     return ((data ?? []) as Record<string, unknown>[]).map(toAgentListing);
 };
+/** Goods of a category, or found with words. Brands and characters of others may be on sale, but a text does not put them in front. */
+const found = async (what: string): Promise<{ slug: string | null; goods: WholesaleProduct[] }> => {
+    const slug = isSlug(what) ? what : null, shelf = await orNothing(lookAt(slug ? { slug } : { q: what }), null);
+    return { slug, goods: (shelf?.cards ?? []).map(c => c[0]).filter(p => p.in_stock && p.images?.[0] && presentable(p)) };
+};
 const partFor = async (ask: Ask, live: PageCard[]): Promise<Part> => {
     switch (ask.do) {
-        case 'mayoreo': {
-            const slug = isSlug(ask.what) ? ask.what : null;
-            const shelf = await orNothing(lookAt(slug ? { slug } : { q: ask.what }), null);
-            // Brands and characters of others may be on sale, but a text does not put them in front.
-            const goods = (shelf?.cards ?? []).map(c => c[0]).filter(p => p.in_stock && p.images?.[0] && presentable(p)).slice(0, ask.many);
-            return goods.length > 0 ? { is: 'goods', goods, slug, q: slug ? null : ask.what } : null;
+        case 'mayoreo': { const { slug, goods } = await found(ask.what); return goods.length > 0 ? { is: 'goods', goods: goods.slice(0, ask.many), slug, q: slug ? null : ask.what } : null; }
+        case 'codigos': {
+            const picked = (await orNothing(goodsBy(ask.codes), [])).filter(p => p.in_stock), gap = ask.more ? ask.codes.length - picked.length : 0, slug = ask.more && isSlug(ask.more) ? ask.more : null;
+            // What has sold out makes room for others of its kind.
+            const goods = gap > 0 ? [...picked, ...(await found(ask.more!)).goods.filter(p => !ask.codes.includes(p.code)).slice(0, gap)] : picked;
+            return goods.length > 0 ? { is: 'goods', goods, slug, q: slug ? null : ask.more ?? null } : null;
         }
-        case 'codigos': { const goods = await orNothing(goodsBy(ask.codes), []); return goods.length > 0 ? { is: 'goods', goods, slug: null, q: null } : null; }
         case 'usado': { const listings = await second([ask.what], ask.many); return listings.length > 0 ? { is: 'listings', listings, q: ask.what } : null; }
         case 'cuenta': {
             const [product] = await orNothing(goodsBy([ask.code]), []);
@@ -103,7 +107,7 @@ const partFor = async (ask: Ask, live: PageCard[]): Promise<Part> => {
             const offer = await orNothing(propose(ask.shop, ask.budget), null);
             if (!offer?.list) return null;
             const { order } = orderFromList(offer.products, readList(offer.list)), chosen = offer.products.filter(p => !!order[p.id]);
-            return chosen.length > 0 ? { is: 'stock', shop: ask.shop, budget: ask.budget, list: offer.list, products: chosen.length, total: orderTotal(chosen, order), pictures: chosen.map(p => p.images?.[0]).filter((x): x is string => !!x).slice(0, 4) } : null;
+            return chosen.length > 0 ? { is: 'stock', shop: ask.shop, budget: ask.budget, list: offer.list, products: chosen.length, total: orderTotal(chosen, order), pictures: chosen.filter(presentable).map(p => p.images?.[0]).filter((x): x is string => !!x).slice(0, 4) } : null;
         }
         case 'busco': { const page = live.find(p => p.kind === 'busco' && p.slug === ask.slug); return page ? { is: 'page', page } : null; }
     }

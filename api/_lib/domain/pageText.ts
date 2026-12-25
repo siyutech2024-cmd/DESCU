@@ -6,6 +6,7 @@ import { SHOP_TYPES, type ShopType } from './shops.js';
  *
  *   {{mayoreo: peluches, 8}}  {{mayoreo: "termo acero", 8}}   wholesale goods of a category, or found with words
  *   {{codigos: M-0001 M-0002}}                                 these wholesale goods
+ *   {{codigos: M-0001 M-0002, calcetines}}                     these, and the way on to a category or to a search
  *   {{usado: "iphone 13", 6}}                                  second-hand listings
  *   {{cuenta: M-0001, 35}}                                     what is left when a pack is sold at 35 pesos each
  *   {{lista: papeleria, 3000}}                                 a first order for a kind of shop and a budget
@@ -16,7 +17,7 @@ import { SHOP_TYPES, type ShopType } from './shops.js';
 export type Inline = { t: 'text' | 'bold'; text: string } | { t: 'link'; text: string; href: string };
 export type Ask =
     | { do: 'mayoreo'; what: string; many: number }
-    | { do: 'codigos'; codes: string[] }
+    | { do: 'codigos'; codes: string[]; more?: string }
     | { do: 'usado'; what: string; many: number }
     | { do: 'cuenta'; code: string; price: number }
     | { do: 'lista'; shop: ShopType; budget: number }
@@ -48,7 +49,11 @@ export const readAsk = (line: string): Ask | null => {
     switch (what) {
         case 'mayoreo': return first ? { do: 'mayoreo', what: first.slice(0, 80), many } : null;
         case 'usado': return first ? { do: 'usado', what: first.slice(0, 80), many } : null;
-        case 'codigos': { const codes = [...new Set(m[2].split(/[\s,]+/).filter(c => CODE.test(c)).map(c => c.toUpperCase()))].slice(0, MOST); return codes.length > 0 ? { do: 'codigos', codes } : null; }
+        case 'codigos': {
+            const codes = [...new Set(m[2].split(/[\s,]+/).filter(c => CODE.test(c)).map(c => c.toUpperCase()))].slice(0, MOST), last = bare(parts[parts.length - 1]);
+            const more = parts.length > 1 && last && !last.split(/\s+/).some(c => CODE.test(c)) ? last.slice(0, 80) : null;
+            return codes.length > 0 ? { do: 'codigos', codes, ...(more && { more }) } : null;
+        }
         case 'cuenta': return CODE.test(first) && number(parts[1]) > 0 ? { do: 'cuenta', code: first.toUpperCase(), price: number(parts[1]) } : null;
         case 'lista': { const shop = SHOP_TYPES.find(s => s === first), budget = number(parts[1]); return shop && budget >= 100 ? { do: 'lista', shop, budget } : null; }
         case 'busco': return /^[a-z0-9-]{1,80}$/.test(first) ? { do: 'busco', slug: first } : null;
