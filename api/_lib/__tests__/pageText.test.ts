@@ -19,7 +19,8 @@ describe('texts written in the back office', () => {
         expect(readAsk('{{codigos: M-0001, m-0002 x}}')).toEqual({ do: 'codigos', codes: ['M-0001', 'M-0002'] });
         expect(readAsk('{{codigos: M-0001 M-0002, calcetines}}')).toEqual({ do: 'codigos', codes: ['M-0001', 'M-0002'], more: 'calcetines' });
         expect(readAsk('{{codigos: M-0001, M-0002, "rosa artificial"}}')).toEqual({ do: 'codigos', codes: ['M-0001', 'M-0002'], more: 'rosa artificial' });
-        for (const odd of ['{{lista: zapatos, 3000}}', '{{cuenta: M-1}}', '{{otra: cosa}}', '{{busco: ¿qué?}}', 'mayoreo: x']) expect(readAsk(odd)).toBeNull();
+        expect(readAsk('{{surtido: M-0001.24 m-0002, M-0003.12_M-0001.6 x.3}}')).toEqual({ do: 'surtido', items: [{ code: 'M-0001', pieces: 24 }, { code: 'M-0002', pieces: 1 }, { code: 'M-0003', pieces: 12 }] });
+        for (const odd of ['{{surtido: calcetines}}', '{{lista: zapatos, 3000}}', '{{cuenta: M-1}}', '{{otra: cosa}}', '{{busco: ¿qué?}}', 'mayoreo: x']) expect(readAsk(odd)).toBeNull();
         expect(readText('{{otra: cosa}}\n\nTexto')).toHaveLength(1);
         expect(slugOf('¿Qué vender el 14 de febrero?')).toBe('que-vender-el-14-de-febrero');
     });

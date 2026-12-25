@@ -13,6 +13,7 @@ import { AgentLine, Button, Field, IconButton, inputClass } from '@/components/u
 import { ShareSheet } from '@/features/products/components/ShareSheet';
 import { Questions } from '@/features/mayoreo/Questions';
 import { partnerPath } from '@/features/mayoreo/partner';
+import { PartnerMessages } from '@/features/mayoreo/PartnerMessages';
 import { BASE_URL } from '../../api/_lib/seo/site';
 import { faqSchema } from '../../api/_lib/seo/schema';
 import { partnersText } from '../../api/_lib/seo/wholesaleText';
@@ -98,7 +99,8 @@ export const WholesalePartnersPage: React.FC<{ user: { id: string; name?: string
                         </div>
                         <p className="mt-4 text-[13px] leading-[19px] text-gray-700">{c(`También sirve en cualquier página de mayoreo: agrega ?socio=${partner.code} al final de la dirección.`, `It works on any wholesale page too: add ?socio=${partner.code} to the end of the address.`, `任何批发页面都能用：在网址后面加上 ?socio=${partner.code}。`)}</p>
                     </section>
-                    <dl className="mt-6 grid max-w-3xl grid-cols-3 gap-3 text-center">
+                    {partner.status === 'active' && <PartnerMessages code={partner.code} />}
+                    <dl className="mt-8 grid max-w-3xl grid-cols-3 gap-3 text-center">
                         {([['open', c('En camino', 'Under way', '进行中')], ['earned', c('Por pagarte', 'To be paid', '待结算')], ['paid', c('Ya pagado', 'Paid', '已结算')]] as const).map(([key, label]) => (
                             <div key={key} className="rounded-3xl bg-gray-100 px-2 py-4"><dt className="text-[13px] text-gray-600">{label}</dt><dd className="mt-1 text-lg font-bold md:text-2xl">{money(data?.sums?.[key] ?? 0)}</dd></div>
                         ))}
@@ -126,6 +128,7 @@ export const WholesalePartnersPage: React.FC<{ user: { id: string; name?: string
                         : isLoading ? <div className="mt-6 h-40 max-w-md animate-pulse rounded-3xl bg-gray-100" role="status" aria-label={t('common.loading')} />
                             : error ? <div className="mt-6 max-w-md rounded-3xl bg-gray-100 p-5"><p className="text-[15px] leading-[22px]">{c('No pude cargar tus datos.', "I couldn't load your details.", '没有加载出来。')}</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => refetch()}>{c('Reintentar', 'Retry', '重试')}</Button></div>
                                 : theForm}
+                    {!partner && <PartnerMessages code={null} />}
                 </>
             )}
             <Questions faq={text.faq} />

@@ -27,7 +27,7 @@ export const holidaysAhead = (now: Date): { name: string; days: number }[] =>
     }).sort((a, b) => a.days - b.days);
 
 /** What people type into Google after these words; three of them a day, in turn. */
-const BEGINNINGS = ['qué vender en', 'productos para vender', 'regalos para', 'por mayoreo', 'dónde surtir', 'negocio de', 'qué vender para ganar dinero', 'cuánto cuesta usado', 'comprar de segunda mano', 'surtido para tienda de', 'qué regalar en', 'ideas para vender'];
+const BEGINNINGS = ['qué vender en', 'productos para vender', 'regalos para', 'por mayoreo', 'dónde surtir', 'negocio de', 'qué vender para ganar dinero', 'cuánto cuesta usado', 'comprar de segunda mano', 'surtido para tienda de', 'qué regalar en', 'ideas para vender', 'vender sin invertir', 'negocios con poco dinero', 'dónde vender cosas usadas', 'comprar para revender'];
 export const typedIntoGoogle = async (now: Date, fetchImpl: typeof fetch = fetch): Promise<string[]> => {
     const first = Math.floor(now.getTime() / 86_400_000) * 3, some = [0, 1, 2].map(i => BEGINNINGS[(first + i) % BEGINNINGS.length]);
     const lists = await Promise.all(some.map(async q => {

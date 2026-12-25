@@ -27,7 +27,7 @@ const dayOf = (iso: string | null) => (iso ? new Date(Date.parse(iso) - new Date
 const atNine = (day: string) => (day ? new Date(`${day}T09:00:00`).toISOString() : null);
 const INSERTS: { name: string; text: string }[] = [
     { name: '批发商品', text: '{{mayoreo: peluches, 8}}' }, { name: '指定商品', text: '{{codigos: M-0001 M-0002, calcetines}}' }, { name: '算一笔账', text: '{{cuenta: M-0001, 35}}' },
-    { name: '一份清单', text: '{{lista: papeleria, 3000}}' }, { name: '二手商品', text: '{{usado: "iphone 13", 6}}' }, { name: '去求购页', text: '{{busco: iphone-13-usado}}' },
+    { name: '一份清单', text: '{{lista: papeleria, 3000}}' }, { name: '自己配的清单', text: '{{surtido: M-0001.12 M-0002.24}}' }, { name: '二手商品', text: '{{usado: "iphone 13", 6}}' }, { name: '去求购页', text: '{{busco: iphone-13-usado}}' },
 ];
 
 /**

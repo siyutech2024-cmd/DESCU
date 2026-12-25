@@ -10,6 +10,7 @@ import { SHOP_TYPES, type ShopType } from './shops.js';
  *   {{usado: "iphone 13", 6}}                                  second-hand listings
  *   {{cuenta: M-0001, 35}}                                     what is left when a pack is sold at 35 pesos each
  *   {{lista: papeleria, 3000}}                                 a first order for a kind of shop and a budget
+ *   {{surtido: M-0001.12 M-0002.24}}                           a first order put together by hand, as in ?lista=…; without a number, the smallest there is
  *   {{busco: iphone-13-usado}}                                 the way to a wanted page
  *
  * Shared by the page people see, the one for search engines and the editor. No dependencies on either.
@@ -21,6 +22,7 @@ export type Ask =
     | { do: 'usado'; what: string; many: number }
     | { do: 'cuenta'; code: string; price: number }
     | { do: 'lista'; shop: ShopType; budget: number }
+    | { do: 'surtido'; items: { code: string; pieces: number }[] }
     | { do: 'busco'; slug: string };
 export type Block =
     | { b: 'h2' | 'h3' | 'p'; text: Inline[] }
@@ -56,6 +58,11 @@ export const readAsk = (line: string): Ask | null => {
         }
         case 'cuenta': return CODE.test(first) && number(parts[1]) > 0 ? { do: 'cuenta', code: first.toUpperCase(), price: number(parts[1]) } : null;
         case 'lista': { const shop = SHOP_TYPES.find(s => s === first), budget = number(parts[1]); return shop && budget >= 100 ? { do: 'lista', shop, budget } : null; }
+        case 'surtido': {
+            const items = new Map<string, number>();
+            for (const word of m[2].split(/[\s,_]+/)) { const [code, pieces] = word.toUpperCase().split('.'); if (CODE.test(code) && !items.has(code) && items.size < MOST) items.set(code, Math.max(1, Math.round(number(pieces)) || 1)); }
+            return items.size > 0 ? { do: 'surtido', items: [...items].map(([code, pieces]) => ({ code, pieces })) } : null;
+        }
         case 'busco': return /^[a-z0-9-]{1,80}$/.test(first) ? { do: 'busco', slug: first } : null;
         default: return null;
     }

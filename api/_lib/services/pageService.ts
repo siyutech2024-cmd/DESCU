@@ -4,7 +4,8 @@ import type { PageCard, PageView, Part, Wanted } from '../domain/pages.js';
 import { isThing } from '../domain/headWord.js';
 import { presentable } from '../domain/wholesaleChecks.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
-import { lineTotal, minimum, orderFromList, orderTotal, readList, type WholesaleProduct } from '../domain/wholesaleOrder.js';
+import type { ShopType } from '../domain/shops.js';
+import { leastShipping, lineTotal, linesOf, listOf, minimum, orderFromList, orderTotal, readList, type ListItem, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { isSlug } from '../domain/wholesaleShelf.js';
 import type { AgentListing } from '../domain/agentListing.js';
 import { searchListings, toAgentListing } from './agentSearch.js';
@@ -93,6 +94,14 @@ const found = async (what: string): Promise<{ slug: string | null; goods: Wholes
     const slug = isSlug(what) ? what : null, shelf = await orNothing(lookAt(slug ? { slug } : { q: what }), null);
     return { slug, goods: (shelf?.cards ?? []).map(c => c[0]).filter(p => p.in_stock && p.images?.[0] && presentable(p)) };
 };
+/** A first order as a card. What has sold out is left out of it. */
+const stock = (products: WholesaleProduct[], items: ListItem[], wish: { shop?: ShopType; budget?: number } = {}): Part => {
+    const { order } = orderFromList(products, items), chosen = linesOf(products, order);
+    return chosen.length === 0 ? null : {
+        is: 'stock', ...wish, list: listOf(products, order), products: chosen.length, total: orderTotal(chosen, order), shipping: leastShipping(chosen, order),
+        pictures: chosen.filter(presentable).map(p => p.images?.[0]).filter((x): x is string => !!x).slice(0, 5),
+    };
+};
 const partFor = async (ask: Ask, live: PageCard[]): Promise<Part> => {
     switch (ask.do) {
         case 'mayoreo': { const { slug, goods } = await found(ask.what); return goods.length > 0 ? { is: 'goods', goods: goods.slice(0, ask.many), slug, q: slug ? null : ask.what } : null; }
@@ -113,9 +122,9 @@ const partFor = async (ask: Ask, live: PageCard[]): Promise<Part> => {
         case 'lista': {
             const offer = await orNothing(propose(ask.shop, ask.budget), null);
             if (!offer?.list) return null;
-            const { order } = orderFromList(offer.products, readList(offer.list)), chosen = offer.products.filter(p => !!order[p.id]);
-            return chosen.length > 0 ? { is: 'stock', shop: ask.shop, budget: ask.budget, list: offer.list, products: chosen.length, total: orderTotal(chosen, order), pictures: chosen.filter(presentable).map(p => p.images?.[0]).filter((x): x is string => !!x).slice(0, 4) } : null;
+            return stock(offer.products, readList(offer.list), { shop: ask.shop, budget: ask.budget });
         }
+        case 'surtido': return stock(await orNothing(goodsBy(ask.items.map(i => i.code)), []), ask.items);
         case 'busco': { const page = live.find(p => p.kind === 'busco' && p.slug === ask.slug); return page ? { is: 'page', page } : null; }
     }
 };

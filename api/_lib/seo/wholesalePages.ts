@@ -1,4 +1,5 @@
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
+import { PARTNER_MESSAGES } from '../domain/partnerMessages.js';
 import { measuresOf } from '../domain/wholesaleKinds.js';
 import { WHOLESALE_SHIPPING, amount, lineTotal, minimum, orderTotal, stepOf, unitPrice, writeList, type Order, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { CARDS, optionsOf, type Shelf } from '../domain/wholesaleShelf.js';
@@ -82,6 +83,8 @@ export function wholesalePartnersPage(lang: SeoLang): string {
     const body = `
         <h1>${escapeHtml(text.heading)}</h1>
         <p>${escapeHtml(text.intro)}</p>
+        <h2>${lang === 'zh' ? '发给谁，就发什么' : lang === 'en' ? 'What to send, and to whom' : 'Qué mandar, según a quién'}</h2>
+        <ul>${PARTNER_MESSAGES.map(m => `<li><a href="${BASE_URL}${escapeHtml(m.path)}">${escapeHtml(m.to[lang])}</a>: <span lang="es">${escapeHtml(m.text)}</span></li>`).join('')}</ul>
         ${faqHtml(text.faq, lang)}
         <p><a href="${withLang(WHOLESALE_PATH, lang)}">${escapeHtml(WORDS[lang].tagline)}</a></p>`;
     return shell({ lang, path: WHOLESALE_PARTNERS_PATH, title: text.title, description: truncate(text.desc, 300), schema, body, breadcrumbs: crumbs });

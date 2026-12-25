@@ -6,7 +6,7 @@ import { useRegion } from '@/contexts/RegionContext';
 import { buttonClass } from '@/components/ui/primitives';
 import { unitOf, wholesaleCategoryPath, wholesalePath } from '@/features/mayoreo/order';
 import { SmallPicture } from '@/features/mayoreo/ProductPicture';
-import { pagePath, type Part } from '../../../api/_lib/domain/pages';
+import { pagePath, stockPath, type Part } from '../../../api/_lib/domain/pages';
 import { readText, type Block, type Inline } from '../../../api/_lib/domain/pageText';
 import { slugTitle } from '../../../api/_lib/seo/wholesaleText';
 import { Goods, Listings } from './Cards';
@@ -48,7 +48,8 @@ const Filled: React.FC<{ part: Part; surface: string }> = ({ part: p, surface })
             <div className={`${wide} max-w-3xl rounded-3xl bg-blush p-5`}>
                 <div className="flex gap-2">{p.pictures.map(src => <span key={src} className="h-16 w-16 overflow-hidden rounded-2xl bg-white"><SmallPicture src={src} className="h-full w-full object-cover" /></span>)}</div>
                 <p className="mt-3.5 text-[17px] font-bold leading-snug">{c(`Un surtido de ${p.products} productos por ${money(p.total)}`, `A stock of ${p.products} products for ${money(p.total)}`, `${p.products} 种商品，一共 ${money(p.total)}`)}</p>
-                <Link to={`/mayoreo?tienda=${p.shop}&monto=${p.budget}`} className={buttonClass('primary', 'md', 'mt-3.5')}>{c('Ver y cambiar la lista', 'See and change the list', '看清单，可以改')}</Link>
+                <p className="mt-1 text-[15px] leading-[22px] text-gray-700">{c(`Con ${money(p.shipping)} de envío, ${money(p.total + p.shipping)} en total`, `With ${money(p.shipping)} for shipping, ${money(p.total + p.shipping)} in all`, `加上运费 ${money(p.shipping)}，总共 ${money(p.total + p.shipping)}`)}</p>
+                <Link to={stockPath(p)} className={buttonClass('primary', 'md', 'mt-3.5')}>{c('Ver y cambiar la lista', 'See and change the list', '看清单，可以改')}</Link>
             </div>
         );
         case 'page': return <p className="mt-4"><Link to={pagePath(p.page)} className={buttonClass('primary', 'md')}><span className="truncate">{p.page.q ? c(`Busco ${p.page.q}`, `I want ${p.page.q}`, `求购 ${p.page.q}`) : p.page.title}</span></Link></p>;

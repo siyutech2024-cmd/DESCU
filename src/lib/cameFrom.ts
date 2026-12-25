@@ -1,17 +1,19 @@
 /**
- * Where somebody came from: the link of a post says so (utm_source, utm_medium, utm_campaign; the back office makes them),
+ * Where somebody came from: the link of a post says so (utm_source, utm_medium, utm_campaign, utm_content; the back office makes them),
  * or else the site the link was on. The last one counts, for thirty days. An order says it, so the sales team sees which
  * post brings customers. It names a place, never a person.
  */
 const KEY = 'descu.from.v1';
 const DAYS = 30;
 const clean = (s: string | null) => (s ?? '').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim().slice(0, 40);
+/** The server takes 130 letters. */
+const MOST = 125;
 
 /** Call once when the page opens. */
 export const noteSource = (address: URL = new URL(window.location.href), referrer: string = document.referrer): void => {
     try {
-        const said = ['utm_source', 'utm_medium', 'utm_campaign'].map(k => clean(address.searchParams.get(k))).filter(Boolean);
-        let from = said.join(' / ');
+        const said = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].map(k => clean(address.searchParams.get(k))).filter(Boolean);
+        let from = said.join(' / ').slice(0, MOST).trim();
         if (!address.searchParams.get('utm_source')) {
             const host = referrer ? new URL(referrer).hostname.replace(/^(www|m|l|lm)\./, '') : '';
             if (!host || host === address.hostname || host.endsWith('descu.ai')) return;

@@ -1,5 +1,5 @@
 import { readText, type Block, type Inline } from '../domain/pageText.js';
-import { coverPath, pagePath, type PageCard, type PageView, type Part, type Wanted } from '../domain/pages.js';
+import { coverPath, pagePath, stockPath, type PageCard, type PageView, type Part, type Wanted } from '../domain/pages.js';
 import { amount, minimum, unitPrice, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import type { AgentListing } from '../domain/agentListing.js';
 import { UI, escapeHtml, formatPrice, shell, truncate } from './html.js';
@@ -26,7 +26,7 @@ const part = (p: Part): string => {
         case 'goods': return grid(p.goods.map(goodsCard)) + more(p);
         case 'listings': return `${grid(p.listings.map(listingCard))}<p><a href="${BASE_URL}/buscar?q=${encodeURIComponent(p.q)}">Ver más: ${escapeHtml(p.q)}</a></p>`;
         case 'sum': return `<p><strong>Haz la cuenta:</strong> compras ${p.pieces} ${unitOf(p.product, 'es').many(p.pieces)} de <a href="${BASE_URL}${wholesalePath(p.product.code)}">${escapeHtml(p.product.title_es)}</a> por ${formatPrice(p.cost)}. Si vendes cada pieza en ${formatPrice(p.price)}, juntas ${formatPrice(p.income)} y te quedan ${formatPrice(p.left)} antes de envío y otros gastos.</p>`;
-        case 'stock': return `<p><a href="${escapeHtml(`${BASE_URL}${WHOLESALE_PATH}?tienda=${p.shop}&monto=${p.budget}`)}">Un surtido de ${p.products} productos por ${formatPrice(p.total)}</a>, listo para cambiar y pedir por WhatsApp.</p>`;
+        case 'stock': return `<p><a href="${escapeHtml(BASE_URL + stockPath(p))}">Un surtido de ${p.products} productos por ${formatPrice(p.total)}</a>, más ${formatPrice(p.shipping)} de envío: ${formatPrice(p.total + p.shipping)} en total. Se puede cambiar y se pide por WhatsApp.</p>`;
         case 'page': return `<p><a href="${BASE_URL}${pagePath(p.page)}">${escapeHtml(p.page.title)}</a></p>`;
     }
 };

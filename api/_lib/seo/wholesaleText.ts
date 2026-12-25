@@ -287,7 +287,7 @@ export const partnersText = (lang: SeoLang): PageText => {
         faq: [
             { q: 'What does it cost?', a: 'Nothing. You need a DESCU account, and your link works at once.' },
             { q: 'Which orders count?', a: `Every wholesale order placed within ${LINK_DAYS} days after somebody opened your link on the same phone. If they open links of several people, the last one counts.` },
-            { q: 'How much do I earn?', a: `${rate} of the goods. Shipping and tax are not part of it, nor is what is cancelled or refunded.` },
+            { q: 'How much do I earn?', a: `${rate} of the goods: ${pesos(3000 * COMMISSION)} of an order of ${pesos(3000)}. Shipping and tax are not part of it, nor is what is cancelled or refunded.` },
             { q: 'When am I paid?', a: 'Every two weeks, for the orders whose customers have received their goods. We write to you on WhatsApp to arrange the transfer.' },
             { q: 'Do I see who bought?', a: 'You see the number of the order, its amount and how far it is. The details of the customer stay with us.' },
         ],
@@ -299,7 +299,7 @@ export const partnersText = (lang: SeoLang): PageText => {
         faq: [
             { q: '要花钱吗？', a: '不用。有 DESCU 账号就行，填好资料，链接马上能用。' },
             { q: '哪些订单算我的？', a: `别人用手机打开你的链接后，${LINK_DAYS} 天内在同一部手机上下的批发单都算。如果打开过几个人的链接，以最后一个为准。` },
-            { q: '佣金怎么算？', a: `商品金额的 ${rate}，不含运费和税；取消、退款的部分不算。` },
+            { q: '佣金怎么算？', a: `商品金额的 ${rate}：一单 ${pesos(3000)} 的货拿 ${pesos(3000 * COMMISSION)}。不含运费和税；取消、退款的部分不算。` },
             { q: '什么时候结算？', a: '每两周一次，结算客户已经收到货的订单。到时我们用 WhatsApp 联系你转账。' },
             { q: '我能看到客户是谁吗？', a: '你能看到订单号、金额和进度，客户的资料不会显示。' },
         ],
@@ -311,7 +311,7 @@ export const partnersText = (lang: SeoLang): PageText => {
         faq: [
             { q: '¿Cuánto cuesta?', a: 'Nada. Necesitas una cuenta de DESCU; llenas tus datos y tu enlace funciona de inmediato.' },
             { q: '¿Qué pedidos cuentan?', a: `Los pedidos de mayoreo que alguien haga hasta ${LINK_DAYS} días después de abrir tu enlace en el mismo teléfono. Si abrió enlaces de varias personas, cuenta el último.` },
-            { q: '¿Cuánto gano?', a: `${rate} del valor de los productos. No incluye envío ni IVA, ni lo que se cancele o se devuelva.` },
+            { q: '¿Cuánto gano?', a: `${rate} del valor de los productos: ${pesos(3000 * COMMISSION)} de un pedido de ${pesos(3000)}. No incluye envío ni IVA, ni lo que se cancele o se devuelva.` },
             { q: '¿Cuándo me pagan?', a: 'Cada dos semanas, por los pedidos que el cliente ya recibió. Te escribimos por WhatsApp para hacerte la transferencia.' },
             { q: '¿Puedo ver quién compró?', a: 'Ves el número del pedido, su valor y en qué va. Los datos del cliente se quedan con nosotros.' },
         ],

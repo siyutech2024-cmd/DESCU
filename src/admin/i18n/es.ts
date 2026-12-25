@@ -898,6 +898,7 @@ export const ADMIN_ES: ReadonlyArray<readonly [string, string]> = [
     ["指定商品", "Estos productos"],
     ["算一笔账", "Haz la cuenta"],
     ["一份清单", "Un surtido"],
+    ["自己配的清单", "Un surtido a mano"],
     ["二手商品", "Artículos usados"],
     ["去求购页", "Ir a una búsqueda"],
     ["定时发布", "Programado"],

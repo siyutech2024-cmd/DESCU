@@ -53,7 +53,7 @@ refuses one without Latin letters. Coordinates leave the server rounded to about
 - The text is a small Markdown (`api/_lib/domain/pageText.ts`). Lines in `{{…}}` are goods of today with today's price, so a
   text never goes stale: `{{mayoreo: peluches, 8}}` (a slug or words), `{{codigos: M-0001 M-0002, calcetines}}` (these, and the way on to a slug or a search; one that
   has sold out is replaced by another from there), `{{cuenta: M-0001, 35}}` (what is
-  left when a piece sells for 35), `{{lista: papeleria, 3000}}` (a first order for a budget), `{{usado: "iphone 13", 6}}`,
+  left when a piece sells for 35), `{{lista: papeleria, 3000}}` (a first order for a budget), `{{surtido: M-0001.12 M-0002.24}}` (one put together by hand; what has sold out is left out), `{{usado: "iphone 13", 6}}`,
   `{{busco: iphone-13-usado}}`. A line there is nothing for today shows nothing.
 - 导入 takes a file with a list of pages (`SitePageInput` in `src/admin/types/admin.ts`) and makes drafts of them; what is
   published already stays as it is.
@@ -99,8 +99,10 @@ One answer of a Vercel function may have 4.5 MB: bigger feeds go out compressed 
 
 ## Marketing
 
-Links made in the back office (批发推广) carry `utm_source`, `utm_medium`, `utm_campaign`. `src/lib/cameFrom.ts` keeps the last
-one for 30 days on the device and an order says it in `history[0].from`. The site's own numbers are in the back office under 数据分析 (docs/ops/search-and-ranking.md). Google Analytics gets `view_item`, `add_to_cart`,
+Links made in the back office (批发推广) carry `utm_source`, `utm_medium`, `utm_campaign`; posts written by hand add `utm_content`, one word per post.
+`src/lib/cameFrom.ts` keeps the last one for 30 days on the device and an order says it in `history[0].from`: `facebook / grupo / 2000-pesos / calcetines`.
+Every kind of reader is led to what they came for: small money to a list that is ready (`/mayoreo?lista=…` or `?tienda=…&monto=…`, the amount without shipping),
+no money to `/mayoreo/socios`, used things to `/busco/{slug}` or `/?sell=1`. What partners send, and to whom, is in `api/_lib/domain/partnerMessages.ts`. The site's own numbers are in the back office under 数据分析 (docs/ops/search-and-ranking.md). Google Analytics gets `view_item`, `add_to_cart`,
 `mayoreo_proposal` and `generate_lead` (`src/lib/track.ts`). Codes with which Pinterest, Meta or Bing check that the site
 is ours are pasted in the back office, kept in `system_settings.site_verification` and shown in the head of `/`.
 
