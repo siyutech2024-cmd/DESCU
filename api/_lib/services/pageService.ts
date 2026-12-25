@@ -1,7 +1,7 @@
 import { supabase } from '../db/supabase.js';
 import { asksOf, readText, type Ask } from '../domain/pageText.js';
 import type { PageCard, PageView, Part, Wanted } from '../domain/pages.js';
-import { branded } from '../domain/wholesaleChecks.js';
+import { presentable } from '../domain/wholesaleChecks.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { lineTotal, minimum, orderFromList, orderTotal, readList } from '../domain/wholesaleOrder.js';
 import { isSlug } from '../domain/wholesaleShelf.js';
@@ -87,7 +87,7 @@ const partFor = async (ask: Ask, live: PageCard[]): Promise<Part> => {
             const slug = isSlug(ask.what) ? ask.what : null;
             const shelf = await orNothing(lookAt(slug ? { slug } : { q: ask.what }), null);
             // Brands and characters of others may be on sale, but a text does not put them in front.
-            const goods = (shelf?.cards ?? []).map(c => c[0]).filter(p => p.in_stock && p.images?.[0] && !branded(`${p.title_es} ${p.title_zh ?? ''}`)).slice(0, ask.many);
+            const goods = (shelf?.cards ?? []).map(c => c[0]).filter(p => p.in_stock && p.images?.[0] && presentable(p)).slice(0, ask.many);
             return goods.length > 0 ? { is: 'goods', goods, slug, q: slug ? null : ask.what } : null;
         }
         case 'codigos': { const goods = await orNothing(goodsBy(ask.codes), []); return goods.length > 0 ? { is: 'goods', goods, slug: null, q: null } : null; }
