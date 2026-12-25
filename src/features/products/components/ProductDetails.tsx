@@ -184,7 +184,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
     );
 
     return (
-        <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-16">
+        <main className="pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-16">
             {/* The phone's clock stays readable over the photo and over the text that scrolls below it. */}
             <div aria-hidden="true" className="fixed inset-x-0 top-0 z-sticky h-[env(safe-area-inset-top,0px)] bg-white/85 backdrop-blur-sm md:hidden" />
             <div className="mx-auto max-w-6xl px-4 md:px-6 md:pt-6">
@@ -301,6 +301,6 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
             <ReportModal isOpen={reporting} onClose={() => setReporting(false)} targetType="product" targetId={product.id} />
             {user && <CheckoutModal isOpen={checkout.isOpen} onClose={checkout.close} product={product} user={user} />}
             {user && !own && <RatingModal isOpen={rating} onClose={() => setRating(false)} targetUser={product.seller} onSubmit={sendRating} />}
-        </div>
+        </main>
     );
 };
