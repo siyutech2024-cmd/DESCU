@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { normalizeCategory } from './_lib/domain/categories.js';
 import { conditionOf } from './_lib/domain/condition.js';
 import { WAITS } from './_lib/domain/deadlines.js';
+import { GOOGLE_PLAY, SOCIAL } from './_lib/domain/social.js';
 import { categoryById, groupById } from './_lib/domain/wholesaleGroups.js';
 import { measuresOf } from './_lib/domain/wholesaleKinds.js';
 import { WHOLESALE_SHIPPING } from './_lib/domain/wholesaleOrder.js';
@@ -135,10 +136,11 @@ ${goods > 0 ? `\n# Wholesale (Mayoreo): new goods for small shops in Mexico\n${a
 
 # Contact
 - Website: ${BASE_URL}
-- Instagram: https://www.instagram.com/descumarketplace
-- Facebook: https://www.facebook.com/profile.php?id=61572770731498
-- X/Twitter: https://x.com/descumarketplace
-- Google Play: https://play.google.com/store/apps/details?id=com.venya.marketplace
+- Facebook: ${SOCIAL.facebook}
+- Instagram: ${SOCIAL.instagram}
+- X/Twitter: ${SOCIAL.x}
+- Threads: ${SOCIAL.threads}
+- Google Play: ${GOOGLE_PLAY}
 `;
 };
 

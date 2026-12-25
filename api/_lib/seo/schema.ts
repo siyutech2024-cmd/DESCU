@@ -1,4 +1,5 @@
 import { CARRIER_DAYS } from '../domain/shippingPrices.js';
+import { GOOGLE_PLAY, SOCIAL } from '../domain/social.js';
 import { BASE_URL, CONTACT_EMAIL, CONTACT_PATH, RETURNS_PATH, SITE_TEXT, WHOLESALE_WHATSAPP, htmlLangFor, type QA, type SeoLang } from './site.js';
 
 /** Structured data (schema.org) that several kinds of pages carry. */
@@ -39,12 +40,7 @@ export const organizationSchema = () => ({
     ],
     hasMerchantReturnPolicy: { '@type': 'MerchantReturnPolicy', merchantReturnLink: `${BASE_URL}${RETURNS_PATH}` },
     logo: { '@type': 'ImageObject', url: `${BASE_URL}/logo-512.png`, width: 512, height: 512 },
-    sameAs: [
-        'https://www.facebook.com/profile.php?id=61572770731498',
-        'https://www.instagram.com/descumarketplace',
-        'https://x.com/descumarketplace',
-        'https://play.google.com/store/apps/details?id=com.venya.marketplace',
-    ],
+    sameAs: [...Object.values(SOCIAL), GOOGLE_PLAY],
     areaServed: { '@type': 'Country', name: 'Mexico' },
     knowsLanguage: ['es', 'en', 'zh'],
 });

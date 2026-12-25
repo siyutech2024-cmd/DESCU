@@ -1,5 +1,8 @@
 import type { Language } from '@/types';
+import { SOCIAL } from '../../api/_lib/domain/social';
 import type { TextPage } from './textPage';
+
+const accounts = `[Facebook](${SOCIAL.facebook}), [Instagram](${SOCIAL.instagram}), [X](${SOCIAL.x})`;
 
 /** /contacto: who answers what, and where. */
 export const CONTACT: Record<Language, TextPage> = {
@@ -12,7 +15,7 @@ export const CONTACT: Record<Language, TextPage> = {
             { title: 'Mayoreo', content: 'Productos, existencias, envíos, pagos y facturas: [WhatsApp +52 55 4585 4886](https://wa.me/525545854886).' },
             { title: 'Un pedido de segunda mano', content: 'Abre [tus pedidos](/orders), entra al pedido y toca “Reportar un problema”. Así vemos el pago y el chat de ese trato y lo resolvemos más rápido.' },
             { title: 'Tu cuenta, tus datos y todo lo demás', content: 'Escríbenos a [siyutech2024@gmail.com](mailto:siyutech2024@gmail.com). Si es sobre tu cuenta, hazlo desde el correo con el que entras a DESCU.' },
-            { title: 'Redes', content: 'También estamos en [Facebook](https://www.facebook.com/profile.php?id=61572770731498).' },
+            { title: 'Redes', content: `También estamos en ${accounts} y [Threads](${SOCIAL.threads}).` },
             { title: 'Quizá ya está contestado', content: '• [Cómo funciona DESCU](/como-funciona)\n• [Envíos y devoluciones](/envios-y-devoluciones)\n• [Términos y condiciones](/terminos)\n• [Aviso de privacidad](/privacy-policy)' },
         ],
     },
@@ -25,7 +28,7 @@ export const CONTACT: Record<Language, TextPage> = {
             { title: 'Wholesale', content: 'Products, stock, shipping, payments and invoices: [WhatsApp +52 55 4585 4886](https://wa.me/525545854886).' },
             { title: 'A second-hand order', content: 'Open [your orders](/orders), go to the order and tap “Report a problem”. That way we see the payment and the chat of that deal and can settle it faster.' },
             { title: 'Your account, your data and everything else', content: 'Write to [siyutech2024@gmail.com](mailto:siyutech2024@gmail.com). If it is about your account, write from the e-mail address you sign in to DESCU with.' },
-            { title: 'Social media', content: 'We are also on [Facebook](https://www.facebook.com/profile.php?id=61572770731498).' },
+            { title: 'Social media', content: `We are also on ${accounts} and [Threads](${SOCIAL.threads}).` },
             { title: 'It may be answered already', content: '• [How DESCU works](/como-funciona)\n• [Shipping and returns](/envios-y-devoluciones)\n• [Terms and conditions](/terminos)\n• [Privacy policy](/privacy-policy)' },
         ],
     },
@@ -38,7 +41,7 @@ export const CONTACT: Record<Language, TextPage> = {
             { title: '批发', content: '商品、库存、运费、付款和发票：[WhatsApp +52 55 4585 4886](https://wa.me/525545854886)。' },
             { title: '二手订单', content: '打开[我的订单](/orders)，进入那个订单，点“反馈问题”。这样我们能看到付款和聊天记录，处理得更快。' },
             { title: '账号、个人资料和其他问题', content: '发邮件到 [siyutech2024@gmail.com](mailto:siyutech2024@gmail.com)。如果是账号的问题，请用登录 DESCU 的邮箱发。' },
-            { title: '社交媒体', content: '我们也在 [Facebook](https://www.facebook.com/profile.php?id=61572770731498) 上。' },
+            { title: '社交媒体', content: `我们也在 ${accounts.replace(/, /g, '、')} 和 [Threads](${SOCIAL.threads}) 上。` },
             { title: '也许这里已经有答案', content: '• [DESCU 是如何运作的](/como-funciona)\n• [配送与退换货](/envios-y-devoluciones)\n• [服务条款](/terminos)\n• [隐私政策](/privacy-policy)' },
         ],
     },

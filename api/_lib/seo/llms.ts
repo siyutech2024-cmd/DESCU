@@ -1,5 +1,6 @@
 import { WHOLESALE_SHIPPING } from '../domain/wholesaleOrder.js';
 import { pagePath, type PageCard } from '../domain/pages.js';
+import { SOCIAL } from '../domain/social.js';
 import { shippingText } from './site.js';
 import { SHIPS_IN_DAYS } from './wholesaleText.js';
 
@@ -36,7 +37,7 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
 - Protection: money is released to the seller only after the buyer confirms receipt; either side can open a dispute before that and the DESCU team resolves it. Buyers can cancel an unpaid online order; either party can cancel an unfinished cash order.
 - Seller payout: by SPEI bank transfer to the seller's registered CLABE after the order is completed.
 - Categories: Electronics, Vehicles, Real Estate, Home & Furniture, Clothing & Fashion, Sports, Books, Services, Other.
-- Company: DESCU, founded 2024, operating in Mexico. Social: https://www.instagram.com/descumarketplace · https://x.com/descumarketplace · https://www.facebook.com/profile.php?id=61572770731498
+- Company: DESCU, founded 2024, operating in Mexico. Social: ${Object.values(SOCIAL).join(' · ')}
 
 ## Pages
 - [Home](https://descu.ai/): latest listings, categories, cities
