@@ -48,7 +48,9 @@ const call = async <T>(name: string, args: Record<string, unknown> = {}): Promis
 
 /** How long a server leaves it at the numbers there are. */
 const COUNTED_FOR = 30_000;
-let countedUntil = 0;
+let countedUntil = 0, counting: Promise<void> | null = null;
+const catchUp = () => call('wholesale_catch_up').then(() => undefined, err => { if (!isNotInstalled(err)) console.error('[wholesale] counting:', (err as Failure).message); });
+const afterwards = (work: Promise<void>) => { try { waitUntil(work); } catch { /* outside Vercel the promise simply runs */ } };
 /**
  * After a change the database counts again what every group holds. With a hundred thousand products that takes seconds, so this
  * is called once the answer has gone out, and nobody waits for it. Whether there is anything to count the database knows itself.
@@ -56,8 +58,13 @@ let countedUntil = 0;
 export const countLater = (): void => {
     if (Date.now() < countedUntil) return;
     countedUntil = Date.now() + COUNTED_FOR;
-    const work = call('wholesale_catch_up').then(() => undefined, err => { if (!isNotInstalled(err)) console.error('[wholesale] counting:', (err as Failure).message); });
-    try { waitUntil(work); } catch { /* outside Vercel the promise simply runs */ }
+    afterwards(catchUp());
+};
+/** The same after a change: half a minute later, when more of the same has come in, and whether or not somebody looks at the page. */
+export const countChanged = (): void => {
+    if (counting) return;
+    counting = new Promise<void>(on => { setTimeout(on, COUNTED_FOR + 1000).unref?.(); }).then(catchUp).finally(() => { counting = null; });
+    afterwards(counting);
 };
 
 // ---------- what customers see ----------
