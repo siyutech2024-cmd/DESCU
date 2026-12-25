@@ -128,7 +128,7 @@ const occasionWays = (id: number): Way[] => {
     const o = OCCASIONS[id], [es, zh] = o.own.split(';');
     // "Perro 7\"" is a toy; what is for a dog says so further on.
     const { start: _start, ...own } = wayOf(list(es), list(zh));
-    return [own, ...list(o.things).slice(0, 7).map((t, i) => wayCalled(t, 0.8 - i * 0.03, true))];
+    return [o.who ? { ...own, q: 0.7 } : own, ...list(o.things).slice(0, 7).map((t, i) => wayCalled(t, 0.8 - i * 0.03, true))];
 };
 const waysOf = (e: Entry): Way[] => e.kind === 'thing' ? [thingWay(e.id as number)] : e.kind === 'trait' ? [wayOf(traits[e.id as number].es, traits[e.id as number].zh, { not: traits[e.id as number].not })]
     : e.kind === 'occasion' ? occasionWays(e.id as number) : (FOCUS[e.id] ?? []).map((g, i) => ({ q: 1 - i * 0.03, find: [], grp: [g], all: true }));
@@ -243,7 +243,7 @@ export const meantBy = (q: string | undefined, right: Record<string, string> = {
     const strong = order.find(i => all[i].kind === 'thing' || (all[i].kind === 'word' && !all[i].soft));
     const h = strong ?? first(['occasion']) ?? first(['shop']) ?? first(['trait']) ?? order[0], head = all[h];
     const wishes = all.filter((_, i) => i !== h).map((p): Wish => ({ w: p.kind === 'trait' ? 2 : p.kind === 'shop' || p.soft ? 1 : 3, ...(p.soft ? { soft: true } : {}), // "de maquillaje" is what is called so, not every lipstick.
-        ways: p.kind === 'occasion' ? p.ways.slice(0, 1) : p.kind === 'shop' ? p.ways : p.ways.map(({ all: _all, ...way }) => way),
+        ways: p.kind === 'occasion' ? p.ways.slice(0, 1).map(way => ({ ...way, q: 1 })) : p.kind === 'shop' ? p.ways : p.ways.map(({ all: _all, ...way }) => way),
     })).filter(w => w.ways.some(x => x.name || x.zh || x.all)).slice(0, 6);
     const typed = words.filter(w => !CHATTER.has(w) && !PACKED.has(w) && w.length > 2).slice(0, 3).map(w => ` ${grown(w)} `);
     return {

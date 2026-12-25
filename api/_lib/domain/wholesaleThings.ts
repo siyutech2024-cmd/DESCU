@@ -28,7 +28,7 @@ export const THINGS: readonly string[] = [
     'plato desechable, plato de papel, plato de fiesta ; paper plate ; 纸盘 ; @platos-y-vasos-de-fiesta', 'vaso desechable, vaso de papel, vaso de fiesta ; paper cup, disposable cup ; 纸杯 ; @platos-y-vasos-de-fiesta', 'popote, pajita ; straw ; 吸管 ; @platos-y-vasos-de-fiesta',
     'decoracion de fiesta, adorno de fiesta, decoracion para fiesta, decoracion de cumpleanos, adorno de cumpleanos, decoracion cumpleanos ; party decoration, birthday decoration ; 派对装饰, 生日装饰, 拉旗, 气球套装 ; @+decoracion-de-fiesta, velas-de-pastel, globos',
     // Stationery
-    'pluma de gel, pluma gel ; gel pen ; 中性笔 ; @plumas-y-colores', 'pluma, boligrafo, lapicero ; pen ; 中性笔, 圆珠笔, 笔 ; @plumas-y-colores ; !ceja, delineador, labial, calcet, calceta, cauteriz, hongos, unas, decorativ, collar, tacto, boa, badminton, organizador, raqueta, peludas, medias',
+    'pluma de gel, pluma gel ; gel pen ; 中性笔 ; @plumas-y-colores', 'pluma, boligrafo, lapicero ; pen ; 中性笔, 圆珠笔, 笔 ; @plumas-y-colores ; !ceja, delineador, labial, calcet, calceta, cauteriz, hongos, unas, decorativ, collar, tacto, boa, badminton, organizador, raqueta, peludas, medias, lunares',
     'pluma decorativa, pluma de ave, pluma natural ; feather ; 羽毛 ; @manualidades ; !tacto, calcet, collar', 'plumon, marcador ; marker ; 马克笔, 记号笔, 水彩笔, 白板笔 ; @plumas-y-colores', 'marcatextos, resaltador ; highlighter ; 荧光笔 ; @plumas-y-colores',
     '^colores, lapiz de color, lapiz de colores, crayola, crayon ; colored pencil, crayon ; 彩铅, 彩笔, 蜡笔, 彩色铅笔 ; @plumas-y-colores', 'lapiz ; pencil ; 铅笔 ; @plumas-y-colores ; !labial, ceja, labio, delineador, ojos', 'goma de borrar, borrador ; eraser ; 橡皮, 板擦 ; @utiles', 'sacapuntas ; sharpener ; 削笔, 卷笔刀 ; @utiles ; !lapiz de cejas',
     'libreta, cuaderno, agenda ; notebook, diary ; 笔记本, 本子, 线圈本, 日记本 ; @cuadernos', 'nota adhesiva, post it ; sticky note ; 便利贴, 便签 ; @cuadernos', 'folder, carpeta ; folder, binder ; 文件夹, 文件袋 ; @utiles', 'lapicera, estuche escolar, estuche para lapices ; pencil case ; 笔袋, 笔盒 ; @utiles',
@@ -102,7 +102,7 @@ export const TRAITS: readonly string[] = [
 ];
 
 /** Days and occasions: what is made for them first, then what people buy for them. Names of THINGS; `=` a group. */
-export const OCCASIONS: readonly { said: string; own: string; things: string }[] = [
+export const OCCASIONS: readonly { said: string; own: string; things: string; /** Its own words only say who it is for: what sells for it goes first. */ who?: true }[] = [
     { said: 'dia de las madres, dia de la madre, 10 de mayo, regalo para mama, mama, mother day, mothers day, 母亲节, 妈妈', own: 'dia de la madre, mama ; 母亲节, 妈妈, 妈咪', things: 'flor artificial, perfume, caja de regalo, collar, peluche, taza, joyero, cosmetiquera' },
     { said: 'dia del padre, regalo para papa, papa regalo, fathers day, 父亲节', own: 'dia del padre ; 父亲节, 爸爸', things: 'termo, cartera, cinturon, reloj, gorra, taza, bolsa de regalo' },
     { said: 'san valentin, dia de san valentin, 14 de febrero, 14 febrero, dia del amor, amor y amistad, dia de los enamorados, valentine, valentines, valentines day, 情人节', own: 'san valentin, te amo, love ; 情人节, 爱心', things: 'flor artificial, peluche, globo metalico, caja de regalo, bolsa de regalo, collar, vela' },
@@ -116,15 +116,15 @@ export const OCCASIONS: readonly { said: string; own: string; things: string }[]
     { said: 'boda, bodas, wedding, 婚礼, 结婚', own: 'boda, novios, bride ; 婚礼, 结婚, 新娘, 喜糖', things: 'bolsa de organza, caja de regalo, flor artificial, liston, vela, topper, corona' },
     { said: 'xv anos, quince anos, quinceanera, 成人礼', own: 'xv anos, xv, quinceanera ; 成人礼', things: 'corona, globo metalico, topper, liston, caja de regalo, bolsa de organza, vela' },
     { said: 'graduacion, graduation, 毕业', own: 'graduacion ; 毕业, 博士', things: 'globo metalico, flor artificial, caja de regalo, bolsa de regalo, peluche' },
-    { said: 'regreso a clases, vuelta a clases, back to school, 开学, 开学季', own: 'escolar, regreso a clases ; 学生, 文具套装', things: 'mochila, libreta, set escolar, lapicera, pluma, colores, lonchera, calcomania' },
+    { said: 'regreso a clases, vuelta a clases, back to school, 开学, 开学季', own: 'escolar, regreso a clases ; 学生, 文具套装', things: 'mochila escolar, libreta, set escolar, lapicera, boligrafo, colores, lonchera', who: true },
     { said: 'fiestas patrias, 15 de septiembre, 16 de septiembre, mexicano, noche mexicana, 墨西哥国庆', own: 'mexico, mexicano, mexicana, tricolor ; 墨西哥', things: 'guirnalda, sombrero, liston, papel china, globo' },
     { said: 'recuerdito, recuerdo para fiesta, recuerdo de fiesta, bolo, relleno de pinata, relleno para pinata, party favor, party favors, 派对小礼物', own: 'recuerdo, sorpresa ; 小礼物', things: 'bolsita, llavero, slime, calcomania, burbuja, antiestres, dulce, trompo, yoyo' },
     { said: 'regalo, regalos, detalle, gift, gifts, present, presents, 礼物, 礼品', own: 'regalo ; 礼品, 礼物', things: 'peluche, caja de regalo, bolsa de regalo, taza, portarretrato, joyero, flor artificial, llavero, termo' },
     { said: 'perro, dog, dogs, cachorro, 狗, 狗狗, 小狗', own: 'para perro, perro mascota ; 狗', things: 'juguete para perro, correa, cama para perro, plato para perro, ropa para perro, collar para perro, producto para mascotas' },
     { said: 'gato, cat, cats, gatito, 猫, 猫咪, 小猫', own: 'para gato ; 猫', things: 'juguete para gato, rascador para gato, arena para gato, cama para perro, collar para gato, plato para perro, producto para mascotas' },
     { said: 'novedad, novedades, tendencia, viral, de moda, lo mas vendido, mas vendido, best seller, trending, 爆款, 热销, 新款', own: 'viral ; 爆款', things: 'labubu, capibara, antiestres, caja sorpresa, stitch, kuromi, termo, llavero' },
-    { said: 'nina, regalo para nina, girl, girls, 女孩, 女童', own: 'nina, princesa ; 女童, 女孩, 公主', things: 'muneca, diadema, pulsera, slime, peluche, mochila, libreta, cosmetiquera' },
-    { said: 'nino, regalo para nino, boy, boys, kid, kids, 男孩, 男童, 小孩, 儿童', own: 'nino, infantil ; 男童, 男孩, 儿童', things: 'carrito, bloque, dinosaurio, pelota, pistola de agua, rompecabezas, burbuja, mochila' },
+    { said: 'nina, regalo para nina, girl, girls, 女孩, 女童', own: 'nina, princesa ; 女童, 女孩, 公主', things: 'muneca, diadema, pulsera, slime, peluche, mochila, libreta, cosmetiquera', who: true },
+    { said: 'nino, regalo para nino, boy, boys, kid, kids, 男孩, 男童, 小孩, 儿童', own: 'nino, infantil ; 男童, 男孩, 儿童', things: 'carro de juguete, bloque para armar, dinosaurio, pelota, pistola de agua, rompecabezas, burbuja, mochila', who: true },
     { said: 'regalo para hombre, regalo para novio, regalo para esposo, gift for him', own: 'caballero ; 男士', things: 'cartera, cinturon, reloj, termo, gorra, perfume, rasuradora' },
     { said: 'regalo para mujer, regalo para novia, regalo para esposa, regalo para amiga, gift for her', own: 'dama ; 女士', things: 'collar, perfume, flor artificial, bolsa de mano, joyero, taza, peluche, cosmetiquera' },
     { said: 'verano, playa, alberca, summer, beach, 夏天, 沙滩', own: 'playa, alberca, verano ; 沙滩, 泳, 夏', things: 'inflable, pistola de agua, lente de sol, sandalia, sombrero, ventilador, termo, protector solar' },
