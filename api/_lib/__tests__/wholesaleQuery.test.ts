@@ -1,4 +1,4 @@
-import { canon, meantBy, meantByThings, rightWord } from '../domain/wholesaleQuery';
+import { canon, isNeed, meantBy, meantByThings, rightWord, slipOf } from '../domain/wholesaleQuery';
 import { groupById } from '../domain/wholesaleGroups';
 import { OCCASIONS, SHOP_WORDS, THINGS, TRAITS } from '../domain/wholesaleThings';
 import { FOCUS } from '../domain/wholesaleShelf';
@@ -52,6 +52,15 @@ describe('what somebody means', () => {
     });
     test('a day, an occasion or a kind of shop is many things', () => {
         for (const q of ['día de las madres', 'regalo para mi mamá', '10 de mayo', '母亲节', 'regreso a clases', '14 de febrero', 'cosas para papelería', 'recuerditos']) { expect([q, meantBy(q)!.broad]).toEqual([q, true]); expect(meantBy(q)!.head.length).toBeGreaterThan(4); }
+    });
+    test('after "letra" a single letter is the one that is wanted', () => {
+        for (const q of ['globo letra a', 'globo dorado con letra A', 'collar con inicial a', 'globo letra A de 16 pulgadas']) { expect([q, names(wish(q), 'globo mylar letra a color dorado')]).toEqual([q, true]); expect([q, names(wish(q), 'globo mylar letra m color dorado')]).toEqual([q, false]); }
+        expect(meantBy('globo letra y numero')!.wishes.flatMap(w => w.ways.map(x => x.name)).some(p => p?.endsWith(' y '))).toBe(false);
+    });
+    test('a need is told from a name, and a slip of the finger from another word', () => {
+        for (const q of ['algo para vender afuera de una escuela', 'cosas bonitas para niñas', '适合学校门口卖的小东西', 'something to sell at school']) expect([q, isNeed(q)]).toEqual([q, true]);
+        for (const q of ['sombrero vaquero niña', 'venda elástica', 'lámpara solar jardín', '发夹', 'cosmetiquera']) expect([q, isNeed(q)]).toEqual([q, false]);
+        expect([slipOf('peluhce', 'peluche'), slipOf('vela', 'bela'), slipOf('autismo', 'auto'), slipOf('escuela', 'escala')]).toEqual([true, true, false, true]);
     });
     test('English and Chinese ask for the same thing', () => {
         for (const q of ['hair clips', '发夹', 'cheap hair clips', '我想要批发一些发夹']) expect(names(meantBy(q)!.head[0], 'pinza para el cabello')).toBe(true);

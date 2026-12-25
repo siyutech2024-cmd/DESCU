@@ -98,21 +98,24 @@ const shelfOf = (f: Found): Shelf => {
 
 /** Less than this of what was asked for: then the assistant may read the sentence again. */
 const FEW = 1;
+/** With something to show nobody waits longer than this for something better, in ms; what comes later is kept for the next one who asks. */
+const PATIENCE = 2500;
 type Limits = Record<string, unknown>;
 /** The search that looks for the thing itself; null while its function is not installed (then the older one searches). */
 const searchFor = async (q: string, p: Limits): Promise<Shelf | null> => {
     const understood = await understandAsk(q);
     if (!understood) return null;
-    const { meant, right } = understood;
+    const { meant, right, riddle } = understood;
     const look = async ({ max, cheap, unknown: _unknown, codes: _codes, ...rest }: Meant) => shelfOf(await call<Found>('wholesale_search', {
         p: { ...p, ...rest, ...(cheap ? { thrifty: true } : {}), ...(max !== undefined && p.max === undefined ? { max, quantity: 0 } : {}) },
     }));
     let shelf = await look(meant), read = right;
     // No name says it, but a part of the catalogue is called so.
     if (shelf.designs === 0 && meant.head.some(w => w.grp && !w.all)) shelf = await look({ ...meant, head: meant.head.map(w => (w.grp ? { ...w, all: true } : w)) });
-    // Several words and nothing that is all of them, or nothing at all: a sentence, a need, a language the book does not read.
-    if (shelf.exact! < FEW && (shelf.designs === 0 || meant.wishes.length > 0 || meant.unknown.length > 0)) {
-        const again = await askAssistant(q, meant.said);
+    // Nothing at all, or a riddle and nothing that is all of it: a need, a word nobody knows, a language the book does not read. When every
+    // word is known and no product is all of them, what comes nearest is the answer: nobody waits seconds to be told the same.
+    if (shelf.exact! < FEW && (shelf.designs === 0 || riddle)) {
+        const again = await askAssistant(q, meant.said, shelf.designs > 0 ? PATIENCE : undefined);
         if (again) {
             // What the assistant adds may help and must never stand in the way of what was found without it.
             const other = await look(again).catch(err => { console.error('[search] second look:', (err as Error).message); return shelf; });

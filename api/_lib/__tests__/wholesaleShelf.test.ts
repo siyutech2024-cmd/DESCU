@@ -67,6 +67,21 @@ describe('the shelf', () => {
         expect(await lookAt({ q: 'zutano mengano perengano' })).toMatchObject({ designs: 0, cards: [] });
         jest.restoreAllMocks();
     });
+    it('nobody waits for the assistant when every word is known: what comes nearest is shown at once', async () => {
+        for (const q of ['cable usb morado', 'peluche rosa para perro', 'bolsa de regalo unicornoi negra']) expect([q, await lookAt({ q })]).toMatchObject([q, { near: true }]);
+        expect(mockSays).not.toHaveBeenCalled();
+        // A word that says nothing to us, and a need: these are read.
+        mockSays.mockResolvedValue({ things: ['peluche'], like: [] });
+        expect((await lookAt({ q: 'peluche sensorial zutano' })).designs).toBe(1);
+        expect(mockSays).toHaveBeenCalledTimes(1);
+        await lookAt({ q: 'cosas moradas con unicornio y cable' });
+        expect(mockSays).toHaveBeenCalledTimes(2);
+    });
+    it('a necklace with an initial is one with a letter', async () => {
+        seed(() => [make('Collar de acero inoxidable con dije letra M'), make('Collar de acero inoxidable con dije corazón')]);
+        expect((await codes({ q: 'collar inicial' }))[0]).toEqual(['M-0001']);
+        expect(await lookAt({ q: 'collar con inicial' })).toMatchObject({ near: false, exact: 1 });
+    });
     it('a short word counts as a word of its own', async () => {
         seed(() => [make('Cable micro USB'), make('Cable USB tipo C'), make('Diadema de moño'), make('Vela día de muertos')]);
         expect(await codes({ q: 'cable usb c' })).toEqual([['M-0002']]);

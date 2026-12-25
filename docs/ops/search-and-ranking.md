@@ -7,7 +7,7 @@
 1. `domain/wholesaleQuery.ts` reads the words: codes, a highest price, "cheap", chatter to leave out, the thing itself (the head) and what it should be like (the wishes). Everything it knows stands in `domain/wholesaleThings.ts`: things with their Spanish and English names, the signs of the supplier's Chinese name, their groups and what only looks like them; traits; days and occasions; kinds of shops.
 2. Words that are in no book and in no product name are put right (`wholesale_spell`, then the nearest word of the book). The answer says so in `right`.
 3. `wholesale_search()` in the database scores every candidate: name begins with the thing > contains it > is made for it > only shows it; the Chinese name confirms or contradicts; wishes, the words as typed, `rank_score` and what others chose after the same words (`wholesale_rank_q`) are added. Things of the same name from the same warehouse take turns. `exact` counts what has everything; with 24 of them the rest is left out.
-4. Nothing found, or nothing with all the words: the assistant reads the sentence once, and `search_meanings` keeps what it said.
+4. Nothing found, or a riddle (a need such as "algo para vender…", a word nobody here knows) without a product that is all of it: the assistant reads the sentence once, and `search_meanings` keeps what it said. With something to show nobody waits longer than 2.5 s for it. When every word is known, the nearest goods are shown at once and the assistant is not asked.
 
 PostgreSQL keeps only 32 compiled patterns; a search with more takes ten times as long (a test watches the occasions). Until the migration has run the older `wholesale_find` answers.
 

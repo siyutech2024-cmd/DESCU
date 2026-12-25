@@ -176,6 +176,10 @@ export const rightWord = (w: string): string | null => {
     }
     return best && FULL.get(best)!;
 };
+/** Said the same but for a slip or two of the finger; "autismo" is no misspelt "auto". */
+export const slipOf = (w: string, word: string): boolean => { const c = canon(w), most = c.length < 7 ? 1 : 2; return apart(c, canon(word), most) <= most || sound(c) === sound(canon(word)); };
+/** Somebody says what for and leaves it to us what: "algo para vender afuera de una escuela". */
+export const isNeed = (q: string): boolean => /\b(algo|cosas?|vend(?:er|an|en)|something|stuff|things?|sell)\b/.test(fold(q)) || /[\u4e00-\u9fff]{7}/.test(q);
 
 const PRICE = /(?:\b(?:menos de|por menos de|hasta|maximo|max|no mas de|under|below|less than|up to)|不超过|低于|最多)\s*\$?\s*(\d[\d,.]*)\s*(?:pesos|mxn|varos|pesitos|比索|块)?|(\d[\d,.]*)\s*(?:比索|块|pesos|mxn)\s*(?:以内|以下|o menos|max)/;
 
@@ -191,6 +195,9 @@ export const meantBy = (q: string | undefined, right: Record<string, string> = {
     text = text.replace(/\b(?:de )?\d{1,2}(?: (?:a|y) \d{1,2})? (?:anos?|meses|years? old)\b/g, ' ');
     const cheap = CHEAP.test(text);
     text = text.replace(new RegExp(CHEAP, 'g'), ' ');
+
+    // "Globo letra A": after "letra" a single letter is the one that is wanted; "letra y número" is not.
+    const letter = / (?:letra|inicial|letter|initial) (?![yo] \w)([a-z])(?= |$)/.exec(` ${text.trim()} `.replace(/\s+/g, ' '))?.[1];
 
     // ---------- Chinese: the longest names of the book first; the thing is what is said last ----------
     const zhParts: { at: number; entry?: Entry; run?: string }[] = [];
@@ -245,6 +252,7 @@ export const meantBy = (q: string | undefined, right: Record<string, string> = {
     const wishes = all.filter((_, i) => i !== h).map((p): Wish => ({ w: p.kind === 'trait' ? 2 : p.kind === 'shop' || p.soft ? 1 : 3, ...(p.soft ? { soft: true } : {}), // "de maquillaje" is what is called so, not every lipstick.
         ways: p.kind === 'occasion' ? p.ways.slice(0, 1).map(way => ({ ...way, q: 1 })) : p.kind === 'shop' ? p.ways : p.ways.map(({ all: _all, ...way }) => way),
     })).filter(w => w.ways.some(x => x.name || x.zh || x.all)).slice(0, 6);
+    if (letter) { const name = ` (?:letra|inicial) ${letter} `; wishes.unshift({ w: 4, ways: [{ q: 1, name, find: [[name]] }] }); }
     const typed = words.filter(w => !CHATTER.has(w) && !PACKED.has(w) && w.length > 2).slice(0, 3).map(w => ` ${grown(w)} `);
     return {
         head: together(head.ways), wishes, ...(typed.length > 0 && head.ways.length < 3 ? { typed } : {}), unknown: [...new Set(unknown)], ...(max && max > 0 ? { max } : {}), ...(cheap ? { cheap } : {}), ...(head.kind === 'occasion' || head.kind === 'shop' || head.ways.some(w => w.all) ? { broad: true } : {}),
