@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import { LayoutGrid, Search, X } from 'lucide-react';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
+import { Dictate } from '@/components/Dictate';
+import { pressed, tell, type Found } from '@/lib/events';
+import { useSeen } from '@/lib/useSeen';
 import { AgentLine, Button, ChoiceChip, buttonClass, inputClass } from '@/components/ui/primitives';
 import { ALL_CATEGORIES, groupById } from '../../../api/_lib/domain/wholesaleGroups';
 import { KINDS, SIZES } from '../../../api/_lib/domain/wholesaleKinds';
@@ -30,15 +33,19 @@ const TilePicture: React.FC<{ picture: string | null; selected: boolean }> = ({ 
 );
 
 /** One design: its picture, from what price and how to put it on the list. */
-const Card: React.FC<{ sizes: WholesaleProduct[]; list: WholesaleList; money: (n: number) => string; onOpen: (p: WholesaleProduct) => void; onPieces: (p: WholesaleProduct, n: number) => void }> = ({ sizes, list, money, onOpen, onPieces }) => {
+const Card: React.FC<{ from: Found; sizes: WholesaleProduct[]; list: WholesaleList; money: (n: number) => string; onOpen: (p: WholesaleProduct) => void; onPieces: (p: WholesaleProduct, n: number) => void }> = ({ from, sizes, list, money, onOpen: open, onPieces: put }) => {
     const c = useCopy();
     const { language } = useLanguage();
     const [p, ...more] = sizes, several = more.length > 0, per = usePer(), unit = unitOf(p, language);
+    const seen = useSeen<HTMLLIElement>('mayoreo', p.code, from);
+    const onOpen = (x: WholesaleProduct) => { pressed('mayoreo', x.code, from); open(x); };
+    /** Straight from the card onto the list counts as chosen here as well. */
+    const onPieces = (x: WholesaleProduct, n: number) => { if (!list.order[x.id]) pressed('mayoreo', x.code, from); put(x, n); };
     const onList = sizes.reduce((n, s) => n + (list.order[s.id] ?? 0), 0);
     // The design; its measures stand below, or how many sizes there are.
     const name = designName(p, language, sizes), size = sizeLabel(p), whole = name === nameOf(p, language) || !size;
     return (
-        <li className="flex min-w-0 flex-col">
+        <li ref={seen} data-card className="flex min-w-0 flex-col">
             <button type="button" onClick={() => onOpen(p)} className="block w-full rounded-[20px] text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                 <ProductPicture product={p} className={`block aspect-square w-full rounded-[20px] ${p.in_stock ? '' : 'opacity-50 grayscale'}`} />
                 <span className="mt-2 block text-base font-bold">{several && <span className="text-[13px] font-medium text-gray-500">{c('desde ', 'from ', '')}</span>}{money(p.tiers[0].price)} <span className="text-[13px] font-medium text-gray-500">{per(p)}{several && language === 'zh' ? '起' : ''}</span></span>
@@ -66,6 +73,25 @@ export const CatalogueView: React.FC<{
     const c = useCopy();
     const { language } = useLanguage();
     const { first, cards } = shelf;
+
+    // What was searched, once somebody stays with it: "moch" on the way to "mochila" is no search.
+    const said = by.q ? first?.said || by.q.toLowerCase() : undefined;
+    const { ms, isOld } = shelf, told = useRef('');
+    useEffect(() => {
+        if (!by.q || !first || isOld) return;
+        const key = `${by.q}|${by.slug}`;
+        if (told.current === key) return;
+        const wait = setTimeout(() => {
+            told.current = key;
+            tell('search', { side: 'mayoreo', q: said, grp: by.slug || undefined, n: first.designs, extra: { typed: by.q.slice(0, 80), exact: first.exact ?? first.designs, near: first.near, ms, ...(first.right ? { right: first.right } : {}) } });
+        }, 1200);
+        return () => clearTimeout(wait);
+    }, [by.q, by.slug, first, isOld, said, ms]);
+    const look = (change: Partial<Looking>) => {
+        const [name, value] = Object.entries(change)[0] ?? [];
+        if (name && name !== 'q') tell('filter', { side: 'mayoreo', q: said, grp: by.slug || undefined, extra: { filter: name, to: String(value) } });
+        onLook(change);
+    };
 
     // Typing asks the server only once it pauses.
     const [text, setText] = useState(by.q);
@@ -109,15 +135,18 @@ export const CatalogueView: React.FC<{
     const heading = (words: string) => <h2 className="mb-3.5 mt-8 text-base font-bold md:text-xl">{words}</h2>;
     const count = (n: number) => n.toLocaleString(language === 'en' ? 'en-US' : 'es-MX');
     const models = (n: number) => c(`${count(n)} ${n === 1 ? 'modelo' : 'modelos'}`, `${count(n)} ${n === 1 ? 'style' : 'styles'}`, `${count(n)} 款`);
-    const order = by.cheap ? c('los más baratos primero', 'cheapest first', '便宜的在前') : by.q ? c('los más parecidos primero', 'best match first', '最符合的在前') : c('los más nuevos primero', 'newest first', '新到的在前');
+    const order = by.cheap ? c('los más baratos primero', 'cheapest first', '便宜的在前') : by.q ? c('los más parecidos primero', 'best match first', '最符合的在前') : c('lo recomendado primero', 'recommended first', '推荐的在前');
 
     return (
         <section className="mt-4">
-            <label className="relative block">
+            <div className="relative">
                 <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
-                <input type="search" enterKeyHint="search" maxLength={60} value={text} onChange={e => setText(e.target.value)} placeholder={label} aria-label={label} className={`${inputClass} !rounded-full !pl-11 [&::-webkit-search-cancel-button]:hidden ${text ? '!pr-12' : ''}`} />
-                {text && <button type="button" onClick={() => { setText(''); asked.current = ''; onLook({ q: '' }); }} aria-label={c('Borrar', 'Clear', '清除')} className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-gray-500 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"><X size={18} /></button>}
-            </label>
+                <input type="search" enterKeyHint="search" maxLength={60} value={text} onChange={e => setText(e.target.value)} placeholder={label} aria-label={label} className={`${inputClass} !rounded-full !pl-11 [&::-webkit-search-cancel-button]:hidden ${text ? '!pr-24' : '!pr-14'}`} />
+                <span className="absolute right-1 top-1/2 flex -translate-y-1/2">
+                    {text && <button type="button" onClick={() => { setText(''); asked.current = ''; look({ q: '' }); }} aria-label={c('Borrar', 'Clear', '清除')} className="grid h-11 w-11 place-items-center rounded-full text-gray-500 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"><X size={18} /></button>}
+                    <Dictate onText={heard => { const q = heard.replace(/[.。!?¿¡]+$/, '').slice(0, 60); setText(q); asked.current = q; look({ q }); }} />
+                </span>
+            </div>
 
             {/* The way in: all categories with a picture. While searching: how much each of them has of it. */}
             {!inside && categories.length > 1 && (by.q ? (
@@ -150,14 +179,14 @@ export const CatalogueView: React.FC<{
                     )) : groups.map(g => <Tile key={g.id} to={go(g.id)} name={name(g.id)} picture={g.picture} onClick={onLeave} />)}
                 </nav>
             )}
-            {kinds.length > 0 && <Motifs kinds={kinds} value={by.kind} onPick={kind => onLook({ kind })} strip={strip} />}
+            {kinds.length > 0 && <Motifs kinds={kinds} value={by.kind} onPick={kind => look({ kind })} strip={strip} />}
             {sizes.length > 1 && (
                 <div role="group" aria-label={c('Tamaño', 'Size', '尺寸')} className={`${strip} mt-4`}>
-                    <ChoiceChip selected={!by.size} onClick={() => onLook({ size: '' })} className="flex-shrink-0">{c('Todos los tamaños', 'Any size', '全部尺寸')}</ChoiceChip>
-                    {sizes.map(x => <ChoiceChip key={x.id} selected={by.size === x.id} onClick={() => onLook({ size: by.size === x.id ? '' : x.id })} className="flex-shrink-0">{SIZES.find(s => s.id === x.id)!.name[language]}</ChoiceChip>)}
+                    <ChoiceChip selected={!by.size} onClick={() => look({ size: '' })} className="flex-shrink-0">{c('Todos los tamaños', 'Any size', '全部尺寸')}</ChoiceChip>
+                    {sizes.map(x => <ChoiceChip key={x.id} selected={by.size === x.id} onClick={() => look({ size: by.size === x.id ? '' : x.id })} className="flex-shrink-0">{SIZES.find(s => s.id === x.id)!.name[language]}</ChoiceChip>)}
                 </div>
             )}
-            {by.depot && <ChoiceChip selected className="mt-4" onClick={() => onLook({ depot: '' })}>{by.depot === '-' ? c('Solo otra bodega', 'Only another warehouse', '只看其他仓库') : c(`Solo bodega ${by.depot}`, `Only warehouse ${by.depot}`, `只看 ${by.depot} 号仓`)} ×</ChoiceChip>}
+            {by.depot && <ChoiceChip selected className="mt-4" onClick={() => look({ depot: '' })}>{by.depot === '-' ? c('Solo otra bodega', 'Only another warehouse', '只看其他仓库') : c(`Solo bodega ${by.depot}`, `Only warehouse ${by.depot}`, `只看 ${by.depot} 号仓`)} ×</ChoiceChip>}
 
             {!first ? <Waiting /> : cards.length === 0 ? (
                 <div className="mt-8 rounded-3xl bg-gray-100 p-5">
@@ -165,20 +194,21 @@ export const CatalogueView: React.FC<{
                     <p className="mt-1 text-[15px] leading-[22px] text-gray-700">{c('Escríbenos y te decimos si lo conseguimos.', 'Write to us and we tell you if we can get it.', '发消息告诉我们，看能不能帮你找到。')}</p>
                     <div className="mt-4 flex flex-wrap gap-2.5">
                         <a href={whatsappLink(`Hola, DESCU Mayoreo. Busco: ${by.q || (by.slug && name(by.slug)) || 'un producto'}. ¿Lo manejan?`)} target="_blank" rel="noopener noreferrer" className={buttonClass('whatsapp', 'sm')}>{c('Preguntar por WhatsApp', 'Ask on WhatsApp', '用 WhatsApp 问')}</a>
-                        {narrowed && <Button size="sm" variant="secondary" onClick={() => { setText(''); asked.current = ''; onLook({ kind: '', size: '', depot: '', q: '' }); }}>{c('Quitar filtros', 'Remove filters', '清除筛选')}</Button>}
+                        {narrowed && <Button size="sm" variant="secondary" onClick={() => { setText(''); asked.current = ''; look({ kind: '', size: '', depot: '', q: '' }); }}>{c('Quitar filtros', 'Remove filters', '清除筛选')}</Button>}
                     </div>
                 </div>
             ) : (
                 <>
+                    {first.right && !first.near && <AgentLine className="mt-6">{c(`Busqué “${first.right}”`, `Searched for “${first.right}”`, `按“${first.right}”搜索`)}</AgentLine>}
                     {first.near && <AgentLine className="mt-6">{c(`No encontré exactamente “${by.q}”. Esto se parece`, `I didn't find exactly “${by.q}”. These come close`, `没有完全符合“${by.q}”的，这些比较接近`)}</AgentLine>}
                     {!inside && !narrowed && categories.length > 1 ? heading(c('Un poco de todo', 'A bit of everything', '各类精选')) : (
                         <div className="mb-2.5 mt-3 flex min-h-11 items-center justify-between gap-3 text-[15px]">
-                            <span className="text-gray-600">{models(first.designs)}</span>
-                            {first.designs > 1 && <button type="button" onClick={() => onLook({ cheap: !by.cheap })} aria-label={c('Cambiar el orden', 'Change the order', '更改排序')} className="group min-h-11 rounded-lg text-right font-semibold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"><span className="word">{order}</span></button>}
+                            <span className="text-gray-600">{by.q && first.exact !== undefined && first.exact > 0 && first.exact < first.designs ? c(`${models(first.exact)} y ${count(first.designs - first.exact)} parecidos`, `${models(first.exact)} and ${count(first.designs - first.exact)} like it`, `${models(first.exact)}，另有 ${count(first.designs - first.exact)} 款相近`) : models(first.designs)}</span>
+                            {first.designs > 1 && <button type="button" onClick={() => look({ cheap: !by.cheap })} aria-label={c('Cambiar el orden', 'Change the order', '更改排序')} className="group min-h-11 rounded-lg text-right font-semibold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"><span className="word">{order}</span></button>}
                         </div>
                     )}
                     <ul className={`grid grid-cols-2 gap-x-3 gap-y-7 transition-opacity sm:grid-cols-3 md:grid-cols-4 md:gap-x-5 lg:grid-cols-5 ${shelf.isOld ? 'opacity-50' : ''}`}>
-                        {cards.map(sizesOf => <Card key={sizesOf[0].id} sizes={sizesOf} list={list} money={money} onOpen={onOpen} onPieces={onPieces} />)}
+                        {cards.map((sizesOf, i) => <Card key={sizesOf[0].id} from={{ surface: by.q ? 'search' : by.slug ? 'category' : 'shelf', q: said, grp: by.slug || undefined, pos: i + 1 }} sizes={sizesOf} list={list} money={money} onOpen={onOpen} onPieces={onPieces} />)}
                     </ul>
                     <div ref={end} aria-hidden="true" />
                     {shelf.hasMore && (

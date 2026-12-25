@@ -3,6 +3,7 @@ import { Outlet, useNavigate } from 'react-router-dom';
 import { AdminSidebar } from '../components/AdminSidebar';
 import { supabase } from '../../services/supabase';
 import { adminApi, AdminApiError } from '../services/adminApi';
+import { dontCount } from '@/lib/events';
 import { DescuLogo } from '@/components/DescuLogo';
 import { Menu, User } from 'lucide-react';
 
@@ -28,6 +29,8 @@ export const AdminLayout: React.FC = () => {
     useEffect(() => {
         let current = true;
         adminApi.getAdminInfo().then(result => {
+            // What the team does on the site says nothing about customers.
+            dontCount();
             if (current) setAdminInfo(result.data);
         }).catch(error => {
             if (!current) return;

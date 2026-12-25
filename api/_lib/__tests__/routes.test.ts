@@ -29,7 +29,7 @@ const collectRoutes = (app: any): Route[] => {
 
 const EXPECTED_ROUTES = [
     'POST /api/search-intent','GET /api/saved-searches','POST /api/saved-searches','PATCH /api/saved-searches/:id','DELETE /api/saved-searches/:id','GET /api/cron/saved-searches',
-    'GET /', 'GET /api/health',
+    'GET /', 'GET /api/health', 'POST /api/e', 'GET /api/admin/numbers', 'POST /api/cron/rank', 'GET /api/cron/rank',
     // AI help around a listing + wholesale catalogue
     'POST /api/price-check', 'GET /api/assistants', 'GET /api/products/:id/insights', 'POST /api/products/:id/ask', 'POST /api/products/:id/view',
     'GET /api/products/:id/assistant', 'PUT /api/products/:id/assistant',

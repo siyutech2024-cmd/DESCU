@@ -8,7 +8,7 @@ export type Criteria = {
   max_price?: number;
   radius_km?: number;
   delivery?: 'shipping' | 'meetup';
-  sort?: 'newest' | 'nearest' | 'price_asc' | 'price_desc';
+  sort?: 'recommended' | 'newest' | 'nearest' | 'price_asc' | 'price_desc';
 };
 export const parseAmount = (s: string) =>
   Number(

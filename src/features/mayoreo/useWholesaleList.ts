@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api/client';
+import { about } from '@/lib/events';
 import { findGoods, goodsOf, refreshGoods, remember, useGoods } from './goods';
 import { FIRST_SHOP, bringBack, change, list as current, putAt, putPieces, replaceList, useList } from './listStore';
-import { listOf, orderTotal, orderable, readList, type Order, type WholesaleProduct } from './order';
+import { lineTotal, listOf, orderTotal, orderable, readList, type Order, type WholesaleProduct } from './order';
 import type { ShopType } from './shops';
 
 const MINUTE = 60_000;
@@ -48,6 +49,8 @@ export const useWholesaleList = () => {
         remember([p]);
         const items = current().items, at = items.findIndex(i => i.code === p.code);
         if (!putPieces(p.code, pieces)) return false;
+        const had = items[at]?.pieces ?? 0;
+        if (had !== pieces) about(had === 0 ? 'add' : pieces > 0 ? 'qty' : 'remove', 'mayoreo', p.code, { n: pieces > 0 ? pieces : had, value: lineTotal(p, pieces > 0 ? pieces : had) });
         setTaken(pieces > 0 || at < 0 ? null : { product: p, pieces: items[at].pieces, at, after: items[at - 1]?.code ?? null });
         return true;
     }, []);

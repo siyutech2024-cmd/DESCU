@@ -31,6 +31,8 @@ import { CheckoutModal } from './CheckoutModal';
 import { Gallery } from './Gallery';
 import { ListingQuestions } from './ListingQuestions';
 import { ProductCard } from './ProductCard';
+import { about } from '@/lib/events';
+import { useLookedAt } from '@/lib/useSeen';
 import { ShareSheet } from './ShareSheet';
 
 interface ProductDetailsProps {
@@ -145,12 +147,14 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
     const online = (type: 'meetup' | 'shipping') => money(previewOrderAmounts(Number(product.price), type, 'online').total);
 
     const away = own || sold ? '' : distanceOf(product);
-    const buy = () => (user ? checkout.open() : onRequireLogin());
+    const buy = () => { about('checkout', 'usado', product.id, { value: product.price, extra: { signed: !!user } }); if (user) checkout.open(); else onRequireLogin(); };
+    const share = () => { about('share', 'usado', product.id); setSharing(true); };
+    useLookedAt('usado', own ? null : product.id, 'page');
     const similar = () => navigate(searchPath({ q: headWord(product.title_es || product.title) ?? '' }));
 
     const actions = own ? (
         <>
-            {!sold && <Button size="lg" variant="secondary" className="flex-1" icon={<Share2 size={18} />} onClick={() => setSharing(true)}>{t('product.share')}</Button>}
+            {!sold && <Button size="lg" variant="secondary" className="flex-1" icon={<Share2 size={18} />} onClick={share}>{t('product.share')}</Button>}
             <Link to={`/ventas?id=${product.id}`} className={buttonClass('primary', 'lg', 'flex-1')}>{c('Administrar', 'Manage', '管理这件')}</Link>
         </>
     ) : sold ? (
@@ -173,7 +177,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                 <div className="mb-4 hidden items-center justify-between md:flex">
                     <Button variant="ghost" size="sm" className="-ml-3" icon={<ArrowLeft size={18} />} onClick={onBack}>{t('detail.back')}</Button>
                     <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="sm" icon={<Share2 size={18} />} onClick={() => setSharing(true)}>{t('product.share')}</Button>
+                        <Button variant="ghost" size="sm" icon={<Share2 size={18} />} onClick={share}>{t('product.share')}</Button>
                         <IconButton aria-label={t('nav.favorites')} aria-pressed={saved} onClick={() => toggleFavorite(product)} className={saved ? '!bg-brand-700 !text-white' : ''}><Heart size={20} className={saved ? 'fill-current' : ''} /></IconButton>
                     </div>
                 </div>
@@ -184,7 +188,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                             <div className="absolute inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] flex items-center justify-between md:hidden">
                                 <button type="button" className={`${round} ${white}`} onClick={onBack} aria-label={t('detail.back')}><ArrowLeft size={22} /></button>
                                 <span className="flex gap-2">
-                                    <button type="button" className={`inline-flex items-center gap-1.5 px-4 text-sm font-bold ${floating} ${white}`} onClick={() => setSharing(true)}><Share2 size={18} aria-hidden="true" />{t('product.share')}</button>
+                                    <button type="button" className={`inline-flex items-center gap-1.5 px-4 text-sm font-bold ${floating} ${white}`} onClick={share}><Share2 size={18} aria-hidden="true" />{t('product.share')}</button>
                                     <button type="button" className={`${round} ${saved ? 'bg-brand-700 text-white hover:bg-brand-800' : white}`} onClick={() => toggleFavorite(product)} aria-pressed={saved} aria-label={t('nav.favorites')}><Heart size={20} className={saved ? 'fill-current' : ''} /></button>
                                 </span>
                             </div>
@@ -259,7 +263,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                             {!own && canRate && <Button size="sm" variant="secondary" onClick={() => setRating(true)}>{c('Calificar', 'Rate', '评价')}</Button>}
                         </section>
 
-                        {!own && !sold && <Button block variant="secondary" icon={<Share2 size={18} />} onClick={() => setSharing(true)}>{c('Compartir este artículo', 'Share this item', '分享这件商品')}</Button>}
+                        {!own && !sold && <Button block variant="secondary" icon={<Share2 size={18} />} onClick={share}>{c('Compartir este artículo', 'Share this item', '分享这件商品')}</Button>}
 
                         {!own && <button type="button" className="min-h-11 text-sm font-medium text-gray-500 underline underline-offset-4 hover:text-gray-900" onClick={() => (user ? setReporting(true) : onRequireLogin())}>{t('detail.report')}</button>}
                     </div>
@@ -269,7 +273,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                     <section className="mt-10 md:mt-16">
                         <h2 className="mb-3.5 text-base font-bold md:text-xl">{own ? c('Tus otros anuncios', 'Your other listings', '你的其他商品') : c(`${firstName} también vende`, `${firstName} also sells`, `${firstName} 还在卖`)}</h2>
                         <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-6 md:px-0">
-                            {others.map(p => <div key={p.id} className="w-[148px] flex-shrink-0 md:w-auto"><ProductCard product={p} square /></div>)}
+                            {others.map((p, i) => <div key={p.id} className="w-[148px] flex-shrink-0 md:w-auto"><ProductCard product={p} square from={{ surface: 'seller', pos: i + 1 }} /></div>)}
                         </div>
                     </section>
                 )}

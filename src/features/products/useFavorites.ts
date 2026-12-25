@@ -4,6 +4,7 @@ import type { Product } from '@/types';
 import { useLanguage } from '@/i18n';
 import { hasFailed, persistent, queryKeys } from '@/lib/queryClient';
 import { notify } from '@/lib/toast';
+import { about } from '@/lib/events';
 import { getFavorites, toggleFavorite } from '@/services/favoriteService';
 import { useAuth } from '@/features/auth';
 
@@ -38,6 +39,7 @@ export const useFavorites = () => {
         onSuccess: (saved, productId, context) => {
             if (context?.previous) queryClient.setQueryData<string[]>(queryKey, ids => ids && put(ids, productId, saved));
             else void queryClient.invalidateQueries({ queryKey });
+            if (saved) about('favorite', 'usado', productId);
             notify.success(saved ? t('toast.favorite_added') : t('toast.favorite_removed'));
         },
         onError: (error, _productId, context) => {

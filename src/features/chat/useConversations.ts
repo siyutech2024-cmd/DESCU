@@ -14,6 +14,7 @@ import {
 import { hasFailed, isSettled, persistent, queryKeys } from '@/lib/queryClient';
 import { ApiError } from '@/lib/api/client';
 import { notify } from '@/lib/toast';
+import { about } from '@/lib/events';
 import { useAuth } from '@/features/auth';
 import { localTitle } from '@/lib/localTitle';
 import { mapApiConversation, type ApiConversation } from './conversationMapper';
@@ -111,6 +112,7 @@ export const useConversations = () => {
     /** Open (or create) the chat with a product's seller. */
     const contactSeller = useCallback(
         async (product: Product, intent?: 'offer'|'ask', draft?: string) => {
+            about(intent === 'offer' ? 'offer' : 'chat', 'usado', product.id, { value: product.price, extra: { signed: !!user } });
             if (!user) {
                 openLoginModal();
                 return;

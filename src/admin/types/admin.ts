@@ -268,3 +268,22 @@ export interface WholesalePartner {
     sums: { open: number; earned: number; paid: number }; payouts: { id: string; at: string; amount: number; note: string; orders: { number: string; goods: number; commission: number }[] }[];
 }
 export type WholesaleSuggestion = Pick<WholesaleInput, 'title_es' | 'title_zh' | 'description_es' | 'grp' | 'shops'>;
+
+/** GET /api/admin/numbers */
+export type NumbersSide = 'mayoreo' | 'usado' | 'all';
+interface SearchNumbers { q: string; searches: number; visitors: number; empty: number; near: number; clicks: number; adds: number; leads: number; results: number }
+interface ItemNumbers { item: string; title: string; title_zh: string | null; picture: string | null; grp: string | null; price: number | null; seen: number; clicks: number; views: number; seconds: number; adds: number; leads: number; sales: number; rank_score: number | null }
+export interface Numbers {
+    ready: boolean;
+    totals: Record<'visitors' | 'visits' | 'pages' | 'searches' | 'empty' | 'searchers' | 'seen' | 'clicks' | 'clickers' | 'viewers' | 'adds' | 'adders' | 'leads' | 'leaders' | 'seconds' | 'voice' | 'orders' | 'asked' | 'paid' | 'paid_value', number>;
+    days: { day: string; visitors: number; searches: number; clicks: number; adds: number; leads: number; orders: number }[];
+    searches: SearchNumbers[]; empty: SearchNumbers[]; ignored: SearchNumbers[]; best: ItemNumbers[]; weak: ItemNumbers[];
+    groups: { grp: string; seen: number; clicks: number; adds: number; leads: number; sales: number }[];
+    places: { pos: number; seen: number; clicks: number }[];
+    pages: { path: string; pages: number; visitors: number; seconds: number | null; depth: number | null }[];
+    taps: { label: string; path: string; taps: number; visitors: number }[];
+    sources: { source: string; visitors: number; adders: number; leaders: number }[];
+    cities: { country: string; region: string; city: string; visitors: number; leaders: number }[];
+    devices: { device: string; lang: string; visitors: number; leaders: number }[];
+    speed: { median: number | null; slow: number | null } | null;
+}

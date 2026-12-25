@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { noteSource } from './lib/cameFrom';
+import { startCounting } from './lib/events';
 import { notePartner } from './features/mayoreo/partner';
 import './index.css';
 
@@ -36,6 +37,7 @@ window.addEventListener('unhandledrejection', (e) => {
 
 noteSource();
 notePartner();
+if (!window.location.pathname.startsWith('/admin')) startCounting();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

@@ -78,6 +78,8 @@ web app, the API and the Capacitor mobile shells.
   `AppProviders` (the admin mounts its own).
 - Auth-gated actions call `requireUser(fn)` from `useAuth()` — it opens the login modal
   when signed out.
+- What visitors do is told with `src/lib/events.ts` (`tell`, `pressed`, `about`, `useSeen`): a new list of products passes `from` to its
+  cards, a new action gets a name in `api/_lib/schemas/events.ts`. Never a name, an email, a phone or free text about a person.
 - A person deletes their account at `/eliminar-cuenta` (`services/accountDeletionService.ts` says what
   goes and what stays). A new table with personal data must be added to `PERSONAL` there, to the
   privacy page and to the Data safety form in Google Play.

@@ -174,8 +174,25 @@ const searchAnyWord = async (q: ListProductsQuery): Promise<Record<string, unkno
     return (data ?? []) as Record<string, unknown>[];
 };
 
+/** The feed as it opens: new, near, complete and well received together; null when the function is not installed. */
+const recommended = async (q: ListProductsQuery): Promise<Record<string, unknown>[] | null> => {
+    const { data, error } = await supabase.rpc('products_recommended', {
+        p_categories: q.category && q.category !== 'all' ? categoryVariants(q.category) : null, p_country: q.country ? q.country.toUpperCase() : null, p_lat: q.lat ?? null, p_lng: q.lng ?? null,
+        p_radius_km: q.lat !== undefined && q.lng !== undefined ? q.radius_km ?? null : null, p_min_price: q.min_price ?? null, p_max_price: q.max_price ?? null, p_delivery: q.delivery ?? null,
+        p_limit: Math.min(q.limit, 100), p_offset: q.offset,
+    });
+    if (!error) return (data ?? []) as Record<string, unknown>[];
+    if (!MISSING_FUNCTION.has(String(error.code))) throw error;
+    return null;
+};
+
 /** Calls public.search_products; returns null when the function is not installed. */
-const searchProducts = async (q: ListProductsQuery): Promise<Record<string, unknown>[] | null> => {
+const searchProducts = async (asked: ListProductsQuery): Promise<Record<string, unknown>[] | null> => {
+    if (asked.sort === 'recommended' && !asked.q && !asked.any?.length) {
+        const feed = await recommended(asked);
+        if (feed) return feed;
+    }
+    const q = asked.sort === 'recommended' ? { ...asked, sort: undefined } : asked;
     if (q.any?.length) {
         const smart = await searchAnyWord(q);
         if (smart) return smart;

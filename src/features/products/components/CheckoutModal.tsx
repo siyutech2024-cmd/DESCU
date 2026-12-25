@@ -1,4 +1,5 @@
 import { localTitle } from '@/lib/localTitle';
+import { about } from '@/lib/events';
 import { useCopy } from '@/i18n/useCopy';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryClient';
@@ -285,7 +286,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         <CardPayment
                             orderId={createdOrder.id}
                             clientSecret={clientSecret}
-                            onSuccess={() => setStep('success')}
+                            onSuccess={() => { about('order', 'usado', product.id, { value: product.price }); setStep('success'); }}
                             onPending={() => setStep('verifying')}
                             onCancel={() => setStep('unpaid')}
                         />

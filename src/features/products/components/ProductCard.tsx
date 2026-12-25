@@ -7,6 +7,8 @@ import { Product, DeliveryType } from '@/types';
 import { useLanguage } from '@/i18n';
 import { useCopy } from '@/i18n/useCopy';
 import { useRegion } from '@/contexts/RegionContext';
+import { pressed, type Found } from '@/lib/events';
+import { useSeen } from '@/lib/useSeen';
 import { getOptimizedImageUrl } from '@/services/imageOptimizer';
 
 interface ProductCardProps {
@@ -21,12 +23,15 @@ interface ProductCardProps {
   priority?: boolean;
   /** Square photo whatever its proportions (rows of equal tiles). */
   square?: boolean;
+  /** Where on the page it stands, for the numbers. */
+  from?: Found;
 }
 
 const DAY = 86_400_000;
 
 /** Feed tile: the photo in its own proportions, price, title, where it is, and one fact when there is one. */
-export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFavorite, onToggleFavorite, priority = false, square = false }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFavorite, onToggleFavorite, priority = false, square = false, from }) => {
+  const seen = useSeen<HTMLElement>('usado', product.id, from);
   const { t, language } = useLanguage();
   const c = useCopy();
   const { convertPrice, formatCurrency, currency: userCurrency } = useRegion();
@@ -47,13 +52,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick, isFa
     : '';
 
   const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (from) pressed('usado', product.id, from);
     if (!onClick || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     onClick(product);
   };
 
   return (
-    <article className="group relative min-w-0">
+    <article ref={seen} data-card className="group relative min-w-0">
       <Link
         to={`/product/${product.id}`}
         onClick={handleCardClick}

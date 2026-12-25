@@ -3,6 +3,7 @@ import { Share2 } from 'lucide-react';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { track } from '@/lib/track';
+import { useLookedAt } from '@/lib/useSeen';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/primitives';
 import { lineTotal, minimum, unitOf, type WholesaleProduct } from './order';
@@ -26,6 +27,7 @@ export const ProductSheet: React.FC<{
     const onList = sizes.filter(s => list.order[s.id]);
     const sum = onList.reduce((n, s) => n + lineTotal(s, list.order[s.id]), 0);
     const pieces = p ? list.order[p.id] : 0;
+    useLookedAt('mayoreo', code, 'sheet');
     useEffect(() => { if (code) track('view_item', { items: [{ item_id: code }] }); }, [code]);
 
     const footer = !p ? undefined

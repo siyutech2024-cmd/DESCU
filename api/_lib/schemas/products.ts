@@ -39,7 +39,7 @@ export const CreateProductSchema = z.object({
 });
 export type CreateProductInput = z.infer<typeof CreateProductSchema>;
 
-export const PRODUCT_SORTS = ['relevance', 'newest', 'nearest', 'price_asc', 'price_desc'] as const;
+export const PRODUCT_SORTS = ['recommended', 'relevance', 'newest', 'nearest', 'price_asc', 'price_desc'] as const;
 export type ProductSort = typeof PRODUCT_SORTS[number];
 
 export const PRODUCTS_DEFAULT_LIMIT = 50;

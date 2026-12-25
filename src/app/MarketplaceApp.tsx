@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { notify } from '@/lib/toast';
+import { turnPage } from '@/lib/events';
 import { queryKeys } from '@/lib/queryClient';
 import { useRegion } from '@/contexts/RegionContext';
 import { regionName } from '@/lib/regionName';
@@ -105,8 +106,8 @@ export const MarketplaceApp: React.FC = () => {
     };
     const home = pathname === '/' || !!landing;
     const feed = useProducts(geo.from, city
-        ? { sort: criteria.sort && criteria.sort !== 'nearest' ? criteria.sort : 'newest', category, near: { latitude: city.lat, longitude: city.lng }, radius_km: city.km, country: 'MX' }
-        : { ...criteria, category, near: origin, country: region === 'Global' ? undefined : region, enabled: home });
+        ? { sort: criteria.sort && criteria.sort !== 'nearest' ? criteria.sort : 'recommended', category, near: { latitude: city.lat, longitude: city.lng }, radius_km: city.km, country: 'MX' }
+        : { ...criteria, sort: criteria.sort ?? 'recommended', category, near: origin, country: region === 'Global' ? undefined : region, enabled: home });
     const { filteredProducts } = useProductFilters(feed.products);
 
     const { favorites, toggleFavorite } = useFavorites();
@@ -171,6 +172,8 @@ export const MarketplaceApp: React.FC = () => {
         // Only a new page starts at the top; opening a sheet or changing a filter does not move it.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pathname]);
+
+    useEffect(() => turnPage(pathname.replace(/^\/(chat|user)\/.+/, '/$1/…')), [pathname]);
 
     const inThread = /^\/chat\/[^/]+/.test(pathname);
     const ownHeader = pathname.startsWith('/product/') || inThread;

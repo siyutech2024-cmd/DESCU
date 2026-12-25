@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import type { Coordinates, MeasurePoint, Product } from '@/types';
@@ -7,6 +7,7 @@ import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
 import { useAuth } from '@/features/auth';
 import { useRegion } from '@/contexts/RegionContext';
+import { pressed, tell } from '@/lib/events';
 import { useBackNavigation } from '@/lib/useBackNavigation';
 import { useScrollMemory } from '@/lib/useScrollMemory';
 import { Button, EmptyState, IconButton } from '@/components/ui/primitives';
@@ -71,6 +72,17 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, from, rough, onE
     const same = smart ? smart.fits.map(id => rest.find(p => p.id === id)).filter((p): p is Product => !!p) : rest;
     const related = smart ? rest.filter(p => !fits.has(p.id)) : [];
 
+    // ---------- For the numbers: what was searched and what came of it ----------
+    const said = value.q.toLowerCase().trim() || undefined;
+    const settled = ready && !feed.isLoading && !feed.error, told = useRef('');
+    useEffect(() => {
+        const key = params.toString();
+        if (!settled || told.current === key) return;
+        told.current = key;
+        tell('search', { side: 'usado', q: said, grp: category === 'all' ? undefined : category, n: results.length, extra: { more: feed.hasMore, ...(value.sort ? { sort: value.sort } : {}), ...(value.max_price ? { max: value.max_price } : {}), ...(value.radius_km ? { km: value.radius_km } : {}), ...(value.delivery ? { delivery: value.delivery } : {}), ...(value.wish ? { wish: value.wish.slice(0, 80) } : {}) } });
+    }, [settled, params, said, category, results.length, feed.hasMore, value]);
+    const found = (surface: string, pos = 1) => ({ surface, q: said, pos });
+
     const set = (v: Criteria, cat = category) => navigate(searchPath(v, cat), { replace: true });
     const remember = useScrollMemory('search' + params.toString(), !feed.isLoading);
     const open = (p: Product) => { remember(); navigate('/product/' + p.id); };
@@ -118,13 +130,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, from, rough, onE
                         {helpful.length > 0 && (
                             <section className="mt-6">
                                 <h2 className="mb-3.5 text-base font-bold">{c('Esto te puede servir', 'These could help', '这些也许用得上')}</h2>
-                                <Feed products={helpful} favorites={favorites} onToggleFavorite={onToggleFavorite} onOpen={open} hasMore={instead.hasMore} isLoadingMore={instead.isLoadingMore} onLoadMore={instead.loadMore} />
+                                <Feed products={helpful} from={found('instead')} favorites={favorites} onToggleFavorite={onToggleFavorite} onOpen={open} hasMore={instead.hasMore} isLoadingMore={instead.isLoadingMore} onLoadMore={instead.loadMore} />
                             </section>
                         )}
                     </>
                 ) : (
                     <>
-                        {thinking && !only ? <BestPickThinking count={Math.min(results.length, 20)} /> : pick && <BestPickCard pick={pick} why={first && smart?.why} reading={!!only} onOpen={open} onAsk={onAsk} saved={favorites.has(pick.product.id)} onSave={onToggleFavorite} />}
+                        {thinking && !only ? <BestPickThinking count={Math.min(results.length, 20)} /> : pick && <BestPickCard pick={pick} why={first && smart?.why} reading={!!only} onOpen={p => { pressed('usado', p.id, found('best')); open(p); }} onAsk={onAsk} saved={favorites.has(pick.product.id)} onSave={onToggleFavorite} />}
                         {smart && smart.fits.length === 0 && (
                             <p className="text-[17px] font-semibold leading-6">{c(`Ahora no hay ${what} tal cual. Esto es lo más parecido.`, `There is no ${what} as such right now. This is the closest.`, `现在没有正好是${what}的，这些最接近。`)}</p>
                         )}
@@ -133,6 +145,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, from, rough, onE
                                 {pick && !thinking && <h2 className="mb-3.5 text-base font-bold">{c('También hay', 'There is also', '还有这些')}</h2>}
                                 <Feed
                                     products={same}
+                                    from={found('search', pick ? 2 : 1)}
                                     favorites={favorites}
                                     onToggleFavorite={onToggleFavorite}
                                     onOpen={open}
@@ -145,7 +158,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, from, rough, onE
                         {related.length > 0 && (
                             <section className="mt-9">
                                 {fits.size > 0 && <h2 className="mb-3.5 text-base font-bold">{c('Relacionado', 'Related', '相关的')}</h2>}
-                                <Feed products={related} favorites={favorites} onToggleFavorite={onToggleFavorite} onOpen={open} hasMore={feed.hasMore} isLoadingMore={feed.isLoadingMore} onLoadMore={feed.loadMore} />
+                                <Feed products={related} from={found('related', same.length + (pick ? 2 : 1))} favorites={favorites} onToggleFavorite={onToggleFavorite} onOpen={open} hasMore={feed.hasMore} isLoadingMore={feed.isLoadingMore} onLoadMore={feed.loadMore} />
                             </section>
                         )}
                         {!feed.hasMore && (

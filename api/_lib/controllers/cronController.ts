@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { timingSafeEqual } from 'node:crypto';
+import { supabase } from '../db/supabase.js';
 import { asyncHandler, unauthorized } from '../lib/http.js';
 import { autoReviewPendingProducts, recheckRuleApprovedProducts } from '../services/auditService.js';
 import { expireUnpaidOrders } from '../services/orderTransitionService.js';
@@ -8,7 +9,7 @@ import { expirePromotions } from '../services/promotionService.js';
 import { purgeReviewedIdentityFiles } from '../services/verificationService.js';
 import { reconcilePendingPayments } from '../services/paymentReconcileService.js';
 import { fillMissingTranslations } from '../services/productTranslation.js';
-import { announceChanged } from '../services/indexing.js';
+import { announceChanged, announceNewTexts } from '../services/indexing.js';
 
 /**
  * Cron job handlers — triggered by an external scheduler holding CRON_SECRET
@@ -75,5 +76,18 @@ export const runExpireOrders = asyncHandler(async (_req, res) => {
 /** Tells search engines about every page that changed since the last run, whoever or whatever changed it. */
 export const runAnnounce = asyncHandler(async (_req, res) => {
     const announced = await announceChanged(70);
-    res.json({ success: true, announced, timestamp: new Date().toISOString() });
+    const texts = await announceNewTexts().catch(err => { console.error('[Cron] new texts:', (err as Error).message); return 0; });
+    res.json({ success: true, announced, texts, timestamp: new Date().toISOString() });
+});
+
+/** Adds up what visitors did, puts the goods in order by it, and reads the words of new names for the search. */
+export const runRank = asyncHandler(async (_req, res) => {
+    const did: Record<string, unknown> = {};
+    // One after the other: each stands on what the one before wrote. One that fails does not stop the others.
+    for (const [name, args] of [['events_digest', { p_days: 2 }], ['rank_goods', {}], ['wholesale_learn_words', {}]] as const) {
+        const { data, error } = await supabase.rpc(name, args);
+        if (error) console.error(`[Cron] ${name}:`, error.message);
+        did[name] = error ? 'failed' : data;
+    }
+    res.json({ success: true, ...did, timestamp: new Date().toISOString() });
 });

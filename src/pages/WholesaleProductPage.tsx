@@ -9,6 +9,8 @@ import { useBackNavigation } from '@/lib/useBackNavigation';
 import { isSettled } from '@/lib/queryClient';
 import { notify } from '@/lib/toast';
 import { track } from '@/lib/track';
+import { about, pressed, type Found } from '@/lib/events';
+import { useLookedAt, useSeen } from '@/lib/useSeen';
 import { Button, EmptyState, IconButton, buttonClass } from '@/components/ui/primitives';
 import { ShareSheet } from '@/features/products/components/ShareSheet';
 import { MAX_LIST, lineTotal, minimum, wholesaleCategoryPath, wholesalePath, writeList } from '@/features/mayoreo/order';
@@ -27,6 +29,8 @@ import { productText } from '../../api/_lib/seo/wholesaleText';
 
 const crumb = 'flex min-h-11 min-w-0 items-center rounded-lg font-semibold hover:text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200';
 
+const Similar: React.FC<{ code: string; from: Found; children: React.ReactNode }> = ({ code, from, children }) => <li ref={useSeen<HTMLLIElement>('mayoreo', code, from)} data-card className="min-w-0">{children}</li>;
+
 /** /mayoreo/M-0001: one wholesale product, for links from search engines, assistants and other people. */
 export const WholesaleProductPage: React.FC = () => {
     const c = useCopy();
@@ -42,6 +46,7 @@ export const WholesaleProductPage: React.FC = () => {
     /** How many somebody wants, before it is on the list. */
     const [asked, setAsked] = useState<{ code: string; pieces: number } | null>(null);
     const [sharing, setSharing] = useState(false);
+    useLookedAt('mayoreo', product ? code : null, 'page');
     useEffect(() => { if (code) track('view_item', { items: [{ item_id: code }] }); }, [code]);
 
     const text = useMemo(() => product && productText(product, language), [product, language]);
@@ -93,7 +98,7 @@ export const WholesaleProductPage: React.FC = () => {
                         {group && category && <><span aria-hidden="true">›</span><Link to={wholesaleCategoryPath(group.id)} className={crumb}><span className="truncate">{(group.id.endsWith('-otros') ? category : group).name[language]}</span></Link></>}
                     </nav>
                 </div>
-                <Button variant="ghost" size="sm" className="-mr-3 flex-shrink-0" icon={<Share2 size={18} />} onClick={() => setSharing(true)}>{t('product.share')}</Button>
+                <Button variant="ghost" size="sm" className="-mr-3 flex-shrink-0" icon={<Share2 size={18} />} onClick={() => { about('share', 'mayoreo', code); setSharing(true); }}>{t('product.share')}</Button>
             </div>
             <div className="mt-1 md:mt-3 md:grid md:grid-cols-2 md:gap-10">
                 <ProductPhotos product={product} />
@@ -111,14 +116,14 @@ export const WholesaleProductPage: React.FC = () => {
                 <section className="mt-10 md:mt-14">
                     <h2 className="mb-3.5 text-base font-bold md:text-xl">{c('Parecidas', 'Similar', '类似的')}</h2>
                     <ul className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4 md:gap-x-5">
-                        {detail!.similar.map(p => (
-                            <li key={p.id} className="min-w-0">
-                                <Link to={wholesalePath(p.code)} className="block rounded-[20px] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
+                        {detail!.similar.map((p, i) => (
+                            <Similar key={p.id} code={p.code} from={{ surface: 'similar', grp: product.group, pos: i + 1 }}>
+                                <Link to={wholesalePath(p.code)} onClick={() => pressed('mayoreo', p.code, { surface: 'similar', grp: product.group, pos: i + 1 })} className="block rounded-[20px] focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">
                                     <ProductPicture product={p} className="block aspect-square w-full rounded-[20px]" />
                                     <span className="mt-2 block text-base font-bold">{money(p.tiers[0].price)} <span className="text-[13px] font-medium text-gray-500">{per(p)}</span></span>
                                     <span className="line-clamp-2 text-sm leading-[19px]">{nameOf(p, language)}</span>
                                 </Link>
-                            </li>
+                            </Similar>
                         ))}
                     </ul>
                 </section>

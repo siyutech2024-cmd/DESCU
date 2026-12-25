@@ -113,6 +113,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     ) : (
                         <Feed
                             products={products}
+                            from={{ surface: landing ? 'landing' : 'home', grp: category === 'all' ? undefined : category }}
                             favorites={favorites}
                             onToggleFavorite={onToggleFavorite}
                             onOpen={p => { remember(); navigate('/product/' + p.id); }}

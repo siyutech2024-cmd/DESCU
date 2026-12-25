@@ -33,7 +33,10 @@ const start = () => ready ??= (async () => {
     // Of the first migration only the catalogue; the rest is about second-hand listings.
     const first = migration('2026-12-22_ai_marketplace.sql');
     await send(first.slice(first.indexOf('-- 3. Wholesale catalogue'), first.indexOf('-- 4. Listing views')));
-    for (const name of ['2026-12-22_wholesale_orders.sql', '2026-12-23_wholesale_groups.sql', '2026-12-24_wholesale_scale.sql', '2026-12-24_wholesale_count_later.sql', '2026-12-24_wholesale_orders_loop.sql']) await send(migration(name));
+    for (const name of ['2026-12-22_wholesale_orders.sql', '2026-12-23_wholesale_groups.sql', '2026-12-24_wholesale_scale.sql', '2026-12-24_wholesale_count_later.sql', '2026-12-24_wholesale_orders_loop.sql', '2026-12-25_wholesale_search.sql']) await send(migration(name));
+    // What the ranking reads of the second-hand side.
+    await send('create table public.products (id uuid primary key default gen_random_uuid(), seller_id uuid, title text, title_es text, title_en text, title_zh text, description text, price numeric, images jsonb, category text, status text, deleted_at timestamptz, country varchar, latitude numeric, longitude numeric, delivery_type text, is_promoted boolean, listed_at timestamptz, created_at timestamptz default now())');
+    await send(migration('2026-12-25_events_and_ranking.sql'));
 })();
 export const closeWholesale = async () => { await worker?.terminate(); worker = null; ready = null; copied = ''; };
 /** Straight to the database, for what only it can say; it stays there until the test changes its array. */

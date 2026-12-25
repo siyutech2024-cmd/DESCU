@@ -1,0 +1,26 @@
+# Wholesale search, numbers and the order of the goods
+
+## Search
+
+`GET /api/mayoreo/shelf?q=…` → `lookAt()` in `services/wholesaleCatalogue.ts`:
+
+1. `domain/wholesaleQuery.ts` reads the words: codes, a highest price, "cheap", chatter to leave out, the thing itself (the head) and what it should be like (the wishes). Everything it knows stands in `domain/wholesaleThings.ts`: things with their Spanish and English names, the signs of the supplier's Chinese name, their groups and what only looks like them; traits; days and occasions; kinds of shops.
+2. Words that are in no book and in no product name are put right (`wholesale_spell`, then the nearest word of the book). The answer says so in `right`.
+3. `wholesale_search()` in the database scores every candidate: name begins with the thing > contains it > is made for it > only shows it; the Chinese name confirms or contradicts; wishes, the words as typed, `rank_score` and what others chose after the same words (`wholesale_rank_q`) are added. Things of the same name from the same warehouse take turns. `exact` counts what has everything; with 24 of them the rest is left out.
+4. Nothing found, or nothing with all the words: the assistant reads the sentence once, and `search_meanings` keeps what it said.
+
+PostgreSQL keeps only 32 compiled patterns; a search with more takes ten times as long (a test watches the occasions). Until the migration has run the older `wholesale_find` answers.
+
+To add a word: a line in `THINGS`, or another name in one that is there. `wholesaleQuery.test.ts` checks groups and patterns.
+
+## Numbers
+
+`src/lib/events.ts` → `POST /api/e` → `site_events` (180 days) → every hour `/api/cron/rank` → `item_days`, `search_days` (kept) → `events_report()` → 后台 数据分析.
+
+- `seen`: half a card in sight for more than half a second, once per page. `click`, `view`, `dwell`, `add`, `qty`, `remove`, `lead` (list sent by WhatsApp), `search` (once somebody stays with it), `filter`, `tap` (buttons and links outside private pages), `page`, `leave` (seconds, depth), `voice`, `share`, `favorite`, `chat`, `offer`, `checkout`, `order`.
+- What happens to a product later carries the search and place it was found in.
+- No name, account, email, phone or IP address. Browsers that opened the back office are not counted (`dontCount`), nor machines.
+
+## Order of the goods
+
+`rank_goods()`: outcome (click 1, on the list 5, sent 15, paid 40; each visitor once a day per product, newer days count more) against how often it was in sight, compared with its group, smoothed. −0.6 to 1 in `rank_score`; 0 is as expected or unknown. Every day a few products of every group nobody has seen yet get 0.3, so that they have a chance. Categories open with the best score, then the newest. Second-hand opens with `products_recommended()`: new, near, complete, well received, sellers taking turns; the person can still choose newest, nearest or price.

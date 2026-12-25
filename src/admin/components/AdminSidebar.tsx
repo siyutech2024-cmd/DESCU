@@ -20,6 +20,7 @@ import {
     Flag,
     Megaphone,
     Handshake,
+    TrendingUp,
 } from 'lucide-react';
 import { AdminLanguageSwitch } from '../i18n';
 
@@ -100,6 +101,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     icon: LayoutDashboard,
                     label: '仪表板',
                     color: 'text-blue-600'
+                },
+                {
+                    path: 'numbers',
+                    icon: TrendingUp,
+                    label: '数据分析',
+                    color: 'text-pink-600'
                 },
                 {
                     path: 'products',

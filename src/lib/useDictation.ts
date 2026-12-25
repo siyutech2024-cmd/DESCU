@@ -4,6 +4,7 @@ import { localeFor, useLanguage } from '@/i18n';
 import { hasNativeSpeech, NativeRecognition } from './nativeSpeech';
 import { readResults, type Recognition, type RecognitionClass } from './recognition';
 import { rememberSpeech } from './speechLanguage';
+import { tell } from './events';
 
 const recognition = (): RecognitionClass | undefined => {
     if (typeof window === 'undefined') return undefined;
@@ -65,6 +66,7 @@ export const useDictation = ({ onDone, onProblem }: Options) => {
             setHeard('');
             if (latest.text) { rememberSpeech(page.current, lang); handlers.current.onDone(latest.text, latest.others); }
             else handlers.current.onProblem(problem ?? 'silence');
+            tell('voice', { extra: { spoken: lang, heard: !!latest.text, ...(latest.text ? {} : { problem: problem ?? 'silence' }) } });
         };
         setLanguage(lang);
         setHeard('');

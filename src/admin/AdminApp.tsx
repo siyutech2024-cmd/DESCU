@@ -18,6 +18,7 @@ import { WholesaleProducts } from './pages/WholesaleProducts';
 import { WholesaleOrders } from './pages/WholesaleOrders';
 import { WholesalePartners } from './pages/WholesalePartners';
 import { WholesalePromo } from './pages/WholesalePromo';
+import { Numbers } from './pages/Numbers';
 import { UserReports } from './pages/UserReports';
 import { useAdminLanguage } from './i18n';
 
@@ -34,6 +35,7 @@ export const AdminApp: React.FC = () => {
                     <Route path="products" element={<ProductList />} />
                     <Route path="users" element={<UserList />} />
                     <Route path="messages" element={<MessageMonitor />} />
+                    <Route path="numbers" element={<Numbers />} />
                     <Route path="reports" element={<Reports />} />
                     <Route path="settings" element={<Settings />} />
                     <Route path="reviews" element={<ProductReview />} />

@@ -450,6 +450,12 @@ export const adminApi = {
         });
     },
 
+    // ==================== 数据分析 ====================
+
+    getNumbers: async (days: number, side: AdminTypes.NumbersSide) => {
+        return apiRequest<AdminTypes.Numbers>(`/api/admin/numbers?days=${days}&side=${side}`);
+    },
+
     // ==================== 支付状态 ====================
 
     getStripeStatus: async () => {

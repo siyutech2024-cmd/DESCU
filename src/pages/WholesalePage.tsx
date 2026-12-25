@@ -9,6 +9,7 @@ import { useBackNavigation } from '@/lib/useBackNavigation';
 import { useScrollMemory } from '@/lib/useScrollMemory';
 import { notify } from '@/lib/toast';
 import { track } from '@/lib/track';
+import { about, sentList, tell } from '@/lib/events';
 import { parseAmount } from '@/features/discovery/intent';
 import { Choices, Sentence } from '@/components/ui/Sentence';
 import { AgentLine, Button, IconButton, Segmented, buttonClass } from '@/components/ui/primitives';
@@ -106,6 +107,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
     const failedToPropose = () => { notify.error(c('No pude armar la lista. Inténtalo otra vez.', "I couldn't put the list together. Please try again.", '没配成，请再试一次。')); };
     /** "Arma mi lista": the assistant makes one for this shop and budget. */
     const build = () => {
+        tell('proposal', { side: 'mayoreo', value: budget, extra: { shop: shop ?? FIRST_SHOP } });
         track('mayoreo_proposal', { shop: shop ?? FIRST_SHOP, value: budget, currency: 'MXN' });
         openList();
         propose({ shop: shop ?? FIRST_SHOP }).catch(() => { failedToPropose(); navigate(-1); });
@@ -166,6 +168,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
             : `Hola, DESCU Mayoreo. Quiero surtir mi ${shopEs}${city ? ` en ${city}` : ''} con ${money(budget)}. ¿Qué me recomiendan?`;
     const send = () => {
         track('generate_lead', { method: 'whatsapp', currency: 'MXN', value: total, products: lines.length });
+        sentList('mayoreo', lines.map(p => p.code), total, lines.reduce((n, p) => n + order[p.id], 0));
         if (lines.length === 0) return;
         sendOrder({ number, list: list.list, shop, city, language });
         setSent({ number, list: list.list });
@@ -209,8 +212,8 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
         c('Acordamos el pago ahí mismo y sale por paquetería en 3 días o menos.', 'We agree on payment there and ship it within 3 days.', '在聊天里商定付款，3 天内快递发出。'),
         c('Si falta algo o llega dañado, mándanos fotos y lo resolvemos.', 'If something is missing or damaged, send photos and we sort it out.', '少货或破损，拍照发过来，我们负责解决。'),
     ];
-    const share = (p: WholesaleProduct) => setSharing({ path: wholesalePath(p.code), text: `${nameOf(p, language)} · ${money(p.tiers[0].price)} ${per(p)} ${c('de mayoreo', 'wholesale', '批发')}` });
-    const shareList = () => setSharing({ path: listPath(lines, order, shop ?? undefined), text: c(`Lista de mayoreo: ${lines.length} ${lines.length === 1 ? 'producto' : 'productos'}, ${money(total)}`, `Wholesale list: ${lines.length} ${lines.length === 1 ? 'product' : 'products'}, ${money(total)}`, `批发清单：${lines.length} 种商品，${money(total)}`) });
+    const share = (p: WholesaleProduct) => { about('share', 'mayoreo', p.code); setSharing({ path: wholesalePath(p.code), text: `${nameOf(p, language)} · ${money(p.tiers[0].price)} ${per(p)} ${c('de mayoreo', 'wholesale', '批发')}` }); };
+    const shareList = () => { tell('share', { side: 'mayoreo', surface: 'list', items: lines.slice(0, 100).map(p => p.code), value: total }); setSharing({ path: listPath(lines, order, shop ?? undefined), text: c(`Lista de mayoreo: ${lines.length} ${lines.length === 1 ? 'producto' : 'productos'}, ${money(total)}`, `Wholesale list: ${lines.length} ${lines.length === 1 ? 'product' : 'products'}, ${money(total)}`, `批发清单：${lines.length} 种商品，${money(total)}`) }); };
     const listSentence = view === 'list' && !list.proposed && !wished;
 
     return (

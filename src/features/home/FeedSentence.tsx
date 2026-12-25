@@ -22,8 +22,9 @@ interface FeedSentenceProps {
 export const FeedSentence: React.FC<FeedSentenceProps> = ({ value, onChange, category, onCategory, area, country, onPlace }) => {
     const c = useCopy();
     const { t, language } = useLanguage();
-    const sort = value.sort ?? (area ? 'nearest' : 'newest');
+    const sort = value.sort ?? 'recommended';
     const orders: { value: NonNullable<Criteria['sort']>; label: string }[] = [
+        { value: 'recommended', label: c('Lo recomendado', 'Recommended', '推荐') },
         { value: 'newest', label: c('Lo más nuevo', 'Newest', '最新') },
         { value: 'nearest', label: c('Lo más cerca', 'Nearest', '最近') },
         { value: 'price_asc', label: c('Lo más barato', 'Cheapest', '最便宜') },

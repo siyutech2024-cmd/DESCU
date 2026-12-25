@@ -16,6 +16,7 @@ import { growthRouter } from './growth.js';
 import { marketsRouter } from './markets.js';
 import { agentsRouter } from './agents.js';
 import { assistantRouter } from './assistant.js';
+import { eventsRouter } from './events.js';
 import { wholesaleRouter } from './wholesale.js';
 
 /**
@@ -40,5 +41,6 @@ export const registerRoutes = (app: Express): void => {
     app.use(agentsRouter);
     app.use(assistantRouter);
     app.use(wholesaleRouter);
+    app.use(eventsRouter);
     app.use(systemRouter);
 };

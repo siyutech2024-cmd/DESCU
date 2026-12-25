@@ -28,7 +28,7 @@ export interface UseProductsOptions {
     radius_km?: number;
     delivery?: 'meetup' | 'shipping';
     country?: string;
-    sort?: 'newest' | 'nearest' | 'price_asc' | 'price_desc';
+    sort?: 'recommended' | 'newest' | 'nearest' | 'price_asc' | 'price_desc';
     /** Real viewer position (null while unknown) — sent so the server sorts by distance. */
     near?: Coordinates | null;
     /** False while something the request depends on is still being worked out. */

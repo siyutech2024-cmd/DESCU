@@ -22,7 +22,7 @@ export interface ListProductsParams {
     radius_km?:number;
     delivery?:'meetup'|'shipping';
     country?:string;
-    sort?: 'relevance' | 'newest' | 'nearest' | 'price_asc' | 'price_desc';
+    sort?: 'recommended' | 'relevance' | 'newest' | 'nearest' | 'price_asc' | 'price_desc';
 }
 
 export const listProducts = ({ language, page, limit = PRODUCTS_PAGE_SIZE, sellerId, category, q, any, near, sort, min_price, max_price,radius_km,delivery,country }: ListProductsParams, signal?: AbortSignal) =>

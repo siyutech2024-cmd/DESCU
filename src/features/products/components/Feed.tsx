@@ -4,6 +4,7 @@ import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useCopy } from '@/i18n/useCopy';
 import { Button } from '@/components/ui/primitives';
 import { photoRatio, splitColumns } from '../photoRatio';
+import type { Found } from '@/lib/events';
 import { ProductCard } from './ProductCard';
 
 interface FeedProps {
@@ -14,6 +15,8 @@ interface FeedProps {
     hasMore?: boolean;
     isLoadingMore?: boolean;
     onLoadMore?: () => void;
+    /** What the feed is of, for the numbers; `pos` of its first card when others stand before it. */
+    from?: Found;
 }
 
 const useColumnCount = () => {
@@ -23,7 +26,7 @@ const useColumnCount = () => {
 };
 
 /** Listings in columns of their own rhythm; the next page loads as the end comes into view. */
-export const Feed: React.FC<FeedProps> = ({ products, favorites, onToggleFavorite, onOpen, hasMore = false, isLoadingMore = false, onLoadMore }) => {
+export const Feed: React.FC<FeedProps> = ({ products, favorites, onToggleFavorite, onOpen, hasMore = false, isLoadingMore = false, onLoadMore, from }) => {
     const c = useCopy();
     const count = useColumnCount();
     // Text under a photo takes about 0.55 of the column's width; only the proportion matters here.
@@ -52,6 +55,7 @@ export const Feed: React.FC<FeedProps> = ({ products, favorites, onToggleFavorit
                                 onClick={onOpen}
                                 isFavorite={favorites?.has(p.id)}
                                 onToggleFavorite={onToggleFavorite}
+                                from={from && { ...from, pos: (from.pos ?? 1) + (order.get(p.id) ?? 0) }}
                                 priority={(order.get(p.id) ?? 99) < 4}
                             />
                         ))}

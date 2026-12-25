@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
 import type { Shelf } from '../../../api/_lib/domain/wholesaleShelf';
@@ -25,10 +25,12 @@ export const useShelf = (by: Looking) => {
         // While somebody types or changes a filter the last result stays, instead of an empty page.
         placeholderData: keepPreviousData,
     });
+    const asked = useRef(Date.now()), key = JSON.stringify(by), before = useRef(key);
+    if (before.current !== key) { before.current = key; asked.current = Date.now(); }
     const pages = query.data?.pages;
     useEffect(() => { if (pages) remember(pages.flatMap(p => p.cards.flat())); }, [pages]);
     return {
-        first: pages?.[0], cards: pages?.flatMap(p => p.cards) ?? [],
+        first: pages?.[0], ms: Math.max(0, query.dataUpdatedAt - asked.current), cards: pages?.flatMap(p => p.cards) ?? [],
         isLoading: query.isLoading, isError: query.isError && !pages, error: query.error, isOld: query.isPlaceholderData, refetch: query.refetch,
         hasMore: query.hasNextPage, isLoadingMore: query.isFetchingNextPage, more: () => { if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage(); },
     };

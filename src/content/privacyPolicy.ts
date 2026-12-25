@@ -6,7 +6,7 @@ export interface PrivacyText { title: string; lastUpdated: string; back: string;
 export const PRIVACY: Record<Language, PrivacyText> = {
     es: {
         title: 'Aviso de privacidad',
-        lastUpdated: 'Última actualización: 22 de diciembre de 2026',
+        lastUpdated: 'Última actualización: 24 de diciembre de 2026',
         back: 'Volver',
         sections: [
             {
@@ -24,7 +24,7 @@ Recopilamos los siguientes tipos de información:
 • **Compras y ventas**: guardamos tus pedidos y, si hay envío, el nombre, teléfono y dirección de entrega. Los pagos con tarjeta los procesa Stripe: nosotros no vemos ni guardamos el número de tu tarjeta.
 • **Datos bancarios**: si vendes y cobras en línea, guardamos la cuenta donde quieres recibir tu dinero.
 • **Identificación**: si pides la verificación, revisamos las fotos de tu identificación y una selfie, y las borramos 30 días después.
-• **Datos de uso**: medimos con Google Analytics cómo se usan nuestros servicios.`
+• **Datos de uso**: medimos con Google Analytics cómo se usan nuestros servicios. Además llevamos nuestra propia cuenta de lo que se busca, los productos que se ven y se abren, los botones que se tocan y lo que se agrega o se pide, para ordenar mejor los productos. Va con un número al azar que crea tu navegador, el tipo de equipo, el idioma, el sitio del que vienes y la ciudad aproximada; sin tu nombre, tu cuenta ni tu dirección IP. El detalle se borra a los 180 días. Si tu navegador envía la señal Global Privacy Control, ese número cambia en cada visita.`
             },
             {
                 title: '2. Para qué usamos la información',
@@ -90,7 +90,7 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
     },
     en: {
         title: 'Privacy Policy',
-        lastUpdated: 'Last Updated: December 22, 2026',
+        lastUpdated: 'Last Updated: December 24, 2026',
         back: 'Back',
         sections: [
             {
@@ -108,7 +108,7 @@ We collect the following types of information:
 • **Purchases and Sales**: We store your orders and, for shipped items, the name, phone number and delivery address. Card payments are processed by Stripe: we never see or store your card number.
 • **Bank Details**: If you sell and get paid online, we store the account where you want to receive your money.
 • **Identification**: If you ask to be verified, we review the photos of your ID and a selfie, and delete them 30 days later.
-• **Usage Data**: We use Google Analytics to measure how our services are used.`
+• **Usage Data**: We use Google Analytics to measure how our services are used. We also keep our own count of what is searched, which products are seen and opened, which buttons are pressed and what is added or ordered, to put products in a better order. It carries a random number your browser makes up, the kind of device, the language, the site you came from and the approximate city; not your name, your account or your IP address. The details are deleted after 180 days. If your browser sends the Global Privacy Control signal, that number changes with every visit.`
             },
             {
                 title: '2. How We Use Information',
@@ -174,7 +174,7 @@ You can control cookie usage through your browser settings.`
     },
     zh: {
         title: '隐私政策',
-        lastUpdated: '最后更新：2026年12月22日',
+        lastUpdated: '最后更新：2026年12月24日',
         back: '返回',
         sections: [
             {
@@ -192,7 +192,7 @@ You can control cookie usage through your browser settings.`
 • **买卖订单**：我们保存您的订单；需要邮寄时，还包括收件人姓名、电话和地址。银行卡付款由 Stripe 处理，我们看不到也不保存您的卡号。
 • **银行资料**：如果您在线收款，我们保存您用来收款的账户。
 • **身份证件**：如果您申请实名认证，我们会审核证件照片和自拍，并在 30 天后删除。
-• **使用数据**：我们用 Google Analytics 统计服务的使用情况。`
+• **使用数据**：我们用 Google Analytics 统计服务的使用情况。我们自己也会统计搜索了什么、看到和点开了哪些商品、按了哪些按钮、加入或订购了什么，用来改进商品的排序。这些记录只带有浏览器随机生成的编号、设备类型、语言、来源网站和大致城市，不含你的姓名、账号和 IP 地址。明细在 180 天后删除。如果你的浏览器发出 Global Privacy Control 信号，这个编号每次访问都会更换。`
             },
             {
                 title: '2. 信息使用',
