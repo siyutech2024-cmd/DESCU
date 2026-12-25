@@ -5,7 +5,7 @@ import { escapeXml } from './_lib/seo/html.js';
 import { WHOLESALE_PAGES } from './_lib/services/indexing.js';
 import { coverPath, pagePath, type PageCard } from './_lib/domain/pages.js';
 import { livePages } from './_lib/services/pageService.js';
-import { BASE_URL, GUIDES_PATH, HOW_IT_WORKS_PATH, WANTED_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categorySlug, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
+import { BASE_URL, CONTACT_PATH, GUIDES_PATH, HOW_IT_WORKS_PATH, PRIVACY_PATH, RETURNS_PATH, TERMS_PATH, WANTED_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categorySlug, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
 import { allRows, directory, everything, isNotInstalled, partsOf } from './_lib/services/wholesaleCatalogue.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
@@ -34,10 +34,11 @@ const day = (iso: string) => iso.slice(0, 10);
 const newest = (days: string[]) => days.reduce((a, b) => (a > b ? a : b), '');
 /** When it went on sale: `updated_at` also moves when somebody only looks at a listing. */
 const since = (l: Listing) => day(l.listed_at ?? l.created_at);
-/** The day the pages of all listings changed what they say (listingText.ts), so that crawlers read them again. */
-const LISTING_PAGES = '2026-12-23';
-/** The same for the pages of wholesale products (wholesaleText.ts). */
-const goodsPage = (changed: string) => newest([day(changed), WHOLESALE_PAGES]);
+/** When the pages of all listings changed what they say (listingText.ts), so that crawlers read them again. */
+const LISTING_PAGES = '2026-12-25T16:00:00Z';
+/** When only the structured data of all wholesale products changed (wholesaleSchema.ts): Google shall read them again, Bing need not be told (`WHOLESALE_PAGES`). */
+const WHOLESALE_DATA = '2026-12-25T16:00:00Z';
+const goodsPage = (changed: string) => newest([day(changed), WHOLESALE_PAGES, WHOLESALE_DATA]);
 const pageOf = (l: Listing) => newest([since(l), LISTING_PAGES]);
 
 const urlset = (urls: Url[]) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -71,7 +72,7 @@ const pages = (all: Listing[], categories: Awaited<ReturnType<typeof directory>>
         { path: HOW_IT_WORKS_PATH, lastmod: STATIC_LASTMOD },
         { path: WHOLESALE_PATH, lastmod: newest([...categories.map(c => day(c.changed)), STATIC_LASTMOD]) },
         { path: WHOLESALE_PARTNERS_PATH, lastmod: STATIC_LASTMOD },
-        { path: '/privacy-policy', lastmod: STATIC_LASTMOD, alone: true },
+        ...[RETURNS_PATH, CONTACT_PATH, TERMS_PATH, PRIVACY_PATH].map(path => ({ path, lastmod: STATIC_LASTMOD, alone: true })),
     ];
     // Written in the back office, only in Spanish.
     const newestOf = (kinds: PageCard['kind'][]) => newest([STATIC_LASTMOD, ...written.filter(p => kinds.includes(p.kind)).map(p => day(p.changed))]);

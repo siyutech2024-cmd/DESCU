@@ -1,7 +1,7 @@
 import { CANONICAL_CATEGORIES } from '../domain/categories.js';
 import { amount } from '../domain/wholesaleOrder.js';
 import { ALL_MEXICO_SLUG } from './cities.js';
-import { BASE_URL, GUIDES_PATH, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_TEXT, WANTED_PATH, WHOLESALE_PATH, categoryLabel, htmlLangFor, landingPath, ogLocaleFor, type SeoLang } from './site.js';
+import { BASE_URL, CONTACT_PATH, GUIDES_PATH, HOW_IT_WORKS_PATH, OG_IMAGE, PRIVACY_PATH, RETURNS_PATH, SITE_TEXT, TERMS_PATH, WANTED_PATH, WHOLESALE_PATH, categoryLabel, htmlLangFor, landingPath, ogLocaleFor, type SeoLang } from './site.js';
 
 /** The frame of every page written for search engines and assistants: head, navigation, structured data and the words they share. */
 
@@ -31,7 +31,7 @@ export const UI: Record<SeoLang, Record<string, string>> = {
         category: 'Categoría', seller: 'Vendedor', condition: 'Condición', new: 'Nuevo', used: 'Usado', desc: 'Descripción',
         location: 'Ubicación', payment: 'Pago', paymentDesc: 'Tarjeta con custodia (Stripe), o efectivo al entregar', paymentCard: 'Tarjeta con custodia (Stripe)', delivery: 'Entrega', meetup: 'En persona', shipping: 'Envío a domicilio en México', both: 'En persona o con envío a domicilio en México',
         faq: 'Preguntas frecuentes', related: 'Artículos similares', moreIn: 'Más en', otherCities: 'en otras ciudades', otherCategories: 'Otras categorías en',
-        sold: 'Vendido', unavailable: 'No disponible', allItems: 'Todo', inAllMexico: 'en todo México', items: 'artículos', publishedOn: 'Publicado el', privacy: 'Privacidad',
+        sold: 'Vendido', unavailable: 'No disponible', allItems: 'Todo', inAllMexico: 'en todo México', items: 'artículos', publishedOn: 'Publicado el', privacy: 'Privacidad', returns: 'Envíos y devoluciones', contact: 'Contacto', terms: 'Términos',
         noItems: 'Por ahora no hay artículos publicados aquí. Sé el primero en vender o explora otras ciudades.', viewAll: 'Ver todos los artículos', download: 'Descargar en Google Play',
     },
     en: {
@@ -39,7 +39,7 @@ export const UI: Record<SeoLang, Record<string, string>> = {
         category: 'Category', seller: 'Seller', condition: 'Condition', new: 'New', used: 'Used', desc: 'Description',
         location: 'Location', payment: 'Payment', paymentDesc: 'Card held in escrow (Stripe), or cash at handoff', paymentCard: 'Card held in escrow (Stripe)', delivery: 'Delivery', meetup: 'In person', shipping: 'Shipped to homes in Mexico', both: 'In person or shipped to homes in Mexico',
         faq: 'Frequently asked questions', related: 'Similar items', moreIn: 'More in', otherCities: 'in other cities', otherCategories: 'Other categories in',
-        sold: 'Sold', unavailable: 'Unavailable', allItems: 'All items', inAllMexico: 'across Mexico', items: 'items', publishedOn: 'Listed on', privacy: 'Privacy',
+        sold: 'Sold', unavailable: 'Unavailable', allItems: 'All items', inAllMexico: 'across Mexico', items: 'items', publishedOn: 'Listed on', privacy: 'Privacy', returns: 'Shipping and returns', contact: 'Contact', terms: 'Terms',
         noItems: 'Nothing listed here yet. Be the first to sell, or browse other cities.', viewAll: 'Browse all items', download: 'Get it on Google Play',
     },
     zh: {
@@ -47,7 +47,7 @@ export const UI: Record<SeoLang, Record<string, string>> = {
         category: '分类', seller: '卖家', condition: '成色', new: '全新', used: '二手', desc: '商品描述',
         location: '位置', payment: '支付', paymentDesc: '银行卡担保支付（Stripe），或当面付现', paymentCard: '银行卡担保支付（Stripe）', delivery: '交付', meetup: '当面交付', shipping: '寄到墨西哥境内的地址', both: '当面交付，或寄到墨西哥境内的地址',
         faq: '常见问题', related: '相似商品', moreIn: '更多', otherCities: '其他城市', otherCategories: '该城市的其他分类',
-        sold: '已售出', unavailable: '暂不可用', allItems: '全部商品', inAllMexico: '全墨西哥', items: '件商品', publishedOn: '发布于', privacy: '隐私政策',
+        sold: '已售出', unavailable: '暂不可用', allItems: '全部商品', inAllMexico: '全墨西哥', items: '件商品', publishedOn: '发布于', privacy: '隐私政策', returns: '配送与退换货', contact: '联系我们', terms: '服务条款',
         noItems: '这里暂时还没有商品。成为第一个卖家，或浏览其他城市。', viewAll: '浏览全部商品', download: '在 Google Play 下载',
     },
 };
@@ -154,7 +154,7 @@ export function shell(p: Page): string {
     </main>
     <footer>
         <p>&copy; ${new Date().getFullYear()} DESCU · ${escapeHtml(SITE_TEXT[lang].tagline)}</p>
-        <p><a href="${withLang(HOW_IT_WORKS_PATH, lang)}">${ui.howItWorks}</a> · <a href="${BASE_URL}/privacy-policy">${ui.privacy}</a> · <a href="https://play.google.com/store/apps/details?id=com.venya.marketplace" rel="noopener">${ui.download}</a></p>
+        <p><a href="${withLang(HOW_IT_WORKS_PATH, lang)}">${ui.howItWorks}</a> · <a href="${BASE_URL}${RETURNS_PATH}">${ui.returns}</a> · <a href="${BASE_URL}${CONTACT_PATH}">${ui.contact}</a> · <a href="${BASE_URL}${TERMS_PATH}">${ui.terms}</a> · <a href="${BASE_URL}${PRIVACY_PATH}">${ui.privacy}</a> · <a href="https://play.google.com/store/apps/details?id=com.venya.marketplace" rel="noopener">${ui.download}</a></p>
     </footer>
 </body>
 </html>`;

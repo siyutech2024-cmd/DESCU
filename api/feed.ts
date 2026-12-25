@@ -1,8 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import { sendText, streamText } from './_lib/lib/bigAnswer.js';
-import { RSS_FOOT, listingItems, rssHead, rssItems, toJsonLines, toRss, wholesaleItems, type ListingRow } from './_lib/seo/feeds.js';
+import { RSS_FOOT, canBeSent, listingItems, rssHead, rssItems, toJsonLines, toRss, wholesaleItems, type ListingRow } from './_lib/seo/feeds.js';
 import { isSlug } from './_lib/domain/wholesaleShelf.js';
 import { allRows, everything, everythingAtOnce } from './_lib/services/wholesaleCatalogue.js';
+import { loadShippingPrices } from './_lib/services/shippingPriceService.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -15,7 +16,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
  *   /feeds/meta-mayoreo.xml      wholesale, for a Meta catalogue (Facebook, Instagram, WhatsApp)
  *   /feeds/openai-mayoreo.jsonl  wholesale, for ChatGPT shopping
  *   /feeds/google-mayoreo-{category}.xml, /feeds/meta-mayoreo-{category}.xml   one category or group, for campaigns of their own
- *   /feeds/google-usado.xml, /feeds/meta-usado.xml   second-hand
+ *   /feeds/google-usado.xml, /feeds/meta-usado.xml   second-hand; for Google only what can be paid online and sent
  */
 const FILES = new Map<unknown, { goods: 'mayoreo' | 'usado'; source: 'google' | 'facebook' | 'openai' }>([
     ['google-mayoreo.xml', { goods: 'mayoreo', source: 'google' }], ['meta-mayoreo.xml', { goods: 'mayoreo', source: 'facebook' }], ['openai-mayoreo.jsonl', { goods: 'mayoreo', source: 'openai' }],
@@ -26,7 +27,7 @@ const secondHand = async () => {
     if (!supabaseUrl || !supabaseKey) throw new Error('Supabase not configured');
     const supabase = createClient(supabaseUrl, supabaseKey);
     const { rows, error } = await allRows<ListingRow>((from, to) => supabase.from('products')
-        .select('id, title, title_es, description, description_es, price, currency, images, category, country, condition').eq('status', 'active').is('deleted_at', null)
+        .select('id, title, title_es, description, description_es, price, currency, images, category, country, condition, delivery_type, parcel').eq('status', 'active').is('deleted_at', null)
         .order('created_at', { ascending: false }).order('id').range(from, to));
     if (error) throw error;
     return listingItems(rows);
@@ -51,7 +52,8 @@ export default async function handler(req: any, res: any) {
             res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400');
             return await streamText(res, file.source === 'openai' ? 'application/x-ndjson; charset=utf-8' : 'application/xml; charset=utf-8', wholesale(file.source, slug));
         }
-        const items = await secondHand();
+        await loadShippingPrices();
+        const all = await secondHand(), items = file.source === 'google' ? all.filter(canBeSent) : all;
         res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400');
         return sendText(res, 'application/xml; charset=utf-8', toRss(items, { title: 'DESCU, segunda mano', source: file.source }));
     } catch (err) {

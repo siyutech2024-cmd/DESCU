@@ -51,7 +51,7 @@ const HowItWorksPage = React.lazy(() => import('@/pages/HowItWorksPage').then(m 
 const WantedPage = React.lazy(() => import('@/pages/WantedPage').then(m => ({ default: m.WantedPage })));
 const GuidePage = React.lazy(() => import('@/pages/GuidePage').then(m => ({ default: m.GuidePage })));
 const GuidesPage = React.lazy(() => import('@/pages/GuidePage').then(m => ({ default: m.GuidesPage })));
-const PrivacyPolicyPage = React.lazy(() => import('@/pages/PrivacyPolicyPage'));
+const TextPage = React.lazy(() => import('@/pages/TextPage').then(m => ({ default: m.TextPage })));
 const DeleteAccountPage = React.lazy(() => import('@/pages/DeleteAccountPage').then(m => ({ default: m.DeleteAccountPage })));
 
 // Flows — code-split
@@ -259,7 +259,10 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/guias/:slug" element={<GuidePage kind="guia" />} />
                         <Route path="/busco" element={wantedElement} />
                         <Route path="/busco/:slug" element={wantedElement} />
-                        <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+                        <Route path="/privacy-policy" element={<TextPage page="privacy" />} />
+                        <Route path="/envios-y-devoluciones" element={<TextPage page="returns" />} />
+                        <Route path="/terminos" element={<TextPage page="terms" />} />
+                        <Route path="/contacto" element={<TextPage page="contact" />} />
                         <Route path="/eliminar-cuenta" element={<DeleteAccountPage />} />
                         <Route path="/delete-account" element={<Navigate to="/eliminar-cuenta" replace />} />
                         <Route path="/como-funciona" element={<HowItWorksPage onSellClick={() => startSelling()} />} />

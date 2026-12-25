@@ -21,6 +21,7 @@ import { useOrders } from '@/features/orders/useOrders';
 import { useShippingPrices } from '@/features/orders/useShippingPrices';
 import { ReportModal } from '@/features/users/components/ReportModal';
 import { RatingModal } from '@/features/users/components/RatingModal';
+import { SiteFooter } from '@/components/SiteFooter';
 import { AgentLine, Button, IconButton, buttonClass } from '@/components/ui/primitives';
 import { categoryLabelKey } from '../categories';
 import { regionName } from '@/lib/regionName';
@@ -290,6 +291,7 @@ export const ProductDetails: React.FC<ProductDetailsProps> = ({ product, locate,
                         </div>
                     </section>
                 )}
+                {!own && <SiteFooter className="mt-12" />}
             </div>
 
             {/* Phones: the deal stays within reach of the thumb. */}

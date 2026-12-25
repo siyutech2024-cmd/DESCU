@@ -186,7 +186,8 @@ describe('prerender', () => {
         const send = await run('/product/send-1', 'zh');
         const sent = jsonLdOf(send.body)['@graph'].find((n: any) => n['@type'] === 'Product');
         // Google refuses a category without Latin letters.
-        expect(sent).toMatchObject({ category: 'Electrónica', offers: { shippingDetails: { shippingRate: { value: 50, currency: 'MXN' } } } });
+        expect(sent).toMatchObject({ category: 'Electrónica', offers: { shippingDetails: { shippingRate: { value: 50, currency: 'MXN' }, deliveryTime: { handlingTime: { maxValue: 5 }, transitTime: { minValue: 2, maxValue: 6 } } } } });
+        for (const p of [thing, sent]) expect(p.offers.hasMerchantReturnPolicy).toMatchObject({ applicableCountry: 'MX', merchantReturnLink: 'https://descu.ai/envios-y-devoluciones' });
         expect(sent.itemCondition).toBeUndefined();
         expect(send.body).not.toMatch(/Unknown|成色|付现/);
     });

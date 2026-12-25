@@ -266,7 +266,7 @@ describe('cancelling', () => {
         start([order({ order_type: 'meetup', closes_at: ago(-10) })]);
         const { body } = await call(cancelOrder, BUYER);
         expect(body).toMatchObject({ way: 'ask', order: { status: 'paid' } });
-        expect(Math.round((Date.parse(db.orders[0].closes_at) - Date.now()) / DAY)).toBe(2);
+        expect(Math.floor((Date.parse(db.orders[0].closes_at) - Date.now()) / DAY)).toBe(2);
         expect(stripe.refunds).toEqual([]);
         await expect(call(cancelOrder, BUYER)).rejects.toMatchObject({ status: 400 });
         await expect(call(answerCancel, BUYER, { handedOver: false })).rejects.toMatchObject({ status: 403 });
@@ -370,7 +370,7 @@ describe('buying', () => {
         told.length = 0;
         const paid = (await call(confirmPayment, BUYER, { orderId: o.id, paymentIntentId })).body;
         expect(paid).toMatchObject({ success: true, returned: false, order: { status: 'paid', payment_captured: true } });
-        expect(Math.round((Date.parse(paid.order.closes_at) - Date.now()) / DAY)).toBe(5);
+        expect(Math.floor((Date.parse(paid.order.closes_at) - Date.now()) / DAY)).toBe(5);
         expect((await call(confirmPayment, BUYER, { orderId: o.id, paymentIntentId })).body.alreadyProcessed).toBe(true);
         expect(db.orders.find(x => x.id === rival.id)).toMatchObject({ status: 'cancelled', closed_reason: 'sold' });
         expect(told.map(t => [t.order === o.id, t.event, t.by])).toEqual(expect.arrayContaining([[true, 'paid', BUYER], [false, 'cancelled', null]]));
@@ -389,12 +389,12 @@ describe('sending', () => {
         await expect(call(markOrderAsShipped, SELLER, { orderId: O, carrier: 'Estafeta' })).rejects.toMatchObject({ status: 400 });
         await call(markOrderAsShipped, SELLER, { orderId: O, carrier: 'Estafeta', trackingNumber: ' 80554411 ' });
         expect(db.orders[0]).toMatchObject({ status: 'shipped', tracking_number: '80554411', shipped_at: expect.any(String) });
-        expect(Math.round((Date.parse(db.orders[0].closes_at) - Date.now()) / DAY)).toBe(7);
+        expect(Math.floor((Date.parse(db.orders[0].closes_at) - Date.now()) / DAY)).toBe(7);
         expect(told).toEqual([{ order: O, event: 'shipped', extra: { carrier: 'Estafeta', trackingNumber: '80554411' }, by: SELLER }]);
     });
     it('"not here yet" adds a week, twice', async () => {
         start([order({ status: 'shipped', closes_at: ago(-2), reminded_at: ago(0) })]);
-        const days = () => Math.round((Date.parse(db.orders[0].closes_at) - Date.now()) / DAY);
+        const days = () => Math.floor((Date.parse(db.orders[0].closes_at) - Date.now()) / DAY);
         await expect(call(askMoreTime, SELLER)).rejects.toMatchObject({ status: 403 });
         await call(askMoreTime, BUYER);
         expect([days(), db.orders[0].reminded_at]).toEqual([9, null]);

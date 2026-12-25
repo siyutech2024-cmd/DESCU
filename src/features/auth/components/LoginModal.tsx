@@ -5,6 +5,7 @@ import { useCopy } from '@/i18n/useCopy';
 import { api } from '@/lib/api/client';
 import { copyText } from '@/lib/clipboard';
 import { isInAppBrowser, realBrowserLink } from '@/lib/inAppBrowser';
+import { RichText } from '@/content/RichText';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button, Field, buttonClass, inputClass } from '@/components/ui/primitives';
 import { checkEmailCode, isNativePlatform, sendEmailCode } from '../authService';
@@ -80,7 +81,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin
                 {small ? <RealBrowser /> : <Button block size="lg" variant="secondary" onClick={onLogin} icon={<GoogleMark />}>{t('login.google')}</Button>}
                 {!small && email && (byEmail ? <EmailCode onDone={onClose} /> : <Button block size="lg" variant="ghost" onClick={() => setByEmail(true)}>{c('Entrar con un código por correo', 'Sign in with a code by e-mail', '用邮箱验证码登录')}</Button>)}
             </div>
-            <p className="mt-4 text-[13px] leading-[19px] text-gray-500">{t('login.terms')}</p>
+            <p className="mt-4 text-[13px] leading-[19px] text-gray-500"><RichText onFollow={onClose}>{t('login.terms')}</RichText></p>
         </Sheet>
     );
 };

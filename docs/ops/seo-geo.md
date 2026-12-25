@@ -13,6 +13,7 @@ plain-text catalogue and the feeds as soon as it is on sale. The SPA mirrors the
 | `/mayoreo?lista=…`, `/mayoreo?tienda=…&monto=…` | the same | Link previews for WhatsApp and Facebook; never indexed. |
 | `/guias`, `/guias/{slug}`, `/mayoreo/t/{slug}` | `api/_lib/seo/contentPages.ts` | Guides and wholesale selections written in the back office. Only in Spanish: no other language is offered. |
 | `/busco`, `/busco/{slug}` | the same | What people want to buy second-hand, with the requests of others (`Demand` in structured data) and what is on sale. |
+| `/envios-y-devoluciones`, `/contacto`, `/terminos`, `/privacy-policy`, `/eliminar-cuenta` | built files (`scripts/readablePages.ts`) | The texts of `src/content`, written into the page itself for readers without JavaScript. Google's shop checks look for shipping, returns and contact; the numbers come from the same constants as the orders. |
 | `/portada/{kind}/{slug}.jpg` | `api/_lib/services/coverService.ts` | The large picture of such a page, 1280 × 720, put together from the photos of its goods. Google Discover wants 1,200 pixels. |
 | The same addresses for people | SPA (`src/app/MarketplaceApp.tsx`, `src/hooks/useSEO.tsx`) | `?lang=` is honoured by `LanguageProvider`. |
 
@@ -29,6 +30,12 @@ Texts: `api/_lib/seo/site.ts` (facts, fees, how it works), `listingText.ts` (tit
 data of a second-hand listing, the same for people and crawlers), `wholesaleText.ts` (titles, descriptions, questions of
 wholesale, written from today's goods), `wholesaleSchema.ts` and `schema.ts` (structured data). Names of categories that
 need their surroundings to be understood are written out in `FULL` in `wholesaleText.ts`.
+
+Offers carry what sending costs, the days until it arrives (`shippingDetails` in `schema.ts`) and the return policy. Settings
+in Merchant Center and Search Console win over all of this: whoever changes a rule changes it in `src/content`, here and there.
+Versions of a design are only tied together (`isVariantOf`) where every one of them says what it differs in (`differenceOf` in
+`wholesaleSchema.ts`): size, colour, else the words that differ in the names. Google drops a product whose group varies by
+colour and that has no colour. Bar codes are left out on purpose: with them anybody finds the supplier.
 
 A listing page says only what the listing says. How it changes hands comes from `delivery_type`; new or used from
 `condition`, else from plain words of the seller (`api/_lib/domain/condition.ts`), else it is left out. Never fill in
@@ -66,12 +73,12 @@ under "En venta ahora", when its title names the thing itself (`isThing`): a lap
 
 | Address | Source | Notes |
 | --- | --- | --- |
-| `/sitemap.xml` → `/sitemap-paginas.xml`, `/sitemap-articulos-{n}.xml`, `/sitemap-mayoreo-{n}.xml` | `api/sitemap.ts` | An index and parts of 2,000 pages. `lastmod` is the day something really changed; raise `STATIC_LASTMOD` when a template changes, `LISTING_PAGES` when the texts of all listings do. |
+| `/sitemap.xml` → `/sitemap-paginas.xml`, `/sitemap-articulos-{n}.xml`, `/sitemap-mayoreo-{n}.xml` | `api/sitemap.ts` | An index and parts of 2,000 pages. `lastmod` is the day something really changed; raise `STATIC_LASTMOD` when a template changes, `LISTING_PAGES` when the texts of all listings do, `WHOLESALE_DATA` when only the structured data of all wholesale products does. |
 | `/llms.txt` | `api/_lib/seo/llms.ts` | The quotable facts, with the numbers of today. Keep the fixed ones in step with `site.ts`. |
 | `/robots.txt` | `public/` | A fixed file. |
 | `/llms-full.txt`, `/llms-mayoreo.txt`, `/llms-mayoreo-{slug}.txt` | `api/llms-full.ts` | Plain-text catalogue: second-hand, wholesale categories, every product of one category. |
 | `/rss.xml`, `/rss-mayoreo.xml`, `/rss-mayoreo-{slug}.xml`, `/rss-guias.xml` | `api/rss.ts` | What is new. Pinterest makes a pin of every entry. |
-| `/feeds/google-mayoreo.xml`, `/feeds/meta-mayoreo.xml`, `/feeds/openai-mayoreo.jsonl`, `/feeds/{google,meta}-mayoreo-{slug}.xml`, `/feeds/google-usado.xml`, `/feeds/meta-usado.xml` | `api/feed.ts`, `api/_lib/seo/feeds.ts` | Product feeds. The price is the smallest order; the link says where it was put. |
+| `/feeds/google-mayoreo.xml`, `/feeds/meta-mayoreo.xml`, `/feeds/openai-mayoreo.jsonl`, `/feeds/{google,meta}-mayoreo-{slug}.xml`, `/feeds/google-usado.xml`, `/feeds/meta-usado.xml` | `api/feed.ts`, `api/_lib/seo/feeds.ts` | Product feeds. The price is the smallest order; the link says where it was put. `google-usado.xml` holds only what can be paid online and sent: Google shows nothing else. |
 
 One answer of a Vercel function may have 4.5 MB: bigger feeds go out compressed (`lib/bigAnswer.ts`).
 

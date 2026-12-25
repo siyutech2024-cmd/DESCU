@@ -6,6 +6,7 @@ import { useLanguage, useLocale } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
 import { useBackNavigation } from '@/lib/useBackNavigation';
 import { isSettled } from '@/lib/queryClient';
+import { SiteFooter } from '@/components/SiteFooter';
 import { Button, EmptyState, IconButton, buttonClass } from '@/components/ui/primitives';
 import { Questions } from '@/features/mayoreo/Questions';
 import { wholesaleCategoryPath } from '@/features/mayoreo/order';
@@ -31,6 +32,7 @@ export const GuidesPage: React.FC = () => {
                 : isError ? <EmptyState title={c('No pude cargar las guías.', "I couldn't load the guides.", '没加载出来。')} action={<Button onClick={() => refetch()}>{c('Reintentar', 'Retry', '重试')}</Button>} />
                     : guides.length + themes.length === 0 ? <EmptyState title={c('Todavía no hay guías.', 'No guides yet.', '还没有内容。')} action={<Link to="/mayoreo" className={buttonClass()}>{c('Ver el mayoreo', 'See wholesale', '看批发')}</Link>} />
                         : <div className="mt-7"><PageCards pages={guides} />{themes.length > 0 && <section className={guides.length > 0 ? 'mt-12' : ''}><h2 className="mb-4 text-xl font-bold tracking-[-0.01em]">{c('Selecciones de mayoreo', 'Wholesale selections', '批发选品')}</h2><PageCards pages={themes} /></section>}</div>}
+            <SiteFooter className="mt-14" />
         </main>
     );
 };
@@ -59,6 +61,7 @@ export const GuidePage: React.FC<{ kind: Extract<PageKind, 'guia' | 'tema'> }> =
                 </article>
             )}
             {page && page.related.length > 0 && <section className="mt-12"><h2 className="mb-4 text-xl font-bold tracking-[-0.01em]">{c('Sigue con esto', 'Go on with this', '接着看')}</h2><PageCards pages={page.related} /></section>}
+            <SiteFooter className="mt-14" />
         </main>
     );
 };

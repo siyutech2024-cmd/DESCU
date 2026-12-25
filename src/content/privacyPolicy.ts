@@ -1,11 +1,11 @@
 import type { Language } from '@/types';
+import type { TextPage } from './textPage';
 
-export interface PrivacyText { title: string; lastUpdated: string; back: string; sections: { title: string; content: string }[] }
-
-/** "**Bold**", "[words](/page)" and line breaks are the only markup. The build also writes this text into the page itself (scripts/readablePages.ts). */
-export const PRIVACY: Record<Language, PrivacyText> = {
+/** /privacy-policy */
+export const PRIVACY: Record<Language, TextPage> = {
     es: {
         title: 'Aviso de privacidad',
+        desc: 'Qué datos guarda DESCU, para qué los usa, con quién los comparte y cómo verlos, corregirlos o borrarlos.',
         lastUpdated: 'Última actualización: 25 de diciembre de 2026',
         back: 'Volver',
         sections: [
@@ -93,6 +93,7 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
     },
     en: {
         title: 'Privacy Policy',
+        desc: 'What data DESCU keeps, what it is used for, who it is shared with, and how to see, correct or delete it.',
         lastUpdated: 'Last Updated: December 25, 2026',
         back: 'Back',
         sections: [
@@ -180,6 +181,7 @@ You can control cookie usage through your browser settings.`
     },
     zh: {
         title: '隐私政策',
+        desc: 'DESCU 保存哪些资料、用来做什么、和谁共享，以及怎么查看、更正或删除。',
         lastUpdated: '最后更新：2026年12月25日',
         back: '返回',
         sections: [

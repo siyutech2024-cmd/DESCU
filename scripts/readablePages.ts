@@ -1,16 +1,22 @@
 import type { Plugin } from 'vite';
 import { ACCOUNT_DELETION } from '../src/content/accountDeletion';
+import { CONTACT } from '../src/content/contact';
 import { PRIVACY } from '../src/content/privacyPolicy';
+import { SHIPPING_RETURNS } from '../src/content/shippingReturns';
+import { TERMS } from '../src/content/terms';
+import type { TextPage } from '../src/content/textPage';
+import type { Language } from '../src/types';
 
 /**
- * Google Play links to these two pages, and not every reader (its checkers, assistants, link previews) runs
+ * Google Play and Google's shop checkers look for these pages, and not every reader (they, assistants, link previews) runs
  * JavaScript. The build gives each one an HTML file of its own with the text in <noscript>; people get the app as always.
  */
 
 const safe = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const rich = (text: string) => safe(text)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\[(.+?)\]\((\/.+?)\)/g, '<a href="https://descu.ai$2">$1</a>')
+    .replace(/\[([^\]]+)\]\((\/[^)]+)\)/g, '<a href="https://descu.ai$2">$1</a>')
+    .replace(/\[([^\]]+)\]\(((?:https|mailto):[^)]+)\)/g, '<a href="$2">$1</a>')
     .split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('\n');
 const list = (items: string[]) => `<ul>${items.map(item => `<li>${safe(item)}</li>`).join('')}</ul>`;
 
@@ -18,16 +24,16 @@ const deletion = (lang: 'es' | 'en') => {
     const t = ACCOUNT_DELETION[lang];
     return `<h1>${safe(t.heading)}</h1>\n<p>${safe(t.steps)}</p>\n<h2>${safe(t.deletedTitle)}</h2>\n${list(t.deleted)}\n<h2>${safe(t.keptTitle)}</h2>\n${list(t.kept)}\n${rich(t.locked)}`;
 };
-const privacy = (lang: 'es' | 'en') => {
-    const t = PRIVACY[lang];
-    return `<h1>DESCU: ${safe(t.title)}</h1>\n<p>${safe(t.lastUpdated)}</p>\n${t.sections.map(s => `<h2>${safe(s.title)}</h2>\n${rich(s.content)}`).join('\n')}`;
-};
+const written = (path: string, text: Record<Language, TextPage>): ReadablePage => ({
+    path, title: `${text.es.title} | DESCU`, description: text.es.desc,
+    body: lang => `<h1>DESCU: ${safe(text[lang].title)}</h1>\n<p>${safe(text[lang].lastUpdated)}</p>\n${text[lang].sections.map(s => `<h2>${safe(s.title)}</h2>\n${rich(s.content)}`).join('\n')}`,
+});
 
 interface ReadablePage { path: string; title: string; description: string; body: (lang: 'es' | 'en') => string }
 
 export const READABLE_PAGES: ReadablePage[] = [
     { path: '/eliminar-cuenta', title: `${ACCOUNT_DELETION.es.title} | DESCU`, description: `${ACCOUNT_DELETION.es.heading} ${ACCOUNT_DELETION.es.steps}`, body: deletion },
-    { path: '/privacy-policy', title: `${PRIVACY.es.title} | DESCU`, description: PRIVACY.es.sections[0].content.split('\n')[0], body: privacy },
+    written('/privacy-policy', PRIVACY), written('/envios-y-devoluciones', SHIPPING_RETURNS), written('/terminos', TERMS), written('/contacto', CONTACT),
 ];
 
 /** The app's index.html with the page's own title, address and text. */

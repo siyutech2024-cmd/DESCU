@@ -16,12 +16,18 @@ export const SEO_LANGS: SeoLang[] = ['es', 'en', 'zh'];
 export const BASE_URL = 'https://descu.ai';
 export const OG_IMAGE = `${BASE_URL}/og-image.png`;
 export const HOW_IT_WORKS_PATH = '/como-funciona';
+/** The texts of src/content: built into the page itself, so every reader finds them without JavaScript. */
+export const RETURNS_PATH = '/envios-y-devoluciones';
+export const TERMS_PATH = '/terminos';
+export const CONTACT_PATH = '/contacto';
+export const PRIVACY_PATH = '/privacy-policy';
 export const WHOLESALE_PATH = '/mayoreo';
 export const WHOLESALE_PARTNERS_PATH = '/mayoreo/socios';
 /** Guides, and what people want to buy (domain/pages.ts knows the address of each page). */
 export const GUIDES_PATH = '/guias';
 export const WANTED_PATH = '/busco';
 export const WHOLESALE_WHATSAPP = '525545854886';
+export const CONTACT_EMAIL = 'siyutech2024@gmail.com';
 /** Every wholesale product has its own page. */
 export const wholesalePath = (code: string) => `${WHOLESALE_PATH}/${encodeURIComponent(code)}`;
 /** And so has every category and group (ids of wholesaleGroups.ts). */

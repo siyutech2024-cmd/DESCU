@@ -149,6 +149,27 @@ describe('a wholesale product', () => {
         expect(product).toMatchObject({ size: '30 × 42 × 12 cm', isVariantOf: { '@type': 'ProductGroup', productGroupID: 'M-0101-G', name: 'Bolsas de regalo · Unicornios', hasVariant: [{ url: 'https://descu.ai/mayoreo/M-0101' }] } });
         expect(body).toContain('href="https://descu.ai/mayoreo/M-0104"');
     });
+    it('says what it is made of, when it arrives and what may go back', async () => {
+        db.wholesale_products.push({ ...bag(19, 'x', 9), code: 'M-0220', title_es: 'Listón de regalo', description_es: 'Medidas: 1.2 × 10 m. Color: negro y dorado. Material: tela, papel y plástico. Para envolver regalos.' });
+        expect(node((await page('/mayoreo/M-0220')).body, 'Product')).toMatchObject({
+            color: 'negro/dorado', material: 'tela/papel/plástico',
+            offers: {
+                shippingDetails: { deliveryTime: { handlingTime: { minValue: 0, maxValue: 3, unitCode: 'DAY' }, transitTime: { minValue: 2, maxValue: 6, unitCode: 'DAY' } } },
+                hasMerchantReturnPolicy: { applicableCountry: 'MX', returnPolicyCategory: 'https://schema.org/MerchantReturnNotPermitted', merchantReturnLink: 'https://descu.ai/envios-y-devoluciones' },
+            },
+        });
+    });
+    it('names what its versions differ in only where every one of them says it: Google drops the others', async () => {
+        const family = (first: number, names: string[]) => names.map((title_es, i) => ({ ...bag(15 + i, 'x', 9), id: `f-${first + i}`, code: `M-0${first + i}`, title_es, title_zh: `商品 ${first + i}`, description_es: '', family: `F-${first}` }));
+        db.wholesale_products.push(
+            ...family(300, ['Globo color rojo 25 pzas', 'Globo color azul claro 25 pzas']), ...family(310, ['Vaso color negro 500 ml', 'Vaso surtido 500 ml']), ...family(320, ['Diadema con pedrería', 'Diadema con pedrería']),
+        );
+        const product = async (code: string) => node((await page(`/mayoreo/${code}`)).body, 'Product');
+        const balloon = await product('M-0301');
+        expect(balloon).toMatchObject({ color: 'azul claro', isVariantOf: { name: 'Globo 25 pzas', variesBy: ['https://schema.org/color'], description: 'Globo 25 pzas: rojo, azul claro' } });
+        for (const code of ['M-0310', 'M-0311']) { const p = await product(code); expect(p.isVariantOf.variesBy).toEqual(['https://schema.org/pattern']); expect(p.pattern).toBeTruthy(); }
+        expect((await product('M-0320')).isVariantOf).toBeUndefined();
+    });
     it('says when it is out of stock, and is gone when hidden or unknown', async () => {
         const { body } = await page('/mayoreo/M-0006');
         expect(node(body, 'Product').offers.availability).toBe('https://schema.org/OutOfStock');
@@ -161,14 +182,14 @@ describe('sitemap', () => {
     it('names its parts with the day something changed in them', async () => {
         const { body } = await ask(sitemap);
         expect(paths(body)).toEqual(['/sitemap-paginas.xml', '/sitemap-articulos-1.xml', '/sitemap-mayoreo-1.xml']);
-        expect(body).toContain('<loc>https://descu.ai/sitemap-articulos-1.xml</loc><lastmod>2026-12-23</lastmod>'); // the day all listing pages changed what they say
-        expect(body).toContain('<loc>https://descu.ai/sitemap-mayoreo-1.xml</loc><lastmod>2026-12-25</lastmod>'); // likewise the pages of all products
+        expect(body).toContain('<loc>https://descu.ai/sitemap-articulos-1.xml</loc><lastmod>2026-12-25T16:00:00Z</lastmod>'); // when all listing pages changed what they say
+        expect(body).toContain('<loc>https://descu.ai/sitemap-mayoreo-1.xml</loc><lastmod>2026-12-25T16:00:00Z</lastmod>'); // likewise the pages of all products
         db.products.push(listing('p-2', { listed_at: '2027-01-05T10:00:00Z', updated_at: '2027-02-01T10:00:00Z' }));
         expect((await ask(sitemap)).body).toContain('sitemap-articulos-1.xml</loc><lastmod>2027-01-05</lastmod>'); // when it went on sale, not when somebody last looked at it
     });
     it('has the fixed pages, the places and the wholesale categories that have goods', async () => {
         const all = paths((await ask(sitemap, { part: 'paginas' })).body);
-        for (const path of ['/', '/como-funciona', '/mayoreo', '/buy/clothing/in/guadalajara', '/buy/clothing/in/mexico', '/buy/all/in/guadalajara', '/mayoreo/c/regalos', '/mayoreo/c/bolsas-de-regalo', '/mayoreo/c/cuadernos']) expect(all).toContain(path);
+        for (const path of ['/', '/como-funciona', '/envios-y-devoluciones', '/contacto', '/terminos', '/privacy-policy', '/mayoreo', '/buy/clothing/in/guadalajara', '/buy/clothing/in/mexico', '/buy/all/in/guadalajara', '/mayoreo/c/regalos', '/mayoreo/c/bolsas-de-regalo', '/mayoreo/c/cuadernos']) expect(all).toContain(path);
         for (const path of ['/buy/books/in/mexico', '/buy/clothing/in/monterrey', '/mayoreo/c/mascotas']) expect(all).not.toContain(path);
         expect(new Set(all).size).toBe(all.length);
     });
@@ -240,10 +261,14 @@ describe('feeds for other platforms', () => {
         }
         expect(items.find((i: any) => i.item_id === 'M-0102')).toMatchObject({ group_id: 'M-0101-G', listing_has_variations: true, variant_dict: { Tamaño: '30 × 42 × 12 cm' } });
     });
-    it('second-hand: only what every platform allows', async () => {
-        db.products.push(listing('p-2', { title_es: 'Navaja de bolsillo', title: 'Navaja' }), listing('p-3', { title_es: 'Mochila', currency: 'USD' }), listing('p-4', { images: [] }), listing('p-5', { category: 'Vehicles' }), listing('p-6', { description: 'Escríbeme al https://x.mx' }), listing('p-7', { title_es: 'Extractor de leche eléctrico', title: 'Breast pump' }));
-        const { body } = await ask(feed, { file: 'google-usado.xml' });
-        expect([...body.matchAll(/<g:id>(.*?)<\/g:id>/g)].map(m => m[1])).toEqual(['p-1', 'p-6']);
+    it('second-hand: only what every platform allows, and for Google only what can be paid on the page and sent', async () => {
+        db.products.push(listing('p-2', { title_es: 'Navaja de bolsillo', title: 'Navaja' }), listing('p-3', { title_es: 'Mochila', currency: 'USD' }), listing('p-4', { images: [] }), listing('p-5', { category: 'Vehicles' }), listing('p-6', { description: 'Escríbeme al https://x.mx' }), listing('p-7', { title_es: 'Extractor de leche eléctrico', title: 'Breast pump' }),
+            listing('p-8', { delivery_type: 'both', price: 200 }));
+        const { body } = await ask(feed, { file: 'meta-usado.xml' }), google = (await ask(feed, { file: 'google-usado.xml' })).body, ids = (xml: string) => [...xml.matchAll(/<g:id>(.*?)<\/g:id>/g)].map(m => m[1]);
+        expect(ids(body).sort()).toEqual(['p-1', 'p-6', 'p-8']);
+        expect(ids(google)).toEqual(['p-8']);
+        // 50 for the parcel and the 5 % service fee: all that is paid on top of the price.
+        expect(google).toContain('<g:shipping><g:country>MX</g:country><g:price>60.00 MXN</g:price><g:min_handling_time>0</g:min_handling_time><g:max_handling_time>5</g:max_handling_time><g:min_transit_time>2</g:min_transit_time><g:max_transit_time>6</g:max_transit_time></g:shipping>');
         expect(body).toContain('<g:condition>used</g:condition>');
         for (const file of ['otro.xml', 'constructor', undefined]) expect((await ask(feed, { file })).status).toBe(404);
     });

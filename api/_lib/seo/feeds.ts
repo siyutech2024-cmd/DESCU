@@ -1,10 +1,14 @@
 import { normalizeCategory } from '../domain/categories.js';
 import { conditionOf } from '../domain/condition.js';
+import { WAITS } from '../domain/deadlines.js';
+import { PLATFORM_FEE_RATE } from '../domain/orders.js';
 import { fold, isEverydayGood } from '../domain/pluginGoods.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
-import { measuresOf } from '../domain/wholesaleKinds.js';
+import { CARRIER_DAYS, shippingFeeFor } from '../domain/shippingPrices.js';
+import { colourOf, materialOf, measuresOf } from '../domain/wholesaleKinds.js';
 import { branded, forbidden } from '../domain/wholesaleChecks.js';
 import { WHOLESALE_SHIPPING, lineTotal, minimum, type WholesaleProduct } from '../domain/wholesaleOrder.js';
+import { SHIPS_IN_DAYS } from '../domain/wholesaleOrders.js';
 import { byDesign, optionsOf } from '../domain/wholesaleShelf.js';
 import type { Piece } from '../services/wholesaleCatalogue.js';
 import { escapeXml, truncate } from './html.js';
@@ -28,7 +32,9 @@ export interface FeedItem {
     sizes?: { group: string; size: string };
     /** Pieces the price is for. */
     pieces?: number;
-    shipping?: number;
+    color?: string; material?: string;
+    /** What is paid on top of the price to have it sent, and in how many days it leaves. */
+    shipping?: number; leavesIn?: number;
 }
 
 /**
@@ -50,7 +56,8 @@ export const wholesaleItems = (pieces: Piece[]): FeedItem[] =>
                 price: lineTotal(goods, min), pieces: min * (pack ?? 1), in_stock: p.in_stock, condition: 'new' as const,
                 category: ['Mayoreo', ...(category ? [category.name.es] : []), ...(group && group.id !== category?.id ? [group.name.es] : [])], label: p.group ?? p.category,
                 ...(p.first !== null ? { sizes: { group: `M-${String(p.first).padStart(4, '0')}-G`, size: size ?? (all.length > 1 ? options[i] : p.code) } } : {}),
-                shipping: WHOLESALE_SHIPPING.parcelMxn,
+                color: colourOf(goods) ?? undefined, material: materialOf(goods) ?? undefined,
+                shipping: WHOLESALE_SHIPPING.parcelMxn, leavesIn: SHIPS_IN_DAYS,
             };
         });
     });
@@ -58,6 +65,7 @@ export const wholesaleItems = (pieces: Piece[]): FeedItem[] =>
 export interface ListingRow {
     id: string; title: string | null; title_es: string | null; description: string | null; description_es: string | null; price: number | string | null; currency: string | null;
     images: string[] | null; category: string | null; country: string | null; condition: string | null;
+    delivery_type?: string | null; parcel?: string | null;
 }
 /** Fine on DESCU and in ChatGPT, but Meta takes neither health goods nor knives, and goods it refuses count against the whole catalogue. */
 const NOT_FOR_META = /\b(?:extractor(?:es)? de leche|termometros?|mascarillas?|cubrebocas|parches?|kinesi\w*|dental(?:es)?|protector(?:es)? de cama|empapador(?:es)?|estirador(?:es)?|cuchillos?)\b/;
@@ -69,8 +77,12 @@ export const listingItems = (rows: ListingRow[]): FeedItem[] => rows.flatMap(l =
     return [{
         id: l.id, path: `/product/${l.id}`, images, title: truncate(title, 150), description: description || title, price, in_stock: true, condition: conditionOf(l) ?? 'used',
         category: ['Segunda mano', categoryLabel(kind, 'es')], label: 'segunda-mano',
+        // Paid online, so with the service fee: what has to be paid on top belongs to the shipping there.
+        ...(l.delivery_type === 'shipping' || l.delivery_type === 'both' ? { shipping: Math.round((shippingFeeFor(l.parcel) + price * PLATFORM_FEE_RATE) * 100) / 100, leavesIn: Math.round(WAITS.ship / 86_400_000) } : {}),
     }];
 });
+/** Google shows only what can be bought on the page and sent; the rest is handed over in person. */
+export const canBeSent = (i: FeedItem): boolean => i.shipping !== undefined;
 
 const mxn = (n: number) => `${n.toFixed(2)} MXN`;
 const MOST_IMAGES = 10;
@@ -90,8 +102,9 @@ export const rssItems = (items: FeedItem[], source: string): string => items.map
         // Goods without a brand or a bar code of their own.
         tag('g:identifier_exists', 'no'),
         ...(i.sizes ? [tag('g:item_group_id', i.sizes.group), tag('g:size', i.sizes.size)] : []),
+        tag('g:color', i.color), tag('g:material', i.material),
         ...(i.pieces && i.pieces > 1 ? [tag('g:unit_pricing_measure', `${i.pieces} ct`), tag('g:unit_pricing_base_measure', '1 ct')] : []),
-        i.shipping === undefined ? '' : `<g:shipping><g:country>MX</g:country>${tag('g:price', mxn(i.shipping))}</g:shipping>`,
+        i.shipping === undefined ? '' : `<g:shipping><g:country>MX</g:country>${tag('g:price', mxn(i.shipping))}${i.leavesIn === undefined ? '' : `${tag('g:min_handling_time', 0)}${tag('g:max_handling_time', i.leavesIn)}${tag('g:min_transit_time', CARRIER_DAYS.from)}${tag('g:max_transit_time', CARRIER_DAYS.to)}`}</g:shipping>`,
     ].join('')}</item>\n`).join('');
 export const toRss = (items: FeedItem[], { title, source }: { title: string; source: string }): string => rssHead(title) + rssItems(items, source) + RSS_FOOT;
 

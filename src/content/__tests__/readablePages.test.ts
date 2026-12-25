@@ -2,12 +2,15 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { READABLE_PAGES, readablePage } from '../../../scripts/readablePages';
 import { ACCOUNT_DELETION } from '../accountDeletion';
+import { CONTACT } from '../contact';
 import { PRIVACY } from '../privacyPolicy';
+import { SHIPPING_RETURNS } from '../shippingReturns';
+import { TERMS } from '../terms';
 
 const shell = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
 const written = Object.fromEntries(READABLE_PAGES.map(page => [page.path, readablePage(shell, page)]));
 
-describe('the pages Google Play links to, without JavaScript', () => {
+describe('the pages Google looks for, without JavaScript', () => {
     it('says on the page what is deleted, what is kept and for how long', () => {
         const html = written['/eliminar-cuenta'];
         for (const lang of ['es', 'en'] as const) {
@@ -23,6 +26,28 @@ describe('the pages Google Play links to, without JavaScript', () => {
         for (const lang of ['es', 'en'] as const) for (const section of PRIVACY[lang].sections) expect(html).toContain(`<h2>${section.title}</h2>`);
         expect(html).not.toMatch(/\*\*|\]\(\//);
         expect(html).toContain('<a href="https://descu.ai/eliminar-cuenta">descu.ai/eliminar-cuenta</a>');
+    });
+
+    it('says what sending costs, how long it takes, what may go back and who to write to', () => {
+        const returns = written['/envios-y-devoluciones'];
+        for (const words of ['$300 MXN por paquete', 'a más tardar 3 días después de tu pago', 'quien vende tiene 5 días para mandarlo', 'de 2 a 6 días hábiles', 'tienes 7 días para confirmar']) expect(returns).toContain(words);
+        expect(written['/terminos']).toContain('quien compra paga 5% sobre el precio y a quien vende se le descuenta 5% del precio + $5 MXN por pedido');
+        expect(written['/contacto']).toContain('<a href="https://wa.me/525545854886">WhatsApp +52 55 4585 4886</a>');
+        expect(written['/contacto']).toContain('<a href="mailto:siyutech2024@gmail.com">');
+        for (const [path, title] of [['/envios-y-devoluciones', 'Envíos y devoluciones'], ['/terminos', 'Términos y condiciones'], ['/contacto', 'Contacto']]) {
+            expect(written[path]).toContain(`<title>${title} | DESCU</title>`);
+            expect(written[path]).toContain(`<link rel="canonical" href="https://descu.ai${path}" />`);
+            expect(written[path]).not.toMatch(/\*\*|\]\(|undefined|NaN/);
+        }
+    });
+
+    it('says the same in every language, and links only to pages there are', () => {
+        const app = readFileSync(join(process.cwd(), 'src/app/MarketplaceApp.tsx'), 'utf8'), links = (text: string) => [...text.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]);
+        for (const text of [PRIVACY, SHIPPING_RETURNS, TERMS, CONTACT]) {
+            const all = (lang: 'es' | 'en' | 'zh') => text[lang].sections.map(s => links(s.content));
+            for (const lang of ['en', 'zh'] as const) expect(all(lang)).toEqual(all('es'));
+            for (const to of all('es').flat().filter(l => l.startsWith('/'))) expect(app).toContain(`path="${to}"`);
+        }
     });
 
     it('still starts the app, and shows nothing of this to people', () => {

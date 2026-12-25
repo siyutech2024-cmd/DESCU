@@ -50,6 +50,9 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
   - city ∈ mexico (whole country) | ciudad-de-mexico | guadalajara | monterrey | puebla | tijuana | leon | cancun | merida | queretaro | toluca | aguascalientes | chihuahua | morelia | saltillo | hermosillo
   - example: https://descu.ai/buy/electronics/in/ciudad-de-mexico
 - Product pages: https://descu.ai/product/{id} — title, description, price (MXN), photos, category, condition (new or used, when the seller says so), how it is delivered, city, seller name, FAQ; Product/Offer JSON-LD included.
+- Shipping and returns (cost, days, what happens when something arrives damaged, incomplete or wrong): https://descu.ai/envios-y-devoluciones
+- Contact: https://descu.ai/contacto
+- Terms and conditions: https://descu.ai/terminos
 - Privacy policy: https://descu.ai/privacy-policy
 - Delete an account (what is deleted, what is kept): https://descu.ai/eliminar-cuenta
 

@@ -1,9 +1,10 @@
 import { normalizeCategory } from '../domain/categories.js';
 import { conditionOf } from '../domain/condition.js';
+import { WAITS } from '../domain/deadlines.js';
 import { shippingFeeFor } from '../domain/shippingPrices.js';
 import { amount } from '../domain/wholesaleOrder.js';
 import { ALL_MEXICO_SLUG } from './cities.js';
-import { breadcrumbSchema, faqSchema } from './schema.js';
+import { breadcrumbSchema, faqSchema, returnPolicy, shippingDetails } from './schema.js';
 import { BASE_URL, OG_IMAGE, SITE_FACTS, categoryLabel, landingPath, type QA, type SeoLang } from './site.js';
 
 /**
@@ -102,7 +103,8 @@ export const listingSchema = (l: ListingFacts, lang: SeoLang): object[] => {
                 ...condition,
                 seller: { '@type': 'Person', name: l.seller_name || { es: 'Vendedor DESCU', en: 'DESCU seller', zh: 'DESCU 卖家' }[lang] },
                 areaServed: { '@type': 'Country', name: 'Mexico' },
-                ...(ships(l) ? { shippingDetails: { '@type': 'OfferShippingDetails', shippingRate: { '@type': 'MonetaryAmount', value: shippingFeeFor(l.parcel), currency: 'MXN' }, shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'MX' } } } : {}),
+                ...(ships(l) ? { shippingDetails: shippingDetails(shippingFeeFor(l.parcel), Math.round(WAITS.ship / 86_400_000)) } : {}),
+                hasMerchantReturnPolicy: returnPolicy,
                 ...(city ? {
                     availableAtOrFrom: {
                         '@type': 'Place', name: l.location_display_name || city,

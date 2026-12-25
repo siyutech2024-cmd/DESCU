@@ -11,6 +11,7 @@ import { notify } from '@/lib/toast';
 import { track } from '@/lib/track';
 import { about, pressed, type Found } from '@/lib/events';
 import { useLookedAt, useSeen } from '@/lib/useSeen';
+import { SiteFooter } from '@/components/SiteFooter';
 import { Button, EmptyState, IconButton, buttonClass } from '@/components/ui/primitives';
 import { ShareSheet } from '@/features/products/components/ShareSheet';
 import { MAX_LIST, lineTotal, minimum, wholesaleCategoryPath, wholesalePath, writeList } from '@/features/mayoreo/order';
@@ -131,6 +132,7 @@ export const WholesaleProductPage: React.FC = () => {
             )}
             {text && <Questions faq={text.faq} />}
             <PageLinks about={product.group ?? product.category} many={3} className="mt-10" />
+            <SiteFooter className="mt-12" />
             <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-gray-200 bg-white px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 md:hidden">{actions}</div>
             <ShareSheet open={sharing} onClose={() => setSharing(false)} path={wholesalePath(product.code)} text={`${name} · ${each} ${per(product)} ${c('de mayoreo', 'wholesale', '批发')}`} />
         </main>

@@ -1,10 +1,11 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import type { Product } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
 import { useScrollMemory } from '@/lib/useScrollMemory';
+import { SiteFooter } from '@/components/SiteFooter';
 import { Button, EmptyState } from '@/components/ui/primitives';
 import { Feed, FeedSkeleton } from '@/features/products/components/Feed';
 import type { Criteria } from '@/features/discovery/intent';
@@ -129,14 +130,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             {!landing && <WantedChips className="mt-12" />}
             {!landing && <PageLinks kind="guia" many={4} title={c('Guías para vender', 'Guides for selling', '卖货指南')} className="mt-10" />}
 
-            <footer className="mt-12 flex flex-wrap items-center gap-x-5 border-t border-gray-200 pt-4 text-[13px] font-medium text-gray-600">
-                <span>© {new Date().getFullYear()} DESCU</span>
-                <Link to="/como-funciona" className="flex min-h-11 items-center hover:text-gray-900">{t('footer.how_it_works')}</Link>
-                <Link to="/mayoreo" className="flex min-h-11 items-center hover:text-gray-900">{c('Mayoreo', 'Wholesale', '批发')}</Link>
-                <Link to="/busco" className="flex min-h-11 items-center hover:text-gray-900">{c('Se busca', 'Wanted', '求购')}</Link>
-                <Link to="/guias" className="flex min-h-11 items-center hover:text-gray-900">{c('Guías', 'Guides', '指南')}</Link>
-                <Link to="/privacy-policy" className="flex min-h-11 items-center hover:text-gray-900">{t('footer.privacy')}</Link>
-            </footer>
+            <SiteFooter className="mt-12" />
         </main>
     );
 };

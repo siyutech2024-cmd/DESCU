@@ -1,7 +1,9 @@
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
-import { designOf, measuresOf } from '../domain/wholesaleKinds.js';
+import { colourOf, designOf, materialOf, measuresOf } from '../domain/wholesaleKinds.js';
 import { WHOLESALE_SHIPPING, lineTotal, minimum, stepOf, type WholesaleProduct } from '../domain/wholesaleOrder.js';
-import { optionsOf } from '../domain/wholesaleShelf.js';
+import { SHIPS_IN_DAYS } from '../domain/wholesaleOrders.js';
+import { commonOf, optionsOf } from '../domain/wholesaleShelf.js';
+import { returnPolicy, shippingDetails } from './schema.js';
 import { BASE_URL, OG_IMAGE, WHOLESALE_PATH, wholesaleCategoryPath, wholesalePath, type SeoLang } from './site.js';
 import { productText, slugTitle, unitOf } from './wholesaleText.js';
 
@@ -35,14 +37,28 @@ export const listSchema = (name: string, total: number, products: WholesaleProdu
 });
 
 /**
+ * What tells the goods of a design apart, in a word search engines know, and what it is for each of them: all of them have to
+ * say it, or Google drops the product. Null where nothing does, their names being the same.
+ */
+const differenceOf = (all: WholesaleProduct[], lang: SeoLang): { by: 'size' | 'color' | 'pattern'; values: string[] } | null => {
+    if (all.length < 2) return null;
+    const each = (values: (string | null)[]) => (values.every(Boolean) && new Set(values).size === all.length ? values as string[] : null);
+    const size = each(all.map(p => measuresOf(p.title_es))), color = each(all.map(p => colourOf({ title_es: p.title_es })));
+    if (size || color) return size ? { by: 'size', values: size } : { by: 'color', values: color! };
+    const options = optionsOf(all, lang);
+    return options.some((o, i) => o === all[i].code) ? null : { by: 'pattern', values: options };
+};
+
+/**
  * The price is the smallest order, what somebody really pays; the price of a piece and of bigger quantities stand beside
  * it. `sizes`: the same design in every size, this one included.
  */
 export const productSchema = (p: WholesaleProduct, sizes: WholesaleProduct[], lang: SeoLang) => {
-    const w = NAMES[lang], url = `${BASE_URL}${wholesalePath(p.code)}`, min = minimum(p), name = nameIn(p, lang), size = measuresOf(p.title_es);
+    const w = NAMES[lang], url = `${BASE_URL}${wholesalePath(p.code)}`, min = minimum(p), name = nameIn(p, lang);
+    const at = sizes.findIndex(s => s.id === p.id), difference = at < 0 ? null : differenceOf(sizes, lang), mine = (by: string) => (difference?.by === by ? difference.values[at] : undefined);
+    const size = mine('size') ?? measuresOf(p.title_es), color = mine('color') ?? colourOf(p), material = materialOf(p), pattern = mine('pattern');
     const images = p.images.filter(Boolean), own = (p.description_es ?? '').trim(), design = designOf(name);
-    const whole = (design && [p.group && slugTitle(p.group, lang), design].filter(Boolean).join(' · ')) || name, pieces = unitOf(p, lang);
-    const measures = sizes.map(s => measuresOf(s.title_es)), bySize = measures.every(Boolean) && new Set(measures).size === sizes.length;
+    const whole = (design && [p.group && slugTitle(p.group, lang), design].filter(Boolean).join(' · ')) || (sizes.length > 1 && commonOf(sizes, lang)) || name, pieces = unitOf(p, lang);
     return {
         '@type': 'Product', '@id': `${url}#product`, name, sku: p.code, url,
         image: images.length > 0 ? images : [OG_IMAGE],
@@ -50,17 +66,17 @@ export const productSchema = (p: WholesaleProduct, sizes: WholesaleProduct[], la
         // Always in Spanish: Google refuses a category without Latin letters.
         ...(p.group ? { category: slugTitle(p.group, 'es') } : {}),
         itemCondition: 'https://schema.org/NewCondition',
-        ...(size ? { size } : {}),
+        ...(size ? { size } : {}), ...(color ? { color } : {}), ...(material ? { material } : {}), ...(pattern ? { pattern } : {}),
         additionalProperty: [
             { '@type': 'PropertyValue', name: w.minimum, value: min, unitText: pieces.many(min) },
             ...(p.pack && p.pack > 1 ? [{ '@type': 'PropertyValue', name: w.pack, value: p.pack }] : stepOf(p) > 1 ? [{ '@type': 'PropertyValue', name: w.pack, value: stepOf(p) }] : []),
             ...(p.box_units ? [{ '@type': 'PropertyValue', name: w.box, value: p.box_units }] : []),
         ],
-        ...(sizes.length > 1 ? {
+        ...(difference ? {
             isVariantOf: {
                 '@type': 'ProductGroup', '@id': `${BASE_URL}${wholesalePath(sizes[0].code)}#sizes`, productGroupID: sizesId(sizes), name: whole,
-                description: `${whole}: ${(bySize ? measures : optionsOf(sizes, lang)).join(', ')}`,
-                variesBy: [bySize ? 'https://schema.org/size' : 'https://schema.org/color'], hasVariant: sizes.filter(s => s.id !== p.id).map(s => ({ url: `${BASE_URL}${wholesalePath(s.code)}` })),
+                description: `${whole}: ${difference.values.join(', ')}`,
+                variesBy: [`https://schema.org/${difference.by}`], hasVariant: sizes.filter(s => s.id !== p.id).map(s => ({ url: `${BASE_URL}${wholesalePath(s.code)}` })),
             },
         } : {}),
         offers: {
@@ -73,7 +89,7 @@ export const productSchema = (p: WholesaleProduct, sizes: WholesaleProduct[], la
             availability: p.in_stock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
             itemCondition: 'https://schema.org/NewCondition', businessFunction: 'http://purl.org/goodrelations/v1#Sell',
             seller: { '@type': 'Organization', '@id': `${BASE_URL}/#organization`, name: 'DESCU' }, areaServed: { '@type': 'Country', name: 'Mexico' },
-            shippingDetails: { '@type': 'OfferShippingDetails', shippingRate: { '@type': 'MonetaryAmount', value: WHOLESALE_SHIPPING.parcelMxn, currency: 'MXN' }, shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'MX' } },
+            shippingDetails: shippingDetails(WHOLESALE_SHIPPING.parcelMxn, SHIPS_IN_DAYS), hasMerchantReturnPolicy: returnPolicy,
         },
     };
 };

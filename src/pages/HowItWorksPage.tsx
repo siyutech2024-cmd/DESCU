@@ -6,6 +6,7 @@ import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
 import { useBackNavigation } from '@/lib/useBackNavigation';
 import { useShippingPrices } from '@/features/orders/useShippingPrices';
+import { SiteFooter } from '@/components/SiteFooter';
 import { Button, IconButton } from '@/components/ui/primitives';
 // Single source of truth for this copy, shared with the bot prerender (api/prerender.ts).
 import { howItWorksContent } from '../../api/_lib/seo/site';
@@ -74,6 +75,7 @@ export const HowItWorksPage: React.FC<{ onSellClick: () => void }> = ({ onSellCl
                 <Button size="lg" onClick={onSellClick}>{CTA[language].sell}</Button>
                 <Button size="lg" variant="secondary" onClick={() => navigate('/')}>{CTA[language].browse}</Button>
             </div>
+            <SiteFooter className="mt-14" />
         </main>
     );
 };

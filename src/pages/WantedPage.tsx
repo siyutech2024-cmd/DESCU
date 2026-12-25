@@ -8,6 +8,7 @@ import { useRegion } from '@/contexts/RegionContext';
 import { useBackNavigation } from '@/lib/useBackNavigation';
 import { isSettled } from '@/lib/queryClient';
 import { notify } from '@/lib/toast';
+import { SiteFooter } from '@/components/SiteFooter';
 import { Button, EmptyState, IconButton } from '@/components/ui/primitives';
 import type { SellSeed } from '@/features/composer/Composer';
 import { Questions } from '@/features/mayoreo/Questions';
@@ -79,6 +80,7 @@ const Everything: React.FC<{ town?: string; onSell: (seed: SellSeed) => void }> 
             <Mine />
             {pages && pages.length > 0 && <section className="mt-10"><h2 className={h2}>{c('Lo que más se busca', 'Most wanted', '最多人找的')}</h2><WantedNames pages={pages} className="mt-3 flex-wrap" /></section>}
             {others.length > 0 && <section className="mt-10"><h2 className={h2}>{c('Lo que buscan otros', 'What others want', '别人在找')}</h2><WantedList wanted={others} onSell={onSell} /></section>}
+            <SiteFooter className="mt-14" />
         </main>
     );
 };
@@ -115,6 +117,7 @@ const OneThing: React.FC<{ slug: string; town?: string; onSell: (seed: SellSeed)
             <PageBody body={page.body} parts={page.parts} surface="busco" />
             {page.faq.length > 0 && <Questions faq={page.faq} />}
             {page.related.length > 0 && <section className="mt-12"><h2 className={h2}>{c('También se busca', 'Also wanted', '也有人在找')}</h2><WantedNames pages={page.related} className="mt-3 flex-wrap" /></section>}
+            <SiteFooter className="mt-14" />
         </main>
     );
 };

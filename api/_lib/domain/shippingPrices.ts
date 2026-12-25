@@ -22,3 +22,5 @@ export const shippingFeeFor = (parcel: unknown, prices = inForce): number => pri
 /** Asking for the size makes sense only when it changes the price. */
 export const sizeMatters = (prices = inForce): boolean => new Set(PARCELS.map(p => prices[p])).size > 1;
 export const cheapest = (prices = inForce): number => Math.min(...PARCELS.map(p => prices[p]));
+/** How long the carriers usually take inside Mexico, in working days, far places included. */
+export const CARRIER_DAYS = { from: 2, to: 6 } as const;

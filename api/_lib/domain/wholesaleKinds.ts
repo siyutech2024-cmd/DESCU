@@ -46,3 +46,21 @@ export const measuresOf = (title: string): string | null => {
     const parts = title.split(' · '), last = parts[parts.length - 1];
     return parts.length > 1 ? (/\d ?cm$/.test(last) ? last : null) : MEASURES.exec(title)?.[1] ?? null;
 };
+
+/** What a description says under a heading: "Color: negro y café. Material: vidrio." */
+const told = (text: string | null | undefined, heading: string): string | null => new RegExp(`(?:^|[.\\n]\\s*)${heading}(?:es)?: ([^.\\n]{2,70})`).exec(text ?? '')?.[1].trim() ?? null;
+/** "negro, café y blanco" → "negro/café/blanco", as shopping platforms want it: the first is the main one, three at most. */
+const slashed = (words: string): string => words.split(/, | y | e (?=i|hi)/).map(w => w.trim()).filter(Boolean).slice(0, 3).join('/');
+const COLOURS = 'negro|blanco|dorado|plateado|rosa|azul|rojo|cafe|beige|gris|verde|fucsia|morado|amarillo|oro rosa|oro|naranja|vino|champan|caqui|lila|camel|turquesa|bronce|plata|cobre|coral|crema|violeta|mostaza|transparente|tornasol|marfil|durazno';
+const SHADES = 'claro|oscuro|marino|cielo|rey|pastel|neon|militar|menta|olivo|turquesa|brillante|mate|pasto|musgo|limon|agua|crema|vino|nude|bebe';
+const NAMED = new RegExp(`\\bcolor (?:${COLOURS})(?: (?:${SHADES}))?(?: y (?:${COLOURS})(?: (?:${SHADES}))?)?(?![a-z])`);
+/** The colour, where the description or the name says it; "colores surtidos" is none. */
+export const colourOf = (p: { title_es: string; description_es?: string | null }): string | null => {
+    const said = told(p.description_es, 'Color');
+    if (said) return slashed(said);
+    // Folding keeps the length, so the words are taken as they are written.
+    const found = NAMED.exec(fold(p.title_es));
+    return found && fold(p.title_es).length === p.title_es.length ? slashed(p.title_es.slice(found.index + 6, found.index + found[0].length).toLowerCase()) : null;
+};
+/** What it is made of, where the description says it. */
+export const materialOf = (p: { description_es?: string | null }): string | null => { const said = told(p.description_es, 'Material'); return said && slashed(said); };

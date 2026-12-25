@@ -11,6 +11,7 @@ import { notify } from '@/lib/toast';
 import { track } from '@/lib/track';
 import { about, sentList, tell } from '@/lib/events';
 import { parseAmount } from '@/features/discovery/intent';
+import { SiteFooter } from '@/components/SiteFooter';
 import { Choices, Sentence } from '@/components/ui/Sentence';
 import { AgentLine, Button, IconButton, Segmented, buttonClass } from '@/components/ui/primitives';
 import { ShareSheet } from '@/features/products/components/ShareSheet';
@@ -288,6 +289,8 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
                     </ol>
                 </section>
             ) : null}
+
+            <SiteFooter className="mt-12" onLeave={leave} />
 
             <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-gray-200 bg-white">
                 <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 md:px-6">
