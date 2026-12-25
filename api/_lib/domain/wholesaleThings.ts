@@ -107,7 +107,7 @@ export const OCCASIONS: readonly { said: string; own: string; things: string; /*
     { said: 'dia del padre, regalo para papa, papa regalo, fathers day, 父亲节', own: 'dia del padre ; 父亲节, 爸爸', things: 'termo, cartera, cinturon, reloj, gorra, taza, bolsa de regalo' },
     { said: 'san valentin, dia de san valentin, 14 de febrero, 14 febrero, dia del amor, amor y amistad, dia de los enamorados, valentine, valentines, valentines day, 情人节', own: 'san valentin, te amo, love ; 情人节, 爱心', things: 'flor artificial, peluche, globo metalico, caja de regalo, bolsa de regalo, collar, vela' },
     { said: 'dia del nino, 30 de abril, childrens day, 儿童节', own: 'dia del nino ; 儿童节', things: 'juguete, slime, carrito, muneca, peluche, burbuja, pelota' },
-    { said: 'navidad, navideno, navidena, christmas, xmas, santa claus, noche buena, 圣诞, 圣诞节', own: 'navidad, navideno, navidena, santa, reno ; 圣诞, 雪花, 雪人', things: 'luz led, caja de regalo, bolsa de regalo, papel de regalo, vela, liston, peluche' },
+    { said: 'navidad, navideno, navidena, christmas, xmas, santa claus, noche buena, 圣诞, 圣诞节', own: 'navidad, navideno, navidena, santa, reno ; 圣诞, 雪花, 雪人', things: 'caja de regalo, bolsa de regalo, papel de regalo, peluche, liston, vela, serie de luces' },
     { said: 'dia de reyes, reyes magos, reyes, 三王节', own: 'reyes ; 三王', things: 'juguete, muneca, carrito, peluche, rompecabezas, bloque, juego de mesa' },
     { said: 'ano nuevo, fin de ano, new year, 新年, 跨年', own: 'ano nuevo ; 新年', things: 'globo metalico, confeti, guirnalda, antifaz, vaso desechable, serie de luces' },
     { said: 'halloween, dia de brujas, 万圣节', own: 'halloween, calabaza, bruja, calavera, fantasma ; 万圣节, 南瓜, 骷髅, 鬼', things: 'antifaz, bolsa de dulces, dulce, peluca, vela, guirnalda' },
