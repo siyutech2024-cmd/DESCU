@@ -40,19 +40,19 @@ const ALL_FIELDS = Object.assign({}, ...ANALYSIS_PARTS.map(part => FIELDS[part])
 export const analysisSchema = { type: 'OBJECT', properties: { photo: { type: 'BOOLEAN' }, ...ALL_FIELDS }, required: ['photo', ...Object.keys(ALL_FIELDS)] };
 /** Asked first: on gateways a picture may get lost on the way, and a model without it still answers. */
 export const PHOTO_RULE = 'photo: true if you can see a photo here, false if none reached you; then leave everything else empty.';
+export const CERTAIN_RULE = 'certain: true when the clues settle what KIND of thing it is, even if brand, model or exact use stay open; false when it could just as well be another kind of thing.';
 /**
  * Whether a model knows what the photo shows, by the field with its name (`title`, `q`): useless when it got
- * no photo or cannot tell, unsure when it says so itself (`certain`); undefined while that is not written.
+ * no photo or cannot tell, unsure when it says so itself; undefined while that is not written. `certain` is
+ * asked `after` fields after the name: one that has written on without it skipped the question.
  */
-export const knowsIt = (field: string, certain?: string) => (fields: Record<string, unknown>): 'good' | 'unsure' | 'useless' | undefined => {
+export const knowsIt = (field: string, after: number) => (fields: Record<string, unknown>): 'good' | 'unsure' | 'useless' | undefined => {
     if (String(fields.photo) === 'false') return 'useless';
     if (!(field in fields)) return undefined;
     if (!String(fields[field] ?? '').trim()) return 'useless';
-    if (!certain) return 'good';
-    if (certain in fields) return String(fields[certain]) === 'false' ? 'unsure' : 'good';
-    // Three fields further on it has skipped the question.
+    if ('certain' in fields) return String(fields.certain) === 'false' ? 'unsure' : 'good';
     const written = Object.keys(fields);
-    return written.length - written.indexOf(field) > 3 ? 'good' : undefined;
+    return written.length - written.indexOf(field) > after ? 'good' : undefined;
 };
 /** Everything of this part has been written; whether the model is certain is nothing to wait for. */
 export const isWritten = (part: AnalysisPart, fields: Record<string, unknown>): boolean => Object.keys(FIELDS[part]).every(name => name in fields || name === 'certain');
@@ -169,7 +169,7 @@ ${PHOTO_RULE}
 ${cluesRule(25)}
 title: in ${langName}, what a buyer would search for: the most exact kind of thing the clues point to ("trousers", not "clothing"), then brand, model or size if known, at most 9 words. If you cannot tell what it is, leave it empty: never a name like "unknown item" or "piece of fabric".
 said: in ${langName}, a short sentence that says what the thing is: the verb and article that fit, then exactly the words of the title in the same order, lower case unless a word is a name. Like ${like.said}.
-certain: true when the clues settle what KIND of thing it is, even if brand, model or exact use stay open; false when it could just as well be another kind of thing.
+${CERTAIN_RULE}
 maybe: only when certain is false: up to 2 other KINDS of thing it could be, each written like title, in ${langName}. Never another word for the same thing.
 category: one of the enum values. A car is 'vehicles', a house or apartment is 'real_estate'.
 suggestedDeliveryType: 'meetup' for large items.

@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api/client';
 import { useLanguage } from '@/i18n';
 import type { Language } from '@/types';
-import { compressImage, fileToBase64 } from '@/services/utils';
+import { readingCopy } from '@/lib/readingCopy';
+import { compressImage, getFullDataUrl } from '@/services/utils';
 import { isPlainThing, parseIntent, readAlone, wishOf, type Criteria, type Wish } from './intent';
 import { fetchMeaning, meaningKey, type Meaning } from './understanding';
 
@@ -89,7 +90,7 @@ export const useSearchIntent = () => {
         const id = request.current;
         setStatus('reading');
         try {
-            const image = await fileToBase64(await compressImage(photo, 1100, 0.78, 240));
+            const image = (await readingCopy(await getFullDataUrl(await compressImage(photo, 1200, 0.8, 300)), 1100)).split(',')[1];
             const seen = await api.post<Criteria & { words?: string[] }>('/api/search-intent', { text: '', image, language }, { auth: 'required' });
             if (id !== request.current) return null;
             // It already said what sellers call it, so the results page need not ask again.

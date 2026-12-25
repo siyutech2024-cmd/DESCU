@@ -6,7 +6,7 @@ import { resetDb } from './helpers/fakeSupabase';
 jest.mock('../db/supabase', () => ({ supabase: require('./helpers/fakeSupabase').fakeSupabase }));
 
 import { analyzeImage } from '../controllers/aiController';
-import { cleanAnalysis } from '../domain/listingAnalysis';
+import { cleanAnalysis, knowsIt } from '../domain/listingAnalysis';
 import { __resetGeminiForTests, finishedFields } from '../lib/gemini';
 
 /** What the model writes about a bike, in the order it is asked for. */
@@ -256,6 +256,15 @@ describe('what the model says is cleaned up', () => {
         expect(cleanAnalysis({ title: 'Cobija', certain: false, maybe: ['Mantel'] })!.maybe).toEqual(['Mantel']);
         expect(cleanAnalysis({ title: 'Bici', maybe: 'Moto' })!.maybe).toEqual([]);
         expect(cleanAnalysis({ title: 'Bici' })!.maybe).toEqual([]);
+    });
+    it('knows as early as it can whether an answer is of use', () => {
+        const listing = knowsIt('title', 2), search = knowsIt('q', 1), seen = { photo: true, clues: 'two wheels' };
+        expect([listing({}), listing(seen), listing({ ...seen, title: 'Bici', said: 'Es una bici' })]).toEqual([undefined, undefined, undefined]);
+        expect([listing({ photo: false }), listing({ ...seen, title: ' ' }), search({ ...seen, q: '' })]).toEqual(['useless', 'useless', 'useless']);
+        expect([true, false, 'false'].map(certain => listing({ ...seen, title: 'Bici', said: 'x', certain }))).toEqual(['good', 'unsure', 'unsure']);
+        expect([search({ ...seen, q: 'bici' }), search({ ...seen, q: 'bici', certain: false }), search({ ...seen, q: 'bici', certain: true })]).toEqual([undefined, 'unsure', 'good']);
+        // It went on without saying how certain it is.
+        expect([listing({ ...seen, title: 'Bici', said: 'x', maybe: [] }), search({ ...seen, q: 'bici', words: 'bici|bicicleta' })]).toEqual(['good', 'good']);
     });
     it('reads the finished fields of an object that is still being written', () => {
         expect(finishedFields('')).toEqual({});

@@ -1,6 +1,4 @@
-import { readingScale } from '../analyzeApi';
-
-jest.mock('@/lib/api/client', () => ({ api: {}, apiLines: jest.fn() }));
+import { readingScale } from './readingCopy';
 
 test('the copy the assistant reads is neither slow to send nor too small to see', () => {
     // A photo from a phone, 1200 × 1600.
