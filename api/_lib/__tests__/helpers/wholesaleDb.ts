@@ -98,7 +98,12 @@ class TableQuery {
     eq(column: string, v: unknown) { this.where.push(`"${column}"::text = ${this.p(String(v))}`); return this; }
     ilike(column: string, pattern: string) { this.where.push(`"${column}" ilike ${this.p(pattern)}`); return this; }
     is(column: string, _null: null) { this.where.push(`"${column}" is null`); return this; }
-    order(column: string) { this.rest += ` order by "${column}"`; return this; }
+    private than(column: string, how: string, v: unknown) { this.where.push(`"${column}" ${how} ${this.p(v)}`); return this; }
+    gt(column: string, v: unknown) { return this.than(column, '>', v); }
+    gte(column: string, v: unknown) { return this.than(column, '>=', v); }
+    lt(column: string, v: unknown) { return this.than(column, '<', v); }
+    lte(column: string, v: unknown) { return this.than(column, '<=', v); }
+    order(column: string, options?: { ascending?: boolean }) { this.rest += `${/ order by /.test(this.rest) ? ',' : ' order by'} "${column}"${options?.ascending === false ? ' desc' : ''}`; return this; }
     limit(n: number) { this.rest += ` limit ${n}`; return this; }
     single() { this.one = 'single'; return this; }
     maybeSingle() { this.one = 'maybe'; return this; }

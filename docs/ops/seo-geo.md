@@ -21,7 +21,8 @@ Beware of words that in-app browsers of real people use as well: `[Pinterest/iOS
 
 Of a single wholesale product only the Spanish page is indexed (the English and Chinese ones say `noindex`): a hundred
 thousand goods in three languages are more pages than search engines read of a young shop. Crawlers get that page from
-`glanceAt` (`wholesaleCatalogue.ts`), which asks the database for a few rows by number. On 2026-12-24 Googlebot read
+`glanceAt` (`wholesaleCatalogue.ts`), which asks the database for a few rows by number, always with an end to where it looks
+(`wholesale_after` reads on to the end of the catalogue when a group has few goods ahead). On 2026-12-24 Googlebot read
 fifty thousand of them in an hour, and `detailOf`, which compares names, kept the database busy without a pause.
 
 Texts: `api/_lib/seo/site.ts` (facts, fees, how it works), `listingText.ts` (title, description, questions and structured

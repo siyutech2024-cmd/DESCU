@@ -236,24 +236,33 @@ export async function* everythingAtOnce(ahead = 5): AsyncGenerator<Piece[]> {
         if (some.length > 0) yield some;
     }
 }
+/** What a card of another product needs. */
+const CARD = 'code, title_es, title_zh, images, tiers, step, pack, in_stock, design_key', BESIDE = 3000;
+type Beside = Pick<WholesaleProduct, 'code' | 'title_es' | 'title_zh' | 'images' | 'tiers' | 'step' | 'pack' | 'in_stock'> & { design_key: string | null };
 /**
- * A product as crawlers get it, who come for tens of thousands of them in an hour: itself and what stands next to it in the same
- * group. Goods with neighbouring numbers come from the same page of a supplier's list, so they are alike, and every product is linked
- * from those around it. `detailOf` compares its name with every other name of the group; that is worth it for a person who chooses,
- * and here for designs in several sizes only, whose sizes it finds.
+ * A product as crawlers get it, who come for tens of thousands of them in an hour: itself, its sizes, and what stands next to it in the
+ * same group. Goods with neighbouring numbers come from the same page of a supplier's list, so they are alike, and every product is
+ * linked from those around it. `detailOf` compares its name with every other name of the group: worth it for a person who chooses,
+ * far too much for these. Every question here is a few rows of an index, with an end to where it looks.
  */
 export const glanceAt = async (code: string, many = 8): Promise<{ product: WholesaleProduct; sizes: WholesaleProduct[]; similar: WholesaleProduct[] } | null> => {
     const [product] = await goodsBy([code]), no = Number(code.replace(/\D/g, ''));
     if (!product) return null;
-    const near = (after: number, to: number, most: number) => call<Piece[]>('wholesale_after', { p_after: Math.max(0, after), p_many: most, p_to: to, p_cat: null, p_grp: product.group });
-    const [own, ...next] = await near(no - 1, no + 3000, many * 2 + 1);
-    if (own?.no !== no || own.first !== null) return detailOf(code, many);
-    let similar = next.filter(p => p.in_stock);
-    // Among the last of its group: what comes before it.
-    if (similar.length < many) similar = [...similar, ...(await near(no - 300, no - 1, 300)).filter(p => p.in_stock).reverse()];
-    // Nearly alone out there: a small group, and quickly compared.
-    if (similar.length < Math.min(4, many)) return detailOf(code, many);
-    return { product, sizes: [product], similar: similar.slice(0, many) as unknown as WholesaleProduct[] };
+    const table = (columns: string) => supabase.from('wholesale_products').select(columns).eq('status', 'active');
+    const read = async <T>(ask: PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> => { const { data, error } = await ask; if (error) throw error; return (data ?? []) as T[]; };
+    const near = () => table(CARD).eq('shelf_grp', product.group).eq('lead', true);
+    const [[own], after] = await Promise.all([
+        read<{ design_key: string | null }>(table('design_key').eq('code_no', no).limit(1)),
+        read<Beside>(near().gt('code_no', no).lte('code_no', no + BESIDE).order('code_no').limit(many * 2)),
+    ]);
+    const key = own?.design_key ?? null, others = new Map<string, Beside>();
+    const add = (rows: Beside[]) => { for (const p of rows) if (p.in_stock && p.tiers?.length > 0 && p.code !== product.code && (key === null || p.design_key !== key)) others.set(p.code, p); };
+    add(after);
+    // Among the last of its group: what comes before it; nearly alone out there: the best of the group.
+    if (others.size < many) add(await read<Beside>(near().lt('code_no', no).gte('code_no', no - BESIDE).order('code_no', { ascending: false }).limit(many * 2)));
+    if (others.size < Math.min(4, many)) add(await read<Beside>(near().order('in_stock', { ascending: false }).order('rank_score', { ascending: false }).order('created_at', { ascending: false }).limit(many * 2)));
+    const sizes = key === null ? [] : await read<{ code: string }>(table('code').eq('design_key', key).order('price').limit(60));
+    return { product, sizes: sizes.length > 1 ? await goodsBy(sizes.map(x => x.code)) : [product], similar: [...others.values()].slice(0, many) as unknown as WholesaleProduct[] };
 };
 export const partsOf = (size: number) => call<{ part: number; goods: number; changed: string }[]>('wholesale_parts', { p_size: size });
 export const newestOf = async (slug: string | undefined, many: number): Promise<{ product: WholesaleProduct; sizes: number; at: string }[]> => {
