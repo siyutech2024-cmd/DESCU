@@ -89,7 +89,7 @@ export const useSearchIntent = () => {
         const id = request.current;
         setStatus('reading');
         try {
-            const image = await fileToBase64(await compressImage(photo, 800, 0.74, 150));
+            const image = await fileToBase64(await compressImage(photo, 1100, 0.78, 240));
             const seen = await api.post<Criteria & { words?: string[] }>('/api/search-intent', { text: '', image, language }, { auth: 'required' });
             if (id !== request.current) return null;
             // It already said what sellers call it, so the results page need not ask again.
