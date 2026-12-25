@@ -1,6 +1,7 @@
 import { supabase } from '../db/supabase.js';
 import { asksOf, readText, type Ask } from '../domain/pageText.js';
 import type { PageCard, PageView, Part, Wanted } from '../domain/pages.js';
+import { isThing } from '../domain/headWord.js';
 import { presentable } from '../domain/wholesaleChecks.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { lineTotal, minimum, orderFromList, orderTotal, readList, type WholesaleProduct } from '../domain/wholesaleOrder.js';
@@ -73,13 +74,15 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 /** Something that cannot be read leaves a gap, never a broken page. */
 const quietly = async <T, N>(work: Promise<T>, nothing: N): Promise<T | N> => { try { return await work; } catch (err) { console.error('[pages]', (err as Error).message); return nothing; } };
 
+const SEEN = 40;
+/** Second-hand listings of the thing itself: the search also finds the cover for a laptop, which has no place under "Laptop". */
 const second = async (words: string[], many: number): Promise<AgentListing[]> => {
     const said = words.filter(Boolean).slice(0, 8);
     if (said.length === 0) return [];
-    const { data, error } = await supabase.rpc('search_any', { p_terms: said, p_categories: null, p_country: 'MX', p_sort: 'relevance', p_limit: many, p_offset: 0 });
+    const { data, error } = await supabase.rpc('search_any', { p_terms: said, p_categories: null, p_country: 'MX', p_sort: 'relevance', p_limit: SEEN, p_offset: 0 });
     // The first word alone, where the function is not there yet.
-    if (error) return searchListings({ q: said[0], limit: many });
-    return ((data ?? []) as Record<string, unknown>[]).map(toAgentListing);
+    const found = error ? await searchListings({ q: said[0], limit: SEEN }) : ((data ?? []) as Record<string, unknown>[]).map(toAgentListing);
+    return found.filter(l => isThing(l.title, words)).slice(0, many);
 };
 /** Goods of a category, or found with words. Brands and characters of others may be on sale, but a text does not put them in front. */
 const found = async (what: string): Promise<{ slug: string | null; goods: WholesaleProduct[] }> => {

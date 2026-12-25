@@ -19,6 +19,7 @@ import { adminChangeRequest, adminListRequests, closeRequest, postRequest } from
 import { errorMiddleware } from '../lib/http';
 import { collage } from '../services/coverService';
 import { collectHotWords, hotWords } from '../services/hotService';
+import { matchRequests } from '../services/requestService';
 
 jest.setTimeout(60_000);
 afterAll(closeWholesale);
@@ -67,40 +68,6 @@ describe('the migration', () => {
         // Run twice: the second time changes nothing.
         await script(text);
         await script(text);
-    });
-    it('finds a thing by the beginning of its words, all of them', async () => {
-        const says = async (title: string, words: string[]) => (await sql('select public.says_any($1, $2) as r', [title, words]))[0].r;
-        expect(await says('Bicicleta rodada 26', ['bici'])).toBe(true);
-        expect(await says('iPhone 13 Pro, 128 GB', ['iphone 13'])).toBe(true);
-        expect(await says('iPhone X del 2013', ['iphone 13'])).toBe(false);
-        expect(await says('Refri Mabe', ['refrigerador', 'refri'])).toBe(true);
-        expect(await says('Estéreo de coche', ['estereo'])).toBe(true);
-        expect(await says('Cualquier cosa', ['', '¿?'])).toBe(false);
-        expect(await says(null as any, ['x'])).toBe(false);
-    });
-    it('tells members and notes the finds of the others, once', async () => {
-        const me = 'aaaaaaaa-0000-4000-8000-000000000001', seller = 'aaaaaaaa-0000-4000-8000-000000000002';
-        await sql(`insert into auth.users values ('${me}'), ('${seller}') on conflict do nothing`);
-        await sql(`insert into public.buy_requests (q, words, max_price, user_id, checked_at) values ('iPhone 13', array['iphone 13'], 6000, '${me}', now() - interval '1 hour')`);
-        await sql(`insert into public.buy_requests (q, words, contact, contact_kind, checked_at) values ('iPhone 13', array['iphone 13'], '525512345678', 'whatsapp', now() - interval '1 hour')`);
-        await sql(`insert into public.buy_requests (q, words, contact, contact_kind, checked_at, expires_at) values ('iPhone 13', array['iphone 13'], '525512345670', 'whatsapp', now() - interval '1 hour', now() - interval '31 days')`);
-        await sql(`insert into public.buy_requests (q, words, contact, contact_kind, status, closed_at, expires_at) values ('Mesa', array['mesa'], 'a@b.mx', 'email', 'closed', now() - interval '3 days', now() - interval '40 days')`);
-        const add = (title: string, price: number, who: string) => sql(`insert into public.products (title, price, currency, status, seller_id, listed_at) values ($1, $2, 'MXN', 'active', $3, now() - interval '5 minutes')`, [title, price, who]);
-        await add('iPhone 13 azul', 5500, seller);
-        await add('iPhone 13 Pro', 9000, seller);
-        await add('Funda', 50, seller);
-        await add('iPhone 13 mío', 100, me);
-        const twice = 'aaaaaaaa-0000-4000-8000-000000000003'; // has an alert for the same: that one tells
-        await sql(`insert into auth.users values ('${twice}')`);
-        await sql(`insert into public.saved_searches (user_id, q, expires_at) values ('${twice}', 'iphone 13', now() + interval '1 day')`);
-        await sql(`insert into public.buy_requests (q, words, max_price, user_id, checked_at) values ('iPhone 13', array['iphone 13'], 200, '${twice}', now() - interval '1 hour')`);
-        expect((await sql('select public.match_buy_requests() as r'))[0].r).toBe(3);
-        expect(await sql('select user_id, notification_type, body, (data->>\'count\')::int as n from public.notifications')).toEqual([{ user_id: me, notification_type: 'search_match', body: 'iPhone 13', n: 1 }]);
-        // The member: one within the budget, and not their own. The other: three, to be told by hand.
-        expect(await sql(`select b.contact, count(*)::int as n, count(f.told_at)::int as told from public.buy_request_finds f join public.buy_requests b on b.id = f.request_id group by 1 order by 1 nulls last`)).toEqual([{ contact: '525512345678', n: 3, told: 0 }, { contact: null, n: 2, told: 2 }]);
-        expect((await sql('select public.match_buy_requests() as r'))[0].r).toBe(0);
-        // A number is forgotten a month after its request ended; one that was closed three days ago stays a little.
-        expect((await sql('select contact from public.buy_requests order by contact nulls last')).map(r => r.contact)).toEqual(['525512345678', 'a@b.mx', null, null]);
     });
     it('is closed to everybody but the server', async () => {
         expect(await sql(`select grantee from information_schema.role_table_grants where table_name in ('site_pages', 'buy_requests', 'buy_request_finds', 'hot_words') and grantee in ('anon', 'authenticated', 'PUBLIC')`)).toEqual([]);
@@ -219,6 +186,29 @@ describe('requests to buy', () => {
         expect((await run(closeRequest, { params: { id: first.id }, body: { secret: second.secret } })).status).toBe(200);
         expect(db.buy_requests[0].status).toBe('closed');
         expect((await run(listWanted)).body.wanted).toEqual([]);
+    });
+    it('are told of new listings of the thing itself, within the budget, once', async () => {
+        const hour = 3_600_000, now = new Date(), ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+        const request = (over: object) => db.buy_requests.push({ q: 'iPhone 13', words: ['iphone 13'], max_price: null, user_id: null, contact: null, status: 'open', checked_at: ago(hour), closed_at: null, expires_at: ago(-hour), ...over });
+        request({ id: 'r-member', user_id: 'me', max_price: 6000 });
+        request({ id: 'r-guest', contact: '525512345678' });
+        request({ id: 'r-alert', user_id: 'other' }); // has an alert for the same: that one tells
+        request({ id: 'r-gone', contact: '525512345670', expires_at: ago(31 * 24 * hour) });
+        request({ id: 'r-closed', contact: 'a@b.mx', status: 'closed', closed_at: ago(3 * 24 * hour), expires_at: ago(40 * 24 * hour) });
+        db.saved_searches = [{ user_id: 'other', q: 'iphone 13', paused: false, expires_at: ago(-hour) }];
+        db.notifications = [];
+        const fresh = (id: string, over = {}) => listing(id, { seller_id: 'seller', listed_at: ago(5 * 60_000), ...over });
+        db.products = [listing('old', { listed_at: ago(2 * hour) }), fresh('blue', { title_es: 'Celular iPhone 13 azul', price: 5500 }), fresh('dear', { price: 9000 }), fresh('mine', { seller_id: 'me', price: 100 }),
+            fresh('cover', { title_es: 'Funda para iPhone 13', price: 50 }), fresh('sold', { status: 'sold' })];
+        expect(await matchRequests(now)).toBe(3);
+        const finds = (id: string) => db.buy_request_finds.filter(f => f.request_id === id).map(f => [f.product_id, !!f.told_at]);
+        expect(finds('r-member')).toEqual([['blue', true]]);
+        expect(finds('r-guest')).toEqual([['blue', false], ['dear', false], ['mine', false]]);
+        expect(db.notifications).toEqual([expect.objectContaining({ user_id: 'me', notification_type: 'search_match', body: 'iPhone 13', related_product_id: 'blue', data: { requestId: 'r-member', count: 1, ids: ['blue'] } })]);
+        // A number is forgotten a month after its request ended; one that was closed three days ago stays a little.
+        expect(db.buy_requests.map(r => r.id)).toEqual(['r-member', 'r-guest', 'r-alert', 'r-closed']);
+        expect(await matchRequests(new Date(now.getTime() + hour))).toBe(0);
+        expect(db.notifications).toHaveLength(1);
     });
     it('show the desk what came up, and who still has to be told', async () => {
         const { id } = (await post()).body;

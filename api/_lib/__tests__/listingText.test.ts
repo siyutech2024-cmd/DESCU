@@ -1,5 +1,5 @@
 import { conditionOf } from '../domain/condition';
-import { headWord } from '../domain/headWord';
+import { headWord, isThing } from '../domain/headWord';
 import { listingFaq, listingHead, type ListingFacts } from '../seo/listingText';
 
 const listing = (o: Partial<ListingFacts> = {}): ListingFacts => ({ id: 'p-1', title_es: 'Mochila roja', price: 100, currency: 'MXN', category: 'Clothing', status: 'active', city: 'Tlalnepantla', delivery_type: 'meetup', ...o });
@@ -36,4 +36,24 @@ test('title and description: price, condition and place first', () => {
 });
 test('the word that names the thing', () => {
     expect(['Set de Pestañas Postizas', 'Nuevo Cepillo para Mascotas', '4 cintas antiponchaduras', 'Buen CD', '¡Nuevo!'].map(headWord)).toEqual(['Pestañas', 'Cepillo', 'cintas', 'CD', null]);
+});
+describe('the thing itself, not what is for it', () => {
+    test.each<[string[], string[], string[]]>([
+        [['iphone 13'], ['iPhone 13 Pro 128 GB', 'Celular iPhone 13', 'Apple iPhone 13 azul', 'Lote de 2 iPhone 13'], ['Funda iPhone 13', 'Pantalla para iPhone 13', 'Caja de iPhone 13', 'iPhone 130', 'Par de cables de iPhone a USB-C']],
+        [['samsung galaxy', 'samsung a5'], ['Samsung Galaxy S21', 'Celular Samsung A54'], ['Cargador para Samsung Galaxy Watch', 'Samsung funda Galaxy S21']],
+        [['ps5', 'playstation 5', 'nintendo switch'], ['Consola PS5 con control', 'PS 5 Slim', 'Sony PlayStation 5', 'Nintendo Switch OLED'], ['Juego PS5 FIFA 24', 'Juegos de Nintendo Switch', 'Control PS5', 'Base de Carga para Joy-Con']],
+        [['bicicleta', 'bici'], ['Bicicleta de montaña', 'Vendo bici rodada 26'], ['Soporte de teléfono para bicicleta', 'Accesorios para bicicleta', 'Kit para bicicleta', 'Casco AXK con diseño']],
+        [['refrigerador', 'refri'], ['Mini refri', 'Refrigerador Samsung 11 pies'], ['Contenedores de Almacenamiento para Refrigerador (Juego)', 'Ventilador de Refrigeración CF-008']],
+        [['laptop', 'notebook'], ['HP Laptop 15', 'Laptop'], ['Cuaderno Rosa Nuevo', 'Funda Gris para Laptop']],
+        [['smart tv', 'tv led', 'pantalla smart', 'pantalla lg'], ['Smart TV Samsung 50"', 'Samsung Smart TV 43', 'Pantalla LG 43 pulgadas', 'Tv LED 32'], ['Antena para TV', 'Pantalla para iPhone 13']],
+        [['lavadora'], ['LG Lavadora 18 kg'], ['Hidrolavadora Portátil SMILOVII']],
+        [['mesa'], ['Mesa de centro'], ['Lámpara de Mesa Diamante Rosa', 'Futbolito de mesa', 'Juego de mesa Monopoly', '']],
+        [['juego ps5'], ['Juego PS5 FIFA 24', 'Juego para PS5'], ['PS5 Slim']],
+        [['bocinas', 'ollas'], ['Bocina Inalámbrica', 'Juego de Ollas Royal Mark'], []],
+        [['bicicleta para niña'], ['Bicicleta niña rodada 16'], ['Bicicleta de montaña']],
+        [['', '¿?', 'de'], [], ['Mesa']],
+    ])('%j', (words, own, others) => {
+        expect(own.filter(t => !isThing(t, words))).toEqual([]);
+        expect(others.filter(t => isThing(t, words))).toEqual([]);
+    });
 });

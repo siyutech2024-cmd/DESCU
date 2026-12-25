@@ -218,7 +218,7 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 | `search_any`、`search_products`、`search_catalog` | 商品搜索，仅服务端可调用 |
 | `descu_fold` | 去重音、转小写 |
 | `match_saved_searches` | 到货提醒，每小时由定时任务调用 |
-| `match_buy_requests`、`says_any` | 求购和新商品比对，和到货提醒一起调用；标题里有没有这些词 |
+| `match_buy_requests`、`says_any` | 已不再调用。求购和新商品的比对在 `requestService.ts`，和到货提醒同一个定时任务 |
 | `bump_product_views` | 浏览数加一 |
 | `conversation_last_messages` | 会话列表的最后一条消息 |
 | `soft_delete_product`、`restore_product`、`prevent_hard_delete_products` | 软删除、恢复、禁止物理删除 |

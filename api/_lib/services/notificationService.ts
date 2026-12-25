@@ -12,7 +12,8 @@ export type NotificationType =
     | 'offer_event'          // data: { event: proposed|accepted|rejected|countered, price, productTitle }
     | 'listing_review'       // data: { result: approved|flagged|delisted, productTitle, reason? }
     | 'promotion_event'      // data: { event: active|ending|ended, productTitle, endsAt? }
-    | 'verification_result'; // data: { result: approved|rejected, reason? }
+    | 'verification_result'  // data: { result: approved|rejected, reason? }
+    | 'search_match';        // data: { count, ids, requestId? }
 
 export interface NewNotification {
     userId: string;

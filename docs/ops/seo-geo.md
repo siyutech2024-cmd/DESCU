@@ -58,8 +58,9 @@ refuses one without Latin letters. Coordinates leave the server rounded to about
 - Links to them stand on the front page, on the wholesale category and product pages of their subject and in one another.
 
 Requests (`buy_requests`, `requestController.ts`): anybody can post one, without an account with a WhatsApp number or an e-mail
-that only the back office sees. `match_buy_requests()` compares them with new listings every hour; members hear of it in DESCU,
-the others are told by hand from 后台 求购. Links, numbers and forbidden goods are refused in the text.
+that only the back office sees. `requestService.ts` compares them with new listings every hour; members hear of it in DESCU,
+the others are told by hand from 后台 求购. Links, numbers and forbidden goods are refused in the text. A listing counts, here and
+under "En venta ahora", when its title names the thing itself (`isThing`): a laptop cover is no laptop.
 
 ## Files for machines
 

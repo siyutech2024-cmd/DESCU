@@ -52,8 +52,10 @@ export class FakeQuery {
     select(_cols?: string, opts?: { count?: string; head?: boolean }) { this.wantSelect = true; if (opts?.head) this.countOnly = true; return this; }
     insert(rows: Row | Row[]) { this.op = 'insert'; this.payload = Array.isArray(rows) ? rows : [rows]; return this; }
     /** Replaces the row with the same conflict columns, or inserts it. */
-    upsert(row: Row | Row[], opts?: { onConflict?: string }): this {
+    upsert(row: Row | Row[], opts?: { onConflict?: string; ignoreDuplicates?: boolean }): this {
         const keys = (opts?.onConflict ?? 'id').split(',');
+        // Only the new ones go in and come back.
+        if (opts?.ignoreDuplicates) return this.insert([row].flat().filter(one => !db[this.table].some(r => keys.every(k => r[k] === one[k]))));
         if (Array.isArray(row)) {
             for (const one of row) { const old = db[this.table].find(r => keys.every(k => r[k] === one[k])); if (old) Object.assign(old, one); else db[this.table].push({ ...one }); }
             return this;

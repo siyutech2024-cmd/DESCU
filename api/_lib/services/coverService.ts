@@ -31,10 +31,10 @@ export const collage = async (pictures: Buffer[]): Promise<Buffer> => {
     }));
     return sharp({ create: { width: WIDE, height: HIGH, channels: 3, background: '#fdf2f7' } }).composite(pieces).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
 };
-/** Null: no such page, or none of its photos can be read; then the picture of DESCU stands there. */
+/** Null: no such page, or not even two photos to put side by side; then the picture of DESCU stands there. */
 export const coverOf = async (kind: PageKind, slug: string): Promise<Buffer | null> => {
     const page = await pageView(kind, slug);
     if (!page) return null;
     const found = (await Promise.all(picturesOf(page).map(read))).filter((b): b is Buffer => !!b);
-    return found.length > 0 ? collage(found) : null;
+    return found.length > 1 ? collage(found) : null;
 };

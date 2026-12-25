@@ -9,6 +9,8 @@ import type { AdminRequest } from '../middleware/adminAuth.js';
 import { resolveViewer, type AuthenticatedRequest } from '../middleware/userAuth.js';
 import { contactOf } from '../domain/contact.js';
 import { RequestInput } from '../schemas/pages.js';
+import { namesFor } from '../services/requestService.js';
+import type { SpokenLanguage } from '../services/searchUnderstanding.js';
 import { isNotInstalled } from '../services/wholesaleCatalogue.js';
 
 /**
@@ -22,13 +24,13 @@ const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 /** Links, addresses and telephone numbers do not belong into what everybody reads. */
 const CONTACT = /https?:|www\.|@|\.com|(?:\d[\s.-]?){8,}/i;
 
-/** Which wanted page it belongs to: the one it was made on, or the one about the same thing. */
-const placeFor = async (q: string, slug?: string | null): Promise<{ page: string | null; words: string[] }> => {
+/** Which wanted page it belongs to: the one it was made on, or the one about the same thing. And what listings of it are called. */
+const placeFor = async (q: string, lang: SpokenLanguage, slug?: string | null): Promise<{ page: string | null; words: string[] }> => {
     const { data } = await supabase.from('site_pages').select('slug, q, words').eq('kind', 'busco').eq('status', 'published').lte('publish_at', new Date().toISOString());
     const said = fold(q), pages = (data ?? []) as { slug: string; q: string | null; words: string[] }[];
     const same = (p: { q: string | null; words: string[] }) => [p.q ?? '', ...(p.words ?? [])].some(w => fold(w) === said);
     const page = pages.find(p => p.slug === slug && same(p)) ?? pages.find(same), on = page ?? pages.find(p => p.slug === slug && said.includes(fold(p.q ?? '-')));
-    return { page: on?.slug ?? null, words: page?.words?.length ? page.words : [q.toLowerCase()] };
+    return { page: on?.slug ?? null, words: page?.words?.length ? page.words : await namesFor(q, lang) };
 };
 
 /** POST /api/busco */
@@ -37,7 +39,7 @@ export const postRequest = asyncHandler<Request>(async (req, res) => {
     if (!viewer && !left) throw badRequest('Leave a WhatsApp number or an e-mail');
     if (!/[\p{L}\p{N}]{2}/u.test(input.q) || CONTACT.test(input.q) || CONTACT.test(input.city ?? '') || !ruleCheckListing(input.q, '').ok) throw badRequest('Not allowed');
     if (!withinLimit(`busco:${callerAddress(req)}`, 8, 60 * 60_000)) throw new HttpError(429, 'Too many requests, try again later');
-    const { page, words } = await placeFor(input.q, input.page), secret = randomUUID(), now = new Date();
+    const { page, words } = await placeFor(input.q, input.lang, input.page), secret = randomUUID(), now = new Date();
     const mine = supabase.from(TABLE).select('id').eq('q', input.q).eq('status', 'open');
     const { data: before, error: failed } = await (viewer ? mine.eq('user_id', viewer.id) : mine.eq('contact', left!.contact)).limit(1);
     ok(failed);
