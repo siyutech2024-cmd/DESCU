@@ -45,6 +45,9 @@ const WholesalePage = React.lazy(() => import('@/pages/WholesalePage').then(m =>
 const WholesaleProductPage = React.lazy(() => import('@/pages/WholesaleProductPage').then(m => ({ default: m.WholesaleProductPage })));
 const WholesalePartnersPage = React.lazy(() => import('@/pages/WholesalePartnersPage').then(m => ({ default: m.WholesalePartnersPage })));
 const HowItWorksPage = React.lazy(() => import('@/pages/HowItWorksPage').then(m => ({ default: m.HowItWorksPage })));
+const WantedPage = React.lazy(() => import('@/pages/WantedPage').then(m => ({ default: m.WantedPage })));
+const GuidePage = React.lazy(() => import('@/pages/GuidePage').then(m => ({ default: m.GuidePage })));
+const GuidesPage = React.lazy(() => import('@/pages/GuidePage').then(m => ({ default: m.GuidesPage })));
 const PrivacyPolicyPage = React.lazy(() => import('@/pages/PrivacyPolicyPage'));
 const DeleteAccountPage = React.lazy(() => import('@/pages/DeleteAccountPage').then(m => ({ default: m.DeleteAccountPage })));
 
@@ -207,7 +210,9 @@ export const MarketplaceApp: React.FC = () => {
         />
     );
 
-    const wholesaleElement = <WholesalePage town={region === 'MX' ? geo.place?.area ?? geo.rough?.city ?? undefined : undefined} />;
+    const town = region === 'MX' ? geo.place?.area ?? geo.rough?.city ?? undefined : undefined;
+    const wholesaleElement = <WholesalePage town={town} />;
+    const wantedElement = <WantedPage town={town} onSell={startSelling} />;
 
     return (
         <div className="flex min-h-dvh flex-col bg-white font-sans text-gray-900 selection:bg-brand-200 selection:text-brand-900">
@@ -242,7 +247,12 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/mayoreo" element={wholesaleElement} />
                         <Route path="/mayoreo/c/:slug" element={wholesaleElement} />
                         <Route path="/mayoreo/socios" element={<WholesalePartnersPage user={user} onLogin={openLoginModal} />} />
+                        <Route path="/mayoreo/t/:slug" element={<GuidePage kind="tema" />} />
                         <Route path="/mayoreo/:code" element={<WholesaleProductPage />} />
+                        <Route path="/guias" element={<GuidesPage />} />
+                        <Route path="/guias/:slug" element={<GuidePage kind="guia" />} />
+                        <Route path="/busco" element={wantedElement} />
+                        <Route path="/busco/:slug" element={wantedElement} />
                         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
                         <Route path="/eliminar-cuenta" element={<DeleteAccountPage />} />
                         <Route path="/delete-account" element={<Navigate to="/eliminar-cuenta" replace />} />

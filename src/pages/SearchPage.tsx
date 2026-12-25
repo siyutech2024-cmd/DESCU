@@ -15,6 +15,8 @@ import { useProducts } from '@/features/products/useProducts';
 import { useProductFilters } from '@/features/products/useProductFilters';
 import { Feed, FeedSkeleton } from '@/features/products/components/Feed';
 import { SaveSearch } from '@/features/discovery/SaveSearch';
+import { WantedForm } from '@/features/wanted/WantedForm';
+import { Sheet } from '@/components/ui/Sheet';
 import { MeasuredFrom } from '@/features/location/MeasuredFrom';
 import { SearchSentence } from '@/features/discovery/SearchSentence';
 import { BestPickCard, BestPickThinking } from '@/features/discovery/BestPickCard';
@@ -40,13 +42,13 @@ interface SearchPageProps {
 export const SearchPage: React.FC<SearchPageProps> = ({ origin, from, rough, onExact, area, onPlace, favorites, onToggleFavorite, onAsk }) => {
     const c = useCopy();
     const { t } = useLanguage();
-    const { requireUser } = useAuth();
+    const { user } = useAuth();
     const { region, formatCurrency, currency } = useRegion();
     const navigate = useNavigate();
     const goBack = useBackNavigation('/');
     const [params] = useSearchParams();
     const { value, category } = useMemo(() => searchFromParams(params), [params]);
-    const [saving, setSaving] = useState(false);
+    const [saving, setSaving] = useState(false), [asking, setAsking] = useState(false);
 
     const country = region === 'Global' ? undefined : region;
     const { words, ready } = useSearchWords(value.q);
@@ -86,7 +88,9 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, from, rough, onE
     const set = (v: Criteria, cat = category) => navigate(searchPath(v, cat), { replace: true });
     const remember = useScrollMemory('search' + params.toString(), !feed.isLoading);
     const open = (p: Product) => { remember(); navigate('/product/' + p.id); };
-    const alert = () => requireUser(() => setSaving(true));
+    /** Without an account they say it with a WhatsApp number or an e-mail: many come from Facebook, where Google does not sign them in. */
+    const alert = () => (user ? setSaving(true) : setAsking(true));
+    const wish = useMemo(() => ({ q: value.q, max: value.max_price ?? null }), [value.q, value.max_price]);
 
     useSEO({ title: `${value.q || c('Buscar', 'Search', '搜索')} | DESCU`, noindex: true });
 
@@ -174,6 +178,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, from, rough, onE
                     </>
                 )}
             </div>
+            <Sheet open={asking} onClose={() => setAsking(false)} variant="bottom" size="md" title={c('Di qué buscas y te avisamos', 'Say what you want and we tell you', '说出想买什么，有货就通知你')} closeLabel={t('modal.close')}><WantedForm wish={wish} town={area ?? rough?.city ?? undefined} className="!bg-transparent !p-0" /></Sheet>
             {saving && <SaveSearch value={value} category={category} near={origin} close={() => setSaving(false)} />}
         </main>
     );

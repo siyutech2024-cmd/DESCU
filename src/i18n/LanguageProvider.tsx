@@ -64,16 +64,17 @@ const detectInitialLanguage = (): Language => {
     return DEFAULT_LANGUAGE;
 };
 
-export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const [language, setLanguage] = useState<Language>(detectInitialLanguage);
+export const LanguageProvider: React.FC<{ children: ReactNode; /** This one, whatever was chosen, and without remembering it: a public page shown inside the back office. */ fixed?: Language }> = ({ children, fixed }) => {
+    const [language, setLanguage] = useState<Language>(() => fixed ?? detectInitialLanguage());
 
     useEffect(() => {
+        if (fixed) return;
         try {
             localStorage.setItem(STORAGE_KEY, language);
         } catch {
             /* storage unavailable */
         }
-    }, [language]);
+    }, [language, fixed]);
 
     const t = useCallback(
         (key: string, params?: TranslationParams): string => interpolate(resolveTranslation(language, key), params),

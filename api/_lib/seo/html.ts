@@ -1,7 +1,7 @@
 import { CANONICAL_CATEGORIES } from '../domain/categories.js';
 import { amount } from '../domain/wholesaleOrder.js';
 import { ALL_MEXICO_SLUG } from './cities.js';
-import { BASE_URL, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_TEXT, WHOLESALE_PATH, categoryLabel, htmlLangFor, landingPath, ogLocaleFor, type SeoLang } from './site.js';
+import { BASE_URL, GUIDES_PATH, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_TEXT, WANTED_PATH, WHOLESALE_PATH, categoryLabel, htmlLangFor, landingPath, ogLocaleFor, type SeoLang } from './site.js';
 
 /** The frame of every page written for search engines and assistants: head, navigation, structured data and the words they share. */
 
@@ -27,7 +27,7 @@ export const withLang = (path: string, lang: SeoLang) => `${BASE_URL}${path}${la
 
 export const UI: Record<SeoLang, Record<string, string>> = {
     es: {
-        home: 'Inicio', browse: 'Artículos recientes', categories: 'Categorías', cities: 'Ciudades', howItWorks: 'Cómo funciona', wholesale: 'Mayoreo', wholesaleItems: 'Productos de mayoreo', list: 'Lista de mayoreo', product: 'producto', products: 'productos', listNote: 'El envío se cotiza aparte.', openList: 'Abrir la lista', each: 'c/u', from: 'desde', pieces: 'piezas', soldOut: 'agotado', minimumOrder: 'Pedido mínimo', stepUp: 'Se agrega de', box: 'Caja', codeName: 'Código', shippingName: 'Envío', makeOrder: 'Armar un pedido', allWholesale: 'Todo el catálogo', packOf: 'paquete de',
+        guides: 'Guías', wanted: 'Se busca', home: 'Inicio', browse: 'Artículos recientes', categories: 'Categorías', cities: 'Ciudades', howItWorks: 'Cómo funciona', wholesale: 'Mayoreo', wholesaleItems: 'Productos de mayoreo', list: 'Lista de mayoreo', product: 'producto', products: 'productos', listNote: 'El envío se cotiza aparte.', openList: 'Abrir la lista', each: 'c/u', from: 'desde', pieces: 'piezas', soldOut: 'agotado', minimumOrder: 'Pedido mínimo', stepUp: 'Se agrega de', box: 'Caja', codeName: 'Código', shippingName: 'Envío', makeOrder: 'Armar un pedido', allWholesale: 'Todo el catálogo', packOf: 'paquete de',
         category: 'Categoría', seller: 'Vendedor', condition: 'Condición', new: 'Nuevo', used: 'Usado', desc: 'Descripción',
         location: 'Ubicación', payment: 'Pago', paymentDesc: 'Tarjeta con custodia (Stripe), o efectivo al entregar', paymentCard: 'Tarjeta con custodia (Stripe)', delivery: 'Entrega', meetup: 'En persona', shipping: 'Envío a domicilio en México', both: 'En persona o con envío a domicilio en México',
         faq: 'Preguntas frecuentes', related: 'Artículos similares', moreIn: 'Más en', otherCities: 'en otras ciudades', otherCategories: 'Otras categorías en',
@@ -35,7 +35,7 @@ export const UI: Record<SeoLang, Record<string, string>> = {
         noItems: 'Por ahora no hay artículos publicados aquí. Sé el primero en vender o explora otras ciudades.', viewAll: 'Ver todos los artículos', download: 'Descargar en Google Play',
     },
     en: {
-        home: 'Home', browse: 'Latest items', categories: 'Categories', cities: 'Cities', howItWorks: 'How it works', wholesale: 'Wholesale', wholesaleItems: 'Wholesale products', list: 'Wholesale list', product: 'product', products: 'products', listNote: 'Shipping is quoted separately.', openList: 'Open the list', each: 'each', from: 'from', pieces: 'pieces', soldOut: 'out of stock', minimumOrder: 'Smallest order', stepUp: 'Added in steps of', box: 'Box', codeName: 'Code', shippingName: 'Shipping', makeOrder: 'Put an order together', allWholesale: 'The whole catalogue', packOf: 'pack of',
+        guides: 'Guides', wanted: 'Wanted', home: 'Home', browse: 'Latest items', categories: 'Categories', cities: 'Cities', howItWorks: 'How it works', wholesale: 'Wholesale', wholesaleItems: 'Wholesale products', list: 'Wholesale list', product: 'product', products: 'products', listNote: 'Shipping is quoted separately.', openList: 'Open the list', each: 'each', from: 'from', pieces: 'pieces', soldOut: 'out of stock', minimumOrder: 'Smallest order', stepUp: 'Added in steps of', box: 'Box', codeName: 'Code', shippingName: 'Shipping', makeOrder: 'Put an order together', allWholesale: 'The whole catalogue', packOf: 'pack of',
         category: 'Category', seller: 'Seller', condition: 'Condition', new: 'New', used: 'Used', desc: 'Description',
         location: 'Location', payment: 'Payment', paymentDesc: 'Card held in escrow (Stripe), or cash at handoff', paymentCard: 'Card held in escrow (Stripe)', delivery: 'Delivery', meetup: 'In person', shipping: 'Shipped to homes in Mexico', both: 'In person or shipped to homes in Mexico',
         faq: 'Frequently asked questions', related: 'Similar items', moreIn: 'More in', otherCities: 'in other cities', otherCategories: 'Other categories in',
@@ -43,7 +43,7 @@ export const UI: Record<SeoLang, Record<string, string>> = {
         noItems: 'Nothing listed here yet. Be the first to sell, or browse other cities.', viewAll: 'Browse all items', download: 'Get it on Google Play',
     },
     zh: {
-        home: '首页', browse: '最新商品', categories: '分类', cities: '城市', howItWorks: '使用指南', wholesale: '批发', wholesaleItems: '批发商品', list: '批发清单', product: '种商品', products: '种商品', listNote: '运费另算。', openList: '打开清单', each: '每件', from: '满', pieces: '件', soldOut: '已售完', minimumOrder: '起订量', stepUp: '每次增加', box: '每箱', codeName: '编号', shippingName: '运费', makeOrder: '配一份订单', allWholesale: '全部批发商品', packOf: '一包',
+        guides: '指南', wanted: '求购', home: '首页', browse: '最新商品', categories: '分类', cities: '城市', howItWorks: '使用指南', wholesale: '批发', wholesaleItems: '批发商品', list: '批发清单', product: '种商品', products: '种商品', listNote: '运费另算。', openList: '打开清单', each: '每件', from: '满', pieces: '件', soldOut: '已售完', minimumOrder: '起订量', stepUp: '每次增加', box: '每箱', codeName: '编号', shippingName: '运费', makeOrder: '配一份订单', allWholesale: '全部批发商品', packOf: '一包',
         category: '分类', seller: '卖家', condition: '成色', new: '全新', used: '二手', desc: '商品描述',
         location: '位置', payment: '支付', paymentDesc: '银行卡担保支付（Stripe），或当面付现', paymentCard: '银行卡担保支付（Stripe）', delivery: '交付', meetup: '当面交付', shipping: '寄到墨西哥境内的地址', both: '当面交付，或寄到墨西哥境内的地址',
         faq: '常见问题', related: '相似商品', moreIn: '更多', otherCities: '其他城市', otherCategories: '该城市的其他分类',
@@ -140,6 +140,8 @@ export function shell(p: Page): string {
             <a href="${withLang('/', lang)}">${ui.home}</a>
             <a href="${withLang(HOW_IT_WORKS_PATH, lang)}">${ui.howItWorks}</a>
             <a href="${withLang(WHOLESALE_PATH, lang)}">${ui.wholesale}</a>
+            <a href="${BASE_URL}${WANTED_PATH}">${ui.wanted}</a>
+            <a href="${BASE_URL}${GUIDES_PATH}">${ui.guides}</a>
             ${CANONICAL_CATEGORIES.filter(c => c !== 'Other').map(c => `<a href="${withLang(landingPath(c, ALL_MEXICO_SLUG), lang)}">${escapeHtml(categoryLabel(c, lang))}</a>`).join('')}
         </nav>
     </header>

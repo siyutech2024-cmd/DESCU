@@ -60,6 +60,12 @@ export default function SavedPage({ origin, onOpen }: {
         queryFn: () => api.get<Alert[]>('/api/saved-searches', { auth: 'required' }),
     });
 
+    const requests = useQuery({
+        queryKey: ['my-requests', user?.id],
+        enabled: !!user && view === 'alerts',
+        queryFn: () => api.get<{ id: string; page: string | null; q: string; max_price: number | null; city: string | null }[]>('/api/busco/mine', { auth: 'required' }),
+    });
+
     if (!user) return <SignedOutPlaceholder hintKey="auth.signed_out_hint_profile" />;
 
     const update = async (a: Alert, remove = false) => {
@@ -71,6 +77,9 @@ export default function SavedPage({ origin, onOpen }: {
         } catch (err) {
             notify.fromError(err, t('toast.action_failed'));
         }
+    };
+    const closeRequest = async (id: string) => {
+        try { await api.post(`/api/busco/${id}/close`, {}, { auth: 'required' }); await requests.refetch(); } catch (err) { notify.fromError(err, t('toast.action_failed')); }
     };
     const openSearch = (a: Alert) => {
         setRegion(a.region);
@@ -104,6 +113,19 @@ export default function SavedPage({ origin, onOpen }: {
                 options={[{ value: 'items', label: c('Artículos', 'Items', '商品') }, { value: 'alerts', label: c('Alertas', 'Alerts', '提醒') }]}
             />
 
+            {view === 'alerts' && !!requests.data?.length && (
+                <section className="mt-6">
+                    <h2 className="text-base font-bold">{c('Publicado en “Se busca”', 'Posted under “Wanted”', '公开的求购')}</h2>
+                    <ul className="mt-2 border-b border-gray-200">
+                        {requests.data.map(r => (
+                            <li key={r.id} className="flex items-center justify-between gap-3 border-t border-gray-200 py-3">
+                                <p className="min-w-0 break-words text-[15px]"><b>{r.q}</b>{[r.max_price ? c(`hasta ${formatCurrency(Number(r.max_price), 'MXN')}`, `up to ${formatCurrency(Number(r.max_price), 'MXN')}`, `${formatCurrency(Number(r.max_price), 'MXN')} 以内`) : '', r.city].filter(Boolean).map(x => `, ${x}`).join('')}</p>
+                                <Button size="sm" variant="ghost" className="flex-shrink-0" onClick={() => closeRequest(r.id)}>{c('Ya no lo busco', 'Not any more', '不找了')}</Button>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
             {view === 'alerts' ? (
                 alerts.isLoading ? (
                     <div className="mt-6 animate-pulse space-y-4" role="status" aria-label={t('common.loading')}>{[0, 1].map(i => <div key={i} className="h-24 rounded-3xl bg-gray-100" />)}</div>

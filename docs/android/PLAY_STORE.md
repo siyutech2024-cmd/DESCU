@@ -28,7 +28,7 @@ text in the HTML (`scripts/readablePages.ts`), for checkers that do not run Java
 | Name | yes | App functionality, account management |
 | Email address | yes | App functionality, account management |
 | User IDs | yes | App functionality, account management |
-| Address, phone number (deliveries) | optional | App functionality |
+| Address, phone number (deliveries; to be told when something wanted is listed) | optional | App functionality |
 | Other personal info (ID for "vendedor verificado") | optional | Fraud prevention, security and compliance |
 | User payment info (the account a seller is paid to) | optional | App functionality |
 | Purchase history (orders) | optional | App functionality |

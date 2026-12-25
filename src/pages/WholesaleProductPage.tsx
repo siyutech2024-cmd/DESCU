@@ -19,6 +19,7 @@ import { list as listNow } from '@/features/mayoreo/listStore';
 import { ProductFacts, ProductPhotos, SizeChips, usePer } from '@/features/mayoreo/ProductFacts';
 import { ProductPicture } from '@/features/mayoreo/ProductPicture';
 import { Questions } from '@/features/mayoreo/Questions';
+import { PageLinks } from '@/features/pages/PageLinks';
 import { Stepper } from '@/features/mayoreo/Stepper';
 import { useWholesaleProduct } from '@/features/mayoreo/useShelf';
 import { useWholesaleList } from '@/features/mayoreo/useWholesaleList';
@@ -129,6 +130,7 @@ export const WholesaleProductPage: React.FC = () => {
                 </section>
             )}
             {text && <Questions faq={text.faq} />}
+            <PageLinks about={product.group ?? product.category} many={3} className="mt-10" />
             <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-gray-200 bg-white px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 md:hidden">{actions}</div>
             <ShareSheet open={sharing} onClose={() => setSharing(false)} path={wholesalePath(product.code)} text={`${name} · ${each} ${per(product)} ${c('de mayoreo', 'wholesale', '批发')}`} />
         </main>

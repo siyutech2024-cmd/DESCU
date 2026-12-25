@@ -10,6 +10,8 @@ import { purgeReviewedIdentityFiles } from '../services/verificationService.js';
 import { reconcilePendingPayments } from '../services/paymentReconcileService.js';
 import { fillMissingTranslations } from '../services/productTranslation.js';
 import { announceChanged, announceNewTexts } from '../services/indexing.js';
+import { collectHotWords } from '../services/hotService.js';
+import { dailyDraft } from '../services/dailyDraft.js';
 
 /**
  * Cron job handlers — triggered by an external scheduler holding CRON_SECRET
@@ -78,6 +80,16 @@ export const runAnnounce = asyncHandler(async (_req, res) => {
     const announced = await announceChanged(70);
     const texts = await announceNewTexts().catch(err => { console.error('[Cron] new texts:', (err as Error).message); return 0; });
     res.json({ success: true, announced, texts, timestamp: new Date().toISOString() });
+});
+
+/** What Mexico searches now, from the public feed of Google Trends (services/hotService.ts). */
+export const runHotWords = asyncHandler(async (_req, res) => {
+    res.json({ success: true, words: await collectHotWords(), timestamp: new Date().toISOString() });
+});
+
+/** One first text a day, kept as a draft (services/dailyDraft.ts). */
+export const runDailyDraft = asyncHandler(async (_req, res) => {
+    res.json({ success: true, ...await dailyDraft(), timestamp: new Date().toISOString() });
 });
 
 /** Adds up what visitors did, puts the goods in order by it, and reads the words of new names for the search. */

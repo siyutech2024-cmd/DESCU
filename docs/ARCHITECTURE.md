@@ -25,7 +25,7 @@ web app, the API and the Capacitor mobile shells.
 │   ├── i18n/             LanguageProvider + locales/{zh,en,es}.ts
 │   ├── contexts/         RegionContext (currency / region, syncs language)
 │   ├── components/       Presentational + modal components (props in, callbacks out)
-│   ├── pages/            Route-level pages (Home, Product, Profile, Chat, UserProfile, Privacy)
+│   ├── pages/            Route-level pages (Home, Product, Profile, Chat, UserProfile, Guide, Wanted, Privacy)
 │   ├── admin/            Back-office SPA (own layout, auth, toaster) — separate bundle
 │   ├── services/         Supabase client, chat/favorite/rating/location/gemini services
 │   ├── hooks/            useDebounce, useSEO

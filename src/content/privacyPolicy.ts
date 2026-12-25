@@ -19,6 +19,7 @@ Recopilamos los siguientes tipos de información:
 • **Cámara y fotos**: cuando publicas un artículo, pedimos acceso a tu cámara y a tus fotos para tomar o subir imágenes.
 • **Voz**: si tocas el micrófono para buscar o dictar, el servicio de voz de tu teléfono o navegador convierte lo que dices en texto. Nosotros solo recibimos el texto, nunca el audio.
 • **Mensajes**: guardamos los mensajes y las fotos que envías en el chat. Si eliminas un chat, desaparece solo de tu lado; la otra persona lo conserva.
+• **Búsquedas publicadas**: si publicas lo que quieres comprar, otras personas ven el artículo, tu presupuesto, tu ciudad y la fecha, nunca tu nombre ni tu contacto. Si no tienes cuenta, el WhatsApp o correo que dejas sirve solo para avisarte; lo borramos a más tardar 30 días después de que la búsqueda termina o la quitas.
 • **Pedidos de mayoreo**: cuando pides por WhatsApp guardamos la lista, el tipo de tienda y la ciudad que elegiste, para preparar tu pedido, y de qué publicación, sitio o distribuidor llegaste. Lo que escribes en WhatsApp llega a nuestro equipo de ventas; tu nombre, teléfono y dirección de entrega los anotamos en tu pedido para enviarlo y atenderte después.
 • **Distribuidores de mayoreo**: si te registras como distribuidor guardamos tu nombre, WhatsApp, ciudad y las comisiones de tus pedidos, para pagarte. Ves el valor de cada pedido, no los datos del cliente. Se borra junto con tu cuenta.
 • **Compras y ventas**: guardamos tus pedidos y, si hay envío, el nombre, teléfono y dirección de entrega. Los pagos con tarjeta los procesa Stripe: nosotros no vemos ni guardamos el número de tu tarjeta.
@@ -103,6 +104,7 @@ We collect the following types of information:
 • **Camera and Photos**: When you post products, we request access to your camera and photo library to take or upload product images.
 • **Voice**: If you tap the microphone to search or dictate, your phone's or browser's speech service turns what you say into text. We only receive the text, never the audio.
 • **Messages**: We store the messages and photos you send in the chat. If you delete a chat, it disappears only on your side; the other person keeps it.
+• **Posted requests**: when you post what you want to buy, others see the item, your budget, your city and the date, never your name or contact. Without an account, the WhatsApp number or e-mail you leave is used only to tell you; we delete it no later than 30 days after the request ends or you take it down.
 • **Wholesale orders**: when you order on WhatsApp we keep the list, the kind of shop and the city you chose, to prepare your order, and which post, site or distributor brought you. What you write on WhatsApp reaches our sales team; we note your name, phone and delivery address with your order, to ship it and to help you afterwards.
 • **Wholesale distributors**: when you register as a distributor we keep your name, WhatsApp number, city and the commissions of your orders, to pay you. You see the amount of each order, not who the customer is. It is deleted together with your account.
 • **Purchases and Sales**: We store your orders and, for shipped items, the name, phone number and delivery address. Card payments are processed by Stripe: we never see or store your card number.
@@ -187,6 +189,7 @@ You can control cookie usage through your browser settings.`
 • **相机和照片**：当您发布商品时，我们会请求访问您的相机和照片库以拍摄或上传商品图片。
 • **语音**：当您点击麦克风搜索或口述时，由您手机或浏览器的语音服务把话转成文字。我们只收到文字，不会收到录音。
 • **消息**：我们保存您在聊天中发送的消息和照片。您删除对话时，只会从您这边消失，对方会保留。
+• **公开的求购**：您发布想买的东西时，别人能看到物品、预算、城市和日期，看不到您的姓名和联系方式。没有账号时，您留下的 WhatsApp 或邮箱只用来通知您，求购结束或撤下后最多 30 天删除。
 • **批发订单**：您用 WhatsApp 下单时，我们会保存清单、店铺类型和您选择的城市，用来备货，以及您是从哪条推广、哪个网站或哪位分销商来的。您在 WhatsApp 里写的内容由我们的销售人员接收；您的姓名、电话和收货地址会记在订单里，用来发货和售后。
 • **批发分销商**：您登记成为分销商时，我们会保存姓名、WhatsApp 号码、城市和订单佣金，用来给您结算。您能看到每个订单的金额，看不到客户资料。这些信息随账号一起删除。
 • **买卖订单**：我们保存您的订单；需要邮寄时，还包括收件人姓名、电话和地址。银行卡付款由 Stripe 处理，我们看不到也不保存您的卡号。

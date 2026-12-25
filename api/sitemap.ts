@@ -3,7 +3,9 @@ import { CANONICAL_CATEGORIES, normalizeCategory, type CanonicalCategory } from 
 import { ALL_MEXICO_SLUG, SEO_CITIES, productInCity } from './_lib/seo/cities.js';
 import { escapeXml } from './_lib/seo/html.js';
 import { WHOLESALE_PAGES } from './_lib/services/indexing.js';
-import { BASE_URL, HOW_IT_WORKS_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categorySlug, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
+import { coverPath, pagePath, type PageCard } from './_lib/domain/pages.js';
+import { livePages } from './_lib/services/pageService.js';
+import { BASE_URL, GUIDES_PATH, HOW_IT_WORKS_PATH, WANTED_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categorySlug, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
 import { allRows, directory, everything, partsOf } from './_lib/services/wholesaleCatalogue.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
@@ -12,7 +14,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
 /**
  * /sitemap.xml names the parts, each small enough for one answer however many products there are:
  *
- *   /sitemap-paginas.xml       fixed pages, category × city pages that have listings, wholesale categories with goods
+ *   /sitemap-paginas.xml       fixed pages, guides, themes and wanted pages, category × city pages that have listings, wholesale categories with goods
  *   /sitemap-articulos-1.xml   second-hand listings, oldest first, so that new ones only change the last part
  *   /sitemap-mayoreo-1.xml     wholesale products M-0001 to M-2000, and so on
  *
@@ -21,7 +23,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
  */
 
 /** Last time the fixed text of these pages changed: raise it when editing them. */
-const STATIC_LASTMOD = '2026-12-25';
+const STATIC_LASTMOD = '2026-12-26';
 /** Pages in one part: about 2 MB, below the 4.5 MB one answer may have. */
 const PART = 2000;
 
@@ -63,7 +65,7 @@ const listings = async (): Promise<Listing[]> => {
 /** A catalogue that cannot be read leaves the rest of the map alone. */
 const orLess = <T>(work: Promise<T[]>): Promise<T[]> => work.catch((err: Error) => { console.error('[Sitemap] wholesale:', err.message); return []; });
 
-const pages = (all: Listing[], categories: Awaited<ReturnType<typeof directory>>): Url[] => {
+const pages = (all: Listing[], categories: Awaited<ReturnType<typeof directory>>, written: PageCard[]): Url[] => {
     const urls: Url[] = [
         { path: '/', lastmod: newest([...all.map(since), STATIC_LASTMOD]) },
         { path: HOW_IT_WORKS_PATH, lastmod: STATIC_LASTMOD },
@@ -71,6 +73,11 @@ const pages = (all: Listing[], categories: Awaited<ReturnType<typeof directory>>
         { path: WHOLESALE_PARTNERS_PATH, lastmod: STATIC_LASTMOD },
         { path: '/privacy-policy', lastmod: STATIC_LASTMOD, alone: true },
     ];
+    // Written in the back office, only in Spanish.
+    const newestOf = (kinds: PageCard['kind'][]) => newest([STATIC_LASTMOD, ...written.filter(p => kinds.includes(p.kind)).map(p => day(p.changed))]);
+    urls.push({ path: WANTED_PATH, lastmod: newestOf(['busco']), alone: true });
+    if (written.some(p => p.kind !== 'busco')) urls.push({ path: GUIDES_PATH, lastmod: newestOf(['guia', 'tema']), alone: true });
+    for (const p of written) urls.push({ path: pagePath(p), lastmod: day(p.changed), alone: true, image: `${BASE_URL}${coverPath(p)}` });
     // Wholesale: every category and group with something on sale.
     for (const c of categories) for (const at of [c, ...c.groups.filter(g => g.id !== c.id)]) urls.push({ path: wholesaleCategoryPath(at.id), lastmod: newest([day(at.changed), STATIC_LASTMOD]) });
     // Second-hand: category × place, only where there is something (the others are `noindex`).
@@ -91,17 +98,17 @@ export default async function handler(req: any, res: any) {
         if (part !== undefined && !asked) return res.status(404).send('Not found');
         let xml: string;
         if (!asked) {
-            const [all, goods] = await Promise.all([listings(), orLess(partsOf(PART))]);
+            const [all, goods, written] = await Promise.all([listings(), orLess(partsOf(PART)), orLess(livePages())]);
             const changed = goods.map(g => ({ name: `mayoreo-${g.part}`, lastmod: goodsPage(g.changed) }));
             xml = index([
-                { name: 'paginas', lastmod: newest([...all.map(since), ...changed.map(g => g.lastmod), STATIC_LASTMOD]) },
+                { name: 'paginas', lastmod: newest([...all.map(since), ...changed.map(g => g.lastmod), ...written.map(p => day(p.changed)), STATIC_LASTMOD]) },
                 ...Array.from({ length: Math.ceil(all.length / PART) }, (_, i) => ({ name: `articulos-${i + 1}`, lastmod: newest(all.slice(i * PART, (i + 1) * PART).map(pageOf)) })),
                 ...changed,
             ]);
         } else {
             const [, name, nth] = asked, from = (Number(nth ?? 1) - 1) * PART;
             let urls: Url[] = [];
-            if (name === 'paginas') urls = pages(...await Promise.all([listings(), orLess(directory())]));
+            if (name === 'paginas') urls = pages(...await Promise.all([listings(), orLess(directory()), orLess(livePages())]));
             else if (name === 'articulos') urls = (await listings()).slice(Math.max(0, from), Math.max(0, from + PART)).map(l => ({ path: `/product/${l.id}`, lastmod: pageOf(l), image: l.images?.[0] }));
             else if (from >= 0) for await (const some of everything({ after: from, to: from + PART })) urls.push(...some.map(p => ({ path: wholesalePath(p.code), lastmod: goodsPage(p.changed), image: p.images?.[0], alone: true })));
             if (urls.length === 0) return res.status(404).send('Not found');

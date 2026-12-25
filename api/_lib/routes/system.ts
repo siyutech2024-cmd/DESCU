@@ -3,6 +3,7 @@ import { supabase, isSupabaseConfigured } from '../db/supabase.js';
 import { isGeminiConfigured, isOpenAiConfigured, lastGeminiModel } from '../lib/gemini.js';
 import { currentStripeProblems } from '../lib/stripe.js';
 
+export const EMAIL_LOGIN = 'email_login';
 /** Diagnostics / health endpoints. */
 export const systemRouter = Router();
 const router = systemRouter;
@@ -61,6 +62,13 @@ const reviewBacklog = async (): Promise<{ pending: number; oldestPendingMinutes:
         return null;
     }
 };
+
+/** How somebody can sign in. The code by e-mail works once a mail service is connected; then it is switched on in the back office. */
+router.get('/api/login-ways', async (_req, res) => {
+    const { data } = await supabase.from('system_settings').select('setting_value').eq('setting_key', EMAIL_LOGIN).maybeSingle();
+    res.set('Cache-Control', 'public, max-age=60, s-maxage=300');
+    res.json({ google: true, email: data?.setting_value === 'true' });
+});
 
 router.get('/', (_req, res) => {
     res.send('DESCU API');

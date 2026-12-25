@@ -2,9 +2,11 @@ import { createClient } from '@supabase/supabase-js';
 import { categoryById, groupById } from './_lib/domain/wholesaleGroups.js';
 import { minimum, unitPrice } from './_lib/domain/wholesaleOrder.js';
 import { escapeXml, formatPrice, truncate } from './_lib/seo/html.js';
-import { BASE_URL, WHOLESALE_PATH, categoryLabel, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
+import { BASE_URL, GUIDES_TEXT, WHOLESALE_PATH, categoryLabel, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
 import { productText, slugTitle, unitOf } from './_lib/seo/wholesaleText.js';
 import { newestOf, orNothing } from './_lib/services/wholesaleCatalogue.js';
+import { coverPath, pagePath } from './_lib/domain/pages.js';
+import { livePages } from './_lib/services/pageService.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
@@ -15,6 +17,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
  *   /rss.xml                              second-hand listings
  *   /rss-mayoreo.xml                      wholesale products, one entry per design
  *   /rss-mayoreo-bolsas-de-regalo.xml     the same for one category or group
+ *   /rss-guias.xml                        guides, themes and wanted pages
  */
 interface Entry { title: string; path: string; text: string; category: string; at: string; image?: string }
 const MOST = 100;
@@ -73,10 +76,14 @@ const wholesale = async (slug: string): Promise<string | null> => {
     })));
 };
 
+const guides = async (): Promise<string> => channel({ title: 'DESCU: guías', path: '/guias', text: GUIDES_TEXT.desc, self: '/rss-guias.xml' }, (await livePages()).slice(0, MOST).map(p => ({
+    title: p.title, path: pagePath(p), text: p.description, category: p.kind === 'busco' ? 'Se busca' : p.kind === 'tema' ? 'Mayoreo' : 'Guías', at: p.at, image: `${BASE_URL}${coverPath(p)}`,
+})));
+
 export default async function handler(req: any, res: any) {
     try {
         const asked = typeof req.query?.de === 'string' ? /^mayoreo(?:-([a-z0-9-]{1,60}))?$/.exec(req.query.de) : null;
-        const xml = req.query?.de === undefined ? await secondHand() : asked ? await wholesale(asked[1] ?? '') : null;
+        const xml = req.query?.de === undefined ? await secondHand() : req.query.de === 'guias' ? await guides() : asked ? await wholesale(asked[1] ?? '') : null;
         if (!xml) return res.status(404).send('Not found');
         res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
         res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=1800, stale-while-revalidate=86400');

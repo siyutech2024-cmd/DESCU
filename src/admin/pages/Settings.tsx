@@ -4,6 +4,7 @@ import { Settings as SettingsIcon, Save, AlertTriangle, CheckCircle, RefreshCw }
 import { SystemSetting } from '../types/admin';
 import { AiStatusCard } from '../components/AiStatusCard';
 import { StripeStatusCard } from '../components/StripeStatusCard';
+import { EmailLoginCard } from '../components/EmailLoginCard';
 
 export const Settings: React.FC = () => {
     const [settings, setSettings] = useState<SystemSetting[]>([]);
@@ -93,6 +94,7 @@ export const Settings: React.FC = () => {
 
     return (
         <div className="space-y-6">
+            <EmailLoginCard />
             {/* Header */}
             <div className="flex items-center justify-between">
                 <div>

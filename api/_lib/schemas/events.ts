@@ -3,7 +3,7 @@ import { z } from 'zod';
 /** What the page tells about a visit (src/lib/events.ts). Shared by the page and the server; every field has its limit. */
 export const EVENT_NAMES = [
     'page', 'leave', 'tap', 'search', 'filter', 'seen', 'click', 'view', 'dwell', 'add', 'qty', 'remove', 'list', 'lead',
-    'share', 'favorite', 'chat', 'offer', 'checkout', 'order', 'voice', 'language', 'proposal',
+    'share', 'favorite', 'chat', 'offer', 'checkout', 'order', 'voice', 'language', 'proposal', 'request',
 ] as const;
 export type EventName = typeof EVENT_NAMES[number];
 export const SIDES = ['mayoreo', 'usado', 'site'] as const;

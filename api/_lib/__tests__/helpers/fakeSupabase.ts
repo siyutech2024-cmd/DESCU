@@ -12,6 +12,7 @@
  */
 // Tests change rows directly: the wholesale catalogue is read anew every time (services/wholesaleCatalogue.ts).
 process.env.WHOLESALE_MEMORY_MS ??= '0';
+process.env.PAGES_MEMORY_MS ??= '0';
 
 export type Row = Record<string, any>;
 
@@ -51,8 +52,12 @@ export class FakeQuery {
     select(_cols?: string, opts?: { count?: string; head?: boolean }) { this.wantSelect = true; if (opts?.head) this.countOnly = true; return this; }
     insert(rows: Row | Row[]) { this.op = 'insert'; this.payload = Array.isArray(rows) ? rows : [rows]; return this; }
     /** Replaces the row with the same conflict columns, or inserts it. */
-    upsert(row: Row, opts?: { onConflict?: string }) {
+    upsert(row: Row | Row[], opts?: { onConflict?: string }): this {
         const keys = (opts?.onConflict ?? 'id').split(',');
+        if (Array.isArray(row)) {
+            for (const one of row) { const old = db[this.table].find(r => keys.every(k => r[k] === one[k])); if (old) Object.assign(old, one); else db[this.table].push({ ...one }); }
+            return this;
+        }
         const old = db[this.table].findIndex(r => keys.every(k => r[k] === row[k]));
         if (old >= 0) { this.op = 'update'; this.payload = row; this.filters = [r => keys.every(k => r[k] === row[k])]; return this; }
         return this.insert(row);

@@ -3,17 +3,20 @@ import { orderFromList, readList } from './_lib/domain/wholesaleOrder.js';
 import { SHOP_TYPES } from './_lib/domain/shops.js';
 import { isSlug } from './_lib/domain/wholesaleShelf.js';
 import { directory, glanceAt, goodsBy, lookAt, orNothing, propose, type HeldCategory } from './_lib/services/wholesaleCatalogue.js';
+import type { PageCard } from './_lib/domain/pages.js';
+import { livePages, pageView, pagesAbout, wantedNow } from './_lib/services/pageService.js';
 import { CANONICAL_CATEGORIES, categoryVariants, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
 import { conditionOf } from './_lib/domain/condition.js';
 import { headWord } from './_lib/domain/headWord.js';
 import { ALL_MEXICO_SLUG, SEO_CITIES, findCity, productInCity, type SeoCity } from './_lib/seo/cities.js';
 import {
-    BASE_URL, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_FACTS, SITE_TEXT, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categoryFromSlug, categoryLabel, categorySlug,
+    BASE_URL, GUIDES_PATH, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_FACTS, SITE_TEXT, WANTED_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categoryFromSlug, categoryLabel, categorySlug,
     howItWorksContent, htmlLangFor, landingPath, parseSeoLang, type SeoLang,
 } from './_lib/seo/site.js';
 import { UI, escapeHtml, formatPrice, shell, withLang } from './_lib/seo/html.js';
 import { listingCity, listingFaq, listingHead, listingSchema, listingWord, type ListingFacts } from './_lib/seo/listingText.js';
 import { breadcrumbSchema, faqSchema, organizationSchema, websiteSchema } from './_lib/seo/schema.js';
+import { contentPage, guidesPage, pageLinks, wantedPage } from './_lib/seo/contentPages.js';
 import { VERIFICATION_KEY, verificationTags } from './_lib/seo/verification.js';
 import { wholesaleCategoryPage, wholesaleHomePage, wholesaleListPage, wholesalePartnersPage, wholesaleProductPage, wholesaleTeaser } from './_lib/seo/wholesalePages.js';
 
@@ -28,6 +31,9 @@ import { wholesaleCategoryPage, wholesaleHomePage, wholesaleListPage, wholesaleP
  *   /mayoreo/c/{slug}?p=2      one wholesale category or group, page by page (CollectionPage + ItemList + FAQ)
  *   /mayoreo/socios            recommending wholesale for a commission
  *   /mayoreo/{code}            wholesale product (Product/Offer for the smallest order + FAQ + related)
+ *   /mayoreo/t/{slug}          a theme: chosen wholesale goods with a text (services/pageService.ts)
+ *   /guias, /guias/{slug}      guides written in the back office (Article + FAQ)
+ *   /busco, /busco/{slug}      what people want to buy second-hand (Demand + what is on sale)
  *   /buy/{category}/in/{city}  programmatic landing page (CollectionPage + ItemList)
  *   /product/{id}              product page (Product/Offer + FAQ + related items)
  *
@@ -124,7 +130,7 @@ async function similarTo(supabase: SupabaseClient, p: Listing): Promise<Listing[
 
 // ---------- pages ----------
 
-function homePage(products: Listing[], wholesale: HeldCategory[], verification: string, lang: SeoLang): string {
+function homePage(products: Listing[], wholesale: HeldCategory[], pages: PageCard[], verification: string, lang: SeoLang): string {
     const ui = UI[lang];
     const text = SITE_TEXT[lang];
     const how = howItWorksContent(lang);
@@ -152,6 +158,8 @@ function homePage(products: Listing[], wholesale: HeldCategory[], verification: 
         <h2>${ui.browse} (${products.length})</h2>
         ${listingGrid(products, lang)}
         ${wholesaleTeaser(wholesale, lang)}
+        ${pages.some(p => p.kind === 'busco') ? `<h2><a href="${BASE_URL}${WANTED_PATH}">${ui.wanted}</a></h2><ul class="chips">${pages.filter(p => p.kind === 'busco').slice(0, 24).map(p => `<li><a href="${BASE_URL}/busco/${p.slug}">${escapeHtml(p.q ?? p.title)}</a></li>`).join('')}</ul>` : ''}
+        ${pageLinks(pages.filter(p => p.kind !== 'busco').slice(0, 12), lang)}
         <h2>${escapeHtml(how.sellHeading)}</h2>
         <ol class="steps">${how.sellSteps.map(s => `<li><strong>${escapeHtml(s.name)}.</strong> ${escapeHtml(s.text)}</li>`).join('')}</ol>
         <p><a href="${withLang(HOW_IT_WORKS_PATH, lang)}">${escapeHtml(how.title)} →</a></p>`;
@@ -335,6 +343,8 @@ function notFoundPage(lang: SeoLang): string {
 
 // ---------- handler ----------
 
+/** Guides, themes and wanted pages; a page that only links to them does without when they cannot be read. */
+const written = () => livePages().catch((err: Error): PageCard[] => { console.error('[Prerender] pages:', err.message); return []; });
 /** The wholesale categories; pages that only mention them do without when they cannot be read. */
 const onSale = () => directory().catch((err: Error): HeldCategory[] => { console.error('[Prerender] wholesale:', err.message); return []; });
 
@@ -353,12 +363,12 @@ export default async function handler(req: any, res: any) {
         const supabase = createClient(supabaseUrl, supabaseKey);
 
         if (pathParam === '/') {
-            const [products, wholesale, codes] = await Promise.all([
-                fetchActive(supabase, { limit: 48 }), onSale(),
+            const [products, wholesale, pages, codes] = await Promise.all([
+                fetchActive(supabase, { limit: 48 }), onSale(), written(),
                 supabase.from('system_settings').select('setting_value').eq('setting_key', VERIFICATION_KEY).maybeSingle().then(({ data }) => verificationTags(data?.setting_value ?? ''), () => ''),
             ]);
             res.setHeader('Cache-Control', CACHE_SHORT);
-            return res.status(200).send(homePage(products, wholesale, codes, lang));
+            return res.status(200).send(homePage(products, wholesale, pages, codes, lang));
         }
 
         if (pathParam === HOW_IT_WORKS_PATH) {
@@ -379,8 +389,8 @@ export default async function handler(req: any, res: any) {
                 if (chosen.length > 0) return res.status(200).send(wholesaleListPage(chosen, order, lang, wish));
             }
             // An empty or missing catalogue still leaves a useful page: what it is and how to order.
-            const [categories, first] = await Promise.all([onSale(), orNothing(lookAt(), { cards: [] })]);
-            return res.status(200).send(wholesaleHomePage({ categories, first }, lang));
+            const [categories, first, pages] = await Promise.all([onSale(), orNothing(lookAt(), { cards: [] }), written()]);
+            return res.status(200).send(wholesaleHomePage({ categories, first, pages: pages.filter(p => p.kind !== 'busco' && (p.kind === 'tema' || p.category)).slice(0, 12) }, lang));
         }
 
         if (pathParam === WHOLESALE_PARTNERS_PATH) {
@@ -392,8 +402,8 @@ export default async function handler(req: any, res: any) {
         if (categoryMatch) {
             const asked = Math.floor(Number(req.query?.p)) || 1, slug = categoryMatch[1];
             if (asked < 1 || asked > 5000 || !isSlug(slug)) return res.status(404).send(notFoundPage(lang));
-            const [here, shown, categories] = await Promise.all([lookAt({ slug }), asked > 1 ? lookAt({ slug, page: asked }) : undefined, onSale()]);
-            const html = wholesaleCategoryPage({ here, shown, categories }, slug, asked, lang);
+            const [here, shown, categories, pages] = await Promise.all([lookAt({ slug }), asked > 1 ? lookAt({ slug, page: asked }) : undefined, onSale(), written()]);
+            const html = wholesaleCategoryPage({ here, shown, categories, pages: pagesAbout(pages, slug) }, slug, asked, lang);
             if (!html) return res.status(404).send(notFoundPage(lang));
             res.setHeader('Cache-Control', CACHE_SHORT);
             return res.status(200).send(html);
@@ -401,10 +411,24 @@ export default async function handler(req: any, res: any) {
 
         const wholesaleMatch = pathParam.match(/^\/mayoreo\/([A-Za-z]{1,3}-\d{1,9})$/);
         if (wholesaleMatch) {
-            const found = await orNothing(glanceAt(wholesaleMatch[1], 12), null);
+            const [found, pages] = await Promise.all([orNothing(glanceAt(wholesaleMatch[1], 12), null), written()]);
             if (!found) return res.status(404).send(notFoundPage(lang));
             res.setHeader('Cache-Control', CACHE_SHORT);
-            return res.status(200).send(wholesaleProductPage(found, lang));
+            return res.status(200).send(wholesaleProductPage({ ...found, pages: pagesAbout(pages, found.product.group ?? found.product.category, 3) }, lang));
+        }
+
+        // Written pages. They are in Spanish, whatever language is asked for.
+        if (pathParam === GUIDES_PATH || pathParam === WANTED_PATH) {
+            res.setHeader('Cache-Control', CACHE_SHORT);
+            const pages = await livePages();
+            return res.status(200).send(pathParam === GUIDES_PATH ? guidesPage(pages.filter(p => p.kind !== 'busco')) : wantedPage(pages.filter(p => p.kind === 'busco'), await wantedNow(undefined, 40)));
+        }
+        const writtenMatch = pathParam.match(/^\/(guias|busco|mayoreo\/t)\/([a-z0-9-]{1,80})$/);
+        if (writtenMatch) {
+            const page = await pageView(writtenMatch[1] === 'guias' ? 'guia' : writtenMatch[1] === 'busco' ? 'busco' : 'tema', writtenMatch[2]);
+            if (!page) return res.status(404).send(notFoundPage('es'));
+            res.setHeader('Cache-Control', CACHE_SHORT);
+            return res.status(200).send(contentPage(page));
         }
 
         const landing = pathParam.match(/^\/buy\/([^/]+)\/in\/([^/]+)$/);

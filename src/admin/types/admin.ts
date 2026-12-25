@@ -267,6 +267,18 @@ export interface WholesalePartner {
     orders: { id: string; number: string; at: string; status: OrderStatus; stage: 'open' | 'earned' | 'paid' | 'lost'; goods: number; commission: number }[];
     sums: { open: number; earned: number; paid: number }; payouts: { id: string; at: string; amount: number; note: string; orders: { number: string; goods: number; commission: number }[] }[];
 }
+/** A page of 文章和页面, as it is kept. */
+export interface SitePage {
+    id: string; kind: 'guia' | 'busco' | 'tema'; slug: string; title: string; description: string; body: string; faq: { q: string; a: string }[]; q: string | null; words: string[]; max_price: number | null;
+    goods: string[]; category: string | null; keyword: string | null; status: 'draft' | 'published'; publish_at: string | null; created_at: string; updated_at: string;
+}
+export type SitePageInput = Omit<SitePage, 'id' | 'created_at' | 'updated_at'>;
+export interface BuyRequest {
+    id: string; page: string | null; q: string; max_price: number | null; city: string | null; contact: string | null; contact_kind: 'whatsapp' | 'email' | null; shown: boolean; status: 'open' | 'closed' | 'hidden'; source: string | null; lang: 'es' | 'en' | 'zh' | null; created_at: string; expires_at: string;
+    member: boolean; finds: { id: string; title: string; price: number; currency: string; image: string | null; told: boolean }[];
+}
+export interface HotWords { ready: boolean; google: { word: string; traffic: number | null; news: string | null; since: string; goods: number; listings: number }[]; missing: { q: string; side: string; searches: number; empty: number }[] }
+
 export type WholesaleSuggestion = Pick<WholesaleInput, 'title_es' | 'title_zh' | 'description_es' | 'grp' | 'shops'>;
 
 /** GET /api/admin/numbers */

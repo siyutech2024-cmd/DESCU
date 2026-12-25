@@ -1,4 +1,5 @@
-import { handleMcpMessage, toAgentListing } from '../routes/agents.js';
+import { handleMcpMessage } from '../routes/agents.js';
+import { toAgentListing } from '../services/agentSearch.js';
 
 describe('MCP endpoint (stateless)', () => {
     it('initializes and lists the read-only tools', async () => {

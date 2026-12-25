@@ -15,6 +15,7 @@ import { WholesaleEntrance } from '@/features/home/WholesaleEntrance';
 import { FeedSentence } from '@/features/home/FeedSentence';
 import { MeasuredFrom } from '@/features/location/MeasuredFrom';
 import { TaskList } from '@/features/home/TaskList';
+import { PageLinks, WantedChips } from '@/features/pages/PageLinks';
 import type { AgentTask } from '@/features/home/agentTasks';
 // Shared with the bot prerender so both render the same titles.
 import { SITE_TEXT, categoryLabel } from '../../api/_lib/seo/site';
@@ -125,10 +126,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
             </section>
 
+            {!landing && <WantedChips className="mt-12" />}
+            {!landing && <PageLinks kind="guia" many={4} title={c('Guías para vender', 'Guides for selling', '卖货指南')} className="mt-10" />}
+
             <footer className="mt-12 flex flex-wrap items-center gap-x-5 border-t border-gray-200 pt-4 text-[13px] font-medium text-gray-600">
                 <span>© {new Date().getFullYear()} DESCU</span>
                 <Link to="/como-funciona" className="flex min-h-11 items-center hover:text-gray-900">{t('footer.how_it_works')}</Link>
                 <Link to="/mayoreo" className="flex min-h-11 items-center hover:text-gray-900">{c('Mayoreo', 'Wholesale', '批发')}</Link>
+                <Link to="/busco" className="flex min-h-11 items-center hover:text-gray-900">{c('Se busca', 'Wanted', '求购')}</Link>
+                <Link to="/guias" className="flex min-h-11 items-center hover:text-gray-900">{c('Guías', 'Guides', '指南')}</Link>
                 <Link to="/privacy-policy" className="flex min-h-11 items-center hover:text-gray-900">{t('footer.privacy')}</Link>
             </footer>
         </main>

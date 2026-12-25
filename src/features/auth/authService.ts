@@ -84,6 +84,17 @@ export const signInWithGoogle = async (): Promise<void> => {
     }
 };
 
+/** Six digits by e-mail, for browsers in which Google does not sign anybody in. */
+export const sendEmailCode = async (email: string): Promise<void> => {
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+    if (error) throw error;
+};
+/** onAuthStateChange applies the user. */
+export const checkEmailCode = async (email: string, token: string): Promise<void> => {
+    const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+    if (error) throw error;
+};
+
 export const signOut = async (): Promise<void> => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;

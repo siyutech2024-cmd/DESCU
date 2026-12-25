@@ -323,7 +323,7 @@ describe('the rules that lead there (vercel.json)', () => {
         for (const ua of ['Mozilla/5.0 (Linux; Android 14; SM-A146M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 [Pinterest/iOS]', 'Mozilla/5.0 (Linux; Android 13) [FBAN/EMA;FBLC/es_LA;FBAV/400.0]', 'Mozilla/5.0 (iPhone) Instagram 340.0', 'Mozilla/5.0 (Linux; Android 12) musical_ly_2022803040 BytedanceWebview/d8a21c6']) expect(crawler.test(ua)).toBe(false);
     });
     it('every page for crawlers is one the function knows, and every function is there', async () => {
-        expect(crawlers.map(r => r.source)).toEqual(['/', '/como-funciona', '/mayoreo', '/mayoreo/c/:slug', '/mayoreo/:code', '/buy/:category/in/:city', '/product/:id']);
+        expect(crawlers.map(r => r.source)).toEqual(['/', '/como-funciona', '/mayoreo', '/mayoreo/c/:slug', '/mayoreo/:code', '/mayoreo/t/:slug', '/guias', '/guias/:slug', '/busco', '/busco/:slug', '/buy/:category/in/:city', '/product/:id']);
         for (const r of crawlers) expect(r.destination).toBe(`/api/prerender?path=${r.source}`);
         for (const r of rewrites) {
             const file = /^\/api\/([a-z-]+)/.exec(r.destination)?.[1];

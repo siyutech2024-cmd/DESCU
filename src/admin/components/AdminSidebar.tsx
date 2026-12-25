@@ -21,6 +21,9 @@ import {
     Megaphone,
     Handshake,
     TrendingUp,
+    FileText,
+    Flame,
+    Search,
 } from 'lucide-react';
 import { AdminLanguageSwitch } from '../i18n';
 
@@ -175,6 +178,29 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     path: 'mayoreo-promo',
                     icon: Megaphone,
                     label: '批发推广',
+                    color: 'text-pink-600'
+                }
+            ]
+        },
+        {
+            section: '推广',
+            items: [
+                {
+                    path: 'pages',
+                    icon: FileText,
+                    label: '文章和页面',
+                    color: 'text-pink-600'
+                },
+                {
+                    path: 'busco',
+                    icon: Search,
+                    label: '求购',
+                    color: 'text-pink-600'
+                },
+                {
+                    path: 'hot-words',
+                    icon: Flame,
+                    label: '热词',
                     color: 'text-pink-600'
                 }
             ]

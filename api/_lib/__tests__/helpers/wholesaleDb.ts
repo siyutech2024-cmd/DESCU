@@ -42,6 +42,9 @@ export const closeWholesale = async () => { await worker?.terminate(); worker = 
 /** Straight to the database, for what only it can say; it stays there until the test changes its array. */
 export const sql = async (text: string, params: unknown[] = []): Promise<Row[]> => { await copyIn(); return send(text, params); };
 
+/** Several statements at once: a whole migration. */
+export const script = async (text: string): Promise<void> => { await copyIn(); await send(text); };
+
 /** Columns the database works out itself. */
 const MADE = new Set(['price', 'least', 'code_no', 'design_key', 'category', 'house', 'mark']);
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -93,6 +96,7 @@ class TableQuery {
     update(row: Row) { this.op = 'update'; this.values = row; return this; }
     delete() { this.op = 'delete'; return this; }
     eq(column: string, v: unknown) { this.where.push(`"${column}"::text = ${this.p(String(v))}`); return this; }
+    ilike(column: string, pattern: string) { this.where.push(`"${column}" ilike ${this.p(pattern)}`); return this; }
     is(column: string, _null: null) { this.where.push(`"${column}" is null`); return this; }
     order(column: string) { this.rest += ` order by "${column}"`; return this; }
     limit(n: number) { this.rest += ` limit ${n}`; return this; }

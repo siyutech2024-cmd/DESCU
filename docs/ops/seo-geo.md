@@ -11,6 +11,9 @@ plain-text catalogue and the feeds as soon as it is on sale. The SPA mirrors the
 | `/`, `/como-funciona`, `/buy/{category}/in/{city}`, `/product/{id}` | `api/prerender.ts` | Static HTML + JSON-LD. `?lang=en\|zh` variants; canonical + hreflang per variant. Empty landing pages are `noindex,follow`; unknown slugs 404. |
 | `/mayoreo`, `/mayoreo/c/{slug}` (paged with `?p=`), `/mayoreo/{code}` | `api/_lib/seo/wholesalePages.ts` | Category and group pages, 24 designs each; an empty category is `noindex`. |
 | `/mayoreo?lista=…`, `/mayoreo?tienda=…&monto=…` | the same | Link previews for WhatsApp and Facebook; never indexed. |
+| `/guias`, `/guias/{slug}`, `/mayoreo/t/{slug}` | `api/_lib/seo/contentPages.ts` | Guides and wholesale selections written in the back office. Only in Spanish: no other language is offered. |
+| `/busco`, `/busco/{slug}` | the same | What people want to buy second-hand, with the requests of others (`Demand` in structured data) and what is on sale. |
+| `/portada/{kind}/{slug}.jpg` | `api/_lib/services/coverService.ts` | The large picture of such a page, 1280 × 720, put together from the photos of its goods. Google Discover wants 1,200 pixels. |
 | The same addresses for people | SPA (`src/app/MarketplaceApp.tsx`, `src/hooks/useSEO.tsx`) | `?lang=` is honoured by `LanguageProvider`. |
 
 `vercel.json` sends crawler user agents to the function; the list of agents is the same in every rule (a test checks it).
@@ -31,6 +34,28 @@ A listing page says only what the listing says. How it changes hands comes from 
 "used" or "ships": assistants repeat it. The category in structured data stays Spanish in every language, because Google
 refuses one without Latin letters. Coordinates leave the server rounded to about a kilometre.
 
+## Written pages
+
+后台 “文章和页面” (`src/admin/pages/ContentPages.tsx`) writes them into `site_pages`; `pageService.ts` puts them together.
+
+- `guia`: an article. `busco`: one thing people want to buy second-hand. `tema`: chosen wholesale goods.
+- The text is a small Markdown (`api/_lib/domain/pageText.ts`). Lines in `{{…}}` are goods of today with today's price, so a
+  text never goes stale: `{{mayoreo: peluches, 8}}` (a slug or words), `{{codigos: M-0001 M-0002}}`, `{{cuenta: M-0001, 35}}` (what is
+  left when a piece sells for 35), `{{lista: papeleria, 3000}}` (a first order for a budget), `{{usado: "iphone 13", 6}}`,
+  `{{busco: iphone-13-usado}}`. A line there is nothing for today shows nothing.
+- A draft is seen by nobody. A page with a day in the future appears by itself on that day; the hourly round tells search engines.
+- 助手先写一稿 (`draftService.ts`) writes from goods we really have. Somebody reads it before it goes out.
+- Ideas: 热词 (`hotService.ts`) reads the public feed of Google Trends for Mexico every four hours and says how much of it we
+  have; next to it, what our own visitors looked for and did not find.
+- Every morning `dailyDraft.ts` picks one subject (rising words we have goods for, the next holiday, what people type into
+  Google, what visitors missed) and leaves a draft. It never publishes, never repeats a subject, and rests while twelve
+  drafts are unread. The switch is on the same page of the back office (`system_settings.daily_draft`).
+- Links to them stand on the front page, on the wholesale category and product pages of their subject and in one another.
+
+Requests (`buy_requests`, `requestController.ts`): anybody can post one, without an account with a WhatsApp number or an e-mail
+that only the back office sees. `match_buy_requests()` compares them with new listings every hour; members hear of it in DESCU,
+the others are told by hand from 后台 求购. Links, numbers and forbidden goods are refused in the text.
+
 ## Files for machines
 
 | Address | Source | Notes |
@@ -39,7 +64,7 @@ refuses one without Latin letters. Coordinates leave the server rounded to about
 | `/llms.txt` | `api/_lib/seo/llms.ts` | The quotable facts, with the numbers of today. Keep the fixed ones in step with `site.ts`. |
 | `/robots.txt` | `public/` | A fixed file. |
 | `/llms-full.txt`, `/llms-mayoreo.txt`, `/llms-mayoreo-{slug}.txt` | `api/llms-full.ts` | Plain-text catalogue: second-hand, wholesale categories, every product of one category. |
-| `/rss.xml`, `/rss-mayoreo.xml`, `/rss-mayoreo-{slug}.xml` | `api/rss.ts` | What is new. Pinterest makes a pin of every entry. |
+| `/rss.xml`, `/rss-mayoreo.xml`, `/rss-mayoreo-{slug}.xml`, `/rss-guias.xml` | `api/rss.ts` | What is new. Pinterest makes a pin of every entry. |
 | `/feeds/google-mayoreo.xml`, `/feeds/meta-mayoreo.xml`, `/feeds/openai-mayoreo.jsonl`, `/feeds/{google,meta}-mayoreo-{slug}.xml`, `/feeds/google-usado.xml`, `/feeds/meta-usado.xml` | `api/feed.ts`, `api/_lib/seo/feeds.ts` | Product feeds. The price is the smallest order; the link says where it was put. |
 
 One answer of a Vercel function may have 4.5 MB: bigger feeds go out compressed (`lib/bigAnswer.ts`).
@@ -53,6 +78,8 @@ One answer of a Vercel function may have 4.5 MB: bigger feeds go out compressed 
 - Every hour (`/api/cron/announce`): whatever changed in the last 70 minutes, however it changed.
 - Once after the texts of all wholesale pages changed: raise `WHOLESALE_PAGES` in `indexing.ts`, and the next hour tells about every page.
 - Google has no such door for shops and reads the sitemap.
+- Assistants: the Gemini app builds on Google Search, Copilot and ChatGPT search on Bing among others. Meta AI (`meta-webindexer`) and
+  Grok have no form to submit a site; their crawlers are let in by `robots.txt` and get the static pages.
 
 ## Marketing
 
@@ -67,4 +94,4 @@ is ours are pasted in the back office, kept in `system_settings.site_verificatio
 - A wholesale group: add it in `api/_lib/domain/wholesaleGroups.ts`. Its id is its address and is never changed or reused.
 - Words people search with: `api/_lib/domain/wholesaleThings.ts` (docs/ops/search-and-ranking.md).
 
-Tests: `seo.prerender.test.ts`, `listingText.test.ts`, `seo.wholesale.test.ts`, `wholesaleGroups.test.ts`, `wholesaleShelf.test.ts`, `wholesaleCatalogue.test.ts`.
+Tests: `pages.test.ts`, `pageText.test.ts`, `dailyDraft.test.ts`, `seo.prerender.test.ts`, `listingText.test.ts`, `seo.wholesale.test.ts`, `wholesaleGroups.test.ts`, `wholesaleShelf.test.ts`, `wholesaleCatalogue.test.ts`.

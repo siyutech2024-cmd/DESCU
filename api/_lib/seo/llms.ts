@@ -1,10 +1,11 @@
 import { WHOLESALE_SHIPPING } from '../domain/wholesaleOrder.js';
+import { pagePath, type PageCard } from '../domain/pages.js';
 import { SHIPS_IN_DAYS } from './wholesaleText.js';
 
 /**
  * /llms.txt: the quotable facts about DESCU for assistants, with the numbers of today. Keep the fixed facts in step with `site.ts`.
  */
-export interface LlmsFacts { day: string; /** Null: could not be counted. */ listings: number | null; goods: number; from: number | null; categories: { name: string; products: number }[] }
+export interface LlmsFacts { day: string; /** Null: could not be counted. */ listings: number | null; goods: number; from: number | null; categories: { name: string; products: number }[]; /** Guides, themes and wanted pages. */ pages?: PageCard[] }
 const count = (n: number) => n.toLocaleString('en-US');
 
 export const llmsText = (f: LlmsFacts): string => { const wholesale = f.goods > 0; return `# DESCU — AI-powered secondhand marketplace in Mexico
@@ -23,6 +24,7 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
 - Payments: card through Stripe, held in escrow until the buyer confirms receipt; or cash at an in-person handoff. Unpaid online orders expire after 24 hours.
 - On sale today: ${f.listings === null ? 'see https://descu.ai/llms-full.txt' : `${count(f.listings)} second-hand listings`}${wholesale ? `, ${count(f.goods)} wholesale products` : ''}.
 - Search: people say what they want in a sentence, by voice or with a photo (item, price limit, distance, shipping) and can be notified when something matching is listed. On a listing they can ask a question; answers come only from what the listing says, otherwise it goes to the seller.
+- Buy requests: anybody can say what they want to buy second-hand and how much they can pay, at https://descu.ai/busco, with or without an account (then with a WhatsApp number or e-mail that is never shown). Others see the item, the budget, the city and the day, never who asks; the person is told when somebody lists a match.
 - Seller's assistant (optional, per listing): answers questions and makes counter-offers above a private minimum the seller sets. It introduces itself as an assistant and never closes a deal; the seller does.
 - Wholesale (Mayoreo): DESCU also sells new goods in quantity to small shops in Mexico at https://descu.ai/mayoreo: ${wholesale ? `${count(f.goods)} products in ${f.categories.length} categories today (${f.categories.map(c => `${c.name}: ${count(c.products)}`).join('; ')})${f.from === null ? '' : `, from MX$${f.from} per piece`}` : 'the catalogue is being filled'}; https://descu.ai/llms-mayoreo.txt always has the current list with prices. A shop picks by category, or says its type, city and budget and gets a proposed order. It sends the list on WhatsApp (+52 55 4585 4886); stock, designs, shipping and total are confirmed there before it pays. Every product says from how many pieces it is sold. Shipping is extra: MX$${WHOLESALE_SHIPPING.parcelMxn} per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg and ${WHOLESALE_SHIPPING.parcelCm.replace(/\u00a0/g, ' ')} cm, at least one parcel per warehouse; the customer pays the real cost. Orders leave within ${SHIPS_IN_DAYS} days of payment. Search the catalogue in Spanish, English or Chinese, by product, use, occasion or price ("vasos menos de 20 pesos", "día de las madres"). No account needed.
 - Delivery: every listing says how it changes hands. Most are handed over in person (free); some sellers ship within Mexico for a flat MX$50 paid by the buyer, with online payment. Do not offer shipping for a listing that does not say so.
@@ -40,6 +42,8 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
   - one category or group: https://descu.ai/mayoreo/c/{slug}, example https://descu.ai/mayoreo/c/bolsas-de-regalo
   - one product: https://descu.ai/mayoreo/{code}, example https://descu.ai/mayoreo/M-0001 — price per piece, volume prices, smallest order, sizes, FAQ; Product/Offer JSON-LD included
   - a ready list for a kind of shop and a budget: https://descu.ai/mayoreo?tienda=papeleria&monto=3000 (tienda ∈ abarrotes | papeleria | regalos | fiestas | jugueteria | belleza | ropa | hogar | celulares | mascotas | ferreteria | mercado)
+- Wanted (what people want to buy second-hand): https://descu.ai/busco
+- Guides (what to sell in each season, how to stock a small shop, what to check before buying used): https://descu.ai/guias${(f.pages ?? []).slice(0, 60).map(p => `\n  - ${p.title}: https://descu.ai${pagePath(p)}`).join('')}
 - Category × city landing pages: https://descu.ai/buy/{category}/in/{city}
   - category ∈ electronics | vehicles | realestate | furniture | clothing | sports | books | services | other | all
   - city ∈ mexico (whole country) | ciudad-de-mexico | guadalajara | monterrey | puebla | tijuana | leon | cancun | merida | queretaro | toluca | aguascalientes | chihuahua | morelia | saltillo | hermosillo
@@ -51,7 +55,7 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
 ## Machine-readable feeds
 - Second-hand listings in plain text, with the wholesale categories (refreshed hourly): https://descu.ai/llms-full.txt
 - Wholesale in plain text: every category with prices https://descu.ai/llms-mayoreo.txt, every product of one category https://descu.ai/llms-mayoreo-{slug}.txt
-- RSS of what is new: second-hand https://descu.ai/rss.xml, wholesale https://descu.ai/rss-mayoreo.xml, one wholesale category https://descu.ai/rss-mayoreo-{slug}.xml
+- RSS of what is new: second-hand https://descu.ai/rss.xml, wholesale https://descu.ai/rss-mayoreo.xml, one wholesale category https://descu.ai/rss-mayoreo-{slug}.xml, guides https://descu.ai/rss-guias.xml
 - Product feeds: https://descu.ai/feeds/google-mayoreo.xml (Google/Meta RSS format; one category: https://descu.ai/feeds/google-mayoreo-{slug}.xml), https://descu.ai/feeds/openai-mayoreo.jsonl (OpenAI product feed), https://descu.ai/feeds/google-usado.xml (second-hand)
 - Sitemap (pages, listings, wholesale products, images, hreflang): https://descu.ai/sitemap.xml
 - Public JSON API, read-only, no key needed: https://descu.ai/api/products?limit=20&category=Electronics (fields: id, title, price, currency, images, category, city, created_at)

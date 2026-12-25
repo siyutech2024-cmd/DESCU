@@ -1,5 +1,7 @@
 {
-    "regions": ["pdx1"],
+    "regions": [
+        "pdx1"
+    ],
     "rewrites": [
         {
             "source": "/sitemap.xml",
@@ -34,6 +36,14 @@
             "destination": "/api/rss?de=:de"
         },
         {
+            "source": "/rss-:de(guias).xml",
+            "destination": "/api/rss?de=:de"
+        },
+        {
+            "source": "/portada/:kind/:file",
+            "destination": "/api/index"
+        },
+        {
             "source": "/feeds/:file",
             "destination": "/api/feed?file=:file"
         },
@@ -43,7 +53,7 @@
                 {
                     "type": "header",
                     "key": "user-agent",
-                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot).*"
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
                 }
             ],
             "destination": "/api/prerender?path=/"
@@ -54,7 +64,7 @@
                 {
                     "type": "header",
                     "key": "user-agent",
-                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot).*"
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
                 }
             ],
             "destination": "/api/prerender?path=/como-funciona"
@@ -65,7 +75,7 @@
                 {
                     "type": "header",
                     "key": "user-agent",
-                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot).*"
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
                 }
             ],
             "destination": "/api/prerender?path=/mayoreo"
@@ -76,7 +86,7 @@
                 {
                     "type": "header",
                     "key": "user-agent",
-                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot).*"
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
                 }
             ],
             "destination": "/api/prerender?path=/mayoreo/c/:slug"
@@ -87,10 +97,65 @@
                 {
                     "type": "header",
                     "key": "user-agent",
-                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot).*"
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
                 }
             ],
             "destination": "/api/prerender?path=/mayoreo/:code"
+        },
+        {
+            "source": "/mayoreo/t/:slug",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
+                }
+            ],
+            "destination": "/api/prerender?path=/mayoreo/t/:slug"
+        },
+        {
+            "source": "/guias",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
+                }
+            ],
+            "destination": "/api/prerender?path=/guias"
+        },
+        {
+            "source": "/guias/:slug",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
+                }
+            ],
+            "destination": "/api/prerender?path=/guias/:slug"
+        },
+        {
+            "source": "/busco",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
+                }
+            ],
+            "destination": "/api/prerender?path=/busco"
+        },
+        {
+            "source": "/busco/:slug",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
+                }
+            ],
+            "destination": "/api/prerender?path=/busco/:slug"
         },
         {
             "source": "/buy/:category/in/:city",
@@ -98,7 +163,7 @@
                 {
                     "type": "header",
                     "key": "user-agent",
-                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot).*"
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
                 }
             ],
             "destination": "/api/prerender?path=/buy/:category/in/:city"
@@ -113,7 +178,7 @@
                 {
                     "type": "header",
                     "key": "user-agent",
-                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot).*"
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
                 }
             ],
             "destination": "/api/prerender?path=/product/:id"
@@ -181,13 +246,9 @@
         { "path": "/api/cron/saved-searches", "schedule": "15 * * * *" },
         { "path": "/api/cron/announce", "schedule": "50 * * * *" },
         { "path": "/api/cron/rank", "schedule": "20 * * * *" },
-        {
-            "path": "/api/cron/auto-review",
-            "schedule": "0 * * * *"
-        },
-        {
-            "path": "/api/cron/expire-orders",
-            "schedule": "30 * * * *"
-        }
+        { "path": "/api/cron/hot-words", "schedule": "5 */4 * * *" },
+        { "path": "/api/cron/daily-draft", "schedule": "40 11 * * *" },
+        { "path": "/api/cron/auto-review", "schedule": "0 * * * *" },
+        { "path": "/api/cron/expire-orders", "schedule": "30 * * * *" }
     ]
 }

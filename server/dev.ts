@@ -27,7 +27,7 @@ const app = createApp({
         app.get('/llms-full.txt', as(llms));
         app.get(/^\/llms-(mayoreo[a-z0-9-]*)\.txt$/, as(llms, 'de'));
         app.get('/rss.xml', as(rss));
-        app.get(/^\/rss-(mayoreo[a-z0-9-]*)\.xml$/, as(rss, 'de'));
+        app.get(/^\/rss-(guias|mayoreo[a-z0-9-]*)\.xml$/, as(rss, 'de'));
         app.get(/^\/feeds\/([^/]+)$/, as(feed, 'file'));
     },
 });

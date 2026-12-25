@@ -62,6 +62,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ open, onClose, user, o
                     {row(t('nav.account'), '/profile')}
                 </>
             )}
+            {row(c('Publicar lo que busco', 'Post what I want', '发布求购'), '/busco')}
             {row(c('Mayoreo para tu tienda', 'Wholesale for your shop', '小店批发进货'), '/mayoreo')}
             {row(c('Recomienda y gana 2%', 'Recommend and earn 2%', '推荐店主，赚 2% 佣金'), '/mayoreo/socios')}
             {row(t('footer.how_it_works'), '/como-funciona')}

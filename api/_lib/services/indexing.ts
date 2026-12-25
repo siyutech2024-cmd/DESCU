@@ -3,6 +3,8 @@ import { supabase } from '../db/supabase.js';
 import { normalizeCategory } from '../domain/categories.js';
 import { ALL_MEXICO_SLUG } from '../seo/cities.js';
 import { BASE_URL, WHOLESALE_PATH, landingPath, wholesaleCategoryPath, wholesalePath } from '../seo/site.js';
+import { livePages } from './pageService.js';
+import { pagePath } from '../domain/pages.js';
 import { allRows, changedSince, everythingAtOnce, countLater, orNothing, readNew } from './wholesaleCatalogue.js';
 
 /**
@@ -65,13 +67,16 @@ export const announceChanged = async (minutes: number): Promise<number> => {
     // Goods somebody added without the app are read first, so that they are found at all.
     await orNothing(readNew({ now: true }), 0);
     countLater();
-    const [live, gone, goods] = await Promise.all([
+    const [pages, live, gone, goods] = await Promise.all([
+        // Written pages that changed, or whose day has come.
+        livePages().catch(() => []),
         allRows<{ id: string; category: string }>((a, b) => supabase.from('products').select(listing).eq('status', 'active').is('deleted_at', null).gt('listed_at', since).order('id').range(a, b)),
         allRows<{ id: string; category: string }>((a, b) => supabase.from('products').select(listing).in('status', ['sold', 'inactive', 'deleted']).gt('updated_at', since).order('id').range(a, b)),
         orNothing(changedSince(since), []),
     ]);
     if (live.error || gone.error) console.error('[IndexNow] listings:', (live.error ?? gone.error)!.message);
-    return announce([...live.rows, ...gone.rows].flatMap(listingPages).concat(wholesalePages(goods)));
+    const fresh = pages.filter(p => p.changed > since);
+    return announce([...live.rows, ...gone.rows].flatMap(listingPages).concat(wholesalePages(goods), fresh.map(pagePath), fresh.length > 0 ? ['/guias', '/busco'] : []));
 };
 
 /** After the texts of all wholesale pages changed: tells search engines about every page, once. Returns how many. */

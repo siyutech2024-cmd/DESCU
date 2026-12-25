@@ -2,6 +2,7 @@
 
 import { apiFetch, ApiError, type ApiRequestOptions } from '@/lib/api/client';
 import * as AdminTypes from '../types/admin';
+import type { PageView } from '../../../api/_lib/domain/pages';
 
 /** Error thrown by every `adminApi` call that fails (non-2xx, `{ error }` body, or network failure). */
 export class AdminApiError extends Error {
@@ -438,6 +439,15 @@ export const adminApi = {
     deleteWholesaleOrder: async (id: string) => {
         return apiRequest<{ success: boolean }>(`/api/admin/mayoreo/orders/${id}`, { method: 'DELETE' });
     },
+
+    getPages: async () => apiRequest<{ ready: boolean; pages: AdminTypes.SitePage[] }>('/api/admin/pages'),
+    savePage: async (page: AdminTypes.SitePageInput, id?: string) => apiRequest<{ page: AdminTypes.SitePage }>(`/api/admin/pages${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(page) }),
+    deletePage: async (id: string) => apiRequest<{ success: boolean }>(`/api/admin/pages/${id}`, { method: 'DELETE' }),
+    previewPage: async (page: AdminTypes.SitePageInput) => apiRequest<PageView>('/api/admin/pages/preview', { method: 'POST', body: JSON.stringify(page) }),
+    draftPage: async (kind: AdminTypes.SitePage['kind'], subject: string) => apiRequest<{ draft: Partial<AdminTypes.SitePageInput> }>('/api/admin/pages/draft', { method: 'POST', body: JSON.stringify({ kind, subject }) }),
+    getHotWords: async () => apiRequest<AdminTypes.HotWords>('/api/admin/hot-words'),
+    getBuyRequests: async () => apiRequest<{ ready: boolean; requests: AdminTypes.BuyRequest[] }>('/api/admin/busco'),
+    changeBuyRequest: async (id: string, change: { status?: AdminTypes.BuyRequest['status']; told?: true }) => apiRequest<{ success: boolean }>(`/api/admin/busco/${id}`, { method: 'PATCH', body: JSON.stringify(change) }),
 
     deleteWholesale: async (id: string) => {
         return apiRequest(`/api/admin/mayoreo/products/${id}`, { method: 'DELETE' });

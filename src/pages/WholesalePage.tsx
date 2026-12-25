@@ -21,6 +21,7 @@ import { CatalogueView } from '@/features/mayoreo/CatalogueView';
 import { ListView } from '@/features/mayoreo/ListView';
 import { ProductSheet } from '@/features/mayoreo/ProductSheet';
 import { Questions } from '@/features/mayoreo/Questions';
+import { PageLinks } from '@/features/pages/PageLinks';
 import { remember } from '@/features/mayoreo/goods';
 import { BUDGETS, FIRST_SHOP, list as listNow, replaceList } from '@/features/mayoreo/listStore';
 import { lastSent, numberFor, recordAgain, sendOrder } from '@/features/mayoreo/sentOrder';
@@ -272,6 +273,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
                     ) : (
                         <CatalogueView key={slug} list={list} shelf={shelf} by={by} money={money} onLook={look} onLeave={leave} onOpen={openProduct} onPieces={setPieces}>
                             {whole && whole.designs > 0 && <Questions intro={text.intro} faq={text.faq} />}
+                            {whole && <PageLinks about={slug || undefined} kind={slug ? undefined : 'tema'} className="mt-10" />}
                             <p className="mt-8 max-w-3xl text-[15px] leading-[22px] text-gray-700">{c('¿Conoces tiendas que compran por mayoreo?', 'Do you know shops that buy wholesale?', '认识需要进货的店主？')} <Link to="/mayoreo/socios" onClick={leave} className="font-bold text-brand-700">{c('Recomiéndanos y gana 2% de cada pedido', 'Recommend us and earn 2% of every order', '推荐给他们，每单拿 2% 佣金')}</Link></p>
                         </CatalogueView>
                     )}

@@ -16,6 +16,9 @@ export const OG_IMAGE = `${BASE_URL}/og-image.png`;
 export const HOW_IT_WORKS_PATH = '/como-funciona';
 export const WHOLESALE_PATH = '/mayoreo';
 export const WHOLESALE_PARTNERS_PATH = '/mayoreo/socios';
+/** Guides, and what people want to buy (domain/pages.ts knows the address of each page). */
+export const GUIDES_PATH = '/guias';
+export const WANTED_PATH = '/busco';
 export const WHOLESALE_WHATSAPP = '525545854886';
 /** Every wholesale product has its own page. */
 export const wholesalePath = (code: string) => `${WHOLESALE_PATH}/${encodeURIComponent(code)}`;
@@ -113,6 +116,10 @@ export const SITE_TEXT: Record<SeoLang, {
         },
     },
 };
+
+/** What the lists of guides and of wanted things say about themselves, to people and to crawlers. */
+export const GUIDES_TEXT = { title: 'Guías para vender, surtir tu tienda y comprar usado | DESCU', heading: 'Guías', desc: 'Qué vender en cada temporada, cómo surtir una tienda con poco dinero y qué revisar antes de comprar algo usado. Con productos y precios de hoy.' };
+export const WANTED_TEXT = { title: 'Se busca: qué quieren comprar usado en México | DESCU', heading: 'Se busca', desc: 'Di qué quieres comprar usado y cuánto puedes pagar. Te avisamos cuando alguien lo publique, y si tú lo tienes, ya sabes quién lo busca.' };
 
 export interface QA { q: string; a: string }
 export interface Step { name: string; text: string }

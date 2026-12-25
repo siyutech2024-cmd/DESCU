@@ -8,6 +8,7 @@ import { parseQuery } from '../lib/http.js';
 import { callerAddress, withinLimit } from '../lib/limits.js';
 import { cleanUnderstanding, understand } from '../services/searchUnderstanding.js';
 import { pickListing } from '../services/searchPick.js';
+import { isNotInstalled } from '../services/wholesaleCatalogue.js';
 
 const filters = {
     q: z.string().trim().max(120),
@@ -177,5 +178,8 @@ export const updateSaved = asyncHandler<AuthenticatedRequest>(async (req, res) =
 export const matchSaved = asyncHandler(async (_req, res) => {
     const { data, error } = await supabase.rpc('match_saved_searches');
     if (error) throw error;
-    res.json({ notifications: data });
+    // Requests everybody can see, in the same round. Until their migration has run there are none.
+    const requests = await supabase.rpc('match_buy_requests');
+    if (requests.error && !isNotInstalled(requests.error)) console.error('[Cron] match_buy_requests:', requests.error.message);
+    res.json({ notifications: data, requests: requests.error ? 0 : requests.data });
 });

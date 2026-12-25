@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireCronSecret, runAnnounce, runAutoReview, runExpireOrders, runRank } from '../controllers/cronController.js';
+import { requireCronSecret, runAnnounce, runAutoReview, runDailyDraft, runExpireOrders, runHotWords, runRank } from '../controllers/cronController.js';
 
 /**
  * Cron routes — triggered by an external scheduler holding CRON_SECRET
@@ -15,5 +15,9 @@ router.post('/api/cron/expire-orders', requireCronSecret, runExpireOrders);
 router.get('/api/cron/expire-orders', requireCronSecret, runExpireOrders);
 router.post('/api/cron/announce', requireCronSecret, runAnnounce);
 router.get('/api/cron/announce', requireCronSecret, runAnnounce);
+router.post('/api/cron/hot-words', requireCronSecret, runHotWords);
+router.get('/api/cron/hot-words', requireCronSecret, runHotWords);
+router.post('/api/cron/daily-draft', requireCronSecret, runDailyDraft);
+router.get('/api/cron/daily-draft', requireCronSecret, runDailyDraft);
 router.post('/api/cron/rank', requireCronSecret, runRank);
 router.get('/api/cron/rank', requireCronSecret, runRank);

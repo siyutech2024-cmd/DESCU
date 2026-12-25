@@ -2,8 +2,9 @@
 import { parentPort } from 'node:worker_threads';
 import { PGlite } from '@electric-sql/pglite';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
+import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 
-const db = await PGlite.create({ extensions: { pg_trgm } });
+const db = await PGlite.create({ extensions: { pg_trgm, unaccent } });
 parentPort.on('message', async ({ id, sql, params }) => {
     try {
         const rows = params ? (await db.query(sql, params)).rows : (await db.exec(sql), []);

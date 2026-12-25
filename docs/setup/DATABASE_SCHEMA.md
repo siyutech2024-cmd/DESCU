@@ -13,6 +13,7 @@
 
 | 脚本 | 新增内容 |
 | --- | --- |
+| `2026-12-26_pages_and_requests.sql` | 表 `site_pages`（文章、求购页、批发选品）、`buy_requests`（求购）、`buy_request_finds`（求购对上的商品）、`hot_words`（墨西哥热搜）；函数 `says_any`、`match_buy_requests`。原有的表和数据没有改动 |
 | `2026-12-24_wholesale_count_later.sql` | 每个小类有多少款，改成网页先答完、再由服务器去数（函数 `wholesale_catch_up`），顾客和导入都不用等它；`wholesale_state` 加一列 `took`（上次数了多久）；触发器 `wholesale_touched` 不再被数数本身触发。在 `wholesale_scale.sql` 之后执行，商品一个字没有改写 |
 | `2026-12-24_wholesale_scale.sql` | 批发目录改在数据库里搜索、计数、排序、分页，十万款以上也一样快。`wholesale_products` 加 23 列；表 `wholesale_counts`、`wholesale_state`；扩展 `pg_trgm`；`wholesale_` 开头的函数和两个触发器；商品编号过了 M-9999 接着往下排。旧商品一个字没有改写 |
 | `2026-12-24_wholesale_orders_loop.sql` | 批发订单从收款到售后：`wholesale_orders` 加 12 列；表 `wholesale_partners`（分销商）、`wholesale_payouts`（佣金结算）；函数 `wholesale_pay_partner`。旧订单没有改写 |
@@ -180,6 +181,10 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 
 **`saved_searches`** 到货和降价提醒（**12-14 新增**）：id uuid、user_id uuid、q text、category text、categories text[]、region text、delivery text、max_price numeric、radius_km、lat、lng float8、frequency text、paused bool、product_id uuid、watch_price numeric、currency text、created_at、checked_at、expires_at
 
+**`buy_requests`** 求购（**12-26 新增**）：id uuid、page text（所在的求购页）、q text、words text[]、max_price numeric、city text、user_id uuid（没账号时为空）、contact、contact_kind text（WhatsApp 或邮箱，**私密**）、secret text（浏览器钥匙的哈希，**私密**）、shown bool、status text（open、closed、hidden）、source、lang text、created_at、checked_at、closed_at、expires_at（60 天）。没账号的求购结束 30 天后自动删除
+
+**`buy_request_finds`** 求购对上的商品（**12-26 新增**）：request_id uuid、product_id uuid、found_at、told_at
+
 **`notifications`**：id uuid、user_id uuid、notification_type、title、body text、related_product_id、related_conversation_id uuid、related_order_id uuid（**12-04 新增**）、data jsonb（**12-04 新增**）、is_read bool、created_at
 
 **`ratings`** 交易后的评价：id uuid、rater_id uuid、target_user_id uuid、score int4、comment text、created_at
@@ -202,6 +207,10 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 
 **`system_settings`**：setting_key text、setting_value text、description text、created_at、updated_at。`site_verification` 是 Pinterest、Meta 等平台的网站认领代码（后台“批发推广”里填）
 
+**`site_pages`** 文章、求购页、批发选品（**12-26 新增**）：id uuid、kind text（guia、busco、tema）、slug text、title、description、body text、faq jsonb、q text、words text[]、max_price numeric、goods text[]、category、keyword text、status text（draft、published）、publish_at、created_at、updated_at。kind 加 slug 唯一
+
+**`hot_words`** 墨西哥热搜（**12-26 新增**）：day date、word text、traffic int4、news text、goods、listings int4
+
 ## 函数
 
 | 函数 | 用途 |
@@ -209,6 +218,7 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 | `search_any`、`search_products`、`search_catalog` | 商品搜索，仅服务端可调用 |
 | `descu_fold` | 去重音、转小写 |
 | `match_saved_searches` | 到货提醒，每小时由定时任务调用 |
+| `match_buy_requests`、`says_any` | 求购和新商品比对，和到货提醒一起调用；标题里有没有这些词 |
 | `bump_product_views` | 浏览数加一 |
 | `conversation_last_messages` | 会话列表的最后一条消息 |
 | `soft_delete_product`、`restore_product`、`prevent_hard_delete_products` | 软删除、恢复、禁止物理删除 |
@@ -222,6 +232,8 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 | 时间 | 路径 | 作用 |
 | --- | --- | --- |
 | 每小时 00 分 | `/api/cron/auto-review` | AI 审核新商品 |
-| 每小时 15 分 | `/api/cron/saved-searches` | 到货和降价提醒 |
+| 每小时 15 分 | `/api/cron/saved-searches` | 到货和降价提醒，求购比对 |
+| 每 4 小时 05 分 | `/api/cron/hot-words` | 读一次谷歌的墨西哥热搜 |
+| 每天 11:40（UTC） | `/api/cron/daily-draft` | 写一篇草稿，等人看过再发布 |
 | 每小时 30 分 | `/api/cron/expire-orders` | 关闭超时未付款的订单 |
 | 每小时 50 分 | `/api/cron/announce` | 把这一小时变化过的网页通知搜索引擎 |

@@ -8,6 +8,7 @@ import { byDesign, optionsOf } from './_lib/domain/wholesaleShelf.js';
 import { sendText, streamText } from './_lib/lib/bigAnswer.js';
 import { truncate } from './_lib/seo/html.js';
 import { llmsText } from './_lib/seo/llms.js';
+import { livePages } from './_lib/services/pageService.js';
 import { BASE_URL, WHOLESALE_PATH, categoryLabel, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
 import { IVA, SHIPS_IN_DAYS, pesos, slugTitle, unitOf } from './_lib/seo/wholesaleText.js';
 import { allRows, directory, everything, type Held, type HeldCategory, type Piece } from './_lib/services/wholesaleCatalogue.js';
@@ -141,12 +142,13 @@ ${goods > 0 ? `\n# Wholesale (Mayoreo): new goods for small shops in Mexico\n${a
 
 /** /llms.txt never fails: without the database it says what does not change. */
 const facts = async (): Promise<string> => {
-    const [listings, wholesale] = await Promise.all([
+    const [listings, wholesale, pages] = await Promise.all([
         supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey).from('products').select('id', { count: 'exact', head: true }).eq('status', 'active').is('deleted_at', null).then(r => (r.error ? null : r.count), () => null) : null,
         directory().catch(() => [] as HeldCategory[]),
+        livePages().catch(() => []),
     ]);
     const from = wholesale.map(c => c.from).filter((n): n is number => n !== null);
-    return llmsText({ day: today(), listings, goods: inAll(wholesale), from: from.length > 0 ? Math.min(...from) : null, categories: wholesale.map(c => ({ name: `${slugTitle(c.id, 'es')} (${slugTitle(c.id, 'en')})`, products: c.products })) });
+    return llmsText({ day: today(), listings, pages, goods: inAll(wholesale), from: from.length > 0 ? Math.min(...from) : null, categories: wholesale.map(c => ({ name: `${slugTitle(c.id, 'es')} (${slugTitle(c.id, 'en')})`, products: c.products })) });
 };
 
 export default async function handler(req: any, res: any) {
