@@ -14,7 +14,7 @@ import { CARDS, FOCUS, NO_DEPOT, TURNS, byDesign, commonOf, isSlug, optionsOf, t
 import { GROUP_IDS } from '../domain/wholesaleGroups';
 import { SHOP_TYPES } from '../domain/shops';
 import { arranged } from '../domain/wholesaleStock';
-import { countChanged, countLater, detailOf, directory, everything, forgetRead, goodsBy, knownRefs, lookAt, newestOf, partsOf, propose, readNew, stockOf } from '../services/wholesaleCatalogue';
+import { countChanged, countLater, detailOf, directory, everything, forgetRead, getReady, goodsBy, knownRefs, lookAt, newestOf, partsOf, propose, readNew, stockOf } from '../services/wholesaleCatalogue';
 
 jest.setTimeout(60_000);
 afterAll(closeWholesale);
@@ -76,6 +76,30 @@ describe('the shelf', () => {
         expect(mockSays).toHaveBeenCalledTimes(1);
         await lookAt({ q: 'cosas moradas con unicornio y cable' });
         expect(mockSays).toHaveBeenCalledTimes(2);
+    });
+    it('what is chosen from thousands stands ready: the kept answer at once, a new one behind it', async () => {
+        jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'queueMicrotask'] });
+        try {
+            seed(() => [make('Peluche de oso'), make('Taza de cerámica'), make('Cable USB')]);
+            const q = 'día de las madres', first = await codes({ q });
+            expect(first.flat().sort()).toEqual(['M-0001', 'M-0002']);
+            const kept = () => (db.search_meanings ?? []).filter(m => m.side === 'ready');
+            await new Promise(on => setTimeout(on, 20));
+            expect(kept()).toHaveLength(1);
+            // Something new came in: the kept answer is given until it is older, then once more while the new one is worked out.
+            db.wholesale_products.push(make('Collar para mamá'));
+            expect((await codes({ q })).flat()).toHaveLength(2);
+            jest.setSystemTime(Date.now() + 50 * 60_000);
+            expect((await codes({ q })).flat()).toHaveLength(2);
+            await new Promise(on => setTimeout(on, 200));
+            expect((await codes({ q })).flat()).toHaveLength(3);
+            // The hourly job waits for the new one. Further pages, and what is one thing, are always worked out anew.
+            db.wholesale_products.push(make('Perfume para dama'));
+            jest.setSystemTime(Date.now() + 50 * 60_000);
+            expect((await lookAt({ q }, {}, true)).designs).toBe(4);
+            expect(await getReady()).toBeGreaterThan(20);
+            expect((await codes({ q: 'peluche' })).flat()).toEqual(['M-0001']);
+        } finally { jest.useRealTimers(); }
     });
     it('a necklace with an initial is one with a letter', async () => {
         seed(() => [make('Collar de acero inoxidable con dije letra M'), make('Collar de acero inoxidable con dije corazón')]);
@@ -165,12 +189,16 @@ describe('the shelf', () => {
         await sql(`update public.wholesale_products set status = 'hidden' where code in ('M-0007', 'M-0008')`);
         await sql(`update public.wholesale_state set counted_at = now() - interval '5 minutes'`);
         const wait = jest.spyOn(global, 'setTimeout').mockImplementation(((run: () => void, ms: number) => { waits.push([run, ms]); return { unref: () => undefined }; }) as never), waits: [() => void, number][] = [];
+        db.search_meanings = [{ side: 'ready', q: 'x', meaning: {} }, { side: 'mayoreo', q: 'y', meaning: {} }];
         try { countChanged(); countChanged(); } finally { wait.mockRestore(); }
         expect(waits.map(([, ms]) => ms)).toEqual([31_000]);
         expect(await counted()).toBe(8);
         waits[0][0]();
         for (let i = 0; i < 100 && await counted() !== 6; i++) await new Promise(r => setTimeout(r, 20));
         expect(await counted()).toBe(6);
+        // Answers that stand ready may show what is hidden now: they go; what the assistant made of a sentence stays true.
+        for (let i = 0; i < 100 && db.search_meanings.length > 1; i++) await new Promise(r => setTimeout(r, 20));
+        expect(db.search_meanings.map(m => m.side)).toEqual(['mayoreo']);
         // Somebody who only looks has it done at once.
         await sql(`update public.wholesale_products set status = 'active' where code = 'M-0007'`);
         await sql(`update public.wholesale_state set counted_at = now() - interval '5 minutes'`);

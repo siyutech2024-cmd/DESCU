@@ -17,7 +17,7 @@ describe('the book of words', () => {
     });
     test('PostgreSQL keeps 32 patterns ready: no search needs more', () => {
         for (const o of OCCASIONS) {
-            const { head } = meantBy(o.said.split(',')[0])!, all = new Set(head.flatMap(w => [w.name, w.start, w.after, w.not, ...w.find.flat()]).filter(Boolean));
+            const { head, wishes } = meantBy(o.said.split(',')[0])!, all = new Set([...head, ...wishes.flatMap(w => w.ways)].flatMap(w => [w.name, w.start, w.after, w.not, ...(head.includes(w) ? w.find.flat() : [])]).filter(Boolean));
             expect([o.said.slice(0, 20), all.size, all.size <= 29]).toEqual([o.said.slice(0, 20), all.size, true]);
         }
     });
@@ -52,6 +52,16 @@ describe('what somebody means', () => {
     });
     test('a day, an occasion or a kind of shop is many things', () => {
         for (const q of ['día de las madres', 'regalo para mi mamá', '10 de mayo', '母亲节', 'regreso a clases', '14 de febrero', 'cosas para papelería', 'recuerditos']) { expect([q, meantBy(q)!.broad]).toEqual([q, true]); expect(meantBy(q)!.head.length).toBeGreaterThan(4); }
+    });
+    test('a gift for a day is asked about the day; what is for pets is no gift for her; of what is for him first what says so', () => {
+        const day = meantBy('día del padre')!;
+        for (const q of ['regalo día del padre', 'regalos para el día del padre', '父亲节礼物']) expect([q, meantBy(q)!.head]).toEqual([q, day.head]);
+        for (const q of ['san valentín', 'día del amor y la amistad', 'regalos san valentín']) expect([q, meantBy(q)!.head]).toEqual([q, meantBy('14 de febrero')!.head]);
+        const her = meantBy('regalo para mujer')!, necklace = her.head.find(w => w.start && new RegExp(w.start).test(' collar para gato '))!;
+        expect([new RegExp(necklace.not!).test(' collar para gato 30 cm '), new RegExp(necklace.not!).test(' collar corazon ')]).toEqual([true, false]);
+        expect(her.wishes).toMatchObject([{ soft: true }]);
+        expect(names(wish('regalo para mi novio'), 'cartera para hombre')).toBe(true);
+        expect(meantBy('peluche para regalo')!.wishes).toMatchObject([{ soft: true }]);
     });
     test('after "letra" a single letter is the one that is wanted', () => {
         for (const q of ['globo letra a', 'globo dorado con letra A', 'collar con inicial a', 'globo letra A de 16 pulgadas']) { expect([q, names(wish(q), 'globo mylar letra a color dorado')]).toEqual([q, true]); expect([q, names(wish(q), 'globo mylar letra m color dorado')]).toEqual([q, false]); }

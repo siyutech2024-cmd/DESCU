@@ -101,37 +101,47 @@ export const TRAITS: readonly string[] = [
     'cabello, pelo ; hair ; 头发, 发', 'cocina ; kitchen ; 厨房', 'auto, carro, coche ; car ; 汽车, 车载, 车', 'iphone, lightning, apple ; ; 苹果', 'celular, telefono, samsung ; phone, samsung ; 手机', 'numero ; number ; 数字', 'letra, inicial ; letter, initial ; 字母', 'cumpleanos ; birthday ; 生日', 'corazon ; heart ; 爱心, 心形', 'flor ; flower, floral ; 花', 'perro ; dog ; 狗', 'gato ; cat ; 猫', 'mascota ; pet ; 宠物', 'fiesta ; party ; 派对, 生日',
 ];
 
+const FOR_HER = 'mascota, mujer, dama, nina, nino, infantil, bebe, rosa, princesa, conejito, conejo, gato, corazon, mariposa, barbie, hello kitty, kuromi, labubu, stitch';
+export const FOR_PETS = 'mascota, para gato, para perro';
 /** Days and occasions: what is made for them first, then what people buy for them. Names of THINGS; `=` a group. */
-export const OCCASIONS: readonly { said: string; own: string; things: string; /** Its own words only say who it is for: what sells for it goes first. */ who?: true }[] = [
+export const OCCASIONS: readonly {
+    said: string; own: string; things: string;
+    /** Its own words only say who it is for: what sells for it goes first, and of that what says so. */
+    who?: true;
+    /** Of what sells for it, first what says this. */
+    like?: string;
+    /** Names of these things that are for somebody else; without it, what is for pets. */
+    not?: string;
+}[] = [
     { said: 'dia de las madres, dia de la madre, 10 de mayo, regalo para mama, mama, mother day, mothers day, 母亲节, 妈妈', own: 'dia de la madre, mama ; 母亲节, 妈妈, 妈咪', things: 'flor artificial, perfume, caja de regalo, collar, peluche, taza, joyero, cosmetiquera' },
-    { said: 'dia del padre, regalo para papa, papa regalo, fathers day, 父亲节', own: 'dia del padre ; 父亲节, 爸爸', things: 'termo, cartera, cinturon, reloj, gorra, taza, bolsa de regalo' },
-    { said: 'san valentin, dia de san valentin, 14 de febrero, 14 febrero, dia del amor, amor y amistad, dia de los enamorados, valentine, valentines, valentines day, 情人节', own: 'san valentin, te amo, love ; 情人节, 爱心', things: 'flor artificial, peluche, globo metalico, caja de regalo, bolsa de regalo, collar, vela' },
+    { said: 'dia del padre, regalo para papa, papa regalo, fathers day, 父亲节', own: 'dia del padre ; 父亲节, 爸爸', things: 'termo, cartera, cinturon, reloj, gorra, taza, bolsa de regalo', like: 'hombre, caballero ; 男士', not: FOR_HER },
+    { said: 'san valentin, dia de san valentin, 14 de febrero, 14 febrero, dia del amor, amor y amistad, dia del amor y la amistad, dia de la amistad, dia de los enamorados, valentine, valentines, valentines day, 情人节', own: 'san valentin, te amo, love ; 情人节, 爱心', things: 'flor artificial, peluche, globo metalico, caja de regalo, bolsa de regalo, collar, vela' },
     { said: 'dia del nino, 30 de abril, childrens day, 儿童节', own: 'dia del nino ; 儿童节', things: 'juguete, slime, carrito, muneca, peluche, burbuja, pelota' },
     { said: 'navidad, navideno, navidena, christmas, xmas, santa claus, noche buena, 圣诞, 圣诞节', own: 'navidad, navideno, navidena, santa, reno ; 圣诞, 雪花, 雪人', things: 'caja de regalo, bolsa de regalo, papel de regalo, peluche, liston, vela, serie de luces' },
     { said: 'dia de reyes, reyes magos, reyes, 三王节', own: 'reyes ; 三王', things: 'juguete, muneca, carrito, peluche, rompecabezas, bloque, juego de mesa' },
     { said: 'ano nuevo, fin de ano, new year, 新年, 跨年', own: 'ano nuevo ; 新年', things: 'globo metalico, confeti, guirnalda, antifaz, vaso desechable, serie de luces' },
     { said: 'halloween, dia de brujas, 万圣节', own: 'halloween, calabaza, bruja, calavera, fantasma ; 万圣节, 南瓜, 骷髅, 鬼', things: 'antifaz, bolsa de dulces, dulce, peluca, vela, guirnalda' },
     { said: 'dia de muertos, dia de los muertos, 亡灵节', own: 'calavera, catrina, dia de muertos ; 骷髅', things: 'flor artificial, vela, papel china, guirnalda, veladora' },
-    { said: 'baby shower, bautizo, revelacion de genero, gender reveal, 迎婴派对', own: 'baby shower, bebe, baby, bautizo ; 宝宝, 婴儿', things: 'globo metalico, guirnalda, caja de regalo, bolsa de organza, liston, topper' },
+    { said: 'baby shower, bautizo, revelacion de genero, gender reveal, 迎婴派对', own: 'baby shower, bebe, baby, bautizo ; 宝宝, 婴儿', things: 'globo metalico, guirnalda, caja de regalo, bolsa de organza, liston, topper', who: true },
     { said: 'boda, bodas, wedding, 婚礼, 结婚', own: 'boda, novios, bride ; 婚礼, 结婚, 新娘, 喜糖', things: 'bolsa de organza, caja de regalo, flor artificial, liston, vela, topper, corona' },
     { said: 'xv anos, quince anos, quinceanera, 成人礼', own: 'xv anos, xv, quinceanera ; 成人礼', things: 'corona, globo metalico, topper, liston, caja de regalo, bolsa de organza, vela' },
     { said: 'graduacion, graduation, 毕业', own: 'graduacion ; 毕业, 博士', things: 'globo metalico, flor artificial, caja de regalo, bolsa de regalo, peluche' },
     { said: 'regreso a clases, vuelta a clases, back to school, 开学, 开学季', own: 'escolar, regreso a clases ; 学生, 文具套装', things: 'mochila escolar, libreta, set escolar, lapicera, boligrafo, colores, lonchera', who: true },
     { said: 'escuela, afuera de escuela, colegio, primaria, secundaria, kinder, school, 学校, 学校门口', own: 'escolar ; 学生', things: 'antiestres, slime, calcomania, llavero, boligrafo, pulsera, dulce', who: true },
-    { said: 'dia del maestro, maestra, maestro, regalo para maestra, regalo para maestro, teacher, gift for teacher, 教师节, 老师', own: 'maestra, maestro ; 老师, 教师', things: 'taza, boligrafo, libreta, termo, flor artificial, caja de regalo, portarretrato' },
+    { said: 'dia del maestro, maestra, maestro, regalo para maestra, regalo para maestro, teacher, gift for teacher, 教师节, 老师', own: 'maestra, maestro ; 老师, 教师', things: 'taza, boligrafo, libreta, termo, flor artificial, caja de regalo, portarretrato', not: 'mascota, brasier, juguete, lonchera' },
     { said: 'fiestas patrias, 15 de septiembre, 16 de septiembre, mexicano, noche mexicana, 墨西哥国庆', own: 'mexico, mexicano, mexicana, tricolor ; 墨西哥', things: 'guirnalda, sombrero, liston, papel china, globo' },
     { said: 'recuerdito, recuerdo para fiesta, recuerdo de fiesta, bolo, relleno de pinata, relleno para pinata, party favor, party favors, 派对小礼物', own: 'recuerdo, sorpresa ; 小礼物', things: 'bolsita, llavero, slime, calcomania, burbuja, antiestres, dulce, trompo, yoyo' },
     { said: 'regalo, regalos, detalle, gift, gifts, present, presents, 礼物, 礼品', own: 'regalo ; 礼品, 礼物', things: 'peluche, caja de regalo, bolsa de regalo, taza, portarretrato, joyero, flor artificial, llavero, termo' },
-    { said: 'perro, dog, dogs, cachorro, 狗, 狗狗, 小狗', own: 'para perro, perro mascota ; 狗', things: 'juguete para perro, correa, cama para perro, plato para perro, ropa para perro, collar para perro, producto para mascotas' },
-    { said: 'gato, cat, cats, gatito, 猫, 猫咪, 小猫', own: 'para gato ; 猫', things: 'juguete para gato, rascador para gato, arena para gato, cama para perro, collar para gato, plato para perro, producto para mascotas' },
+    { said: 'perro, dog, dogs, cachorro, 狗, 狗狗, 小狗', own: 'para perro, perro mascota ; 狗', things: 'juguete para perro, correa, cama para perro, plato para perro, ropa para perro, collar para perro, producto para mascotas', who: true, not: 'celular, gato' },
+    { said: 'gato, cat, cats, gatito, 猫, 猫咪, 小猫', own: 'para gato ; 猫', things: 'juguete para gato, rascador para gato, arena para gato, cama para perro, collar para gato, plato para perro, producto para mascotas', who: true, not: 'celular, perro' },
     { said: 'novedad, novedades, tendencia, viral, de moda, lo mas vendido, mas vendido, best seller, trending, 爆款, 热销, 新款', own: 'viral ; 爆款', things: 'labubu, capibara, antiestres, caja sorpresa, stitch, kuromi, termo, llavero' },
     { said: 'nina, regalo para nina, girl, girls, 女孩, 女童', own: 'nina, princesa ; 女童, 女孩, 公主', things: 'muneca, diadema, pulsera, slime, peluche, mochila, libreta, cosmetiquera', who: true },
     { said: 'nino, regalo para nino, boy, boys, kid, kids, 男孩, 男童, 小孩, 儿童', own: 'nino, infantil ; 男童, 男孩, 儿童', things: 'carro de juguete, bloque para armar, dinosaurio, pelota, pistola de agua, rompecabezas, burbuja, mochila', who: true },
-    { said: 'regalo para hombre, regalo para novio, regalo para esposo, gift for him', own: 'caballero ; 男士', things: 'cartera, cinturon, reloj, termo, gorra, perfume, rasuradora' },
-    { said: 'regalo para mujer, regalo para novia, regalo para esposa, regalo para amiga, gift for her', own: 'dama ; 女士', things: 'collar, perfume, flor artificial, bolsa de mano, joyero, taza, peluche, cosmetiquera' },
+    { said: 'regalo para hombre, regalo para novio, regalo para esposo, gift for him', own: 'hombre, caballero ; 男士', things: 'cartera, cinturon, reloj, termo, gorra, perfume, rasuradora', who: true, not: FOR_HER },
+    { said: 'regalo para mujer, regalo para novia, regalo para esposa, regalo para amiga, gift for her', own: 'mujer, dama ; 女士', things: 'perfume, collar, bolsa de mano, cosmetiquera, joyero, taza, peluche', who: true, not: `${FOR_PETS}, hombre, caballero` },
     { said: 'verano, playa, alberca, summer, beach, 夏天, 沙滩', own: 'playa, alberca, verano ; 沙滩, 泳, 夏', things: 'inflable, pistola de agua, lente de sol, sandalia, sombrero, ventilador, termo, protector solar' },
-    { said: 'invierno, frio, winter, 冬天', own: 'invierno, termico ; 冬, 保暖, 加绒', things: 'cobija, gorro, guante, bufanda, pantufla, calcetin, chamarra' },
-    { said: 'kawaii, bonito, coreano, cute, 可爱, 韩国', own: 'kawaii, coreano, sanrio ; 卡通, 可爱, 韩', things: 'peluche, llavero, libreta, lapicera, antiestres, broche, cosmetiquera' },
+    { said: 'invierno, frio, winter, 冬天', own: 'invierno, termico ; 冬, 保暖, 加绒', things: 'cobija, gorro, guante, bufanda, pantufla, calcetin, chamarra', not: `${FOR_PETS}, patas, refrescante, paja, bano, secado, exfoliante` },
+    { said: 'kawaii, bonito, coreano, cute, 可爱, 韩国', own: 'kawaii, coreano, sanrio ; 卡通, 可爱, 韩', things: 'peluche, llavero, libreta, lapicera, antiestres, broche, cosmetiquera', who: true },
 ];
 
 /** A kind of shop is asked for by its name: what it lives on (FOCUS in wholesaleShelf.ts). */

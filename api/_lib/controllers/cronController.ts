@@ -15,6 +15,7 @@ import { dailyDraft } from '../services/dailyDraft.js';
 import { runDeadlines } from '../services/deadlineService.js';
 import { mailWaiting } from '../services/messageNotices.js';
 import { recheckRefunds, retryRefunds } from '../services/refundService.js';
+import { getReady } from '../services/wholesaleCatalogue.js';
 
 /**
  * Cron job handlers — triggered by an external scheduler holding CRON_SECRET
@@ -110,7 +111,7 @@ export const runDailyDraft = asyncHandler(async (_req, res) => {
     res.json({ success: true, ...await dailyDraft(), timestamp: new Date().toISOString() });
 });
 
-/** Adds up what visitors did, puts the goods in order by it, and reads the words of new names for the search. */
+/** Adds up what visitors did, puts the goods in order by it, reads the words of new names for the search, and works out the answers that take longest. */
 export const runRank = asyncHandler(async (_req, res) => {
     const did: Record<string, unknown> = {};
     // One after the other: each stands on what the one before wrote. One that fails does not stop the others.
@@ -119,5 +120,6 @@ export const runRank = asyncHandler(async (_req, res) => {
         if (error) console.error(`[Cron] ${name}:`, error.message);
         did[name] = error ? 'failed' : data;
     }
+    did.ready = await getReady().catch(err => { console.error('[Cron] answers that stand ready:', (err as Error).message); return 'failed'; });
     res.json({ success: true, ...did, timestamp: new Date().toISOString() });
 });

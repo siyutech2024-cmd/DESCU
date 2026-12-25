@@ -1,4 +1,4 @@
-import { CHATTER, CHATTER_ZH, CHEAP, OCCASIONS, PACKED, SHOP_WORDS, THINGS, TRAITS } from './wholesaleThings.js';
+import { CHATTER, CHATTER_ZH, CHEAP, FOR_PETS, OCCASIONS, PACKED, SHOP_WORDS, THINGS, TRAITS } from './wholesaleThings.js';
 import { FOCUS } from './wholesaleShelf.js';
 import { alikeOf, categoryCalled, codesIn, fold, groupsCalled } from './wholesaleIndex.js';
 
@@ -76,13 +76,14 @@ const wayOf = (given: string[], zh: string[], { q = 1, grp = [], all = false, no
         // "broche de cabello" is found by "broche" already.
         ...cut.filter(n => n.length > 1 && !n.some(w => single.has(w))).map(n => n.map(w => ` ${grown(w)} `)),
     ];
-    if (lite) return { q, find, ...(start ? { start: `^ ${start} ` } : {}), ...(seen.length > 0 ? { zhEnd: seen.map(s => s.end) } : {}) };
+    const unlike = not.length > 0 ? { not: ` ${any(not.map(n => split(n).map(w => `${escape(canon(w))}[a-z]*`).join(' ')))} ` } : {};
+    if (lite) return { q, find, ...(start ? { start: `^ ${start} ` } : {}), ...(seen.length > 0 ? { zhEnd: seen.map(s => s.end) } : {}), ...unlike };
     return {
         q, find, ...(start ? { start: `^ ${start} ` } : {}),
         ...(name ? { name: ` ${name} `, after: ` (?:para|con|de|del|en|forma|tipo|diseno|estampad[oa]|estampados?|efecto|acabado|motivo) ${LINK}${name} ` } : {}),
         ...(seen.length > 0 ? { zh: seen.map(s => s.all), zhEnd: seen.map(s => s.end) } : {}),
         ...(grp.length > 0 ? { grp, ...(all ? { all } : {}) } : {}),
-        ...(not.length > 0 ? { not: ` ${any(not.map(n => split(n).map(w => `${escape(canon(w))}[a-z]*`).join(' ')))} ` } : {}),
+        ...unlike,
     };
 };
 
@@ -118,20 +119,24 @@ const FULL = new Map<string, string>();
 for (const names of [...things.map(t => [...t.es, ...t.en]), ...traits.map(t => [...t.es, ...t.en]), ...OCCASIONS.map(o => list(o.said).filter(n => !isHan(n)))]) for (const n of names) for (const w of split(n)) if (canon(w).length > 3 && !FULL.has(canon(w))) FULL.set(canon(w), w);
 const BOOK_WORDS: readonly string[] = [...FULL.keys()];
 
-const thingWay = (id: number, q = 1, lite = false): Way => { const t = things[id]; return wayOf(t.es, t.zh, { q, grp: t.grp, all: t.all, not: t.not, lite }); };
+const thingWay = (id: number, q = 1, lite = false, not?: string[]): Way => { const t = things[id]; return wayOf(t.es, t.zh, { q, grp: t.grp, all: t.all, not: not ?? (lite ? [] : t.not), lite }); };
 /** A thing by its Spanish name, as the occasions and the assistant call it. */
-const wayCalled = (name: string, q: number, lite = false): Way => {
+const wayCalled = (name: string, q: number, lite = false, not?: string[]): Way => {
     const known = book.get(key(split(name).filter(w => !SMALL.has(w))));
-    return known?.kind === 'thing' ? thingWay(known.id as number, q, lite) : wayOf([name], [], { q, lite });
+    return known?.kind === 'thing' ? thingWay(known.id as number, q, lite, not) : wayOf([name], [], { q, lite, not });
 };
 const occasionWays = (id: number): Way[] => {
-    const o = OCCASIONS[id], [es, zh] = o.own.split(';');
+    const o = OCCASIONS[id], [es, zh] = o.own.split(';'), not = list(o.not ?? FOR_PETS);
     // "Perro 7\"" is a toy; what is for a dog says so further on.
     const { start: _start, ...own } = wayOf(list(es), list(zh));
-    return [o.who ? { ...own, q: 0.7 } : own, ...list(o.things).slice(0, 7).map((t, i) => wayCalled(t, 0.8 - i * 0.03, true))];
+    return [o.who ? { ...own, q: 0.7 } : own, ...list(o.things).slice(0, 7).map((t, i) => wayCalled(t, 0.8 - i * 0.03, true, not))];
 };
 const waysOf = (e: Entry): Way[] => e.kind === 'thing' ? [thingWay(e.id as number)] : e.kind === 'trait' ? [wayOf(traits[e.id as number].es, traits[e.id as number].zh, { not: traits[e.id as number].not })]
     : e.kind === 'occasion' ? occasionWays(e.id as number) : (FOCUS[e.id] ?? []).map((g, i) => ({ q: 1 - i * 0.03, find: [], grp: [g], all: true }));
+
+/** "Regalo" is an occasion of its own; next to another one, or to a thing, it says nothing more. */
+const GIFT = OCCASIONS.findIndex(o => o.said.startsWith('regalo,'));
+const isGift = (e?: Entry) => e?.kind === 'occasion' && e.id === GIFT;
 
 /** A word that is in no book: as it is and in many, and what else it is called. */
 const plainWay = (w: string): Way => {
@@ -230,6 +235,7 @@ export const meantBy = (q: string | undefined, right: Record<string, string> = {
         if (!CHATTER.has(words[i])) { parts.push({ word: words[i] }); if (words[i].length > 2 && !/\d/.test(words[i])) unknown.push(words[i]); }
         i++;
     }
+    if ([...parts, ...zhParts].some(p => p.entry?.kind === 'occasion' && !isGift(p.entry))) for (const all of [parts, zhParts]) for (let i = all.length - 1; i >= 0; i--) if (isGift(all[i].entry)) all.splice(i, 1);
     // Only words like "todo" or "algo": then these are what is meant.
     if (parts.length === 0 && zhParts.length === 0) for (const w of words) { parts.push({ word: w }); if (w.length > 3) unknown.push(w); }
     if (parts.length === 0 && zhParts.length === 0) return cheap || max ? { head: [], wishes: [], unknown: [], max, cheap, said: '' } : null;
@@ -238,10 +244,11 @@ export const meantBy = (q: string | undefined, right: Record<string, string> = {
     const alone = parts.length === 1 && zhParts.length === 0 && words.length > 0 && (parts[0].word || parts[0].entry?.kind === 'trait') ? categoryCalled(words[words.length - 1]) : null;
     if (alone) return { head: [{ q: 1, find: [], grp: alone.groups.map(g => g.id), all: true }, plainWay(words[words.length - 1])], wishes: [], unknown: [], ...(max ? { max } : {}), ...(cheap ? { cheap } : {}), broad: true, said: words.join(' ') };
 
-    type Part = { ways: Way[]; kind: Entry['kind'] | 'word'; soft?: boolean };
+    type Part = { ways: Way[]; kind: Entry['kind'] | 'word'; soft?: boolean; like?: string };
+    const told = (e: Entry): Part => { const o = e.kind === 'occasion' ? OCCASIONS[e.id as number] : null; return { ways: waysOf(e), kind: e.kind, like: o?.like ?? (o?.who && o.own), ...(isGift(e) ? { soft: true } : {}) }; };
     const all: Part[] = [
-        ...parts.map((p): Part => (p.entry ? { ways: waysOf(p.entry), kind: p.entry.kind } : { ways: [plainWay(p.word!)], kind: 'word', soft: /\d|^.{1,2}$/.test(p.word!) })),
-        ...zhParts.map((p): Part => (p.entry ? { ways: waysOf(p.entry), kind: p.entry.kind } : { ways: [hanWay(p.run!)], kind: 'word' })),
+        ...parts.map((p): Part => (p.entry ? told(p.entry) : { ways: [plainWay(p.word!)], kind: 'word', soft: /\d|^.{1,2}$/.test(p.word!) })),
+        ...zhParts.map((p): Part => (p.entry ? told(p.entry) : { ways: [hanWay(p.run!)], kind: 'word' })),
     ];
     const english = parts.length > 0 && parts.filter(p => p.entry).every(p => p.entry!.en) && parts.some(p => p.entry);
     const order = english || parts.length === 0 ? all.map((_, i) => i).reverse() : all.map((_, i) => i);
@@ -252,6 +259,8 @@ export const meantBy = (q: string | undefined, right: Record<string, string> = {
     const wishes = all.filter((_, i) => i !== h).map((p): Wish => ({ w: p.kind === 'trait' ? 2 : p.kind === 'shop' || p.soft ? 1 : 3, ...(p.soft ? { soft: true } : {}), // "de maquillaje" is what is called so, not every lipstick.
         ways: p.kind === 'occasion' ? p.ways.slice(0, 1).map(way => ({ ...way, q: 1 })) : p.kind === 'shop' ? p.ways : p.ways.map(({ all: _all, ...way }) => way),
     })).filter(w => w.ways.some(x => x.name || x.zh || x.all)).slice(0, 6);
+    // Of what sells for a woman or a dog, first what says that it is for one.
+    if (head.like) { const [es, zh] = head.like.split(';'); wishes.push({ w: 1.5, soft: true, ways: [wayOf(list(es), list(zh))] }); }
     if (letter) { const name = ` (?:letra|inicial) ${letter} `; wishes.unshift({ w: 4, ways: [{ q: 1, name, find: [[name]] }] }); }
     const typed = words.filter(w => !CHATTER.has(w) && !PACKED.has(w) && w.length > 2).slice(0, 3).map(w => ` ${grown(w)} `);
     return {

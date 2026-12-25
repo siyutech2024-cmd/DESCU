@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
 import { supabase } from '../db/supabase.js';
 import { ALL_CATEGORIES, categoryById, groupById } from '../domain/wholesaleGroups.js';
@@ -6,6 +7,7 @@ import { KINDS, SIZES } from '../domain/wholesaleKinds.js';
 import { MAX_LINES, buildOrder, linesFor, linesOf, listOf, type Order, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { BY_MOTIF, CARDS, FOCUS, NO_DEPOT, TURNS, type Ask, type Choice, type Proposal, type Shelf } from '../domain/wholesaleShelf.js';
 import { STOCK_PAGE, type StockAsk, type StockFound, type StockItem } from '../domain/wholesaleStock.js';
+import { OCCASIONS } from '../domain/wholesaleThings.js';
 import { isMissingTable } from './sellerAssistantService.js';
 import { askAssistant, understandAsk } from './wholesaleSearch.js';
 import type { Meant } from '../domain/wholesaleQuery.js';
@@ -60,10 +62,14 @@ export const countLater = (): void => {
     countedUntil = Date.now() + COUNTED_FOR;
     afterwards(catchUp());
 };
+/** What sells for a day, an occasion or a kind of shop is chosen from thousands of goods, which takes seconds: its first screen is kept. */
+interface Ready { found: Found; at: number }
+const READY = 'ready', FRESH_FOR = 45 * 60_000, GOOD_FOR = 6 * 60 * 60_000;
+const keptAnswers = () => supabase.from('search_meanings');
 /** The same after a change: half a minute later, when more of the same has come in, and whether or not somebody looks at the page. */
 export const countChanged = (): void => {
     if (counting) return;
-    counting = new Promise<void>(on => { setTimeout(on, COUNTED_FOR + 1000).unref?.(); }).then(catchUp).finally(() => { counting = null; });
+    counting = new Promise<void>(on => { setTimeout(on, COUNTED_FOR + 1000).unref?.(); }).then(catchUp).then(async () => { await keptAnswers().delete().eq('side', READY); }).finally(() => { counting = null; });
     afterwards(counting);
 };
 
@@ -101,14 +107,34 @@ const FEW = 1;
 /** With something to show nobody waits longer than this for something better, in ms; what comes later is kept for the next one who asks. */
 const PATIENCE = 2500;
 type Limits = Record<string, unknown>;
+
+/** Looks, and keeps the answer. */
+const lookFor = async (key: string, p: Limits): Promise<Found> => {
+    const found = await call<Found>('wholesale_search', { p }), now = new Date();
+    afterwards(Promise.resolve(keptAnswers().upsert({ side: READY, q: key, meaning: { found, at: now.getTime() }, used_at: now.toISOString() }, { onConflict: 'side,q' })).then(({ error }) => { if (error) console.error('[search] keeping an answer:', error.message); }, () => undefined));
+    return found;
+};
+/** The kept answer at once, and a new one for the next who asks when it is no longer fresh; `renew`: only a fresh one will do. */
+const broadly = async ({ said, ...p }: Limits, renew = false): Promise<Found> => {
+    const key = createHash('sha1').update(JSON.stringify(p)).digest('hex');
+    const { data } = await keptAnswers().select('meaning').eq('side', READY).eq('q', key).maybeSingle();
+    const kept = data?.meaning as Ready | undefined, age = kept?.found ? Date.now() - kept.at : Infinity;
+    if (age < FRESH_FOR) return kept!.found;
+    if (renew || age > GOOD_FOR) return lookFor(key, { ...p, said });
+    afterwards(lookFor(key, { ...p, said }).then(() => undefined, err => console.error('[search] renewing:', (err as Error).message)));
+    return kept!.found;
+};
 /** The search that looks for the thing itself; null while its function is not installed (then the older one searches). */
-const searchFor = async (q: string, p: Limits): Promise<Shelf | null> => {
+const searchFor = async (q: string, p: Limits, renew = false): Promise<Shelf | null> => {
     const understood = await understandAsk(q);
     if (!understood) return null;
     const { meant, right, riddle } = understood;
-    const look = async ({ max, cheap, unknown: _unknown, codes: _codes, ...rest }: Meant) => shelfOf(await call<Found>('wholesale_search', {
-        p: { ...p, ...rest, ...(cheap ? { thrifty: true } : {}), ...(max !== undefined && p.max === undefined ? { max, quantity: 0 } : {}) },
-    }));
+    // Narrowed further there are too many different ones to keep.
+    const first = p.page === 1 && !['cat', 'grp', 'kind', 'size', 'depot'].some(k => k in p);
+    const look = async ({ max, cheap, unknown: _unknown, codes: _codes, ...rest }: Meant) => {
+        const all: Limits = { ...p, ...rest, ...(cheap ? { thrifty: true } : {}), ...(max !== undefined && p.max === undefined ? { max, quantity: 0 } : {}) };
+        return shelfOf(await (rest.broad && first ? broadly(all, renew) : call<Found>('wholesale_search', { p: all })));
+    };
     let shelf = await look(meant), read = right;
     // No name says it, but a part of the catalogue is called so.
     if (shelf.designs === 0 && meant.head.some(w => w.grp && !w.all)) shelf = await look({ ...meant, head: meant.head.map(w => (w.grp ? { ...w, all: true } : w)) });
@@ -125,8 +151,8 @@ const searchFor = async (q: string, p: Limits): Promise<Shelf | null> => {
     return { ...shelf, said: meant.said, ...(read ? { right: read } : {}) };
 };
 
-/** One screen of what was asked for and, with the first page, the ways to narrow it further. */
-export const lookAt = async (ask: Ask = {}, only: Only = {}): Promise<Shelf> => {
+/** One screen of what was asked for and, with the first page, the ways to narrow it further. `renew`: not one that stands ready since long. */
+export const lookAt = async (ask: Ask = {}, only: Only = {}, renew = false): Promise<Shelf> => {
     await readNew();
     const sought = soughtBy(ask.q), place = placeOf(ask.slug);
     const p = {
@@ -147,11 +173,18 @@ export const lookAt = async (ask: Ask = {}, only: Only = {}): Promise<Shelf> => 
         ...(only.shop ? { shop: only.shop, shop_cats: ALL_CATEGORIES.filter(c => c.shops.length === 0 || c.shops.some(s => s === only.shop)).map(c => c.id) } : {}),
     };
     const byWords = sought && !sought.codes;
-    const shelf = (byWords ? await searchFor(ask.q!, asked).catch(err => { if (isNotInstalled(err)) return null; throw err; }) : null)
+    const shelf = (byWords ? await searchFor(ask.q!, asked, renew).catch(err => { if (isNotInstalled(err)) return null; throw err; }) : null)
         ?? shelfOf(await call<Found>('wholesale_find', { p: { ...asked, ...sought } }));
     // After a search the way on that holds most of it comes first: "mochila" is bags, and three of nine hundred are gift bags.
     if (sought) for (const ways of [shelf.categories, shelf.groups]) ways?.sort((a, b) => b.designs - a.designs);
     return shelf;
+};
+
+/** Once an hour, one after the other: the days and occasions of the book, so that nobody waits for them. What nobody asks for any more goes. */
+export const getReady = async (): Promise<number> => {
+    for (const { said } of OCCASIONS) await lookAt({ q: said.split(',')[0] }, {}, true);
+    await keptAnswers().delete().eq('side', READY).lt('used_at', new Date(Date.now() - 12 * GOOD_FOR).toISOString());
+    return OCCASIONS.length;
 };
 
 /** These products as they are today, in this order; what is not on sale is missing. */
