@@ -63,6 +63,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ open, onClose, user, o
                 </>
             )}
             {row(c('Mayoreo para tu tienda', 'Wholesale for your shop', '小店批发进货'), '/mayoreo')}
+            {row(c('Recomienda y gana 2%', 'Recommend and earn 2%', '推荐店主，赚 2% 佣金'), '/mayoreo/socios')}
             {row(t('footer.how_it_works'), '/como-funciona')}
             <LinkRow onClick={() => { onClose(); onRegion(); }} detail={regionName} end={<ChevronRight size={18} className="text-gray-400" />}>{c('País y zona', 'Country and area', '国家和区域')}</LinkRow>
             <div className="border-t border-gray-200 py-3.5">

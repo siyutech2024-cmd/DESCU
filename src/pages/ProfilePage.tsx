@@ -15,6 +15,7 @@ import { compressImage } from '@/services/utils';
 import { uploadAvatarImage } from '@/services/supabase';
 import { getUserRatingStats } from '@/services/ratingService';
 import { VerifySheet, useVerification } from '@/features/growth';
+import { PartnerCard } from '@/features/mayoreo/PartnerCard';
 import { SellerPayoutCard } from '@/features/orders/components/SellerPayoutCard';
 import { SignedOutPlaceholder } from '@/components/SignedOutPlaceholder';
 import { Sheet } from '@/components/ui/Sheet';
@@ -115,6 +116,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, onUpdateUser, on
                 ))}
             </dl>
             {trust?.memberSince && <p className="mt-3 text-sm text-gray-600">{t('trust.member_since')} {new Date(trust.memberSince).toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</p>}
+
+            <PartnerCard userId={user.id} className="mt-6" />
 
             <section className="mt-9">
                 <h2 className="mb-3 text-base font-bold">{c('Cobrar tus ventas', 'Getting paid', '收款')}</h2>

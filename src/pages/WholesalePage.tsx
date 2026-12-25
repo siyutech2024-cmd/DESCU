@@ -237,7 +237,12 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
                         className="max-w-3xl"
                         render={w => listSentence ? (language === 'zh' ? <>给{w('shop')}的进货清单，送到{w('city')}。</> : language === 'en' ? <>A list for {w('shop')} in {w('city')}{city && '.'}</> : <>Lista para {w('shop')} en {w('city')}{city && '.'}</>) : (language === 'zh' ? <>给{w('shop')}进货，送到{w('city')}，预算 {w('budget')}。</> : language === 'en' ? <>Stock {w('shop')} in {w('city')} with {w('budget')}.</> : <>Surte {w('shop')} en {w('city')} con {w('budget')}.</>)}
                     />
-                    {view === 'catalogue' && !nothing && <Button variant="agent" className="mt-4" onClick={build}>{c('Arma mi lista', 'Build my list', '帮我配一份')}</Button>}
+                    {view === 'catalogue' && !nothing && (
+                        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
+                            <Button variant="agent" onClick={build}>{c('Arma mi lista', 'Build my list', '帮我配一份')}</Button>
+                            <Link to="/mayoreo/socios" onClick={leave} className="flex min-h-11 items-center rounded-lg text-sm font-bold text-brand-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">{c('Recomienda y gana 2%', 'Recommend and earn 2%', '推荐店主，赚 2% 佣金')}</Link>
+                        </div>
+                    )}
                 </>
             )}
 
