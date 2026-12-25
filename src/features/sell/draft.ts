@@ -169,6 +169,8 @@ export const parseDraft = (raw: string | null): Draft | null => {
             photoTips: Array.isArray(data.photoTips) ? data.photoTips : [],
             maybe: Array.isArray(data.maybe) ? data.maybe : [],
             picked: data.picked === true,
+            // Read when the assistant still named things at first glance: it looks again.
+            readFrom: Array.isArray(data.maybe) ? data.readFrom ?? '' : '',
             assistant: { ...emptyDraft.assistant, ...(data.assistant ?? {}) },
         };
         if (Array.isArray(data.mine)) return draft;

@@ -140,6 +140,12 @@ describe('another thing in the photos', () => {
     });
 });
 
+test('a draft the assistant read at first glance is read again', () => {
+    const now = read({ maybe: [] }), { maybe: _m, picked: _p, ...before } = now;
+    expect(parseDraft(JSON.stringify(now))!.readFrom).toBe(readingKey(now));
+    expect(parseDraft(JSON.stringify(before))).toMatchObject({ readFrom: '', title: now.title, maybe: [], picked: false });
+});
+
 test('a draft from before this was kept says who wrote what as well as it can', () => {
     const { mine: _m, readFrom: _r, about: _a, looksLike: _l, ask: _k, ...old } = read({ photos: [quilt] });
     // Word for word the assistant's title: everything is read again.
