@@ -87,7 +87,7 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
             {
                 title: '9. Contacto',
                 content: `Si tienes preguntas sobre este aviso de privacidad, escríbenos:
-• Correo: siyutech2024@gmail.com`
+• Correo: ventas@descu.ai`
             }
         ]
     },
@@ -175,7 +175,7 @@ You can control cookie usage through your browser settings.`
             {
                 title: '9. Contact Us',
                 content: `If you have any questions about this Privacy Policy, please contact us:
-• Email: siyutech2024@gmail.com`
+• Email: ventas@descu.ai`
             }
         ]
     },
@@ -263,7 +263,7 @@ You can control cookie usage through your browser settings.`
             {
                 title: '9. 联系我们',
                 content: `如果您对本隐私政策有任何疑问，请联系我们：
-• 电子邮件：siyutech2024@gmail.com`
+• 电子邮件：ventas@descu.ai`
             }
         ]
     },

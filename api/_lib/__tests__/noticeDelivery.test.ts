@@ -40,7 +40,7 @@ describe('taking a notice to a person', () => {
         db.notice_settings.push({ user_id: SELLER, email: true, push: true, language: 'zh' });
         expect(await deliver([one({ product: 'Lentes', tag: 'order:o' })])).toEqual({ pushed: 1, mailed: 1, failed: [], full: false });
         expect(pushed[0]).toMatchObject({ title: 'T zh', body: 'Lentes\nzh', url: '/orders?id=o', tag: 'order:o', how: { vapidDetails: { subject: 'https://descu.ai', publicKey: pushKeys()!.publicKey } } });
-        expect(mails[0]).toMatchObject({ url: 'https://api.resend.com/emails', from: 'DESCU <avisos@descu.ai>', to: ['linda@x.mx'], subject: 'T zh: Lentes', reply_to: 'siyutech2024@gmail.com' });
+        expect(mails[0]).toMatchObject({ url: 'https://api.resend.com/emails', from: 'DESCU <avisos@descu.ai>', to: ['linda@x.mx'], subject: 'T zh: Lentes', reply_to: 'ventas@descu.ai' });
         expect(mails[0].headers['List-Unsubscribe']).toBe(`<https://descu.ai/api/notices/stop?u=${SELLER}&k=${stopKey(SELLER)}>`);
         expect(mails[0].html).toContain('lang="zh"');
         expect(db.notice_log.map(l => l.channel)).toEqual(['push', 'email']);

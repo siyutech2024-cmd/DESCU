@@ -20,7 +20,7 @@
 | 接口地址 | https://descu.ai/api |
 | ChatGPT 接口 | https://descu.ai/api/chatgpt/mcp （无需登录，只读） |
 | 插件目录 | `plugins/descu`，版本 1.2.0 |
-| 客服邮箱 | siyutech2024@gmail.com |
+| 客服邮箱 | ventas@descu.ai |
 
 ## 文件在哪里
 

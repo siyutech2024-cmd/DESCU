@@ -33,7 +33,7 @@ describe('the pages Google looks for, without JavaScript', () => {
         for (const words of ['$300 MXN por paquete', 'a más tardar 3 días después de tu pago', 'quien vende tiene 5 días para mandarlo', 'de 2 a 6 días hábiles', 'tienes 7 días para confirmar']) expect(returns).toContain(words);
         expect(written['/terminos']).toContain('quien compra paga 5% sobre el precio y a quien vende se le descuenta 5% del precio + $5 MXN por pedido');
         expect(written['/contacto']).toContain('<a href="https://wa.me/525545854886">WhatsApp +52 55 4585 4886</a>');
-        expect(written['/contacto']).toContain('<a href="mailto:siyutech2024@gmail.com">');
+        expect(written['/contacto']).toContain('<a href="mailto:ventas@descu.ai">');
         for (const [path, title] of [['/envios-y-devoluciones', 'Envíos y devoluciones'], ['/terminos', 'Términos y condiciones'], ['/contacto', 'Contacto']]) {
             expect(written[path]).toContain(`<title>${title} | DESCU</title>`);
             expect(written[path]).toContain(`<link rel="canonical" href="https://descu.ai${path}" />`);

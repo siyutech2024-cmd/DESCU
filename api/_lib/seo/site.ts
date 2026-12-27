@@ -27,7 +27,7 @@ export const WHOLESALE_PARTNERS_PATH = '/mayoreo/socios';
 export const GUIDES_PATH = '/guias';
 export const WANTED_PATH = '/busco';
 export const WHOLESALE_WHATSAPP = '525545854886';
-export const CONTACT_EMAIL = 'siyutech2024@gmail.com';
+export const CONTACT_EMAIL = 'ventas@descu.ai';
 /** Every wholesale product has its own page. */
 export const wholesalePath = (code: string) => `${WHOLESALE_PATH}/${encodeURIComponent(code)}`;
 /** And so has every category and group (ids of wholesaleGroups.ts). */

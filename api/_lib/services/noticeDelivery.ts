@@ -10,7 +10,7 @@ import { pushKeys, stopKey } from '../lib/noticeKeys.js';
  * app. Browsers need nothing. Nothing in here may stop the action that caused the notice.
  */
 const SITE = 'https://descu.ai';
-const SUPPORT = 'siyutech2024@gmail.com';
+const SUPPORT = 'ventas@descu.ai';
 
 export type Saying = Record<EventLang, { title: string; text: string; button: string }>;
 export interface Delivery {

@@ -15,7 +15,7 @@
 | 客服 | https://descu.ai/plugin/support.html |
 | 隐私政策 | https://descu.ai/plugin/privacy.html |
 | 服务条款 | https://descu.ai/plugin/terms.html |
-| 联系邮箱 | siyutech2024@gmail.com |
+| 联系邮箱 | ventas@descu.ai |
 | 开场提示 | Find backpacks for up to 200 MXN on DESCU.；Compare the solar lamps for sale on DESCU.；Suggest a first wholesale order from DESCU for a stationery shop with 5,000 MXN. |
 | 涉及买卖 | 是 |
 | 国家 | 不限制（`"countries": []`）。只想给墨西哥用户看就改成 `["MX"]` |
