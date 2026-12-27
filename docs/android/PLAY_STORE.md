@@ -16,6 +16,9 @@ is the feature graphic, `DESCU-mayoreo-1` to `3` are the first three phone scree
 ones, look that no brand, character or person is on them, and that the city in the sentence is an example. Captions:
 Schibsted Grotesk 600, 86/110 px, on `#fdf2f8`.
 
+Store settings: category Shopping (Tools until 26 December 2026), tags Business and Shopping, the sales WhatsApp as
+the public phone number.
+
 The two custom listings (people searching for used phones, people wanting to sell) use the same pictures; the
 selling one starts with `3` and `4`. The tablet pictures go into both tablet fields, 7 and 10 inch.
 
