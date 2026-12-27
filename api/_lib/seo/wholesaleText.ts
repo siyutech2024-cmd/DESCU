@@ -179,34 +179,34 @@ const shopsOf = (slug: string, lang: SeoLang) => shopsText(categoryById(groupByI
 /** /mayoreo/c/{slug} */
 export const categoryText = (slug: string, f: Facts, lang: SeoLang): PageText => goodsText(slugTitle(slug, lang), shopsOf(slug, lang), f, lang);
 
-/** Of one thing: the smallest order most of them have, besides. */
-export interface TypeFacts extends Facts { usual: number | null }
+/** Of one thing, besides: the smallest order most of them have, and the price three of four of them stay under. One of a hundred costs a hundred times as much, and says nothing about the others. */
+export interface TypeFacts extends Facts { usual: number | null; most: number | null }
 /** From the first screen of a search for it. What only comes close is left out: the wallets for men are not all wallets. */
 export const typeFacts = (s: Pick<Shelf, 'cards' | 'designs' | 'near' | 'exact' | 'from' | 'to' | 'least'>): TypeFacts => {
     const designs = s.near ? 0 : s.exact ?? s.designs, some = s.cards.slice(0, designs).map(sizes => sizes[0]).filter(p => p.tiers.length > 0);
-    if (some.length === 0) return { designs: 0, from: null, to: null, least: null, usual: null };
+    if (some.length === 0) return { designs: 0, from: null, to: null, least: null, usual: null, most: null };
     const each = some.map(p => unitPrice(p, minimum(p))), mins = some.map(minimum), often = new Map<number, number>();
     for (const n of mins) often.set(n, (often.get(n) ?? 0) + 1);
     const [usual, times] = [...often].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0], all = designs === s.designs;
     return {
         designs, from: (all ? s.from : null) ?? Math.min(...each), to: (all ? s.to : null) ?? Math.max(...each), least: (all ? s.least : null) ?? Math.min(...mins),
-        usual: times * 2 > some.length ? usual : null,
+        usual: times * 2 > some.length ? usual : null, most: [...each].sort((a, b) => a - b)[Math.ceil(each.length * 0.75) - 1],
     };
 };
 /** /mayoreo/de/{slug}: what one thing costs today, how many one has to take and what else it is called. */
 export const typeText = (t: GoodsType, f: TypeFacts, lang: SeoLang): PageText => {
     const shops = shopsOf(t.home, lang), name = t.name[lang], plain = goodsText(name, shops, f, lang);
     if (lang !== 'es' || f.designs === 0 || f.from === null) return plain;
-    const said = lower(name), prices = range(f, 'es'), least = f.least ?? 1, one = t.article === 'el' || t.article === 'la', per = f.from === f.to ? prices : `de ${prices}`;
-    const styles = `${amount(f.designs)} ${categoryById(groupById(t.home)?.category ?? t.home)?.id === 'alimentos' ? 'productos' : 'modelos'}`, title = `${name} al mayoreo: ${styles} desde ${pesos(f.from)} | DESCU`;
+    const said = lower(name), least = f.least ?? 1, one = t.article === 'el' || t.article === 'la', from = pesos(f.from), most = f.most && f.most > f.from ? pesos(f.most) : null;
+    const styles = `${amount(f.designs)} ${categoryById(groupById(t.home)?.category ?? t.home)?.id === 'alimentos' ? 'productos' : 'modelos'}`, title = `${name} al mayoreo: ${styles} desde ${from} | DESCU`;
     const alias = t.also.length < 2 ? t.also.join('') : `${t.also.slice(0, -1).join(', ')} o ${t.also[t.also.length - 1]}`;
     return {
         // Search engines show some sixty letters of a title.
-        title: title.length > 68 ? `${name} al mayoreo, desde ${pesos(f.from)} | DESCU` : title, heading: plain.heading,
-        desc: `${styles} de ${said} al mayoreo, ${per} por pieza, con foto y pedido mínimo de cada uno. Pides por WhatsApp, sin cuenta, y enviamos a todo México.`,
-        intro: `Hoy hay ${styles} de ${said} al mayoreo en DESCU, ${per} por pieza${f.usual ? `; la mayoría se vende desde ${pcs(f.usual, 'es')}` : ''}.${alias ? ` Si ${{ el: 'lo', la: 'la', los: 'los', las: 'las' }[t.article]} buscas como ${alias}, ${one ? 'está' : 'están'} aquí mismo.` : ''} Ves fotos y precios, mandas tu lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
+        title: title.length > 68 ? `${name} al mayoreo, desde ${from} | DESCU` : title, heading: plain.heading,
+        desc: `${styles} de ${said} al mayoreo, desde ${from} por pieza, con foto y pedido mínimo de cada uno. Pides por WhatsApp, sin cuenta, y enviamos a todo México.`,
+        intro: `Hoy hay ${styles} de ${said} al mayoreo en DESCU, desde ${from} por pieza${most ? `; la mayoría cuesta ${most} o menos` : ''}${f.usual ? `${most ? ' y' : '; la mayoría'} se vende desde ${pcs(f.usual, 'es')}` : ''}.${alias ? ` Si ${{ el: 'lo', la: 'la', los: 'los', las: 'las' }[t.article]} buscas como ${alias}, ${one ? 'está' : 'están'} aquí mismo.` : ''} Ves fotos y precios, mandas tu lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
         faq: [
-            { q: `¿Cuánto ${one ? 'cuesta' : 'cuestan'} ${t.article} ${said} al mayoreo?`, a: `En DESCU ${one ? 'cuesta' : 'cuestan'} ${per} por pieza, según el tamaño y el diseño. Es el precio de hoy al pedir el mínimo de cada modelo; el envío va aparte.` },
+            { q: `¿Cuánto ${one ? 'cuesta' : 'cuestan'} ${t.article} ${said} al mayoreo?`, a: `En DESCU, desde ${from} por pieza${most ? `; la mayoría de los modelos cuesta ${most} o menos, según el tamaño y el diseño` : ''}. Es el precio de hoy al pedir el mínimo de cada modelo; el envío va aparte.` },
             { q: '¿Desde cuántas piezas se puede pedir?', a: `Depende del modelo: el mínimo más bajo es de ${pcs(least, 'es')}${f.usual && f.usual !== least ? ` y el más común, de ${f.usual}` : ''}. Puedes juntar varios modelos y otros productos en la misma lista.` },
             { q: '¿Cómo hago un pedido y cuánto cuesta el envío?', a: `Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp; no necesitas cuenta. Te confirmamos existencia, diseños y total, y hasta entonces pagas. El envío se cobra aparte: ${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm, a todo México.` },
             ...SERVICE.es, ...(shops ? [{ q: '¿Qué tiendas compran esto?', a: `Sobre todo ${shops}, para revender. Cualquiera puede pedir la cantidad mínima.` }] : []),

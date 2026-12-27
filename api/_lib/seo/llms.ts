@@ -49,7 +49,7 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
 - [Home](https://descu.ai/): wholesale categories, latest second-hand listings, cities
 - [How it works](https://descu.ai/como-funciona): steps, fees, FAQ; en: ?lang=en, zh: ?lang=zh
 - [Wanted](https://descu.ai/busco): what people want to buy second-hand
-- [Guides](https://descu.ai/guias): what to sell in each season, how to stock a small shop, what to check before buying used${(f.pages ?? []).slice(0, 60).map(p => `\n  - [${p.title.replace(/[[\]]/g, '')}](https://descu.ai${pagePath(p)})`).join('')}
+- [Guides](https://descu.ai/guias): what to sell in each season, how to stock a small shop, what to check before buying used${[...(f.pages ?? [])].sort((a, b) => Number(a.kind === 'busco') - Number(b.kind === 'busco')).slice(0, 80).map(p => `\n  - [${p.title.replace(/[[\]]/g, '')}](https://descu.ai${pagePath(p)})`).join('')}
 - Category × city landing pages: https://descu.ai/buy/{category}/in/{city}
   - category ∈ electronics | vehicles | realestate | furniture | clothing | sports | books | services | other | all
   - city ∈ mexico (whole country) | ciudad-de-mexico | guadalajara | monterrey | puebla | tijuana | leon | cancun | merida | queretaro | toluca | aguascalientes | chihuahua | morelia | saltillo | hermosillo

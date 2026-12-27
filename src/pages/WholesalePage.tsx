@@ -83,7 +83,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
     const whole = view === 'catalogue' && !shelf.isOld && (!by.q || given) && !by.kind && !by.size && !by.depot ? first : undefined;
     const [text, schema] = useMemo(() => {
         if (type) {
-            const facts = whole ? typeFacts(whole) : { designs: 0, from: null, to: null, least: null, usual: null }, said = typeText(type, facts, language);
+            const facts = whole ? typeFacts(whole) : { designs: 0, from: null, to: null, least: null, usual: null, most: null }, said = typeText(type, facts, language);
             return [said, whole && [breadcrumbSchema([...crumbsTo(type.home, language), { name: type.name[language], path: typePath(type) }]), listSchema(said.heading, facts.designs, whole.cards.slice(0, facts.designs).map(x => x[0]), language), faqSchema(said.faq)]] as const;
         }
         const facts = { designs: whole?.designs ?? 0, from: whole?.from ?? null, to: whole?.to ?? null, least: whole?.least ?? null };

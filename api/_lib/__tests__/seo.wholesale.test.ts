@@ -131,7 +131,7 @@ describe('what shops ask for by its name', () => {
         expect(body).toContain('content="index, follow');
         expect(body).not.toContain('hreflang');
         expect(body).toContain('60 modelos de bolsas de regalo chicas');
-        expect(body).toContain('la mayoría se vende desde 12 piezas');
+        expect(body).toContain('desde $9 MXN por pieza; la mayoría cuesta $11 MXN o menos y se vende desde 12 piezas');
         expect(body).toContain('¿Cuánto cuestan las bolsas de regalo chicas al mayoreo?');
         expect(node(body, 'ItemList')).toMatchObject({ numberOfItems: 60 });
         expect(node(body, 'ItemList').itemListElement).toHaveLength(48);

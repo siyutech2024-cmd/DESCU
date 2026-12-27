@@ -32,14 +32,14 @@ describe('what shops ask for by its name', () => {
         expect(of('Botas para perro 4 pzas', 'camas-y-ropa-para-mascotas')).toEqual([]);
     });
     it('is said without a gap, whatever there is of it', () => {
-        for (const t of TYPES) for (const lang of ['es', 'en', 'zh'] as const) for (const f of [{ designs: 0, from: null, to: null, least: null, usual: null }, { designs: 248, from: 38, to: 420, least: 6, usual: 12 }, { designs: 1, from: 9, to: 9, least: 1, usual: null }]) {
+        for (const t of TYPES) for (const lang of ['es', 'en', 'zh'] as const) for (const f of [{ designs: 0, from: null, to: null, least: null, usual: null, most: null }, { designs: 248, from: 38, to: 420, least: 6, usual: 12, most: 95 }, { designs: 1, from: 9, to: 9, least: 1, usual: null, most: 9 }]) {
             const text = typeText(t, f, lang);
             expect(`${text.title} ${text.desc} ${text.intro} ${text.faq.map(x => x.q + x.a).join(' ')}`).not.toMatch(/undefined|null|NaN|\$\{/);
             expect([t.slug, text.title.length <= 85]).toEqual([t.slug, true]);
         }
-        expect(typeText(typeBySlug('termos')!, { designs: 248, from: 38, to: 420, least: 6, usual: 12 }, 'es')).toMatchObject({
+        expect(typeText(typeBySlug('termos')!, { designs: 248, from: 38, to: 420, least: 6, usual: 12, most: 95 }, 'es')).toMatchObject({
             title: 'Termos al mayoreo: 248 modelos desde $38 MXN | DESCU', heading: 'Termos al mayoreo',
-            intro: expect.stringContaining('Si los buscas como botellas térmicas o vasos térmicos, están aquí mismo.'),
+            intro: expect.stringContaining('desde $38 MXN por pieza; la mayoría cuesta $95 MXN o menos y se vende desde 12 piezas. Si los buscas como botellas térmicas o vasos térmicos, están aquí mismo.'),
         });
     });
     it('counts the thing itself, not what only comes close', () => {
@@ -47,7 +47,7 @@ describe('what shops ask for by its name', () => {
         expect(typeFacts({ ...shelf, exact: 2 }).designs).toBe(2);
         expect(typeFacts({ ...shelf, exact: 2 }).to).toBeLessThan(999);
         expect(typeFacts({ ...shelf, exact: 90 })).toMatchObject({ designs: 90, from: 1, to: 999 });
-        expect(typeFacts({ ...shelf, near: true })).toEqual({ designs: 0, from: null, to: null, least: null, usual: null });
+        expect(typeFacts({ ...shelf, near: true })).toEqual({ designs: 0, from: null, to: null, least: null, usual: null, most: null });
     });
 });
 
