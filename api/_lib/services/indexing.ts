@@ -1,6 +1,8 @@
 import { waitUntil } from '@vercel/functions';
 import { supabase } from '../db/supabase.js';
 import { normalizeCategory } from '../domain/categories.js';
+import { ALL_CATEGORIES } from '../domain/wholesaleGroups.js';
+import { TYPES, typePath } from '../domain/wholesaleTypes.js';
 import { ALL_MEXICO_SLUG } from '../seo/cities.js';
 import { BASE_URL, WHOLESALE_PATH, landingPath, wholesaleCategoryPath, wholesalePath } from '../seo/site.js';
 import { livePages } from './pageService.js';
@@ -19,6 +21,9 @@ const MOST = 10_000;
 /** The day the pages of all wholesale products changed what they say: raise it with their texts, and search engines hear of every one of them once. */
 export const WHOLESALE_PAGES = '2026-12-25';
 const TOLD = 'wholesale_pages_told';
+/** The same for the pages of what shops ask for by its name (domain/wholesaleTypes.ts), with the categories they are linked from: raise it with their texts, or when there are new ones. */
+export const TYPE_PAGES = '2026-12-27';
+const TYPES_TOLD = 'type_pages_told';
 
 const live = () => process.env.VERCEL_ENV === 'production';
 
@@ -79,14 +84,22 @@ export const announceChanged = async (minutes: number): Promise<number> => {
     return announce([...live.rows, ...gone.rows].flatMap(listingPages).concat(wholesalePages(goods), fresh.map(pagePath), fresh.length > 0 ? ['/guias', '/busco'] : []));
 };
 
-/** After the texts of all wholesale pages changed: tells search engines about every page, once. Returns how many. */
+/** Tells search engines about these pages once, and keeps under `key` that it was done for this day. Returns how many. */
+const tellOnce = async (key: string, day: string, pathsOf: () => string[] | Promise<string[]>): Promise<number> => {
+    const { data, error } = await supabase.from('system_settings').select('setting_value').eq('setting_key', key).maybeSingle();
+    if (error || data?.setting_value === day) return 0;
+    const told = await announce(await pathsOf());
+    if (told > 0) await supabase.from('system_settings').upsert({ setting_key: key, setting_value: day }, { onConflict: 'setting_key' });
+    return told;
+};
+/** After the texts of all wholesale pages changed, or new kinds of pages came: every one of them, once. Returns how many. */
 export const announceNewTexts = async (): Promise<number> => {
     if (!live()) return 0;
-    const { data, error } = await supabase.from('system_settings').select('setting_value').eq('setting_key', TOLD).maybeSingle();
-    if (error || data?.setting_value === WHOLESALE_PAGES) return 0;
-    const paths: string[] = [];
-    for await (const some of everythingAtOnce()) paths.push(...some.map(p => wholesalePath(p.code)));
-    const told = await announce(paths);
-    if (told > 0) await supabase.from('system_settings').upsert({ setting_key: TOLD, setting_value: WHOLESALE_PAGES }, { onConflict: 'setting_key' });
-    return told;
+    const types = await tellOnce(TYPES_TOLD, TYPE_PAGES, () => ['/', WHOLESALE_PATH, ...TYPES.map(typePath), ...ALL_CATEGORIES.flatMap(c => [c.id, ...c.groups.map(g => g.id)]).map(wholesaleCategoryPath)]);
+    const goods = await tellOnce(TOLD, WHOLESALE_PAGES, async () => {
+        const paths: string[] = [];
+        for await (const some of everythingAtOnce()) paths.push(...some.map(p => wholesalePath(p.code)));
+        return paths;
+    });
+    return types + goods;
 };

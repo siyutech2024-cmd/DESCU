@@ -100,8 +100,11 @@ describe('pages of wholesale categories', () => {
         expect(node(home, 'Service').hasOfferCatalog.itemListElement.length).toBeGreaterThan(3);
         const front = (await page('/')).body;
         expect(front).toContain('href="https://descu.ai/mayoreo/c/regalos"');
+        // Wholesale stands before everything second-hand.
+        expect(front.indexOf('Lo más buscado al mayoreo')).toBeGreaterThan(0);
+        expect(front.indexOf('Lo más buscado al mayoreo')).toBeLessThan(front.indexOf('Segunda mano cerca de ti, con IA'));
         db.wholesale_products = [];
-        expect((await page('/')).body).not.toContain('/mayoreo/c/');
+        expect((await page('/')).body.split('<main>')[1]).not.toContain('/mayoreo/c/');
         // With one category the title says which.
         expect(homeText([{ id: 'regalos', designs: 3 }], { designs: 3, from: 9, to: 15, least: 12 }, 'es').title).toBe('Bolsas y envolturas de regalo al mayoreo para tiendas en México, desde $9 MXN | DESCU');
     });
@@ -112,6 +115,50 @@ describe('pages of wholesale categories', () => {
             expect(`${t.title} ${t.desc} ${t.intro} ${t.faq.map(f => f.q + f.a).join(' ')}`).not.toMatch(/undefined|null|NaN|\$\{/);
         }
         expect([pesos(181.5), pesos(9), pesos(1250)]).toEqual(['$181.50 MXN', '$9 MXN', '$1,250 MXN']);
+    });
+});
+
+describe('what shops ask for by its name', () => {
+    const small = (many: number) => { db.wholesale_products = Array.from({ length: many }, (_, i) => bag(i, `chica Diseño ${i} 18 × 23 × 10 cm`, 9 + (i % 4), { created_at: `2026-12-01T00:00:${String(i % 60).padStart(2, '0')}Z` })); };
+    it('has a page with everything of it on sale today, in Spanish', async () => {
+        small(60);
+        const { status, body, headers } = await page('/mayoreo/de/bolsas-de-regalo-chicas');
+        expect(status).toBe(200);
+        expect(headers['cache-control']).toContain('s-maxage=21600');
+        expect(title(body)).toBe('Bolsas de regalo chicas al mayoreo: 60 modelos desde $9 MXN | DESCU');
+        expect(body).toContain('<h1>Bolsas de regalo chicas al mayoreo</h1>');
+        expect(body).toContain('<link rel="canonical" href="https://descu.ai/mayoreo/de/bolsas-de-regalo-chicas" />');
+        expect(body).toContain('content="index, follow');
+        expect(body).not.toContain('hreflang');
+        expect(body).toContain('60 modelos de bolsas de regalo chicas');
+        expect(body).toContain('la mayoría se vende desde 12 piezas');
+        expect(body).toContain('¿Cuánto cuestan las bolsas de regalo chicas al mayoreo?');
+        expect(node(body, 'ItemList')).toMatchObject({ numberOfItems: 60 });
+        expect(node(body, 'ItemList').itemListElement).toHaveLength(48);
+        expect(node(body, 'BreadcrumbList').itemListElement.map((x: any) => x.name)).toEqual(['Inicio', 'Mayoreo', 'Bolsas y envolturas de regalo', 'Bolsas de regalo', 'Bolsas de regalo chicas']);
+        expect(body).toContain('href="https://descu.ai/mayoreo/de/bolsas-de-regalo-grandes"');
+        expect(body).not.toMatch(INTERNAL);
+        expect(body).not.toMatch(/undefined|NaN/);
+    });
+    it('is left out of search engines while there is little of it, and does not exist under another name', async () => {
+        small(3);
+        expect((await page('/mayoreo/de/bolsas-de-regalo-chicas')).body).toContain('content="noindex, follow"');
+        db.wholesale_products = [];
+        const none = await page('/mayoreo/de/termos');
+        expect([none.status, none.body.includes('content="noindex, follow"'), none.body.includes('FAQPage')]).toEqual([200, true, false]);
+        for (const path of ['/mayoreo/de/nada', '/mayoreo/de/', '/mayoreo/de/%3Cb%3E']) expect((await page(path)).status).toBe(404);
+    });
+    it('is one step from its category, its products, the wholesale page, the sitemap and the list for assistants', async () => {
+        small(20);
+        const to = 'https://descu.ai/mayoreo/de/bolsas-de-regalo-chicas';
+        for (const path of ['/mayoreo', '/mayoreo/c/regalos', '/mayoreo/c/bolsas-de-regalo', '/mayoreo/M-0101']) expect([path, (await page(path)).body.includes(`href="${to}"`)]).toEqual([path, true]);
+        // Those pages are in Spanish only.
+        expect((await page('/mayoreo/c/bolsas-de-regalo', { lang: 'en' })).body).not.toContain('/mayoreo/de/');
+        const map = (await ask(sitemap, { part: 'paginas' })).body;
+        expect(map).toContain(`<loc>${to}</loc>`);
+        // Nothing of its category is on sale.
+        expect(map).not.toContain('/mayoreo/de/termos');
+        expect((await ask(llms, { de: 'mayoreo' })).body).toContain(`(${to})`);
     });
 });
 
@@ -183,7 +230,7 @@ describe('sitemap', () => {
         const { body } = await ask(sitemap);
         expect(paths(body)).toEqual(['/sitemap-paginas.xml', '/sitemap-articulos-1.xml', '/sitemap-mayoreo-1.xml']);
         expect(body).toContain('<loc>https://descu.ai/sitemap-articulos-1.xml</loc><lastmod>2026-12-25T16:00:00Z</lastmod>'); // when all listing pages changed what they say
-        expect(body).toContain('<loc>https://descu.ai/sitemap-mayoreo-1.xml</loc><lastmod>2026-12-25T16:00:00Z</lastmod>'); // likewise the pages of all products
+        expect(body).toContain('<loc>https://descu.ai/sitemap-mayoreo-1.xml</loc><lastmod>2026-12-27T02:00:00Z</lastmod>'); // likewise the pages of all products
         db.products.push(listing('p-2', { listed_at: '2027-01-05T10:00:00Z', updated_at: '2027-02-01T10:00:00Z' }));
         expect((await ask(sitemap)).body).toContain('sitemap-articulos-1.xml</loc><lastmod>2027-01-05</lastmod>'); // when it went on sale, not when somebody last looked at it
     });
@@ -362,7 +409,7 @@ describe('the rules that lead there (vercel.json)', () => {
         for (const ua of ['Mozilla/5.0 (Linux; Android 14; SM-A146M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 [Pinterest/iOS]', 'Mozilla/5.0 (Linux; Android 13) [FBAN/EMA;FBLC/es_LA;FBAV/400.0]', 'Mozilla/5.0 (iPhone) Instagram 340.0', 'Mozilla/5.0 (Linux; Android 12) musical_ly_2022803040 BytedanceWebview/d8a21c6']) expect(crawler.test(ua)).toBe(false);
     });
     it('every page for crawlers is one the function knows, and every function is there', async () => {
-        expect(crawlers.map(r => r.source)).toEqual(['/', '/como-funciona', '/mayoreo', '/mayoreo/c/:slug', '/mayoreo/:code', '/mayoreo/t/:slug', '/guias', '/guias/:slug', '/busco', '/busco/:slug', '/buy/:category/in/:city', '/product/:id']);
+        expect(crawlers.map(r => r.source)).toEqual(['/', '/como-funciona', '/mayoreo', '/mayoreo/c/:slug', '/mayoreo/:code', '/mayoreo/t/:slug', '/mayoreo/de/:slug', '/guias', '/guias/:slug', '/busco', '/busco/:slug', '/buy/:category/in/:city', '/product/:id']);
         for (const r of crawlers) expect(r.destination).toBe(`/api/prerender?path=${r.source}`);
         for (const r of rewrites) {
             const file = /^\/api\/([a-z-]+)/.exec(r.destination)?.[1];

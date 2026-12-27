@@ -118,6 +118,17 @@
             "destination": "/api/prerender?path=/mayoreo/t/:slug"
         },
         {
+            "source": "/mayoreo/de/:slug",
+            "has": [
+                {
+                    "type": "header",
+                    "key": "user-agent",
+                    "value": "(?i).*(googlebot|google-inspectiontool|storebot-google|bingbot|bingpreview|yandexbot|duckduckbot|duckassistbot|slurp|baiduspider|facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|skypeuripreview|applebot|pinterestbot|pinterest/0|semrushbot|ahrefsbot|mj12bot|petalbot|ia_archiver|GPTBot|ChatGPT-User|OAI-SearchBot|PerplexityBot|Perplexity-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|Google-Extended|Bytespider|cohere-ai|CCBot|Amazonbot|MistralAI-User|YouBot|Diffbot|meta-webindexer|GoogleOther|CloudVertexBot|TikTokSpider|GrokBot|DeepSeekBot|Kimi-SearchBot|MoonshotBot|ChatGLM-Spider|Bravebot|Kagibot|OAI-AdsBot|GeminiNotebook|NotebookLM|Gemini-Deep-Research|xAI-SearchBot|xAI-Grok|meta-externalads|MistralAI-Index|MistralAI-Training|Amzn-SearchBot|Amzn-User|KimiBot|Kimi-User|Qwenbot|TongyiBot|Doubaobot|Dola-SearchBot|AI2Bot|SeznamBot|Qwantbot).*"
+                }
+            ],
+            "destination": "/api/prerender?path=/mayoreo/de/:slug"
+        },
+        {
             "source": "/guias",
             "has": [
                 {

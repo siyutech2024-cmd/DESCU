@@ -252,6 +252,7 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/notifications" element={<NotificationsPage />} />
                         <Route path="/mayoreo" element={wholesaleElement} />
                         <Route path="/mayoreo/c/:slug" element={wholesaleElement} />
+                        <Route path="/mayoreo/de/:thing" element={wholesaleElement} />
                         <Route path="/mayoreo/socios" element={<WholesalePartnersPage user={user} onLogin={openLoginModal} />} />
                         <Route path="/mayoreo/t/:slug" element={<GuidePage kind="tema" />} />
                         <Route path="/mayoreo/:code" element={<WholesaleProductPage />} />
@@ -276,7 +277,11 @@ export const MarketplaceApp: React.FC = () => {
                     placeholder={searching ? c('Más barato, con envío…', 'Cheaper, shipped…', '便宜点、要邮寄…') : c('¿Qué buscas o vendes?', 'Looking for or selling?', '想找什么，或卖什么？')}
                     onSearch={onSaid}
                     onSell={startSelling}
-                    onWholesale={() => navigate('/mayoreo')}
+                    onWholesale={text => {
+                        // "Termos por mayoreo" is a search for termos there; "surtir mi papelería" is not a search.
+                        const q = /surtir/i.test(text) ? '' : text.replace(/\b(?:(?:al|por|de|en) (?:mayoreo|mayor)|al por mayor|mayoreo|wholesale|in bulk|bulk)\b|批发|进货|拿货/gi, ' ').replace(/\s+/g, ' ').replace(/^ ?(?:de|del|of) /i, '').trim().slice(0, 60);
+                        navigate(q.length > 1 ? `/mayoreo?q=${encodeURIComponent(q)}` : '/mayoreo');
+                    }}
                 />
             )}
 

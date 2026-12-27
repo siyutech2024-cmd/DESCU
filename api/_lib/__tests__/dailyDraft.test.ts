@@ -6,7 +6,7 @@ jest.mock('../db/supabase', () => ({ supabase: jest.requireActual('./helpers/who
 const answers: any[] = [], asked: string[] = [];
 jest.mock('../lib/gemini', () => ({ isAiConfigured: () => true, generateJson: async ({ contents }: { contents: string }) => { asked.push(contents); return answers.shift(); } }));
 
-import { dailyDraft, holidaysAhead, typedIntoGoogle } from '../services/dailyDraft';
+import { dailyDraft, forShops, holidaysAhead, typedIntoGoogle } from '../services/dailyDraft';
 import { inChinese, soundLinks } from '../services/draftService';
 
 jest.setTimeout(60_000);
@@ -31,8 +31,17 @@ it('writes one draft a day, from what is searched, what comes up and what we hav
 it('does not write about the same thing twice', async () => {
     db.site_pages.push({ kind: 'guia', slug: 'que-vender-el-14-de-febrero', title: 'Qué vender el 14 de febrero', keyword: null, status: 'published' });
     answers.push({ kind: 'guia', subject: 'Qué vender 14 de febrero', keyword: 'x y' }, { kind: 'busco', subject: 'Lavadora usada', keyword: 'lavadora usada' }, text({ title: 'Busco una lavadora usada', slug: 'lavadora-usada', q: undefined, words: [] }));
-    expect(await dailyDraft(now)).toMatchObject({ made: true, kind: 'busco' });
+    // Every sixth day may be about something used.
+    expect(await dailyDraft(new Date('2026-12-24T11:40:00Z'))).toMatchObject({ made: true, kind: 'busco' });
+    expect(asked[0]).toContain('- "busco"');
     expect(db.site_pages[1]).toMatchObject({ q: 'lavadora', words: ['lavadora'], status: 'draft' });
+});
+it('writes for shops on five days of six', async () => {
+    expect(Array.from({ length: 12 }, (_, i) => forShops(new Date(now.getTime() + i * 86_400_000))).filter(Boolean)).toHaveLength(10);
+    answers.push({ kind: 'busco', subject: 'Lavadora usada', keyword: 'lavadora usada' }, { kind: 'guia', subject: 'Qué vender el 14 de febrero', keyword: 'que vender' }, text());
+    expect(await dailyDraft(now)).toMatchObject({ made: true, kind: 'guia' });
+    expect(asked[0]).not.toContain('- "busco"');
+    expect(asked[0]).toContain('nothing about used things');
 });
 it('rests when it is switched off or nobody reads what it wrote', async () => {
     db.system_settings.push({ setting_key: 'daily_draft', setting_value: 'false' });

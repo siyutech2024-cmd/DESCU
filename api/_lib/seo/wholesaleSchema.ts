@@ -1,3 +1,4 @@
+import { presentable } from '../domain/wholesaleChecks.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { colourOf, designOf, materialOf, measuresOf } from '../domain/wholesaleKinds.js';
 import { WHOLESALE_SHIPPING, lineTotal, minimum, stepOf, type WholesaleProduct } from '../domain/wholesaleOrder.js';
@@ -49,6 +50,16 @@ const differenceOf = (all: WholesaleProduct[], lang: SeoLang): { by: 'size' | 'c
     return options.some((o, i) => o === all[i].code) ? null : { by: 'pattern', values: options };
 };
 
+/** Here a maker's name counts, and the shop's own would be wrong: what goes on the skin or into the mouth, and electric things. */
+const MAKERS_NAME = new Set(['belleza-otros', 'cabello', 'cuidado-de-la-piel', 'cuidado-personal', 'maquillaje', 'perfumes', 'unas', 'aparatos', 'herramientas']);
+/**
+ * A brand is asked of every product. Everyday goods nobody puts a name on, a mug or a gift bag, are sold under the name of the shop
+ * that sells them, as Google says of such goods (support.google.com/merchants/answer/13447092). Whatever carries somebody else's name
+ * says nothing here rather than something wrong; and there is no bar code in it, because anybody could find the supplier with that.
+ */
+export const isGeneric = (p: Pick<WholesaleProduct, 'title_es' | 'title_zh' | 'group' | 'category'>): boolean =>
+    !['electronica', 'alimentos', 'otros'].includes(groupById(p.group)?.category ?? p.category) && !MAKERS_NAME.has(p.group ?? '') && presentable(p);
+
 /**
  * The price is the smallest order, what somebody really pays; the price of a piece and of bigger quantities stand beside
  * it. `sizes`: the same design in every size, this one included.
@@ -65,6 +76,7 @@ export const productSchema = (p: WholesaleProduct, sizes: WholesaleProduct[], la
         description: [productText(p, lang).intro, own].filter(Boolean).join(' '),
         // Always in Spanish: Google refuses a category without Latin letters.
         ...(p.group ? { category: slugTitle(p.group, 'es') } : {}),
+        ...(isGeneric(p) ? { brand: { '@type': 'Brand', name: 'DESCU' } } : {}),
         itemCondition: 'https://schema.org/NewCondition',
         ...(size ? { size } : {}), ...(color ? { color } : {}), ...(material ? { material } : {}), ...(pattern ? { pattern } : {}),
         additionalProperty: [

@@ -1,5 +1,5 @@
 # DESCU — https://descu.ai
-# Public pages: /, /como-funciona, /mayoreo, /mayoreo/c/{category}, /mayoreo/{code}, /mayoreo/t/{theme}, /guias, /guias/{guide}, /busco, /busco/{thing}, /buy/{category}/in/{city}, /product/{id}
+# Public pages: /, /como-funciona, /mayoreo, /mayoreo/c/{category}, /mayoreo/de/{product type}, /mayoreo/{code}, /mayoreo/t/{theme}, /guias, /guias/{guide}, /busco, /busco/{thing}, /buy/{category}/in/{city}, /product/{id}
 # Machine-readable: /sitemap.xml, /rss.xml, /rss-mayoreo.xml, /rss-guias.xml, /llms.txt, /llms-full.txt, /llms-mayoreo.txt, /feeds/, /api/openapi.json, MCP: POST /api/mcp
 
 User-agent: *

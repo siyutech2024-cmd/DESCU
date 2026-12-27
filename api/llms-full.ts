@@ -7,6 +7,7 @@ import { categoryById, groupById } from './_lib/domain/wholesaleGroups.js';
 import { measuresOf } from './_lib/domain/wholesaleKinds.js';
 import { WHOLESALE_SHIPPING } from './_lib/domain/wholesaleOrder.js';
 import { byDesign, optionsOf } from './_lib/domain/wholesaleShelf.js';
+import { typePath, typesIn } from './_lib/domain/wholesaleTypes.js';
 import { sendText, streamText } from './_lib/lib/bigAnswer.js';
 import { truncate } from './_lib/seo/html.js';
 import { llmsText } from './_lib/seo/llms.js';
@@ -54,6 +55,10 @@ ${about}
 
 ## Categories
 ${overview(categories) || 'Nothing on sale right now.'}
+
+## What shops ask for by its name
+A page each, in Spanish, with the goods, prices and smallest orders of today.
+${categories.map(c => ({ c, types: typesIn(c.id) })).filter(x => x.types.length > 0).map(({ c, types }) => `- ${slugTitle(c.id, 'es')}: ${types.map(t => `[${t.name.es}](${BASE_URL}${typePath(t)})`).join(', ')}`).join('\n')}
 `;
 
 const productLine = (p: Piece) => `${pesos(p.tiers[0].price)}${p.pack && p.pack > 1 ? ` per ${unitOf(p, 'en').one}` : ''} from ${p.tiers[0].min}${p.tiers.slice(1).map(t => `, ${pesos(t.price)} from ${t.min}`).join('')}${p.in_stock ? '' : ' (out of stock)'} ${BASE_URL}${wholesalePath(p.code)}`;
@@ -140,6 +145,7 @@ ${goods > 0 ? `\n# Wholesale (Mayoreo): new goods for small shops in Mexico\n${a
 - Instagram: ${SOCIAL.instagram}
 - X/Twitter: ${SOCIAL.x}
 - Threads: ${SOCIAL.threads}
+- YouTube: ${SOCIAL.youtube}
 - Google Play: ${GOOGLE_PLAY}
 `;
 };

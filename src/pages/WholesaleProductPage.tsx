@@ -25,6 +25,7 @@ import { Stepper } from '@/features/mayoreo/Stepper';
 import { useWholesaleProduct } from '@/features/mayoreo/useShelf';
 import { useWholesaleList } from '@/features/mayoreo/useWholesaleList';
 import { categoryById, groupById } from '../../api/_lib/domain/wholesaleGroups';
+import { typePath, typesOf } from '../../api/_lib/domain/wholesaleTypes';
 import { breadcrumbSchema, faqSchema } from '../../api/_lib/seo/schema';
 import { crumbsToProduct, productSchema } from '../../api/_lib/seo/wholesaleSchema';
 import { productText } from '../../api/_lib/seo/wholesaleText';
@@ -69,7 +70,7 @@ export const WholesaleProductPage: React.FC = () => {
         );
     }
 
-    const group = groupById(product.group), category = categoryById(product.category);
+    const group = groupById(product.group), category = categoryById(product.category), things = typesOf(product);
     const onList = list.order[product.id] ?? 0;
     const pieces = onList || (asked?.code === code ? asked.pieces : minimum(product));
     const set = (n: number) => {
@@ -129,6 +130,11 @@ export const WholesaleProductPage: React.FC = () => {
                         ))}
                     </ul>
                 </section>
+            )}
+            {things.length > 0 && (
+                <ul className="mt-9 flex flex-wrap gap-2.5">
+                    {things.map(x => <li key={x.slug}><Link to={typePath(x)} className="flex min-h-11 items-center rounded-full border-[1.5px] border-gray-300 px-4 py-2 text-sm font-semibold transition-colors hover:border-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">{c(`${x.name.es} al mayoreo`, `${x.name.en}, wholesale`, `${x.name.zh}批发`)}</Link></li>)}
+                </ul>
             )}
             {text && <Questions faq={text.faq} />}
             <PageLinks about={product.group ?? product.category} many={3} className="mt-10" />
