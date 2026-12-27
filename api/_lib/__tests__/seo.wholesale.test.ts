@@ -37,7 +37,8 @@ const graph = (html: string): any[] => JSON.parse(html.match(/<script type="appl
 const node = (html: string, type: string) => graph(html).find(x => x['@type'] === type);
 const title = (html: string) => html.match(/<title>(.*?)<\/title>/)![1];
 
-const INTERNAL = /floor_price|note_zh|proveedor|created_by/;
+/** What only the back office may see. DESCU says of itself that it is a supplier; who supplies DESCU is nobody's business. */
+const INTERNAL = /floor_price|note_zh|(?<!DESCU es |es un )proveedor|created_by/;
 const bag = (n: number, name: string, price: number, over = {}) => ({
     ...wholesaleGoods()[11], id: `bag-${n}`, code: `M-${String(100 + n).padStart(4, '0')}`, title_es: `Bolsa de regalo ${name}`, title_zh: `礼品袋 ${n}`, tiers: [{ min: 12, price }], step: 12,
     images: [`https://img/${n}.jpg`], created_at: `2026-12-${String(10 + n).padStart(2, '0')}T00:00:00Z`, ...over,
@@ -115,6 +116,19 @@ describe('pages of wholesale categories', () => {
             expect(`${t.title} ${t.desc} ${t.intro} ${t.faq.map(f => f.q + f.a).join(' ')}`).not.toMatch(/undefined|null|NaN|\$\{/);
         }
         expect([pesos(181.5), pesos(9), pesos(1250)]).toEqual(['$181.50 MXN', '$9 MXN', '$1,250 MXN']);
+    });
+});
+
+describe('whoever looks for a supplier', () => {
+    const facts = { designs: 5, from: 9, to: 12, least: 12 }, said = (id: string) => { const t = categoryText(id, facts, 'es'); return [t.intro, ...t.faq.map(f => `${f.q} ${f.a}`)].join(' '); };
+    it('reads on every category that DESCU is one, and whom it supplies', () => {
+        expect(said('peluches')).toContain('DESCU es proveedor de peluches por mayoreo para tiendas en México: jugueterías');
+        expect(said('peluches')).toContain('¿DESCU es proveedor de peluches en México? Sí. Vende peluches por mayoreo a jugueterías');
+        expect(homeText([{ id: 'juguetes', designs: 5 }], facts, 'es').faq.map(f => f.q)).toContain('¿Dónde puedo comprar por mayoreo en línea en México?');
+    });
+    it('not of what is left over of a category, which would read oddly', () => {
+        expect(said('juguetes-otros')).toContain('DESCU vende más juguetes por mayoreo');
+        expect(said('juguetes-otros')).not.toContain('proveedor de más');
     });
 });
 

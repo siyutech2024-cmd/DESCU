@@ -135,6 +135,11 @@ export const unitOf = (p: Pick<WholesaleProduct, 'pack'>, lang: SeoLang): { one:
 };
 
 export interface PageText { title: string; heading: string; desc: string; intro: string; faq: QA[] }
+/** Shops look for "proveedores de papelería" as often as for goods "al mayoreo": the same page answers both. Not for what is left over of a category ("Más juguetes"). */
+const supplier = (said: string, shops: string): QA[] => (/^más /.test(said) ? [] : [{
+    q: `¿DESCU es proveedor de ${said} en México?`,
+    a: `Sí. Vende ${said} por mayoreo a ${shops || 'tiendas'} de todo México, para revender. También puede pedir quien vende por su cuenta, desde la cantidad mínima de cada producto.`,
+}]);
 /** What is said of goods under one name; `shops`: who sells them, in words. */
 const goodsText = (name: string, shops: string, f: Facts, lang: SeoLang): PageText => {
     const said = lower(name), prices = range(f, lang), least = f.least ?? 1;
@@ -166,12 +171,12 @@ const goodsText = (name: string, shops: string, f: Facts, lang: SeoLang): PageTe
         title: `${name} al mayoreo${f.from !== null ? `, desde ${pesos(f.from)}` : ' en México'} | DESCU`,
         heading: `${name} al mayoreo`,
         desc: `${amount(f.designs)} ${f.designs === 1 ? 'modelo' : 'modelos'} de ${said} al mayoreo para tiendas en México${prices ? `, de ${prices} por pieza` : ''}. Pide desde ${pcs(least, 'es')} por WhatsApp, sin cuenta. Envío a todo México: ${parcel.price} por paquete.`,
-        intro: `DESCU vende ${said} por mayoreo a tiendas de barrio en México${shops ? `: ${shops}` : ''}. Hoy hay ${amount(f.designs)} ${f.designs === 1 ? 'modelo' : 'modelos'}${prices ? `, de ${prices} por pieza` : ''}, desde ${pcs(least, 'es')} por modelo. Eliges lo que necesitas, mandas la lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
+        intro: `DESCU ${/^más /.test(said) ? 'vende' : 'es proveedor de'} ${said} por mayoreo para tiendas en México${shops ? `: ${shops}` : ''}. Hoy hay ${amount(f.designs)} ${f.designs === 1 ? 'modelo' : 'modelos'}${prices ? `, de ${prices} por pieza` : ''}, desde ${pcs(least, 'es')} por modelo. Eliges lo que necesitas, mandas la lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
         faq: [
             ...(prices ? [{ q: `¿Cuánto cuestan ${said} al mayoreo?`, a: `En DESCU cuestan ${f.from === f.to ? prices : `de ${prices}`} por pieza, según el tamaño y el diseño. El pedido mínimo empieza en ${pcs(least, 'es')} por producto.` }] : []),
             { q: '¿Cómo hago un pedido?', a: 'Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp. DESCU te confirma existencia, diseños, envío y total, y hasta entonces pagas. No necesitas cuenta.' },
             { q: '¿Hacen envíos a todo México?', a: `Sí. El envío se cobra aparte: ${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm. Lo de bodegas distintas viaja en paquetes distintos. Pagas el costo real, que se confirma antes.` },
-            ...SERVICE.es, ...(shops ? [{ q: '¿Qué tiendas los compran?', a: `Sobre todo ${shops}, para revender. Cualquiera puede pedir la cantidad mínima.` }] : []),
+            ...SERVICE.es, ...supplier(said, shops),
         ],
     };
 };
@@ -209,7 +214,7 @@ export const typeText = (t: GoodsType, f: TypeFacts, lang: SeoLang): PageText =>
             { q: `¿Cuánto ${one ? 'cuesta' : 'cuestan'} ${t.article} ${said} al mayoreo?`, a: `En DESCU, desde ${from} por pieza${most ? `; la mayoría de los modelos cuesta ${most} o menos, según el tamaño y el diseño` : ''}. Es el precio de hoy al pedir el mínimo de cada modelo; el envío va aparte.` },
             { q: '¿Desde cuántas piezas se puede pedir?', a: `Depende del modelo: el mínimo más bajo es de ${pcs(least, 'es')}${f.usual && f.usual !== least ? ` y el más común, de ${f.usual}` : ''}. Puedes juntar varios modelos y otros productos en la misma lista.` },
             { q: '¿Cómo hago un pedido y cuánto cuesta el envío?', a: `Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp; no necesitas cuenta. Te confirmamos existencia, diseños y total, y hasta entonces pagas. El envío se cobra aparte: ${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm, a todo México.` },
-            ...SERVICE.es, ...(shops ? [{ q: '¿Qué tiendas compran esto?', a: `Sobre todo ${shops}, para revender. Cualquiera puede pedir la cantidad mínima.` }] : []),
+            ...SERVICE.es, ...supplier(said, shops),
         ],
     };
 };
@@ -313,9 +318,10 @@ export const homeText = (categories: { id: string; designs: number }[], f: Facts
         title: `${known.length === 1 ? slugTitle(known[0].id, lang) : 'Productos'} al mayoreo para tiendas en México${from ? `, desde ${from}` : ''} | DESCU`,
         heading: 'Mayoreo para tu tienda',
         desc: `${f.designs > 0 ? `${amount(f.designs)} productos nuevos al mayoreo${from ? ` desde ${from} por pieza` : ''}${some ? `: ${some}` : ''}. ` : ''}Arma tu lista en línea y pídela por WhatsApp, sin cuenta. Envío a todo México, ${parcel.price} por paquete.`,
-        intro: `DESCU Mayoreo surte tiendas de barrio en México con productos nuevos${all ? `: ${all}` : ''}. Eliges por categoría, o dices qué tienda tienes, tu ciudad y tu presupuesto y te armamos una propuesta que puedes cambiar. Mandas la lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
+        intro: `DESCU Mayoreo es un proveedor en línea para tiendas de barrio en México, con productos nuevos${all ? `: ${all}` : ''}. Eliges por categoría, o dices qué tienda tienes, tu ciudad y tu presupuesto y te armamos una propuesta que puedes cambiar. Mandas la lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
         faq: [
             ...(f.designs > 0 ? [{ q: '¿Qué vende DESCU al mayoreo?', a: `${amount(f.designs)} modelos${known.length > 1 ? ` en ${known.length} categorías` : ''}${all ? `: ${all}` : ''}${from ? `. Los precios empiezan en ${from} por pieza` : ''}.` }] : []),
+            { q: '¿Dónde puedo comprar por mayoreo en línea en México?', a: 'En descu.ai/mayoreo ves cada producto con foto, precio y cantidad mínima, sin hacer cuenta ni pedir catálogo. Armas tu lista, la mandas por WhatsApp y te llega a cualquier estado.' },
             { q: '¿Cuál es el pedido mínimo?', a: `Cada producto dice desde cuántas piezas se vende, a partir de ${least}. Puedes mezclar productos en una misma lista.` },
             { q: '¿Cómo hago el pedido y cómo se paga?', a: 'Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp (+52 55 4585 4886). DESCU te confirma existencia, diseños, envío y total, y hasta entonces pagas. No necesitas cuenta.' },
             { q: '¿Cuánto cuesta el envío?', a: `${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm dentro de México. Lo de bodegas distintas viaja en paquetes distintos. Pagas el costo real, que se confirma antes.` },

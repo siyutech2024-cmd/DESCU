@@ -15,6 +15,7 @@ App 打开的就是网站，所以网站更新不需要重新发版。
 - 网站标题、介绍、分享图、`/llms.txt` 都改成批发在前；给搜索引擎看的每个批发页，顶上的菜单从二手分类换成批发分类
 - 没有牌子的日用商品写上品牌 DESCU；名字里带别人牌子的，以及化妆品、香水、护肤、电器、食品不写
 - 分类名换成大家搜的叫法：Bisutería y accesorios、Skincare、Squishies、Calcetines, tines y medias
+- 很多店主搜的是“proveedores de papelería”“dónde surtir una ferretería”：批发首页、分类页和商品名页都写明 DESCU 就是供货方，并回答去哪里在线批发
 - 图标换成粉色的，补齐 Google 和手机要的尺寸
 - 网站上列出 YouTube 频道
 - 删掉“买得越多越便宜”的说法：每件商品只有一个价
