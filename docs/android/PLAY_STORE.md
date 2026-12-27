@@ -10,6 +10,12 @@ in that order; `tablet-1` to `tablet-4` are the 10-inch tablet screenshots (1920
 same set for the English and Chinese listings. They are real screens of the site with sample goods, rendered from
 CC0 models: no brands, no real people. Take new ones when the home, search, sell, price or chat screen changes visibly.
 
+Since 26 December 2026 the default listing puts wholesale first, in its texts and its pictures: `DESCU-mayoreo-0.png`
+is the feature graphic, `DESCU-mayoreo-1` to `3` are the first three phone screenshots, and the five above follow
+(Google takes eight). They are screens of the live site at 390 × 764, signed out, with real goods: before taking new
+ones, look that no brand, character or person is on them, and that the city in the sentence is an example. Captions:
+Schibsted Grotesk 600, 86/110 px, on `#fdf2f8`.
+
 The two custom listings (people searching for used phones, people wanting to sell) use the same pictures; the
 selling one starts with `3` and `4`. The tablet pictures go into both tablet fields, 7 and 10 inch.
 
