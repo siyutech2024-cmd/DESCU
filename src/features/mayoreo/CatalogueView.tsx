@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { LayoutGrid, Search, X } from 'lucide-react';
+import { LayoutGrid, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { Dictate } from '@/components/Dictate';
@@ -134,6 +134,14 @@ export const CatalogueView: React.FC<{
     const go = (slug: string) => `${slug ? wholesaleCategoryPath(slug) : '/mayoreo'}${typed ? `?q=${encodeURIComponent(by.q)}` : ''}`;
     const inside = !!by.slug, categories = first?.categories ?? [], groups = first?.groups ?? [], kinds = first?.kinds ?? [], sizes = first?.sizes ?? [];
     const narrowed = !!(by.kind || by.size || by.depot || typed);
+    /** On a phone motifs and sizes wait behind one button: whoever comes from a search engine sees goods on the first screen, not ways to filter them. */
+    const choices = kinds.length > 0 || sizes.length > 1, chosen = [KINDS.find(x => x.id === by.kind), SIZES.find(x => x.id === by.size)].flatMap(x => (x ? [x.name[language]] : []));
+    const [unfolded, setUnfolded] = useState(!!(by.kind || by.size)), folded = unfolded ? '' : 'max-md:hidden';
+    const filter = (
+        <ChoiceChip selected={chosen.length > 0} aria-pressed={undefined} aria-expanded={unfolded} onClick={() => setUnfolded(x => !x)} className="flex items-center gap-1.5 whitespace-nowrap">
+            <SlidersHorizontal size={16} aria-hidden="true" />{chosen.join(', ') || c('Filtrar', 'Filter', '筛选')}
+        </ChoiceChip>
+    );
     /** What is asked for by its name here: on the page of one of them the others of its group, on the front page what is wanted most. */
     const things = typed ? [] : type ? typesIn(type.home) : inside ? [...typesIn(by.slug)].sort((a, b) => Number(b.wanted) - Number(a.wanted)).slice(0, 20) : WANTED_MOST;
     const label = inside ? c(`Busca en ${name(by.slug)}`, `Search ${name(by.slug)}`, `在${name(by.slug)}里搜索`) : c('Busca en el catálogo', 'Search the catalogue', '在目录里搜索');
@@ -184,17 +192,18 @@ export const CatalogueView: React.FC<{
                     )) : groups.map(g => <Tile key={g.id} to={go(g.id)} name={name(g.id)} picture={g.picture} onClick={onLeave} />)}
                 </nav>
             )}
-            {things.length > 1 && !!first && (
+            {things.length > 1 && !!first ? (
                 <nav aria-label={inside || type ? c('Por producto', 'By product', '按商品') : c('Lo más buscado', 'Asked for most', '大家常找')}>
                     {!inside && !type && heading(c('Lo más buscado', 'Asked for most', '大家常找'))}
                     <ul className={`${strip} ${inside || type ? 'mt-4' : ''}`}>
+                        {choices && <li className="flex-shrink-0 md:hidden">{filter}</li>}
                         {things.map(x => <li key={x.slug} className="flex-shrink-0"><Link to={typePath(x)} onClick={onLeave} aria-current={x === type ? 'page' : undefined} className={`flex h-11 items-center rounded-full border-[1.5px] px-4 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${x === type ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 hover:border-gray-900'}`}>{x.name[language]}</Link></li>)}
                     </ul>
                 </nav>
-            )}
-            {kinds.length > 0 && <Motifs kinds={kinds} value={by.kind} onPick={kind => look({ kind })} strip={strip} />}
+            ) : choices && <div className={`${strip} mt-4 md:hidden`}>{filter}</div>}
+            {kinds.length > 0 && <Motifs kinds={kinds} value={by.kind} onPick={kind => look({ kind })} strip={`${strip} ${folded}`} />}
             {sizes.length > 1 && (
-                <div role="group" aria-label={c('Tamaño', 'Size', '尺寸')} className={`${strip} mt-4`}>
+                <div role="group" aria-label={c('Tamaño', 'Size', '尺寸')} className={`${strip} mt-4 ${folded}`}>
                     <ChoiceChip selected={!by.size} onClick={() => look({ size: '' })} className="flex-shrink-0">{c('Todos los tamaños', 'Any size', '全部尺寸')}</ChoiceChip>
                     {sizes.map(x => <ChoiceChip key={x.id} selected={by.size === x.id} onClick={() => look({ size: by.size === x.id ? '' : x.id })} className="flex-shrink-0">{SIZES.find(s => s.id === x.id)!.name[language]}</ChoiceChip>)}
                 </div>

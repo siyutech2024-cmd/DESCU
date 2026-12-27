@@ -16,7 +16,7 @@ import { Choices, Sentence } from '@/components/ui/Sentence';
 import { AgentLine, Button, IconButton, Segmented, buttonClass } from '@/components/ui/primitives';
 import { ShareSheet } from '@/features/products/components/ShareSheet';
 import { SHOPS, isShop, shopName, type ShopType } from '@/features/mayoreo/shops';
-import { MAX_LIST, WHATSAPP, listPath, orderMessage, readList, whatsappLink, wholesaleCategoryPath, wholesalePath, writeList, type WholesaleProduct } from '@/features/mayoreo/order';
+import { MAX_LIST, PHONE, listPath, orderMessage, readList, whatsappLink, wholesaleCategoryPath, wholesalePath, writeList, type WholesaleProduct } from '@/features/mayoreo/order';
 import { nameOf } from '@/features/mayoreo/catalogue';
 import { CatalogueView } from '@/features/mayoreo/CatalogueView';
 import { ListView } from '@/features/mayoreo/ListView';
@@ -37,7 +37,6 @@ import { crumbsTo, listSchema } from '../../api/_lib/seo/wholesaleSchema';
 import { categoryText, homeText, typeFacts, typeText } from '../../api/_lib/seo/wholesaleText';
 import { ENOUGH, typeBySlug, typePath } from '../../api/_lib/domain/wholesaleTypes';
 
-const PHONE = `+${WHATSAPP.slice(0, 2)} ${WHATSAPP.slice(2, 4)} ${WHATSAPP.slice(4, 8)} ${WHATSAPP.slice(8)}`;
 type View = 'catalogue' | 'list';
 /** Kept with the entry of the history, not in the address. */
 interface Here { /** The address was written by this page: the list on the device is the newer one. */ own?: boolean; /** Opened from the catalogue, so going back returns there. */ browsing?: boolean; /** Code of the product shown over the page. */ open?: string }
@@ -307,7 +306,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
             <SiteFooter className="mt-12" onLeave={leave} />
 
             <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-gray-200 bg-white">
-                <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 md:px-6">
+                <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 md:gap-4 md:px-6">
                     <div className="hidden min-w-0 flex-1 md:block">
                         <p className="text-[13px] text-gray-500">{c('WhatsApp de ventas', 'Sales WhatsApp', '销售 WhatsApp')}</p>
                         <p className="text-[15px] font-semibold">{PHONE}</p>
@@ -318,7 +317,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
                             <span className="block text-xl font-bold leading-6">{money(total)}</span>
                         </button>
                     )}
-                    <a href={whatsappLink(message)} target="_blank" rel="noopener noreferrer" onClick={send} className={buttonClass('whatsapp', 'lg', 'min-w-0 flex-1 md:flex-none')}>
+                    <a href={whatsappLink(message)} target="_blank" rel="noopener noreferrer" onClick={send} className={buttonClass('whatsapp', 'lg', 'min-w-0 flex-1 max-md:!px-3 md:flex-none')}>
                         <span className="truncate">{lines.length > 0 ? c('Pedir por WhatsApp', 'Order on WhatsApp', '用 WhatsApp 下单') : c('Escríbenos por WhatsApp', 'Write to us on WhatsApp', '用 WhatsApp 联系')}</span>
                     </a>
                 </div>

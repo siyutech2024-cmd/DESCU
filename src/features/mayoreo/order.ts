@@ -10,6 +10,8 @@ export type { Order, WholesaleProduct } from '../../../api/_lib/domain/wholesale
 export { unitOf } from '../../../api/_lib/seo/wholesaleText';
 
 export const WHATSAPP = '525545854886';
+/** The same, as people read it. */
+export const PHONE = `+${WHATSAPP.slice(0, 2)} ${WHATSAPP.slice(2, 4)} ${WHATSAPP.slice(4, 8)} ${WHATSAPP.slice(8)}`;
 
 /** One step up or down; below the minimum the product leaves the order. */
 export const changePieces = (p: WholesaleProduct, pieces: number, direction: 1 | -1): number => {
