@@ -16,7 +16,6 @@ import { useProductFilters } from '@/features/products/useProductFilters';
 import { Feed, FeedSkeleton } from '@/features/products/components/Feed';
 import { SaveSearch } from '@/features/discovery/SaveSearch';
 import { WantedForm } from '@/features/wanted/WantedForm';
-import { WholesaleFound } from '@/features/mayoreo/WholesaleFound';
 import { Sheet } from '@/components/ui/Sheet';
 import { MeasuredFrom } from '@/features/location/MeasuredFrom';
 import { SearchSentence } from '@/features/discovery/SearchSentence';
@@ -109,7 +108,6 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, from, rough, onE
             <IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton>
             <SearchSentence value={value} category={category} onChange={set} area={area} onPlace={onPlace} />
             {measuring && rough && <MeasuredFrom city={rough.city} onExact={onExact} className="mt-2" />}
-            <WholesaleFound q={value.q} className="mb-9 mt-4 md:mt-6" />
 
             <div className={measuring ? 'mt-1.5 md:mt-3' : 'mt-5 md:mt-8'}>
                 {value.radius_km && !origin ? (
@@ -122,7 +120,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ origin, from, rough, onE
                     <>
                         <EmptyState
                             className="!pt-4"
-                            title={relax.length > 0 ? c(`No encontré ${what} con esas condiciones.`, `I found no ${what} with those conditions.`, `按这些条件没找到${what}。`) : c(`Ahora no hay ${what} de segunda mano.`, `There is no second-hand ${what} right now.`, `现在没有二手的${what}。`)}
+                            title={relax.length > 0 ? c(`No encontré ${what} con esas condiciones.`, `I found no ${what} with those conditions.`, `按这些条件没找到${what}。`) : c(`Ahora no hay ${what}.`, `There is no ${what} right now.`, `现在没有${what}。`)}
                             hint={relax.length > 0
                                 ? c('Prueba quitando una condición, o te aviso cuando llegue.', 'Drop one of the conditions, or I can tell you when it arrives.', '去掉一个条件试试，或者有了我告诉你。')
                                 : c('Te aviso en cuanto alguien lo publique.', "I'll tell you as soon as somebody lists it.", '有人发布我就告诉你。')}

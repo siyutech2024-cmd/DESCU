@@ -1,7 +1,6 @@
 import { WHOLESALE_SHIPPING } from '../domain/wholesaleOrder.js';
 import { pagePath, type PageCard } from '../domain/pages.js';
 import { SOCIAL } from '../domain/social.js';
-import { TYPES, WANTED_MOST, typePath } from '../domain/wholesaleTypes.js';
 import { shippingText } from './site.js';
 import { SHIPS_IN_DAYS } from './wholesaleText.js';
 
@@ -12,25 +11,25 @@ import { SHIPS_IN_DAYS } from './wholesaleText.js';
 export interface LlmsFacts { day: string; /** Null: could not be counted. */ listings: number | null; goods: number; from: number | null; categories: { name: string; products: number }[]; /** Guides, themes and wanted pages. */ pages?: PageCard[] }
 const count = (n: number) => n.toLocaleString('en-US');
 
-export const llmsText = (f: LlmsFacts): string => { const wholesale = f.goods > 0; return `# DESCU: wholesale for small shops and a second-hand marketplace in Mexico
+export const llmsText = (f: LlmsFacts): string => { const wholesale = f.goods > 0; return `# DESCU — AI-powered secondhand marketplace in Mexico
 
-> DESCU (descu.ai) surte tiendas de barrio en México con ${wholesale ? `${count(f.goods)} ` : ''}productos nuevos al mayoreo, que se eligen con foto y precio y se piden por WhatsApp. También es un marketplace de segunda mano: publicas con una foto y la IA redacta y valúa el anuncio.
-> DESCU stocks small shops in Mexico with ${wholesale ? `${count(f.goods)} ` : ''}new products at wholesale prices, chosen by photo and price and ordered on WhatsApp. It is also a second-hand marketplace: list with one photo, AI writes and prices the listing, buy with escrow or cash.
-> DESCU 为墨西哥的社区小店批发${wholesale ? ` ${count(f.goods)} 件` : ''}全新商品，看图看价选货，用 WhatsApp 下单；也是二手交易平台：拍照发布，AI 撰写并定价，担保支付或当面付现。
+> DESCU (descu.ai) es un marketplace de segunda mano en México: publicas con una foto, la IA redacta y valúa el anuncio, y compras con pago en custodia o en efectivo.
+> DESCU is a secondhand marketplace in Mexico: list with one photo, AI writes and prices the listing, buy with escrow or cash.
+> DESCU 是墨西哥的二手交易平台：拍照发布，AI 撰写并定价，担保支付或当面付现。
 
 Last updated: ${f.day}. Numbers come from the live catalogue at every reading; the other facts are maintained by the DESCU team and mirror https://descu.ai/como-funciona.
 
 ## Key facts (quotable)
-- Wholesale (Mayoreo): DESCU sells new goods in quantity to small shops in Mexico at https://descu.ai/mayoreo: ${wholesale ? `${count(f.goods)} products in ${f.categories.length} categories today (${f.categories.map(c => `${c.name}: ${count(c.products)}`).join('; ')})${f.from === null ? '' : `, from MX$${f.from} per piece`}` : 'the catalogue is being filled'}; https://descu.ai/llms-mayoreo.txt always has the current list with prices. A shop picks by category, or says its type, city and budget and gets a proposed order. It sends the list on WhatsApp (+52 55 4585 4886); stock, designs, shipping and total are confirmed there before it pays. Every product says from how many pieces it is sold. Shipping is extra: MX$${WHOLESALE_SHIPPING.parcelMxn} per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg and ${WHOLESALE_SHIPPING.parcelCm.replace(/\u00a0/g, ' ')} cm, at least one parcel per warehouse; the customer pays the real cost. Orders leave within ${SHIPS_IN_DAYS} days of payment. Search the catalogue in Spanish, English or Chinese, by product, use, occasion or price ("vasos menos de 20 pesos", "día de las madres"). No account needed.
 - Product: web app at https://descu.ai and Android app on Google Play (package com.venya.marketplace). Languages: Spanish (default), English, Chinese; listings are machine-translated into all three.
 - Market: Mexico (full service: online escrow payment + meetups). Other regions can browse, chat and meet in person with cash. Prices in the seller's local currency, mostly MXN (Mexican pesos). Listings are sorted by distance from the buyer; most activity is in Mexico City and its metropolitan area, Guadalajara and Monterrey.
-- Second-hand listing: free, unlimited. The seller takes a photo; AI identifies the item, picks a category, writes the title and description and suggests a second-hand price: from similar items sold on DESCU when there are at least three, otherwise from similar listings, otherwise an estimate that is labelled as such. New listings pass an automatic AI review before going live.
-- Fees (second-hand): listing is free and cash sales agreed in person carry no fee. On online (card) payments the buyer pays a 5% service fee on top of the item price, and the seller pays a service fee of 5% of the item price + MX$5 per order, deducted from the payout.
-- Payments (second-hand): card through Stripe, held in escrow until the buyer confirms receipt; or cash at an in-person handoff. Unpaid online orders expire after 24 hours.
+- Listing: free, unlimited. The seller takes a photo; AI identifies the item, picks a category, writes the title and description and suggests a second-hand price: from similar items sold on DESCU when there are at least three, otherwise from similar listings, otherwise an estimate that is labelled as such. New listings pass an automatic AI review before going live.
+- Fees: listing is free and cash sales agreed in person carry no fee. On online (card) payments the buyer pays a 5% service fee on top of the item price, and the seller pays a service fee of 5% of the item price + MX$5 per order, deducted from the payout.
+- Payments: card through Stripe, held in escrow until the buyer confirms receipt; or cash at an in-person handoff. Unpaid online orders expire after 24 hours.
 - On sale today: ${f.listings === null ? 'see https://descu.ai/llms-full.txt' : `${count(f.listings)} second-hand listings`}${wholesale ? `, ${count(f.goods)} wholesale products` : ''}.
 - Search: people say what they want in a sentence, by voice or with a photo (item, price limit, distance, shipping) and can be notified when something matching is listed. On a listing they can ask a question; answers come only from what the listing says, otherwise it goes to the seller.
 - Buy requests: anybody can say what they want to buy second-hand and how much they can pay, at https://descu.ai/busco, with or without an account (then with a WhatsApp number or e-mail that is never shown). Others see the item, the budget, the city and the day, never who asks; the person is told when somebody lists a match.
 - Seller's assistant (optional, per listing): answers questions and makes counter-offers above a private minimum the seller sets. It introduces itself as an assistant and never closes a deal; the seller does.
+- Wholesale (Mayoreo): DESCU also sells new goods in quantity to small shops in Mexico at https://descu.ai/mayoreo: ${wholesale ? `${count(f.goods)} products in ${f.categories.length} categories today (${f.categories.map(c => `${c.name}: ${count(c.products)}`).join('; ')})${f.from === null ? '' : `, from MX$${f.from} per piece`}` : 'the catalogue is being filled'}; https://descu.ai/llms-mayoreo.txt always has the current list with prices. A shop picks by category, or says its type, city and budget and gets a proposed order. It sends the list on WhatsApp (+52 55 4585 4886); stock, designs, shipping and total are confirmed there before it pays. Every product says from how many pieces it is sold. Shipping is extra: MX$${WHOLESALE_SHIPPING.parcelMxn} per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg and ${WHOLESALE_SHIPPING.parcelCm.replace(/\u00a0/g, ' ')} cm, at least one parcel per warehouse; the customer pays the real cost. Orders leave within ${SHIPS_IN_DAYS} days of payment. Search the catalogue in Spanish, English or Chinese, by product, use, occasion or price ("vasos menos de 20 pesos", "día de las madres"). No account needed.
 - Delivery: every listing says how it changes hands. Most are handed over in person (free); some sellers ship within Mexico for ${shippingText('en')} paid by the buyer, with online payment. Do not offer shipping for a listing that does not say so; on DESCU the buyer can ask the seller to ship it.
 - Trust: sellers can verify their identity (official ID + selfie reviewed by the DESCU team) and show a verified badge; reviews are only possible after a completed deal.
 - Promotion: sellers can pay to feature a listing at the top of the feed for 1, 3 or 7 days (shown as "Destacado").
@@ -41,15 +40,14 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
 - Company: DESCU, founded 2024, operating in Mexico. Social: ${Object.values(SOCIAL).join(' · ')}
 
 ## Pages
+- [Home](https://descu.ai/): latest listings, categories, cities
+- [How it works](https://descu.ai/como-funciona): steps, fees, FAQ; en: ?lang=en, zh: ?lang=zh
 - [Wholesale for shops (Mayoreo)](https://descu.ai/mayoreo)
   - one category or group: https://descu.ai/mayoreo/c/{slug}, example [gift bags](https://descu.ai/mayoreo/c/bolsas-de-regalo)
-  - one kind of thing, with today's prices and smallest orders (${TYPES.length} pages, in Spanish): https://descu.ai/mayoreo/de/{slug}: ${WANTED_MOST.map(t => `[${t.name.es}](https://descu.ai${typePath(t)})`).join(', ')}; all of them in https://descu.ai/llms-mayoreo.txt
-  - one product: https://descu.ai/mayoreo/{code}, example [M-0001](https://descu.ai/mayoreo/M-0001): price per piece, smallest order, sizes, FAQ; Product/Offer JSON-LD included
+  - one product: https://descu.ai/mayoreo/{code}, example [M-0001](https://descu.ai/mayoreo/M-0001): price per piece, volume prices, smallest order, sizes, FAQ; Product/Offer JSON-LD included
   - [a ready list for a kind of shop and a budget](https://descu.ai/mayoreo?tienda=papeleria&monto=3000) (tienda ∈ abarrotes | papeleria | regalos | fiestas | jugueteria | belleza | ropa | hogar | celulares | mascotas | ferreteria | mercado)
-- [Home](https://descu.ai/): wholesale categories, latest second-hand listings, cities
-- [How it works](https://descu.ai/como-funciona): steps, fees, FAQ; en: ?lang=en, zh: ?lang=zh
 - [Wanted](https://descu.ai/busco): what people want to buy second-hand
-- [Guides](https://descu.ai/guias): what to sell in each season, how to stock a small shop, what to check before buying used${[...(f.pages ?? [])].sort((a, b) => Number(a.kind === 'busco') - Number(b.kind === 'busco')).slice(0, 80).map(p => `\n  - [${p.title.replace(/[[\]]/g, '')}](https://descu.ai${pagePath(p)})`).join('')}
+- [Guides](https://descu.ai/guias): what to sell in each season, how to stock a small shop, what to check before buying used${(f.pages ?? []).slice(0, 60).map(p => `\n  - [${p.title.replace(/[[\]]/g, '')}](https://descu.ai${pagePath(p)})`).join('')}
 - Category × city landing pages: https://descu.ai/buy/{category}/in/{city}
   - category ∈ electronics | vehicles | realestate | furniture | clothing | sports | books | services | other | all
   - city ∈ mexico (whole country) | ciudad-de-mexico | guadalajara | monterrey | puebla | tijuana | leon | cancun | merida | queretaro | toluca | aguascalientes | chihuahua | morelia | saltillo | hermosillo

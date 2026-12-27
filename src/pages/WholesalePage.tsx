@@ -16,7 +16,7 @@ import { Choices, Sentence } from '@/components/ui/Sentence';
 import { AgentLine, Button, IconButton, Segmented, buttonClass } from '@/components/ui/primitives';
 import { ShareSheet } from '@/features/products/components/ShareSheet';
 import { SHOPS, isShop, shopName, type ShopType } from '@/features/mayoreo/shops';
-import { MAX_LIST, PHONE, listPath, orderMessage, readList, whatsappLink, wholesaleCategoryPath, wholesalePath, writeList, type WholesaleProduct } from '@/features/mayoreo/order';
+import { MAX_LIST, WHATSAPP, listPath, orderMessage, readList, whatsappLink, wholesaleCategoryPath, wholesalePath, writeList, type WholesaleProduct } from '@/features/mayoreo/order';
 import { nameOf } from '@/features/mayoreo/catalogue';
 import { CatalogueView } from '@/features/mayoreo/CatalogueView';
 import { ListView } from '@/features/mayoreo/ListView';
@@ -34,9 +34,9 @@ import { categoryById, groupById } from '../../api/_lib/domain/wholesaleGroups';
 import { isSettled } from '@/lib/queryClient';
 import { breadcrumbSchema, faqSchema } from '../../api/_lib/seo/schema';
 import { crumbsTo, listSchema } from '../../api/_lib/seo/wholesaleSchema';
-import { categoryText, homeText, typeFacts, typeText } from '../../api/_lib/seo/wholesaleText';
-import { ENOUGH, typeBySlug, typePath } from '../../api/_lib/domain/wholesaleTypes';
+import { categoryText, homeText } from '../../api/_lib/seo/wholesaleText';
 
+const PHONE = `+${WHATSAPP.slice(0, 2)} ${WHATSAPP.slice(2, 4)} ${WHATSAPP.slice(4, 8)} ${WHATSAPP.slice(8)}`;
 type View = 'catalogue' | 'list';
 /** Kept with the entry of the history, not in the address. */
 interface Here { /** The address was written by this page: the list on the device is the newer one. */ own?: boolean; /** Opened from the catalogue, so going back returns there. */ browsing?: boolean; /** Code of the product shown over the page. */ open?: string }
@@ -47,7 +47,6 @@ const PARAM: Record<Exclude<keyof Looking, 'slug' | 'cheap'>, string> = { kind: 
  * Wholesale for small shops, without an account. Everything has its own address, so going back and sharing work:
  *   /mayoreo             the catalogue: say what shop and how much and get a list, or go by category
  *   /mayoreo/c/{slug}    one category or group
- *   /mayoreo/de/{thing}  what shops ask for by its name: "termos", searched in its group
  *   /mayoreo?lista=…     the list, to check and to send by WhatsApp; a link with it opens the same list on any phone
  * What goes out by WhatsApp is also recorded for the sales team, under the same number.
  */
@@ -59,9 +58,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
     const navigate = useNavigate();
     const location = useLocation(), here = (location.state ?? {}) as Here;
     const moved = useNavigationType();
-    const { slug: chosen = '', thing } = useParams();
-    /** What the page is about, when it is one thing with a name of its own. */
-    const type = typeBySlug(thing), slug = type?.where ?? chosen;
+    const { slug = '' } = useParams();
     const [params, setParams] = useSearchParams();
     const list = useWholesaleList();
     const { lines, order, total, proposing, propose } = list, per = usePer();
@@ -71,28 +68,21 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
 
     const wished = !params.has('lista') && (params.has('monto') || params.has('tienda'));
     const view: View = params.has('lista') || wished ? 'list' : 'catalogue';
-    const by: Looking = { slug, kind: params.get(PARAM.kind) ?? '', size: params.get(PARAM.size) ?? '', depot: params.get(PARAM.depot) ?? '', q: params.get(PARAM.q) ?? type?.ask ?? '', cheap: params.get('orden') === 'barato' };
+    const by: Looking = { slug, kind: params.get(PARAM.kind) ?? '', size: params.get(PARAM.size) ?? '', depot: params.get(PARAM.depot) ?? '', q: params.get(PARAM.q) ?? '', cheap: params.get('orden') === 'barato' };
     const shelf = useShelf(by);
     const { first } = shelf;
-    const place = groupById(slug) ?? categoryById(slug), above = type && (groupById(type.home) ?? categoryById(type.home));
-    const parent = above ?? (groupById(slug) && first?.group === slug && first.groups!.length > 1 ? categoryById(groupById(slug)!.category) : undefined);
-    /** The search is the page itself, nobody typed it. */
-    const given = !!type && by.q === type.ask;
+    const place = groupById(slug) ?? categoryById(slug), parent = groupById(slug) && first?.group === slug && first.groups!.length > 1 ? categoryById(groupById(slug)!.category) : undefined;
     // What is said about the page is about all of it, not about what a search or a filter leaves.
-    const whole = view === 'catalogue' && !shelf.isOld && (!by.q || given) && !by.kind && !by.size && !by.depot ? first : undefined;
+    const whole = view === 'catalogue' && !shelf.isOld && !by.q && !by.kind && !by.size && !by.depot ? first : undefined;
     const [text, schema] = useMemo(() => {
-        if (type) {
-            const facts = whole ? typeFacts(whole) : { designs: 0, from: null, to: null, least: null, usual: null, most: null }, said = typeText(type, facts, language);
-            return [said, whole && [breadcrumbSchema([...crumbsTo(type.home, language), { name: type.name[language], path: typePath(type) }]), listSchema(said.heading, facts.designs, whole.cards.slice(0, facts.designs).map(x => x[0]), language), faqSchema(said.faq)]] as const;
-        }
         const facts = { designs: whole?.designs ?? 0, from: whole?.from ?? null, to: whole?.to ?? null, least: whole?.least ?? null };
         const said = groupById(slug) ?? categoryById(slug) ? categoryText(slug, facts, language) : homeText(whole?.categories ?? [], facts, language);
         return [said, whole && [breadcrumbSchema(crumbsTo(slug, language)), listSchema(said.heading, whole.designs, whole.cards.map(x => x[0]), language), faqSchema(said.faq)]] as const;
-    }, [whole, slug, type, language]);
-    useSEO({ title: text.title, description: text.desc, image: whole?.cards[0]?.[0].images[0], schema, url: type && `https://descu.ai${typePath(type)}`, noindex: !!whole && (type ? typeFacts(whole).designs < ENOUGH : !!place && whole.designs === 0) });
+    }, [whole, slug, language]);
+    useSEO({ title: text.title, description: text.desc, image: whole?.cards[0]?.[0].images[0], schema, noindex: !!place && whole?.designs === 0 });
 
-    const goBack = useBackNavigation(place || type ? '/mayoreo' : '/');
-    const leave = useScrollMemory(`mayoreo:${thing ?? slug}:${view === 'list' ? 'lista' : params.toString()}`, view === 'list' ? !list.reading && !proposing : !!first);
+    const goBack = useBackNavigation(place ? '/mayoreo' : '/');
+    const leave = useScrollMemory(`mayoreo:${slug}:${view === 'list' ? 'lista' : params.toString()}`, view === 'list' ? !list.reading && !proposing : !!first);
     const drawn = useRef(view);
     useLayoutEffect(() => {
         if (drawn.current === view) return;
@@ -102,15 +92,13 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
 
     const look = (change: Partial<Looking>) => {
         const next = { ...by, ...change }, to = new URLSearchParams();
-        // Another word is another search: it leaves the page of this one.
-        if (type && next.q !== type.ask) { navigate(`${slug ? wholesaleCategoryPath(slug) : '/mayoreo'}${next.q ? `?q=${encodeURIComponent(next.q)}` : ''}`, { replace: true }); return; }
-        for (const [key, name] of Object.entries(PARAM)) if (next[key as keyof typeof PARAM] && !(type && key === 'q')) to.set(name, next[key as keyof typeof PARAM]);
+        for (const [key, name] of Object.entries(PARAM)) if (next[key as keyof typeof PARAM]) to.set(name, next[key as keyof typeof PARAM]);
         if (next.cheap) to.set('orden', 'barato');
         setParams(to, { replace: true });
     };
     const openList = () => { leave(); navigate(`/mayoreo?lista=${writeList(listNow().items)}`, { state: { own: true, browsing: true } satisfies Here }); };
     const show = (next: View) => {
-        if (next === view) { if (place || type) { leave(); navigate('/mayoreo'); } else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+        if (next === view) { if (place) { leave(); navigate('/mayoreo'); } else window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
         if (next === 'list') return openList();
         leave();
         if (here.browsing) navigate(-1); else navigate('/mayoreo');
@@ -178,7 +166,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
     const shopEs = shop ? shopName(shop, 'es') : 'tienda';
     const message = lines.length > 0
         ? orderMessage({ products: lines, order, shop: shopEs, shopId: shop ?? undefined, city, number, partner: broughtBy(), money })
-        : place || type ? `Hola, DESCU Mayoreo. Me interesan: ${(type ?? place!).name.es}. ¿Me dan más información?`
+        : place ? `Hola, DESCU Mayoreo. Me interesan: ${place.name.es}. ¿Me dan más información?`
             : `Hola, DESCU Mayoreo. Quiero surtir mi ${shopEs}${city ? ` en ${city}` : ''} con ${money(budget)}. ¿Qué me recomiendan?`;
     const send = () => {
         track('generate_lead', { method: 'whatsapp', currency: 'MXN', value: total, products: lines.length });
@@ -191,7 +179,6 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
     // A link of the first version to one product.
     const oldLink = params.get('producto');
     if (oldLink) return <Navigate to={wholesalePath(oldLink.toUpperCase())} replace />;
-    if (thing && !type) return <Navigate to="/mayoreo" replace />;
 
     const nothing = !!first && first.designs === 0 && !place && !by.q && !by.kind && !by.size && !by.depot;
     const words = {
@@ -235,7 +222,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
         <main className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] pt-1 md:px-6 md:pt-8">
             <div className="flex min-h-11 items-center gap-1">
                 <IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton>
-                {(place || type) && view === 'catalogue' && (
+                {place && view === 'catalogue' && (
                     <nav aria-label={c('Dónde estás', 'Where you are', '所在位置')} className="flex min-w-0 items-center gap-1.5 truncate text-sm text-gray-600">
                         <Link to="/mayoreo" onClick={leave} className="flex min-h-11 items-center rounded-lg font-semibold hover:text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">{c('Mayoreo', 'Wholesale', '批发')}</Link>
                         {parent && <><span aria-hidden="true">›</span><Link to={wholesaleCategoryPath(parent.id)} onClick={leave} className="flex min-h-11 min-w-0 items-center rounded-lg font-semibold hover:text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200"><span className="truncate">{parent.name[language]}</span></Link></>}
@@ -243,8 +230,8 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
                 )}
             </div>
 
-            {(place || type) && view === 'catalogue' ? (
-                <h1 className="text-[31px] font-semibold leading-[38px] tracking-[-0.015em] [text-wrap:pretty] md:text-[44px] md:leading-[52px]">{type ? text.heading : place!.name[language]}</h1>
+            {place && view === 'catalogue' ? (
+                <h1 className="text-[31px] font-semibold leading-[38px] tracking-[-0.015em] [text-wrap:pretty] md:text-[44px] md:leading-[52px]">{place.name[language]}</h1>
             ) : (
                 <>
                     <Sentence
@@ -285,9 +272,9 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
                             <Button size="sm" variant="secondary" className="mt-3" onClick={() => (place || !slug ? shelf.refetch() : navigate('/mayoreo', { replace: true }))}>{place || !slug ? c('Reintentar', 'Retry', '重试') : c('Ver el catálogo', 'See the catalogue', '看目录')}</Button>
                         </div>
                     ) : (
-                        <CatalogueView key={slug} list={list} shelf={shelf} by={by} type={type} money={money} onLook={look} onLeave={leave} onOpen={openProduct} onPieces={setPieces}>
+                        <CatalogueView key={slug} list={list} shelf={shelf} by={by} money={money} onLook={look} onLeave={leave} onOpen={openProduct} onPieces={setPieces}>
                             {whole && whole.designs > 0 && <Questions intro={text.intro} faq={text.faq} />}
-                            {whole && <PageLinks about={type?.home || slug || undefined} kind={type || slug ? undefined : 'tema'} className="mt-10" />}
+                            {whole && <PageLinks about={slug || undefined} kind={slug ? undefined : 'tema'} className="mt-10" />}
                             <p className="mt-8 max-w-3xl text-[15px] leading-[22px] text-gray-700">{c('¿Conoces tiendas que compran por mayoreo?', 'Do you know shops that buy wholesale?', '认识需要进货的店主？')} <Link to="/mayoreo/socios" onClick={leave} className="font-bold text-brand-700">{c('Recomiéndanos y gana 2% de cada pedido', 'Recommend us and earn 2% of every order', '推荐给他们，每单拿 2% 佣金')}</Link></p>
                         </CatalogueView>
                     )}
@@ -306,7 +293,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
             <SiteFooter className="mt-12" onLeave={leave} />
 
             <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-gray-200 bg-white">
-                <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 md:gap-4 md:px-6">
+                <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3 md:px-6">
                     <div className="hidden min-w-0 flex-1 md:block">
                         <p className="text-[13px] text-gray-500">{c('WhatsApp de ventas', 'Sales WhatsApp', '销售 WhatsApp')}</p>
                         <p className="text-[15px] font-semibold">{PHONE}</p>
@@ -317,7 +304,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
                             <span className="block text-xl font-bold leading-6">{money(total)}</span>
                         </button>
                     )}
-                    <a href={whatsappLink(message)} target="_blank" rel="noopener noreferrer" onClick={send} className={buttonClass('whatsapp', 'lg', 'min-w-0 flex-1 max-md:!px-3 md:flex-none')}>
+                    <a href={whatsappLink(message)} target="_blank" rel="noopener noreferrer" onClick={send} className={buttonClass('whatsapp', 'lg', 'min-w-0 flex-1 md:flex-none')}>
                         <span className="truncate">{lines.length > 0 ? c('Pedir por WhatsApp', 'Order on WhatsApp', '用 WhatsApp 下单') : c('Escríbenos por WhatsApp', 'Write to us on WhatsApp', '用 WhatsApp 联系')}</span>
                     </a>
                 </div>

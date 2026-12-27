@@ -2,10 +2,8 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { asyncHandler, notFound, parseParams, parseQuery } from '../lib/http.js';
 import { SHOP_TYPES } from '../domain/shops.js';
-import { categoryById } from '../domain/wholesaleGroups.js';
 import { MAX_LIST } from '../domain/wholesaleOrder.js';
 import { isSlug, type Shelf } from '../domain/wholesaleShelf.js';
-import { WANTED_MOST } from '../domain/wholesaleTypes.js';
 import { countLater, detailOf, directory, goodsBy, lookAt, newestOf, orNothing, propose } from '../services/wholesaleCatalogue.js';
 
 /** What shops see of Mayoreo: one screen at a time, however many products there are. */
@@ -67,7 +65,7 @@ export const wholesaleProposal = asyncHandler<Request>(async (req, res) => {
     res.json(proposal);
 });
 
-/** GET /api/mayoreo/front — how much there is, the categories and a few pictures, for the way in from the home page. */
+/** GET /api/mayoreo/front — how much there is and a few pictures, for the way in from the home page. */
 export const wholesaleFront = asyncHandler<Request>(async (_req, res) => {
     const there = (await orNothing(directory(), [])).filter(c => c.in_stock > 0);
     // One picture of each category or, with a single category, of each motif and design: not six times the same.
@@ -76,9 +74,7 @@ export const wholesaleFront = asyncHandler<Request>(async (_req, res) => {
     res.set('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
     res.json({
         products: there.reduce((n, c) => n + c.in_stock, 0), from: there.reduce<number | null>((least, c) => (c.from === null ? least : Math.min(least ?? Infinity, c.from)), null), pictures,
-        // With their names, so that the home page need not carry the whole list of them.
-        categories: there.map(({ id, designs, picture }) => ({ id, designs, picture, name: categoryById(id)!.name })),
-        wanted: WANTED_MOST.map(({ slug, name }) => ({ slug, name })),
+        categories: there.map(({ id, designs }) => ({ id, designs })),
     });
     countLater();
 });

@@ -4,6 +4,5 @@ export const SOCIAL = {
     instagram: 'https://www.instagram.com/descuai/',
     x: 'https://x.com/DESCUAI',
     threads: 'https://www.threads.com/@descuai',
-    youtube: 'https://www.youtube.com/@DESCUAI',
 } as const;
 export const GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=com.venya.marketplace';

@@ -4,7 +4,6 @@ import type { Product } from '@/types';
 import { useCopy } from '@/i18n/useCopy';
 import { useLanguage } from '@/i18n';
 import { useSEO } from '@/hooks/useSEO';
-import { useRegion } from '@/contexts/RegionContext';
 import { useScrollMemory } from '@/lib/useScrollMemory';
 import { SiteFooter } from '@/components/SiteFooter';
 import { Button, EmptyState } from '@/components/ui/primitives';
@@ -56,7 +55,6 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
     const { t, language } = useLanguage();
     const c = useCopy();
-    const { region } = useRegion();
     const navigate = useNavigate();
 
     // Title/description follow the language and the active category.
@@ -86,8 +84,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
             {tasks.length > 0 && <div className="mt-8 md:mt-12"><TaskList tasks={tasks} /></div>}
 
-            <section className={landing ? '' : 'mt-11 md:mt-16'}>
-                {!landing && region === 'MX' && <h2 className="mb-1.5 text-[22px] font-bold leading-7 tracking-[-0.01em] md:text-[28px] md:leading-9">{c('Segunda mano cerca de ti', 'Second-hand near you', '附近的二手好物')}</h2>}
+            <section className={landing ? '' : 'mt-9 md:mt-16'}>
                 <FeedSentence value={criteria} onChange={onCriteria} category={category} onCategory={onCategory} area={area} country={country} onPlace={onPlace} />
                 {rough && <MeasuredFrom city={rough.city} onExact={onExact} className="mt-1" />}
                 <div className={rough ? 'mt-1.5 md:mt-3' : 'mt-4 md:mt-6'}>

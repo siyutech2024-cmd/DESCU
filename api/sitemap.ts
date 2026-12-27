@@ -2,9 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { CANONICAL_CATEGORIES, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
 import { ALL_MEXICO_SLUG, SEO_CITIES, productInCity } from './_lib/seo/cities.js';
 import { escapeXml } from './_lib/seo/html.js';
-import { TYPE_PAGES, WHOLESALE_PAGES } from './_lib/services/indexing.js';
-import { categoryById, groupById } from './_lib/domain/wholesaleGroups.js';
-import { TYPES, typePath } from './_lib/domain/wholesaleTypes.js';
+import { WHOLESALE_PAGES } from './_lib/services/indexing.js';
 import { coverPath, pagePath, type PageCard } from './_lib/domain/pages.js';
 import { livePages } from './_lib/services/pageService.js';
 import { BASE_URL, CONTACT_PATH, GUIDES_PATH, HOW_IT_WORKS_PATH, PRIVACY_PATH, RETURNS_PATH, TERMS_PATH, WANTED_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categorySlug, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
@@ -16,7 +14,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
 /**
  * /sitemap.xml names the parts, each small enough for one answer however many products there are:
  *
- *   /sitemap-paginas.xml       fixed pages, guides, themes and wanted pages, category × city pages that have listings, wholesale categories with goods and what is asked for by its name
+ *   /sitemap-paginas.xml       fixed pages, guides, themes and wanted pages, category × city pages that have listings, wholesale categories with goods
  *   /sitemap-articulos-1.xml   second-hand listings, oldest first, so that new ones only change the last part
  *   /sitemap-mayoreo-1.xml     wholesale products M-0001 to M-2000, and so on
  *
@@ -25,7 +23,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABAS
  */
 
 /** Last time the fixed text of these pages changed: raise it when editing them. */
-const STATIC_LASTMOD = '2026-12-27';
+const STATIC_LASTMOD = '2026-12-26';
 /** Pages in one part: about 2 MB, below the 4.5 MB one answer may have. */
 const PART = 2000;
 
@@ -39,7 +37,7 @@ const since = (l: Listing) => day(l.listed_at ?? l.created_at);
 /** When the pages of all listings changed what they say (listingText.ts), so that crawlers read them again. */
 const LISTING_PAGES = '2026-12-25T16:00:00Z';
 /** When only the structured data of all wholesale products changed (wholesaleSchema.ts): Google shall read them again, Bing need not be told (`WHOLESALE_PAGES`). */
-const WHOLESALE_DATA = '2026-12-27T02:00:00Z';
+const WHOLESALE_DATA = '2026-12-25T16:00:00Z';
 const goodsPage = (changed: string) => newest([day(changed), WHOLESALE_PAGES, WHOLESALE_DATA]);
 const pageOf = (l: Listing) => newest([since(l), LISTING_PAGES]);
 
@@ -83,11 +81,6 @@ const pages = (all: Listing[], categories: Awaited<ReturnType<typeof directory>>
     for (const p of written) urls.push({ path: pagePath(p), lastmod: day(p.changed), alone: true, image: `${BASE_URL}${coverPath(p)}` });
     // Wholesale: every category and group with something on sale.
     for (const c of categories) for (const at of [c, ...c.groups.filter(g => g.id !== c.id)]) urls.push({ path: wholesaleCategoryPath(at.id), lastmod: newest([day(at.changed), STATIC_LASTMOD]) });
-    // What shops ask for by its name, only in Spanish: it changes with the goods of its category.
-    for (const t of TYPES) {
-        const category = categories.find(c => c.id === (groupById(t.home)?.category ?? categoryById(t.home)?.id)), at = category?.groups.find(g => g.id === t.home) ?? category;
-        if (at) urls.push({ path: typePath(t), lastmod: newest([day(at.changed), TYPE_PAGES]), alone: true, image: at.picture ?? undefined });
-    }
     // Second-hand: category × place, only where there is something (the others are `noindex`).
     const landing = (path: string, found: Listing[]) => { if (found.length > 0) urls.push({ path, lastmod: newest(found.map(since)) }); };
     const byCategory = new Map<CanonicalCategory, Listing[]>(CANONICAL_CATEGORIES.map(c => [c, []]));

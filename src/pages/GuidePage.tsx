@@ -11,9 +11,7 @@ import { Button, EmptyState, IconButton, buttonClass } from '@/components/ui/pri
 import { Questions } from '@/features/mayoreo/Questions';
 import { wholesaleCategoryPath } from '@/features/mayoreo/order';
 import { Cover, Goods, PageCards } from '@/features/pages/Cards';
-import { OrderBar } from '@/features/pages/OrderBar';
 import { PageBody } from '@/features/pages/PageBody';
-import { isWholesale } from '@/features/pages/firstOrder';
 import { usePage, usePages, type PageKind } from '@/features/pages/usePages';
 import { coverPath, pagePath } from '../../api/_lib/domain/pages';
 import { GUIDES_TEXT } from '../../api/_lib/seo/site';
@@ -45,10 +43,9 @@ export const GuidePage: React.FC<{ kind: Extract<PageKind, 'guia' | 'tema'> }> =
     const parent = kind === 'guia' ? { path: '/guias', name: c('Guías', 'Guides', '指南') } : { path: '/mayoreo', name: c('Mayoreo', 'Wholesale', '批发') };
     const goBack = useBackNavigation(parent.path), { data: page, isLoading, error, refetch } = usePage(kind, slug);
     const schema = useMemo(() => (page ? [breadcrumbSchema([{ name: 'DESCU', path: '/' }, { name: kind === 'guia' ? 'Guías' : 'Mayoreo', path: kind === 'guia' ? '/guias' : '/mayoreo' }, { name: page.title, path: pagePath(page) }]), ...(page.faq.length > 0 ? [faqSchema(page.faq)] : [])] : undefined), [page, kind]);
-    const sells = !!page && isWholesale(page);
     useSEO({ title: page ? `${page.title} | DESCU` : 'DESCU', description: page?.description, image: page && `https://descu.ai${coverPath(page)}`, url: `https://descu.ai${pagePath({ kind, slug })}`, schema, noindex: isSettled(error) });
     return (
-        <main className={`mx-auto w-full min-w-0 max-w-5xl px-4 pt-1 md:px-6 md:pt-8 ${sells ? 'pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))]' : 'pb-16'}`}>
+        <main className="mx-auto w-full min-w-0 max-w-5xl px-4 pb-16 pt-1 md:px-6 md:pt-8">
             <div className="flex items-center gap-1"><IconButton onClick={goBack} aria-label={t('detail.back')} className="-ml-2.5"><ArrowLeft size={22} /></IconButton><Link to={parent.path} className="text-sm text-gray-600 hover:underline">{parent.name}</Link></div>
             {!page ? (isLoading ? <div className="mt-4 aspect-video max-w-3xl animate-pulse rounded-3xl bg-gray-100" role="status" aria-label={t('common.loading')} />
                 : isSettled(error) ? <EmptyState title={c('Esta página ya no está.', 'This page is gone.', '这个页面已经没有了。')} action={<Link to={parent.path} className={buttonClass()}>{parent.name}</Link>} />
@@ -65,7 +62,6 @@ export const GuidePage: React.FC<{ kind: Extract<PageKind, 'guia' | 'tema'> }> =
             )}
             {page && page.related.length > 0 && <section className="mt-12"><h2 className="mb-4 text-xl font-bold tracking-[-0.01em]">{c('Sigue con esto', 'Go on with this', '接着看')}</h2><PageCards pages={page.related} /></section>}
             <SiteFooter className="mt-14" />
-            {sells && <OrderBar page={page} />}
         </main>
     );
 };

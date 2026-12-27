@@ -6,7 +6,7 @@ import { CONTACT } from '../../../src/content/contact';
 
 describe('the accounts DESCU names as its own', () => {
     const accounts = Object.values(SOCIAL);
-    const elsewhere = /https:\/\/(?:www\.)?(?:facebook\.com|instagram\.com|x\.com|threads\.com|youtube\.com)\/[^\s"')<·]+/g;
+    const elsewhere = /https:\/\/(?:www\.)?(?:facebook\.com|instagram\.com|x\.com|threads\.com)\/[^\s"')<·]+/g;
     const named = (text: string) => [...new Set(text.match(elsewhere) ?? [])].sort();
 
     it('are the same for search engines, assistants and people', () => {

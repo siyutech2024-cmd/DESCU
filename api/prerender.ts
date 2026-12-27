@@ -1,9 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { orderFromList, readList } from './_lib/domain/wholesaleOrder.js';
 import { SHOP_TYPES } from './_lib/domain/shops.js';
-import type { WholesaleProduct } from './_lib/domain/wholesaleOrder.js';
 import { isSlug } from './_lib/domain/wholesaleShelf.js';
-import { typeBySlug } from './_lib/domain/wholesaleTypes.js';
 import { directory, glanceAt, goodsBy, lookAt, orNothing, propose, type HeldCategory } from './_lib/services/wholesaleCatalogue.js';
 import type { PageCard } from './_lib/domain/pages.js';
 import { livePages, pageView, pagesAbout, wantedNow } from './_lib/services/pageService.js';
@@ -22,18 +20,17 @@ import { contentPage, guidesPage, pageLinks, wantedPage } from './_lib/seo/conte
 import { VERIFICATION_KEY, verificationTags } from './_lib/seo/verification.js';
 import { loadShippingPrices } from './_lib/services/shippingPriceService.js';
 import { listingPicturePath } from './_lib/domain/pictureNames.js';
-import { wholesaleCategoryPage, wholesaleHomePage, wholesaleListPage, wholesalePartnersPage, wholesaleProductPage, wholesaleTeaser, wholesaleTypePage } from './_lib/seo/wholesalePages.js';
+import { wholesaleCategoryPage, wholesaleHomePage, wholesaleListPage, wholesalePartnersPage, wholesaleProductPage, wholesaleTeaser } from './_lib/seo/wholesalePages.js';
 
 /**
  * Bot-facing HTML for the SPA routes (vercel.json rewrites crawler user agents here).
  *
- *   /                          homepage: wholesale for shops first, then second-hand: categories, cities, latest items (ItemList)
+ *   /                          homepage: intro, categories, cities, latest items (ItemList)
  *   /como-funciona             how it works: HowTo ×2 + FAQPage
  *   /mayoreo                   wholesale for shops: how it works, every category, the newest products
  *   /mayoreo?lista=…           one shop's list, for the preview WhatsApp shows under the link (not indexed)
  *   /mayoreo?tienda=…&monto=…  what a kind of shop gets for its money, for the preview of a post (not indexed)
  *   /mayoreo/c/{slug}?p=2      one wholesale category or group, page by page (CollectionPage + ItemList + FAQ)
- *   /mayoreo/de/{slug}         one thing shops ask for by its name, "termos al mayoreo" (domain/wholesaleTypes.ts), in Spanish
  *   /mayoreo/socios            recommending wholesale for a commission
  *   /mayoreo/{code}            wholesale product (Product/Offer for the smallest order + FAQ + related)
  *   /mayoreo/t/{slug}          a theme: chosen wholesale goods with a text (services/pageService.ts)
@@ -138,7 +135,7 @@ async function similarTo(supabase: SupabaseClient, p: Listing): Promise<Listing[
 
 // ---------- pages ----------
 
-function homePage(products: Listing[], wholesale: HeldCategory[], goods: WholesaleProduct[][], pages: PageCard[], verification: string, lang: SeoLang): string {
+function homePage(products: Listing[], wholesale: HeldCategory[], pages: PageCard[], verification: string, lang: SeoLang): string {
     const ui = UI[lang];
     const text = SITE_TEXT[lang];
     const how = howItWorksContent(lang);
@@ -151,20 +148,23 @@ function homePage(products: Listing[], wholesale: HeldCategory[], goods: Wholesa
             itemList(ui.browse, products, lang),
         ],
     };
-    const used: Record<SeoLang, string> = { es: 'Segunda mano cerca de ti, con IA', en: 'Second-hand near you, with AI', zh: '用 AI 就近买卖二手' };
+    const h1: Record<SeoLang, string> = {
+        es: 'Compra y vende segunda mano cerca de ti, con IA',
+        en: 'Buy and sell secondhand near you, with AI',
+        zh: '用 AI 就近买卖二手',
+    };
     const body = `
-        <h1>${escapeHtml(text.homeHeading)}</h1>
-        <p>${escapeHtml(text.siteDesc)}</p>
-        ${wholesaleTeaser(wholesale, goods, lang)}
-        ${pageLinks(pages.filter(p => p.kind !== 'busco').slice(0, 12), lang)}
-        <h2><a href="${withLang(`/buy/all/in/${ALL_MEXICO_SLUG}`, lang)}">${escapeHtml(used[lang])}</a></h2>
+        <h1>${escapeHtml(h1[lang])}</h1>
         <p>${escapeHtml(text.shortDesc)} <a href="${withLang(HOW_IT_WORKS_PATH, lang)}">${escapeHtml(ui.howItWorks)} →</a></p>
+        <h2>${ui.categories}</h2>
         ${categoryChips(lang, ALL_MEXICO_SLUG)}
         <h2>${ui.cities}</h2>
         ${cityChips(lang, null, ALL_MEXICO_SLUG)}
         <h2>${ui.browse} (${products.length})</h2>
         ${listingGrid(products, lang)}
+        ${wholesaleTeaser(wholesale, lang)}
         ${pages.some(p => p.kind === 'busco') ? `<h2><a href="${BASE_URL}${WANTED_PATH}">${ui.wanted}</a></h2><ul class="chips">${pages.filter(p => p.kind === 'busco').slice(0, 24).map(p => `<li><a href="${BASE_URL}/busco/${p.slug}">${escapeHtml(p.q ?? p.title)}</a></li>`).join('')}</ul>` : ''}
+        ${pageLinks(pages.filter(p => p.kind !== 'busco').slice(0, 12), lang)}
         <h2>${escapeHtml(how.sellHeading)}</h2>
         <ol class="steps">${how.sellSteps.map(s => `<li><strong>${escapeHtml(s.name)}.</strong> ${escapeHtml(s.text)}</li>`).join('')}</ol>
         <p><a href="${withLang(HOW_IT_WORKS_PATH, lang)}">${escapeHtml(how.title)} →</a></p>`;
@@ -272,7 +272,7 @@ function landingPage(products: Listing[], category: CanonicalCategory | null, ci
     const robots = products.length === 0 ? 'noindex, follow' : undefined;
     const shown = products.find(p => p.images?.[0]), ogImage = shown && preview(shown);
     return shell({
-        lang, path, title: titles[lang], description: descs[lang], robots, schema, body, breadcrumbs: crumbs, ogImage, part: 'usado',
+        lang, path, title: titles[lang], description: descs[lang], robots, schema, body, breadcrumbs: crumbs, ogImage,
         extraHead: `<meta name="geo.placename" content="${escapeHtml(city ? city.name : 'México')}" />`,
     });
 }
@@ -323,7 +323,7 @@ function productPage(p: Listing, related: Listing[], lang: SeoLang): string {
     ${p.latitude && p.longitude ? `<meta name="geo.position" content="${p.latitude};${p.longitude}" />` : ''}`;
 
     return shell({
-        lang, path, title: head.title, description: head.desc, ogType: 'product', ogImage: preview(p), part: 'usado',
+        lang, path, title: head.title, description: head.desc, ogType: 'product', ogImage: preview(p),
         // sold items stay indexable (SoldOut) — they still rank and link on; unreviewed / inactive ones do not
         robots: ['active', 'sold'].includes(status) ? undefined : 'noindex, follow',
         schema: { '@context': 'https://schema.org', '@graph': schema }, body, extraHead,
@@ -356,7 +356,6 @@ const onSale = () => directory().catch((err: Error): HeldCategory[] => { console
 const HTML = 'text/html; charset=utf-8';
 const CACHE_SHORT = 'public, s-maxage=1800, stale-while-revalidate=3600';
 const CACHE_LONG = 'public, s-maxage=3600, stale-while-revalidate=86400';
-const CACHE_DAY = 'public, s-maxage=21600, stale-while-revalidate=86400';
 
 export default async function handler(req: any, res: any) {
     const rawPath: string = typeof req.query?.path === 'string' ? req.query.path : '';
@@ -371,12 +370,12 @@ export default async function handler(req: any, res: any) {
         await loadShippingPrices();
 
         if (pathParam === '/') {
-            const [products, wholesale, goods, pages, codes] = await Promise.all([
-                fetchActive(supabase, { limit: 48 }), onSale(), orNothing(lookAt(), null).catch((err: Error) => { console.error('[Prerender] wholesale:', err.message); return null; }), written(),
+            const [products, wholesale, pages, codes] = await Promise.all([
+                fetchActive(supabase, { limit: 48 }), onSale(), written(),
                 supabase.from('system_settings').select('setting_value').eq('setting_key', VERIFICATION_KEY).maybeSingle().then(({ data }) => verificationTags(data?.setting_value ?? ''), () => ''),
             ]);
             res.setHeader('Cache-Control', CACHE_SHORT);
-            return res.status(200).send(homePage(products, wholesale, (goods?.cards ?? []).slice(0, 12), pages, codes, lang));
+            return res.status(200).send(homePage(products, wholesale, pages, codes, lang));
         }
 
         if (pathParam === HOW_IT_WORKS_PATH) {
@@ -415,17 +414,6 @@ export default async function handler(req: any, res: any) {
             if (!html) return res.status(404).send(notFoundPage(lang));
             res.setHeader('Cache-Control', CACHE_SHORT);
             return res.status(200).send(html);
-        }
-
-        const typeMatch = pathParam.match(/^\/mayoreo\/de\/([a-z0-9-]{1,60})$/);
-        if (typeMatch) {
-            const type = typeBySlug(typeMatch[1]);
-            if (!type) return res.status(404).send(notFoundPage('es'));
-            const ask = { q: type.ask, slug: type.where || undefined };
-            const [here, cheap, pages] = await Promise.all([lookAt(ask, { per: 72 }), lookAt({ ...ask, cheap: true }, { per: 12 }).catch(() => null), written()]);
-            // Two searches a page, and what they find changes slowly.
-            res.setHeader('Cache-Control', CACHE_DAY);
-            return res.status(200).send(wholesaleTypePage({ type, here, cheap: cheap && !cheap.near ? cheap.cards.slice(0, cheap.exact ?? cheap.cards.length) : [], pages: pagesAbout(pages, type.home, 6) }));
         }
 
         const wholesaleMatch = pathParam.match(/^\/mayoreo\/([A-Za-z]{1,3}-\d{1,9})$/);

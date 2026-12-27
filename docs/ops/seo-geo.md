@@ -10,16 +10,12 @@ plain-text catalogue and the feeds as soon as it is on sale. The SPA mirrors the
 | --- | --- | --- |
 | `/`, `/como-funciona`, `/buy/{category}/in/{city}`, `/product/{id}` | `api/prerender.ts` | Static HTML + JSON-LD. `?lang=en\|zh` variants; canonical + hreflang per variant. Empty landing pages are `noindex,follow`; unknown slugs 404. |
 | `/mayoreo`, `/mayoreo/c/{slug}` (paged with `?p=`), `/mayoreo/{code}` | `api/_lib/seo/wholesalePages.ts` | Category and group pages, 24 designs each; an empty category is `noindex`. |
-| `/mayoreo/de/{slug}` | the same, `wholesaleTypePage` | What shops ask for by its name, "termos al mayoreo". The list, with what each one is searched as and where, is `api/_lib/domain/wholesaleTypes.ts`; the goods are searched at every reading. Only in Spanish. Fewer than twelve designs: `noindex`. Like the categories it says that DESCU is a supplier ("proveedor de…"), which shops search as often as "al mayoreo"; by trade there are selections of our own, `/mayoreo/t/proveedor-de-papeleria` and sixteen more, written in the back office. |
 | `/mayoreo?lista=…`, `/mayoreo?tienda=…&monto=…` | the same | Link previews for WhatsApp and Facebook; never indexed. |
 | `/guias`, `/guias/{slug}`, `/mayoreo/t/{slug}` | `api/_lib/seo/contentPages.ts` | Guides and wholesale selections written in the back office. Only in Spanish: no other language is offered. |
 | `/busco`, `/busco/{slug}` | the same | What people want to buy second-hand, with the requests of others (`Demand` in structured data) and what is on sale. |
 | `/envios-y-devoluciones`, `/contacto`, `/terminos`, `/privacy-policy`, `/eliminar-cuenta` | built files (`scripts/readablePages.ts`) | The texts of `src/content`, written into the page itself for readers without JavaScript. Google's shop checks look for shipping, returns and contact; the numbers come from the same constants as the orders. |
 | `/portada/{kind}/{slug}.jpg` | `api/_lib/services/coverService.ts` | The large picture of such a page, 1280 × 720, put together from the photos of its goods. Google Discover wants 1,200 pixels. |
 | The same addresses for people | SPA (`src/app/MarketplaceApp.tsx`, `src/hooks/useSEO.tsx`) | `?lang=` is honoured by `LanguageProvider`. |
-
-Wholesale comes first on the front page, in its title and description, in `/llms.txt` and in the share picture (`public/og-image.png`). The header of
-a crawler page leads to the categories of its own part, `part` in `html.ts`: a hundred thousand wholesale pages pass their weight on to wholesale.
 
 `vercel.json` sends crawler user agents to the function; the list of agents is the same in every rule (a test checks it).
 Beware of words that in-app browsers of real people use as well: `[Pinterest/iOS]` is a person, `Pinterest/0.2` is not.
@@ -42,10 +38,7 @@ Offers carry what sending costs, the days until it arrives (`shippingDetails` in
 in Merchant Center and Search Console win over all of this: whoever changes a rule changes it in `src/content`, here and there.
 Versions of a design are only tied together (`isVariantOf`) where every one of them says what it differs in (`differenceOf` in
 `wholesaleSchema.ts`): size, colour, else the words that differ in the names. Google drops a product whose group varies by
-colour and that has no colour. Bar codes are left out on purpose: with them anybody finds the supplier. `brand` is DESCU for
-everyday goods without a maker's name (`isGeneric`), and nothing for make-up, perfume, skin care, electronics, food and whatever
-carries somebody else's name. `aggregateRating` and `review` stay empty until buyers have received something and said so:
-Google takes invented ones for spam, and the warning about them in Search Console costs nothing.
+colour and that has no colour. Bar codes are left out on purpose: with them anybody finds the supplier.
 
 A listing page says only what the listing says. How it changes hands comes from `delivery_type`; new or used from
 `condition`, else from plain words of the seller (`api/_lib/domain/condition.ts`), else it is left out. Never fill in
@@ -69,7 +62,7 @@ refuses one without Latin letters. Coordinates leave the server rounded to about
   says in Chinese, which is kept nowhere.
 - Ideas: 热词 (`hotService.ts`) reads the public feed of Google Trends for Mexico every four hours and says how much of it we
   have; next to it, what our own visitors looked for and did not find.
-- Every morning `dailyDraft.ts` picks one subject, on five days of six one for shops (rising words we have goods for, the next holiday, what people type into
+- Every morning `dailyDraft.ts` picks one subject (rising words we have goods for, the next holiday, what people type into
   Google, what visitors missed) and leaves a draft. It never publishes, never repeats a subject, and rests while twelve
   drafts are unread. The switch is on the same page of the back office (`system_settings.daily_draft`).
 - Links to them stand on the front page, on the wholesale category and product pages of their subject and in one another.
@@ -99,7 +92,7 @@ One answer of a Vercel function may have 4.5 MB: bigger feeds go out compressed 
 - Second-hand: when a listing is approved. Before that its page does not exist for crawlers.
 - Wholesale: after every change in the back office, with the pages of its group and category.
 - Every hour (`/api/cron/announce`): whatever changed in the last 70 minutes, however it changed.
-- Once after the texts of all wholesale pages changed: raise `WHOLESALE_PAGES` in `indexing.ts`, and the next hour tells about every page. `TYPE_PAGES` is the same for `/mayoreo/de/…`, the categories and the front page.
+- Once after the texts of all wholesale pages changed: raise `WHOLESALE_PAGES` in `indexing.ts`, and the next hour tells about every page.
 - Google has no such door for shops and reads the sitemap.
 - Assistants: the Gemini app builds on Google Search, Copilot and ChatGPT search on Bing among others. Meta AI (`meta-webindexer`) and
   Grok have no form to submit a site; their crawlers are let in by `robots.txt` and get the static pages.
@@ -116,8 +109,7 @@ is ours are pasted in the back office, kept in `system_settings.site_verificatio
 ## Adding things
 
 - A city: append to `SEO_CITIES` in `cities.ts` with its `patterns` (lowercase, `_` for accented letters, metro municipalities).
-- Something shops look for by its name: a line in `wholesaleTypes.ts`, when people search for it (Google completes "… mayoreo") and the catalogue has a dozen of it. Search it inside its group first, `/api/mayoreo/shelf?slug=…&q=…`, and look at what comes: elsewhere the same word means something else. Then raise `TYPE_PAGES`.
 - A wholesale group: add it in `api/_lib/domain/wholesaleGroups.ts`. Its id is its address and is never changed or reused.
 - Words people search with: `api/_lib/domain/wholesaleThings.ts` (docs/ops/search-and-ranking.md).
 
-Tests: `wholesaleTypes.test.ts`, `pages.test.ts`, `pageText.test.ts`, `dailyDraft.test.ts`, `seo.prerender.test.ts`, `listingText.test.ts`, `seo.wholesale.test.ts`, `wholesaleGroups.test.ts`, `wholesaleShelf.test.ts`, `wholesaleCatalogue.test.ts`.
+Tests: `pages.test.ts`, `pageText.test.ts`, `dailyDraft.test.ts`, `seo.prerender.test.ts`, `listingText.test.ts`, `seo.wholesale.test.ts`, `wholesaleGroups.test.ts`, `wholesaleShelf.test.ts`, `wholesaleCatalogue.test.ts`.

@@ -16,7 +16,7 @@ export const websiteSchema = (lang: SeoLang) => ({
     alternateName: 'descu.ai',
     url: `${BASE_URL}/`,
     inLanguage: htmlLangFor(lang),
-    description: SITE_TEXT[lang].siteDesc,
+    description: SITE_TEXT[lang].shortDesc,
     publisher: { '@id': `${BASE_URL}/#organization` },
     potentialAction: {
         '@type': 'SearchAction',
@@ -31,7 +31,6 @@ export const organizationSchema = () => ({
     name: 'DESCU',
     alternateName: ['DESCU México', 'DESCU Mayoreo', 'descu.ai'],
     url: `${BASE_URL}/`,
-    description: SITE_TEXT.es.siteDesc,
     foundingDate: '2024',
     email: CONTACT_EMAIL,
     telephone: `+${WHOLESALE_WHATSAPP}`,

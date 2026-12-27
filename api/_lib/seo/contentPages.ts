@@ -86,7 +86,7 @@ export function contentPage(v: PageView): string {
         </article>
         ${v.category ? `<p><a href="${BASE_URL}${wholesaleCategoryPath(v.category)}">Todo: ${escapeHtml(slugTitle(v.category, 'es'))}</a></p>` : ''}
         ${pageLinks(v.related)}`;
-    return shell({ lang: 'es', path, title: seoTitle(v.title), description: truncate(v.description, 300), ogType: v.kind === 'guia' ? 'article' : 'website', ogImage: cover, schema, body, breadcrumbs: crumbs, alone: true, part: v.kind === 'busco' ? 'usado' : v.kind === 'tema' || v.category || shown.length > 0 ? 'mayoreo' : undefined,
+    return shell({ lang: 'es', path, title: seoTitle(v.title), description: truncate(v.description, 300), ogType: v.kind === 'guia' ? 'article' : 'website', ogImage: cover, schema, body, breadcrumbs: crumbs, alone: true,
         extraHead: `${TABLE_STYLE}<meta property="og:image:width" content="1280" /><meta property="og:image:height" content="720" />${v.kind === 'guia' ? `<meta property="article:published_time" content="${v.at}" /><meta property="article:modified_time" content="${v.changed}" />` : ''}` });
 }
 
@@ -106,5 +106,5 @@ export function wantedPage(pages: PageCard[], { wanted, asking }: { wanted: Want
         <p><a href="${BASE_URL}${WANTED_PATH}#publicar">Publicar lo que busco</a></p>
         ${pages.length > 0 ? `<h2>Lo que más se busca</h2><ul class="chips">${pages.map(p => `<li><a href="${BASE_URL}${pagePath(p)}">${escapeHtml(p.q ?? p.title)}</a></li>`).join('')}</ul>` : ''}
         ${wanted.length > 0 ? `<h2>Lo más reciente (${amount(asking)})</h2>${wantedHtml(wanted)}` : ''}`;
-    return shell({ lang: 'es', path: WANTED_PATH, title: WANTED_TEXT.title, description: WANTED_TEXT.desc, schema, body, breadcrumbs: crumbs, alone: true, part: 'usado' });
+    return shell({ lang: 'es', path: WANTED_PATH, title: WANTED_TEXT.title, description: WANTED_TEXT.desc, schema, body, breadcrumbs: crumbs, alone: true });
 }

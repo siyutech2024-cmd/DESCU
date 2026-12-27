@@ -2,8 +2,6 @@ import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { WHOLESALE_SHIPPING, amount, lineTotal, minimum, stepOf, unitPrice, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { measuresOf } from '../domain/wholesaleKinds.js';
 import type { ShopType } from '../domain/shops.js';
-import type { Shelf } from '../domain/wholesaleShelf.js';
-import type { GoodsType } from '../domain/wholesaleTypes.js';
 import { COMMISSION, IVA, LINK_DAYS, SHIPS_IN_DAYS } from '../domain/wholesaleOrders.js';
 import type { QA, SeoLang } from './site.js';
 export { IVA, SHIPS_IN_DAYS };
@@ -31,24 +29,18 @@ export const factsOf = (held: Facts[]): Facts => {
 /** Names that need their surroundings to be understood, written out as somebody would type them into a search: Spanish, English, Chinese; empty where the short name says it all. */
 const FULL: Record<string, readonly [string, string, string]> = {
     fiesta: ['Artículos para fiesta', 'Party supplies', '派对用品'],
-    'velas-de-pastel': ['Velas de cumpleaños y adornos para pastel', 'Birthday candles and cake toppers', '生日蜡烛和蛋糕插件'],
-    bolsitas: ['Bolsitas para dulces, de celofán y organza', 'Sweet, cellophane and organza bags', '糖果袋和纱袋'],
     utiles: ['Útiles escolares y de oficina', 'School and office supplies', '学习办公用品'],
     manualidades: ['Material para manualidades', 'Craft supplies', ''],
-    'plumas-y-colores': ['Plumas, lápices, colores y marcadores', 'Pens, pencils, colours and markers', ''],
-    antiestres: ['Squishies y juguetes antiestrés', 'Squishies and fidget toys', '捏捏乐和解压玩具'],
+    antiestres: ['Juguetes antiestrés', '', ''],
     didacticos: ['Juguetes didácticos y juegos de mesa', 'Learning toys and board games', ''],
     figuras: ['Figuras y juguetes sorpresa', 'Toy figures and surprise toys', ''],
     'aire-libre': ['Pelotas, burbujas y juguetes de exterior', 'Balls, bubbles and outdoor toys', '球类和户外玩具'],
-    bebes: ['Artículos para bebé', 'Baby goods', ''],
-    accesorios: ['Bisutería y accesorios', 'Jewellery and accessories', ''],
     'para-el-cabello': ['Accesorios para el cabello', '', ''],
     belleza: ['Productos de belleza', 'Beauty products', ''],
     unas: ['Productos para uñas', 'Nail products', '美甲用品'],
     'brochas-y-espejos': ['', 'Make-up brushes, mirrors and cases', ''],
     cabello: ['Productos para el cabello y barbería', 'Hair and barber products', '美发理发用品'],
-    'cuidado-de-la-piel': ['Skincare y cuidado de la piel', 'Skin care products', '护肤品'],
-    ejercicio: ['Artículos para ejercicio y deporte', 'Fitness and sports goods', '健身运动用品'],
+    'cuidado-de-la-piel': ['Productos para el cuidado de la piel', 'Skin care products', '护肤品'],
     'cuidado-personal': ['Artículos de cuidado personal', 'Personal care products', '个人护理用品'],
     hogar: ['Artículos para el hogar y la cocina', 'Home and kitchen goods', '家居厨房用品'],
     bano: ['Artículos para baño', 'Bathroom accessories', ''],
@@ -61,8 +53,6 @@ const FULL: Record<string, readonly [string, string, string]> = {
     contactos: ['Contactos y extensiones eléctricas', 'Sockets and extension leads', ''],
     computo: ['Accesorios de cómputo y videojuegos', 'Computer and gaming accessories', '电脑和游戏配件'],
     viaje: ['Maletas y artículos de viaje', 'Luggage and travel goods', '行李箱和旅行用品'],
-    'bolsas-de-mano': ['Bolsas para mujer', "Women's handbags", '女士手提包'],
-    calcetines: ['Calcetines, tines y medias', 'Socks and stockings', ''],
     calzado: ['', '', '鞋子'],
     mascotas: ['Artículos para mascotas', 'Pet supplies', ''],
     'correas-y-collares': ['Correas y collares para mascotas', 'Pet leads and collars', '宠物牵引绳和项圈'],
@@ -135,14 +125,10 @@ export const unitOf = (p: Pick<WholesaleProduct, 'pack'>, lang: SeoLang): { one:
 };
 
 export interface PageText { title: string; heading: string; desc: string; intro: string; faq: QA[] }
-/** Shops look for "proveedores de papelería" as often as for goods "al mayoreo": the same page answers both. Not for what is left over of a category ("Más juguetes"). */
-const supplier = (said: string, shops: string): QA[] => (/^más /.test(said) ? [] : [{
-    q: `¿DESCU es proveedor de ${said} en México?`,
-    a: `Sí. Vende ${said} por mayoreo a ${shops || 'tiendas'} de todo México, para revender. También puede pedir quien vende por su cuenta, desde la cantidad mínima de cada producto.`,
-}]);
-/** What is said of goods under one name; `shops`: who sells them, in words. */
-const goodsText = (name: string, shops: string, f: Facts, lang: SeoLang): PageText => {
-    const said = lower(name), prices = range(f, lang), least = f.least ?? 1;
+/** /mayoreo/c/{slug} */
+export const categoryText = (slug: string, f: Facts, lang: SeoLang): PageText => {
+    const name = slugTitle(slug, lang), said = lower(name), prices = range(f, lang), least = f.least ?? 1;
+    const shops = shopsText(categoryById(groupById(slug)?.category ?? slug)?.shops ?? [], lang);
     if (lang === 'en') return {
         title: `${name} wholesale in Mexico${f.from !== null ? `, from ${pesos(f.from)}` : ''} | DESCU`,
         heading: `${name}: wholesale in Mexico`,
@@ -171,50 +157,12 @@ const goodsText = (name: string, shops: string, f: Facts, lang: SeoLang): PageTe
         title: `${name} al mayoreo${f.from !== null ? `, desde ${pesos(f.from)}` : ' en México'} | DESCU`,
         heading: `${name} al mayoreo`,
         desc: `${amount(f.designs)} ${f.designs === 1 ? 'modelo' : 'modelos'} de ${said} al mayoreo para tiendas en México${prices ? `, de ${prices} por pieza` : ''}. Pide desde ${pcs(least, 'es')} por WhatsApp, sin cuenta. Envío a todo México: ${parcel.price} por paquete.`,
-        intro: `DESCU ${/^más /.test(said) ? 'vende' : 'es proveedor de'} ${said} por mayoreo para tiendas en México${shops ? `: ${shops}` : ''}. Hoy hay ${amount(f.designs)} ${f.designs === 1 ? 'modelo' : 'modelos'}${prices ? `, de ${prices} por pieza` : ''}, desde ${pcs(least, 'es')} por modelo. Eliges lo que necesitas, mandas la lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
+        intro: `DESCU vende ${said} por mayoreo a tiendas de barrio en México${shops ? `: ${shops}` : ''}. Hoy hay ${amount(f.designs)} ${f.designs === 1 ? 'modelo' : 'modelos'}${prices ? `, de ${prices} por pieza` : ''}, desde ${pcs(least, 'es')} por modelo. Eliges lo que necesitas, mandas la lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
         faq: [
             ...(prices ? [{ q: `¿Cuánto cuestan ${said} al mayoreo?`, a: `En DESCU cuestan ${f.from === f.to ? prices : `de ${prices}`} por pieza, según el tamaño y el diseño. El pedido mínimo empieza en ${pcs(least, 'es')} por producto.` }] : []),
             { q: '¿Cómo hago un pedido?', a: 'Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp. DESCU te confirma existencia, diseños, envío y total, y hasta entonces pagas. No necesitas cuenta.' },
             { q: '¿Hacen envíos a todo México?', a: `Sí. El envío se cobra aparte: ${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm. Lo de bodegas distintas viaja en paquetes distintos. Pagas el costo real, que se confirma antes.` },
-            ...SERVICE.es, ...supplier(said, shops),
-        ],
-    };
-};
-const shopsOf = (slug: string, lang: SeoLang) => shopsText(categoryById(groupById(slug)?.category ?? slug)?.shops ?? [], lang);
-/** /mayoreo/c/{slug} */
-export const categoryText = (slug: string, f: Facts, lang: SeoLang): PageText => goodsText(slugTitle(slug, lang), shopsOf(slug, lang), f, lang);
-
-/** Of one thing, besides: the smallest order most of them have, and the price three of four of them stay under. One of a hundred costs a hundred times as much, and says nothing about the others. */
-export interface TypeFacts extends Facts { usual: number | null; most: number | null }
-/** From the first screen of a search for it. What only comes close is left out: the wallets for men are not all wallets. */
-export const typeFacts = (s: Pick<Shelf, 'cards' | 'designs' | 'near' | 'exact' | 'from' | 'to' | 'least'>): TypeFacts => {
-    const designs = s.near ? 0 : s.exact ?? s.designs, some = s.cards.slice(0, designs).map(sizes => sizes[0]).filter(p => p.tiers.length > 0);
-    if (some.length === 0) return { designs: 0, from: null, to: null, least: null, usual: null, most: null };
-    const each = some.map(p => unitPrice(p, minimum(p))), mins = some.map(minimum), often = new Map<number, number>();
-    for (const n of mins) often.set(n, (often.get(n) ?? 0) + 1);
-    const [usual, times] = [...often].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0], all = designs === s.designs;
-    return {
-        designs, from: (all ? s.from : null) ?? Math.min(...each), to: (all ? s.to : null) ?? Math.max(...each), least: (all ? s.least : null) ?? Math.min(...mins),
-        usual: times * 2 > some.length ? usual : null, most: [...each].sort((a, b) => a - b)[Math.ceil(each.length * 0.75) - 1],
-    };
-};
-/** /mayoreo/de/{slug}: what one thing costs today, how many one has to take and what else it is called. */
-export const typeText = (t: GoodsType, f: TypeFacts, lang: SeoLang): PageText => {
-    const shops = shopsOf(t.home, lang), name = t.name[lang], plain = goodsText(name, shops, f, lang);
-    if (lang !== 'es' || f.designs === 0 || f.from === null) return plain;
-    const said = lower(name), least = f.least ?? 1, one = t.article === 'el' || t.article === 'la', from = pesos(f.from), most = f.most && f.most > f.from ? pesos(f.most) : null;
-    const styles = `${amount(f.designs)} ${categoryById(groupById(t.home)?.category ?? t.home)?.id === 'alimentos' ? 'productos' : 'modelos'}`, title = `${name} al mayoreo: ${styles} desde ${from} | DESCU`;
-    const alias = t.also.length < 2 ? t.also.join('') : `${t.also.slice(0, -1).join(', ')} o ${t.also[t.also.length - 1]}`;
-    return {
-        // Search engines show some sixty letters of a title.
-        title: title.length > 68 ? `${name} al mayoreo, desde ${from} | DESCU` : title, heading: plain.heading,
-        desc: `${styles} de ${said} al mayoreo, desde ${from} por pieza, con foto y pedido mínimo de cada uno. Pides por WhatsApp, sin cuenta, y enviamos a todo México.`,
-        intro: `Hoy hay ${styles} de ${said} al mayoreo en DESCU, desde ${from} por pieza${most ? `; la mayoría cuesta ${most} o menos` : ''}${f.usual ? `${most ? ' y' : '; la mayoría'} se vende desde ${pcs(f.usual, 'es')}` : ''}.${alias ? ` Si ${{ el: 'lo', la: 'la', los: 'los', las: 'las' }[t.article]} buscas como ${alias}, ${one ? 'está' : 'están'} aquí mismo.` : ''} Ves fotos y precios, mandas tu lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
-        faq: [
-            { q: `¿Cuánto ${one ? 'cuesta' : 'cuestan'} ${t.article} ${said} al mayoreo?`, a: `En DESCU, desde ${from} por pieza${most ? `; la mayoría de los modelos cuesta ${most} o menos, según el tamaño y el diseño` : ''}. Es el precio de hoy al pedir el mínimo de cada modelo; el envío va aparte.` },
-            { q: '¿Desde cuántas piezas se puede pedir?', a: `Depende del modelo: el mínimo más bajo es de ${pcs(least, 'es')}${f.usual && f.usual !== least ? ` y el más común, de ${f.usual}` : ''}. Puedes juntar varios modelos y otros productos en la misma lista.` },
-            { q: '¿Cómo hago un pedido y cuánto cuesta el envío?', a: `Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp; no necesitas cuenta. Te confirmamos existencia, diseños y total, y hasta entonces pagas. El envío se cobra aparte: ${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm, a todo México.` },
-            ...SERVICE.es, ...supplier(said, shops),
+            ...SERVICE.es, ...(shops ? [{ q: '¿Qué tiendas los compran?', a: `Sobre todo ${shops}, para revender. Cualquiera puede pedir la cantidad mínima.` }] : []),
         ],
     };
 };
@@ -318,10 +266,9 @@ export const homeText = (categories: { id: string; designs: number }[], f: Facts
         title: `${known.length === 1 ? slugTitle(known[0].id, lang) : 'Productos'} al mayoreo para tiendas en México${from ? `, desde ${from}` : ''} | DESCU`,
         heading: 'Mayoreo para tu tienda',
         desc: `${f.designs > 0 ? `${amount(f.designs)} productos nuevos al mayoreo${from ? ` desde ${from} por pieza` : ''}${some ? `: ${some}` : ''}. ` : ''}Arma tu lista en línea y pídela por WhatsApp, sin cuenta. Envío a todo México, ${parcel.price} por paquete.`,
-        intro: `DESCU Mayoreo es un proveedor en línea para tiendas de barrio en México, con productos nuevos${all ? `: ${all}` : ''}. Eliges por categoría, o dices qué tienda tienes, tu ciudad y tu presupuesto y te armamos una propuesta que puedes cambiar. Mandas la lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
+        intro: `DESCU Mayoreo surte tiendas de barrio en México con productos nuevos${all ? `: ${all}` : ''}. Eliges por categoría, o dices qué tienda tienes, tu ciudad y tu presupuesto y te armamos una propuesta que puedes cambiar. Mandas la lista por WhatsApp y te confirmamos existencia, envío y total antes de que pagues.`,
         faq: [
             ...(f.designs > 0 ? [{ q: '¿Qué vende DESCU al mayoreo?', a: `${amount(f.designs)} modelos${known.length > 1 ? ` en ${known.length} categorías` : ''}${all ? `: ${all}` : ''}${from ? `. Los precios empiezan en ${from} por pieza` : ''}.` }] : []),
-            { q: '¿Dónde puedo comprar por mayoreo en línea en México?', a: 'En descu.ai/mayoreo ves cada producto con foto, precio y cantidad mínima, sin hacer cuenta ni pedir catálogo. Armas tu lista, la mandas por WhatsApp y te llega a cualquier estado.' },
             { q: '¿Cuál es el pedido mínimo?', a: `Cada producto dice desde cuántas piezas se vende, a partir de ${least}. Puedes mezclar productos en una misma lista.` },
             { q: '¿Cómo hago el pedido y cómo se paga?', a: 'Arma tu lista en descu.ai/mayoreo y mándala por WhatsApp (+52 55 4585 4886). DESCU te confirma existencia, diseños, envío y total, y hasta entonces pagas. No necesitas cuenta.' },
             { q: '¿Cuánto cuesta el envío?', a: `${parcel.price} por paquete de hasta ${parcel.kg} kg y ${parcel.cm} cm dentro de México. Lo de bodegas distintas viaja en paquetes distintos. Pagas el costo real, que se confirma antes.` },

@@ -7,7 +7,7 @@ import { useLanguage } from '@/i18n';
 export const SiteFooter: React.FC<{ className?: string; /** Before the page is left. */ onLeave?: () => void }> = ({ className = '', onLeave }) => {
     const c = useCopy(), { t } = useLanguage();
     const links: [string, string][] = [
-        ['/mayoreo', c('Mayoreo', 'Wholesale', '批发')], ['/como-funciona', t('footer.how_it_works')], ['/busco', c('Se busca', 'Wanted', '求购')], ['/guias', c('Guías', 'Guides', '指南')],
+        ['/como-funciona', t('footer.how_it_works')], ['/mayoreo', c('Mayoreo', 'Wholesale', '批发')], ['/busco', c('Se busca', 'Wanted', '求购')], ['/guias', c('Guías', 'Guides', '指南')],
         ['/envios-y-devoluciones', t('footer.returns')], ['/contacto', t('footer.contact')], ['/terminos', t('footer.terms')], ['/privacy-policy', t('footer.privacy')],
     ];
     return (

@@ -23,14 +23,12 @@ interface WishSentenceProps {
 const BUDGETS = [2000, 5000, 10000];
 const HOME_SHOPS: ShopType[] = ['papeleria', 'abarrotes', 'celulares', 'belleza', 'regalos', 'ferreteria'];
 
-/** "Quiero surtir mi papelería con $5,000." or "Quiero comprar audífonos por menos de $150." The first screen is one sentence and one button. */
+/** "Quiero comprar audífonos por menos de MX$150." The first screen is one sentence and one button. */
 export const WishSentence: React.FC<WishSentenceProps> = ({ products, onBuy, onSell, onStock }) => {
     const c = useCopy();
     const { language } = useLanguage();
-    const { region, currency, formatCurrency } = useRegion();
-    const [chosen, setVerb] = useState<Wish | null>(null);
-    /** Wholesale ships within Mexico only, and there it comes first. */
-    const verb = chosen ?? (region === 'MX' ? 'wholesale' : 'buy');
+    const { currency, formatCurrency } = useRegion();
+    const [verb, setVerb] = useState<Wish>('buy');
     const [thing, setThing] = useState<string | null>(null);
     const [limit, setLimit] = useState<number | 'any' | null>(null);
     const [pace, setPace] = useState<NonNullable<SellSeed['pace']>>('fair');
@@ -46,9 +44,9 @@ export const WishSentence: React.FC<WishSentenceProps> = ({ products, onBuy, onS
     const money = (n: number) => formatCurrency(n, currency);
 
     const verbs: { value: Wish; label: string }[] = [
-        { value: 'wholesale', label: c('surtir', 'stock', '进货') },
         { value: 'buy', label: c('comprar', 'buy', '买') },
         { value: 'sell', label: c('vender', 'sell', '卖') },
+        { value: 'wholesale', label: c('surtir', 'stock', '进货') },
     ];
     const paces: { value: NonNullable<SellSeed['pace']>; label: string }[] = [
         { value: 'fast', label: c('lo antes posible', 'as soon as possible', '尽快卖掉') },

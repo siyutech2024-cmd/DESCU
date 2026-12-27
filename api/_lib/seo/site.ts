@@ -30,7 +30,7 @@ export const WHOLESALE_WHATSAPP = '525545854886';
 export const CONTACT_EMAIL = 'siyutech2024@gmail.com';
 /** Every wholesale product has its own page. */
 export const wholesalePath = (code: string) => `${WHOLESALE_PATH}/${encodeURIComponent(code)}`;
-/** And so has every category and group (ids of wholesaleGroups.ts); what people look for by its name has one at /mayoreo/de/{slug} (domain/wholesaleTypes.ts). */
+/** And so has every category and group (ids of wholesaleGroups.ts). */
 export const wholesaleCategoryPath = (slug: string) => `${WHOLESALE_PATH}/c/${encodeURIComponent(slug)}`;
 
 export const htmlLangFor = (lang: SeoLang) => (lang === 'zh' ? 'zh-CN' : lang === 'en' ? 'en' : 'es-MX');
@@ -92,51 +92,40 @@ export const landingPath = (category: CanonicalCategory, citySlug: string) =>
 
 /** Tagline / boilerplate per language. */
 export const SITE_TEXT: Record<SeoLang, {
-    name: string; tagline: string;
-    /** DESCU as a whole, wholesale first. */
-    siteDesc: string;
-    /** The second-hand part of it. */
-    shortDesc: string;
-    homeTitle: string; homeHeading: string; homeDesc: string;
+    name: string; tagline: string; shortDesc: string; homeTitle: string; homeDesc: string;
     /** /mayoreo for crawlers: how it works. Titles and descriptions are written from the catalogue, in wholesaleText.ts. */
     wholesale: { points: string[]; cta: string };
 }> = {
     es: {
         name: 'DESCU',
-        tagline: 'Mayoreo para tiendas y segunda mano en México',
-        siteDesc: 'DESCU surte tiendas de barrio en México con casi 100 mil productos nuevos al mayoreo: papelería, regalos, fiesta, juguetes, bisutería, belleza, hogar y más. Eliges con foto y precio, armas tu lista y la pides por WhatsApp, sin cuenta. También es un marketplace de segunda mano: publicas con una foto y la IA escribe el anuncio.',
+        tagline: 'Marketplace de segunda mano con IA en México',
         shortDesc: 'Compra y vende artículos de segunda mano cerca de ti. Publica con una foto: la IA identifica el artículo, escribe la descripción y te dice en cuánto se vende usado. Pago seguro con custodia (Stripe) o entrega en persona.',
-        homeTitle: 'DESCU México: mayoreo para tu tienda y segunda mano cerca de ti',
-        homeHeading: 'Mayoreo para tu tienda, y segunda mano cerca de ti',
-        homeDesc: 'Casi 100 mil productos al mayoreo para papelerías, estéticas, tiendas de regalos y puestos: eliges con foto y precio y pides por WhatsApp. También segunda mano cerca de ti.',
+        homeTitle: 'DESCU - Compra y Vende Segunda Mano con IA | México',
+        homeDesc: 'Marketplace de segunda mano con inteligencia artificial en México. Electrónica, autos, muebles, ropa y más cerca de ti. Publica con una foto y vende con pago seguro.',
         wholesale: {
-            points: ['Para abarrotes, papelerías, tiendas de regalos y de fiestas, jugueterías, estéticas, locales de celulares, tiendas de mascotas, de ropa y de hogar, ferreterías y puestos de mercado.', 'Precio de mayoreo por pieza: cada producto muestra cuánto cuesta y desde cuántas piezas se vende.', 'Existencia, envío y pago se confirman por WhatsApp antes de enviar.', 'No necesitas cuenta para pedir.'],
+            points: ['Para abarrotes, papelerías, tiendas de regalos y de fiestas, jugueterías, estéticas, locales de celulares, tiendas de mascotas, de ropa y de hogar, ferreterías y puestos de mercado.', 'Precio por volumen: cada producto muestra su mínimo y baja de precio al comprar más piezas.', 'Existencia, envío y pago se confirman por WhatsApp antes de enviar.', 'No necesitas cuenta para pedir.'],
             cta: 'Pedir por WhatsApp',
         },
     },
     en: {
         name: 'DESCU',
-        tagline: 'Wholesale for shops and second-hand in Mexico',
-        siteDesc: 'DESCU stocks neighbourhood shops in Mexico with almost 100 thousand new products at wholesale prices: stationery, gifts, party, toys, jewellery, beauty, home and more. Choose by photo and price, build a list and order it on WhatsApp, no account needed. It is also a second-hand marketplace: list with one photo and the AI writes the ad.',
+        tagline: 'AI-powered secondhand marketplace in Mexico',
         shortDesc: 'Buy and sell pre-owned items near you in Mexico. List with one photo: the AI identifies the item, writes the description and tells you what it sells for used. Secure escrow payment (Stripe) or in-person handoff.',
-        homeTitle: 'DESCU Mexico: wholesale for your shop and second-hand near you',
-        homeHeading: 'Wholesale for your shop, and second-hand near you',
-        homeDesc: 'Almost 100 thousand products at wholesale prices for stationery, beauty and gift shops and market stalls: choose by photo and order on WhatsApp. Second-hand near you as well.',
+        homeTitle: 'DESCU - Buy & Sell Secondhand with AI | Mexico',
+        homeDesc: "Mexico's AI-powered secondhand marketplace. Electronics, cars, furniture, clothing and more near you. List with a photo and sell with secure payments.",
         wholesale: {
-            points: ['For corner shops, stationery, gift, party, toy, beauty, phone, pet, clothes, home goods and hardware shops, and market stalls.', 'A wholesale price per piece: every product shows what it costs and from how many pieces it is sold.', 'Stock, shipping and payment are confirmed on WhatsApp before anything ships.', 'You need no account to order.'],
+            points: ['For corner shops, stationery, gift, party, toy, beauty, phone, pet, clothes, home goods and hardware shops, and market stalls.', 'Volume prices: every product shows its minimum and gets cheaper with more pieces.', 'Stock, shipping and payment are confirmed on WhatsApp before anything ships.', 'You need no account to order.'],
             cta: 'Order on WhatsApp',
         },
     },
     zh: {
         name: 'DESCU',
-        tagline: '墨西哥小店批发和二手交易',
-        siteDesc: 'DESCU 为墨西哥的社区小店批发近 10 万款全新商品：文具、礼品、派对、玩具、饰品、美妆、家居等。看图看价选货，配好清单用 WhatsApp 下单，不用注册。DESCU 也是二手交易平台：拍一张照片，AI 帮你写好商品信息。',
+        tagline: '墨西哥 AI 二手交易平台',
         shortDesc: '在墨西哥就近买卖二手物品。拍一张照片即可发布：AI 自动识别物品、撰写描述，并告诉你二手能卖多少。支持 Stripe 担保支付或当面交易。',
-        homeTitle: 'DESCU 墨西哥：小店批发进货，就近买卖二手',
-        homeHeading: '小店批发进货，就近买卖二手',
-        homeDesc: '近 10 万款批发商品，适合文具店、美容店、礼品店和市场摊位：看图看价选货，用 WhatsApp 下单。也可以就近买卖二手。',
+        homeTitle: 'DESCU - AI 二手交易平台 | 墨西哥',
+        homeDesc: '墨西哥的 AI 二手交易平台。电子产品、汽车、家具、服饰等，就在你身边。拍照发布，安全收款。',
         wholesale: {
-            points: ['适合杂货店、文具店、礼品店、派对用品店、玩具店、美容店、手机店、宠物店、服装店、家居店、五金店和市场摊位。', '按件标批发价：每件商品写明单价和起订量。', '库存、运费和付款方式都先在 WhatsApp 上确认，再发货。', '下单不需要注册账号。'],
+            points: ['适合杂货店、文具店、礼品店、派对用品店、玩具店、美容店、手机店、宠物店、服装店、家居店、五金店和市场摊位。', '阶梯价：每件商品标明起订量，买得越多单价越低。', '库存、运费和付款方式都先在 WhatsApp 上确认，再发货。', '下单不需要注册账号。'],
             cta: '用 WhatsApp 下单',
         },
     },
