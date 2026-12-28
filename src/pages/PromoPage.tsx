@@ -27,8 +27,9 @@ const useTime = () => {
 const Picture: React.FC<{ src: string | null }> = ({ src }) => {
     const [gone, setGone] = useState(false);
     return (
-        <span className="grid aspect-square w-full place-items-center self-start overflow-hidden rounded-[20px] border border-gray-200 bg-white md:row-span-2">
-            {src && !gone ? <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setGone(true)} className="h-full w-full object-contain p-1.5" /> : <Tag size={26} className="text-gray-300" aria-hidden="true" />}
+        <span className="relative grid aspect-square w-full place-items-center self-start overflow-hidden rounded-[20px] border border-gray-200 bg-white md:row-span-2">
+            {/* Laid over the box, not in its grid: there a picture taller than wide made the row taller and lost its foot. */}
+            {src && !gone ? <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setGone(true)} className="absolute inset-0 h-full w-full object-contain p-1.5" /> : <Tag size={26} className="text-gray-300" aria-hidden="true" />}
         </span>
     );
 };

@@ -56,7 +56,7 @@ export const timeOf = (p: Pick<Promo, 'ends' | 'seen'>, today: string): { is: 't
 const COLLECTORS = /(^|\.)(promodescuentos|pepper|cazaofertas|picodi|radarcupon|cuponation|cuponatic|soicos)\./i;
 export const isCollector = (url: string): boolean => { try { return COLLECTORS.test(new URL(url).hostname); } catch { return false; } };
 /** What only counts where somebody came from, or pays whoever sent them. */
-const COUNTING = /^(utm_\w+|[gdwf]?clid|gbraid|wbraid|fbclid|msclkid|irclickid|irgwc|matt_\w+|tag|linkcode|linkid|ascsubtag|camp|creative|creativeasin|ref_?|aff\w*|sub_?id\w*|clickid)$/i;
+const COUNTING = /^(utm_\w+|[gdwf]?clid|gbraid|wbraid|fbclid|msclkid|irclickid|irgwc|matt_\w+|tag|linkcode|linkid|ascsubtag|camp|creative|creativeasin|ref_?|aff\w*|sub_?id\w*|clickid|cjdata|cjevent|awc|ranmid|raneaid|ransiteid|srsltid)$/i;
 export const cleanLink = (raw: string): string => {
     const url = new URL(raw);
     // Amazon writes the search somebody came from into the address; the article, its size and the seller are enough.

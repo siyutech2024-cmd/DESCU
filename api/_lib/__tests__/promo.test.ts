@@ -39,6 +39,7 @@ describe('what is written down', () => {
         expect(cleanLink('https://www.homedepot.com.mx/p/ninja-226665?utm_source=soicos&utm_medium=affiliates&color=negro#fotos')).toBe('https://www.homedepot.com.mx/p/ninja-226665?color=negro');
         expect(cleanLink('https://www.amazon.com.mx/Anker-Bateria/dp/b0abcd1234/ref=sr_1_1?tag=otro-20&keywords=anker&th=1')).toBe('https://www.amazon.com.mx/dp/B0ABCD1234?th=1');
         expect(cleanLink('https://articulo.mercadolibre.com.mx/MLM-1-x-_JM?matt_tool=1#polycard_client=search')).toBe('https://articulo.mercadolibre.com.mx/MLM-1-x-_JM');
+        expect(cleanLink('https://mx.puma.com/mx/es/pd/tenis/402623.html?swatch=03&cjdata=MXxOf&cjevent=abc')).toBe('https://mx.puma.com/mx/es/pd/tenis/402623.html?swatch=03');
     });
     it('takes neither links nor pictures of sites that collect the offers of others', () => {
         expect(isCollector('https://static.promodescuentos.com/threads/raw/x.jpg')).toBe(true);
