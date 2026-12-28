@@ -218,6 +218,8 @@ const chat = async (key: string, model: string, messages: unknown[], settings: R
 const HEDGE_MS = 3500;
 /** Looking at a picture takes 4 to 6 s, and the second model sees less than the first: it is worth the wait. */
 const LOOKING_MS = 9000;
+/** Claude begins after 2 to 3 s. Opus knew 26 of 27 photos of real listings (28 December 2026), so nobody else is asked along with it. */
+const CLAUDE_MS = 6000;
 interface Race<T> {
     /** How long the last one asked may take before another one is. */
     patience: number;
@@ -322,10 +324,11 @@ const openAiQuestion = (key: string, params: Params, effort: Effort, only?: stri
     const pictures = hasPictures(params.contents);
     const wanted = only ? [only] : pictures ? (coarse ? manyPhotosModels() : photoModels()) : effort === 'quick' ? quickModels() : openAiModels();
     const served = wanted.filter(m => (missingUntil.get(m) ?? 0) < Date.now());
+    const candidates = [...new Set([...(discoveredModel && !only ? [discoveredModel] : []), ...(served.length ? served : wanted)])];
     return {
         wanted,
-        patience: pictures ? LOOKING_MS : HEDGE_MS,
-        candidates: [...new Set([...(discoveredModel && !only ? [discoveredModel] : []), ...(served.length ? served : wanted)])],
+        patience: !pictures ? HEDGE_MS : isClaude(candidates[0]) ? CLAUDE_MS : LOOKING_MS,
+        candidates,
         /** The whole answer. */
         ask: async (model: string, signal?: AbortSignal): Promise<string> => {
             const { text } = await put(model, signal);
@@ -438,7 +441,7 @@ export interface Watched {
     /** This model or nothing. */
     only?: string;
     verdict?: Verdict;
-    /** Ask two models at once: the first that is sure is taken; when it is not, the other one is waited for. */
+    /** Ask two models at once: the first that is sure is taken; when it is not, the other one is waited for. Claude is asked alone. */
     secondOpinion?: boolean;
 }
 /** A second look takes 7 to 12 s; nobody waits longer than this for it. */
@@ -461,7 +464,7 @@ export const streamJson = async <T>(params: Params, effort: Effort, onText: (soF
     let begun = false;
     try {
         const { begin, candidates, patience } = openAiQuestion(key, asJson(params), effort, only);
-        const { text: first, pieces } = await firstAnswer(candidates.slice(0, 3), (model, signal) => begin(model, signal, verdict), secondOpinion
+        const { text: first, pieces } = await firstAnswer(candidates.slice(0, 3), (model, signal) => begin(model, signal, verdict), secondOpinion && !isClaude(candidates[0])
             ? { patience: SETTLE_MS, together: 2, unsure: a => a.unsure, settle: SETTLE_MS }
             : { patience });
         begun = true;

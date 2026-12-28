@@ -104,6 +104,12 @@ describe('Claude for the photos', () => {
         expect(heard.length).toBeGreaterThan(1);
         expect(heard.join('')).not.toMatch(/cord/);
     });
+    it('asks one model at a time, and believes it when it is not sure', async () => {
+        const unsure = streamed(text('{"photo":true,"title":"Short","certain":false,"maybe":["Pantalón"]}'));
+        answers({ claude: unsure, gpt: gateway });
+        expect(await streamJson({ contents: photo() }, 'quick', () => undefined, { verdict: knowsIt('title', 2), secondOpinion: true })).toEqual({ photo: true, title: 'Short', certain: false, maybe: ['Pantalón'] });
+        expect(asked.map(a => a.body.model)).toEqual(['claude-opus-5-6']);
+    });
     it('does not take a refusal or a broken answer for an answer', async () => {
         answers({ 'claude-opus': json({ content: [], stop_reason: 'refusal' }), claude: json({ content: [], stop_reason: 'end_turn' }), gpt: gateway });
         expect(await generateJson({ contents: photo() }, 'light')).toEqual({ from: 'gateway' });
