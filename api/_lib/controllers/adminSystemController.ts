@@ -10,6 +10,7 @@ import { autoReviewPendingProducts } from '../services/auditService.js';
 import { deliver } from '../services/noticeDelivery.js';
 import { readListingPhotos } from '../services/photoReading.js';
 import { understandWith } from '../services/searchUnderstanding.js';
+import { claudeFamily } from '../lib/claude.js';
 import { isAiConfigured as isAnyAiConfigured, lastGeminiModel, geminiModelChain, openAiModels, photoModels, quickModels, servedModels } from '../lib/gemini.js';
 import { logAdminAction } from './adminController.js';
 
@@ -52,7 +53,7 @@ export const getAiStatus = asyncHandler<AdminRequest>(async (_req, res) => {
         openAiModels: openAiModels(),
         quickModels: quickModels(),
         photoModels: photoModels(),
-        openAiAvailableModels: (await servedModels()).slice(0, 200),
+        openAiAvailableModels: [...claudeFamily(), ...(await servedModels()).slice(0, 200)],
         message: aiConfigured
             ? 'AI service is configured and ready'
             : 'GEMINI_API_KEY is not configured - AI review will not work',

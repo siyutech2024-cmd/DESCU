@@ -1,7 +1,10 @@
 import { GoogleGenAI } from '@google/genai';
+import { piecesOf, type Pieces } from './answerPieces.js';
+import { askClaude, claudeModels, isClaude } from './claude.js';
 
 /**
- * The one place the API talks to an LLM (Gemini first, OpenAI as the fallback provider).
+ * The one place the API talks to an LLM (Gemini first, OpenAI as the fallback provider; photos go to Claude
+ * when there is a key for it, see claude.ts).
  *
  * Model ids are retired on a schedule (gemini-2.0-flash was shut down on 2026-06-01 and
  * silently stopped the hourly product review). So the id is configuration, not code:
@@ -78,10 +81,13 @@ export const openAiModels = (env: NodeJS.ProcessEnv = process.env): string[] => 
  * real listings best (tried from the back office on 25 December 2026), the best first.
  */
 const GATEWAY_EYES = ['gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6.2-astra'];
-export const photoModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
+/** The ones that take many small pictures cheaply: Claude reads every picture in full. */
+const manyPhotosModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
     const own = (env.OPENAI_VISION_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean);
     return [...new Set([...(own.length ? own : isGateway(env) ? GATEWAY_EYES : []), ...openAiModels(env)])];
 };
+/** Claude first when it has a key: its pictures do not go through the gateway. */
+export const photoModels = (env: NodeJS.ProcessEnv = process.env): string[] => [...new Set([...claudeModels(env), ...manyPhotosModels(env)])];
 /** Trimmed: a key pasted with a trailing newline or quotes is a common cause of 401. */
 export const openAiKey = (): string | undefined => process.env.OPENAI_API_KEY?.trim().replace(/^['"]|['"]$/g, '') || undefined;
 export const isOpenAiConfigured = (): boolean => !!openAiKey();
@@ -189,26 +195,6 @@ const missingUntil = new Map<string, number>();
 const MISSING_MS = 30 * 60_000;
 
 type ChatAnswer = { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
-type Pieces = AsyncGenerator<string, void>;
-
-/** The words of a streamed answer ("data: {…}" lines) as they arrive. */
-async function* piecesOf(body: ReadableStream<Uint8Array>): Pieces {
-    const decoder = new TextDecoder();
-    let rest = '';
-    for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
-        rest += decoder.decode(chunk, { stream: true });
-        const lines = rest.split('\n');
-        rest = lines.pop()!;
-        for (const line of lines) {
-            const data = /^data:\s*(\{.*\})\s*$/.exec(line)?.[1];
-            if (!data) continue;
-            const piece = JSON.parse(data) as { choices?: { delta?: { content?: string | null } }[]; error?: { message?: string } };
-            if (piece.error) throw new Error(piece.error.message ?? 'The answer broke off');
-            const words = piece.choices?.[0]?.delta?.content;
-            if (words) yield words;
-        }
-    }
-}
 
 const chat = async (key: string, model: string, messages: unknown[], settings: Record<string, unknown>, signal?: AbortSignal): Promise<{ response: Response; body: ChatAnswer; pieces?: Pieces }> => {
     const allowed = Object.fromEntries(Object.entries({ ...settings, ...refused.get(model) }).filter(([name, value]) => value !== undefined && settings[name] !== undefined));
@@ -298,13 +284,19 @@ export type Verdict = (fields: Record<string, unknown>) => 'good' | 'unsure' | '
 /** A question in the endpoint's words, and the models to put it to. The errors say `tryNext` when another model may do better. */
 const openAiQuestion = (key: string, params: Params, effort: Effort, only?: string) => {
     const config = (params.config ?? {}) as { responseMimeType?: string; responseSchema?: unknown; temperature?: number; mediaResolution?: string };
-    const wantsJson = config.responseMimeType === 'application/json';
+    const wantsJson = config.responseMimeType === 'application/json', coarse = config.mediaResolution === 'MEDIA_RESOLUTION_LOW';
     const system = wantsJson
         ? `Respond with a single JSON object only, written compactly: no line breaks or indentation.${config.responseSchema ? ` It must match this schema: ${JSON.stringify(config.responseSchema)}` : ''}`
         : undefined;
-    const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: toOpenAiContent(params.contents, config.mediaResolution === 'MEDIA_RESOLUTION_LOW') }];
+    const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: toOpenAiContent(params.contents, coarse) }];
 
-    const put = async (model: string, signal?: AbortSignal, stream?: true) => {
+    const put = async (model: string, signal?: AbortSignal, stream?: true): Promise<{ text: string; pieces?: Pieces }> => {
+        if (isClaude(model)) {
+            return askClaude(model, { contents: params.contents, json: wantsJson, schema: config.responseSchema, effort }, signal, stream).catch(error => {
+                if ((error as { gone?: boolean }).gone) missingUntil.set(model, Date.now() + MISSING_MS);
+                throw error;
+            });
+        }
         const { response, body, pieces } = await chat(key, model, messages, {
             response_format: wantsJson ? { type: 'json_object' } : undefined,
             temperature: takesTemperature(model, effort) ? config.temperature : undefined,
@@ -324,11 +316,11 @@ const openAiQuestion = (key: string, params: Params, effort: Effort, only?: stri
         return { text: body.choices?.[0]?.message?.content ?? '', pieces };
     };
     const answered = (model: string) => {
-        lastWorkingModel = `openai:${model}`;
+        lastWorkingModel = `${isClaude(model) ? 'anthropic' : 'openai'}:${model}`;
         if (!only && ![...openAiModels(), ...quickModels(), ...photoModels()].includes(model)) discoveredModel = model;
     };
     const pictures = hasPictures(params.contents);
-    const wanted = only ? [only] : pictures ? photoModels() : effort === 'quick' ? quickModels() : openAiModels();
+    const wanted = only ? [only] : pictures ? (coarse ? manyPhotosModels() : photoModels()) : effort === 'quick' ? quickModels() : openAiModels();
     const served = wanted.filter(m => (missingUntil.get(m) ?? 0) < Date.now());
     return {
         wanted,
@@ -415,7 +407,7 @@ const generateWithGemini = async (params: Params): Promise<string> => {
     const ai = getGemini();
     if (!ai) throw new Error('Gemini is not configured (GEMINI_API_KEY)');
 
-    const chain = lastWorkingModel && !lastWorkingModel.startsWith('openai:')
+    const chain = lastWorkingModel && !lastWorkingModel.includes(':')
         ? [lastWorkingModel, ...geminiModelChain().filter(m => m !== lastWorkingModel)]
         : geminiModelChain();
     let lastError: unknown = null;

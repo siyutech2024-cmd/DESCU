@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { supabase, isSupabaseConfigured } from '../db/supabase.js';
 import { isGeminiConfigured, isOpenAiConfigured, lastGeminiModel } from '../lib/gemini.js';
+import { isClaudeConfigured } from '../lib/claude.js';
 import { currentStripeProblems } from '../lib/stripe.js';
 
 export const EMAIL_LOGIN = 'email_login';
@@ -33,6 +34,7 @@ router.get('/api/health', async (_req, res) => {
             stripeWebhook: !stripeProblems.some(p => p.startsWith('webhook_secret')),
             gemini: isGeminiConfigured(),
             openai: isOpenAiConfigured(),
+            anthropic: isClaudeConfigured(),
             cron: !!process.env.CRON_SECRET,
         },
         stripeProblems,
