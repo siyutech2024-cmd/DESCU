@@ -27,7 +27,7 @@ const write = async (promos: Promo[]): Promise<void> => {
 };
 
 const freeId = (name: string, taken: Promo[]): string => {
-    const base = slugOf(name).slice(0, 48).replace(/-+$/, '') || 'promo';
+    const words = slugOf(name), base = (words.length <= 48 ? words : words.slice(0, 49).replace(/-[^-]*$/, '')) || 'promo';
     for (let n = 1; ; n++) { const id = n === 1 ? base : `${base}-${n}`; if (!taken.some(p => p.id === id)) return id; }
 };
 /** Adds promotions, or changes those with the same id or the same link: whoever sees one again only writes it down again. */
@@ -50,8 +50,8 @@ export const dropPromo = async (id: string): Promise<boolean> => {
     return true;
 };
 
-/** Read by everybody who opens the page: kept for a minute. */
-const MEMORY_MS = Number(process.env.PAGES_MEMORY_MS ?? 60_000);
+/** Read by everybody who opens the page: kept for a moment. */
+const MEMORY_MS = Number(process.env.PAGES_MEMORY_MS ?? 10_000);
 let kept: { until: number; promos: Promise<Promo[]> } | null = null;
 const known = (): Promise<Promo[]> => {
     if (!kept || kept.until <= Date.now()) {

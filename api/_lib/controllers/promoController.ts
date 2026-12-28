@@ -10,8 +10,8 @@ import { dropPromo, promoView, readPromos, savePromos } from '../services/promoS
 
 /** GET /api/promo — promotions of other shops, and our own goods of the kind. */
 export const readPromo = asyncHandler<Request>(async (_req, res) => {
-    // New ones are written down every day and should be there soon.
-    res.set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=600');
+    // Whoever writes one down looks at the page right after.
+    res.set('Cache-Control', 'public, max-age=0, s-maxage=10, stale-while-revalidate=20');
     res.json(await promoView());
 });
 

@@ -55,6 +55,9 @@ describe('what is written down', () => {
         await savePromos([promo({ id: 'licuadora-portatil-ninja-blast', url: 'https://tienda.mx/nueva' })], TODAY);
         expect((await readPromos()).map(p => p.url)).toEqual(['https://tienda.mx/nueva', 'https://tienda.mx/otra']);
         expect(db.system_settings).toHaveLength(1);
+        // A long name ends with a whole word.
+        await savePromos([promo({ name: 'Licuadora portátil Ninja Blast de 18 onzas, se carga por USB-C', url: 'https://tienda.mx/larga' })], TODAY);
+        expect((await readPromos())[2].id).toBe('licuadora-portatil-ninja-blast-de-18-onzas-se');
     });
     it('forgets what ended long ago and reads past what makes no sense', async () => {
         await savePromos([promo({ ends: '2026-09-01' }), promo({ url: 'https://tienda.mx/otra', ends: '2026-12-20' })], TODAY);
