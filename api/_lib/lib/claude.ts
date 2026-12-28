@@ -5,23 +5,20 @@ import type { Effort } from './gemini.js';
  * Claude, asked at Anthropic itself and not through the gateway, which loses some photos on the way
  * (docs/ops/marketplace-ux.md). Paid from the monthly credit of the owner's plan: when that is used up,
  * or anything else goes wrong, the caller asks its next model.
- *   ANTHROPIC_API_KEY   switches it on; without it nothing here is used
- *   ANTHROPIC_MODEL     which models look at photos, the best first, comma-separated (optional)
+ *   ANTHROPIC_API_KEY   lets the back office try it (系统设置 → AI 状态); sellers and buyers notice nothing yet
+ *   ANTHROPIC_MODEL     the switch: which models look at people's photos from now on, the best first, comma-separated
  */
 const ADDRESS = 'https://api.anthropic.com/v1/messages';
 const VERSION = '2026-10-21';
-const EYES = ['claude-opus-5-6', 'claude-sonnet-5-6'];
-/** The current ones, all of which can be tried from the back office. */
+/** The current ones, to be tried from the back office. */
 const FAMILY = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-fable-5-2', 'claude-haiku-5-5'];
 
 /** Trimmed: a key pasted with a trailing newline or quotes is a common cause of 401. */
 const claudeKey = (env: NodeJS.ProcessEnv = process.env): string | undefined => env.ANTHROPIC_API_KEY?.trim().replace(/^['"]|['"]$/g, '') || undefined;
 export const isClaudeConfigured = (env: NodeJS.ProcessEnv = process.env): boolean => !!claudeKey(env);
-export const claudeModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
-    if (!isClaudeConfigured(env)) return [];
-    const own = (env.ANTHROPIC_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean);
-    return own.length ? [...new Set(own)] : EYES;
-};
+/** The ones that look at people's photos; none until somebody has decided so. */
+export const claudeModels = (env: NodeJS.ProcessEnv = process.env): string[] =>
+    (isClaudeConfigured(env) ? [...new Set((env.ANTHROPIC_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean))] : []);
 export const claudeFamily = (): string[] => (isClaudeConfigured() ? [...new Set([...claudeModels(), ...FAMILY])] : []);
 /** Goes to Anthropic. A gateway may serve Claude too, under the same names: with a key of its own it is asked directly. */
 export const isClaude = (model: string): boolean => isClaudeConfigured() && model.startsWith('claude-');

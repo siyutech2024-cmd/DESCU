@@ -28,19 +28,26 @@ describe('Claude for the photos', () => {
 
     beforeEach(() => {
         __resetGeminiForTests();
-        for (const name of ['GEMINI_API_KEY', 'OPENAI_VISION_MODEL', 'OPENAI_FAST_MODEL', 'ANTHROPIC_MODEL', 'OPENAI_MODEL']) delete process.env[name];
-        Object.assign(process.env, { OPENAI_API_KEY: 'gateway-key', OPENAI_BASE_URL: 'https://gateway.example/v1', ANTHROPIC_API_KEY: ' "claude-key"\n' });
+        for (const name of ['GEMINI_API_KEY', 'OPENAI_VISION_MODEL', 'OPENAI_FAST_MODEL', 'OPENAI_MODEL']) delete process.env[name];
+        Object.assign(process.env, { OPENAI_API_KEY: 'gateway-key', OPENAI_BASE_URL: 'https://gateway.example/v1', ANTHROPIC_API_KEY: ' "claude-key"\n', ANTHROPIC_MODEL: 'claude-opus-5-6, claude-sonnet-5-6' });
         jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     });
     afterEach(() => jest.restoreAllMocks());
     afterAll(() => { process.env = env; globalThis.fetch = realFetch; });
 
-    it('comes first with a key, and is not there without one', () => {
-        expect(photoModels().slice(0, 3)).toEqual([...claudeModels(), 'gpt-6.3-astra']);
-        expect(claudeModels({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_MODEL: 'claude-a, claude-b' } as any)).toEqual(['claude-a', 'claude-b']);
-        expect(claudeFamily()).toHaveLength(4);
+    it('comes first once it is switched on', () => {
+        expect(photoModels().slice(0, 3)).toEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.3-astra']);
         delete process.env.ANTHROPIC_API_KEY;
         expect([claudeModels(), claudeFamily(), photoModels()[0]]).toEqual([[], [], 'gpt-6.3-astra']);
+    });
+    it('can be tried with a key alone, while everybody else keeps the models they have', async () => {
+        delete process.env.ANTHROPIC_MODEL;
+        expect([claudeModels(), photoModels()[0]]).toEqual([[], 'gpt-6.3-astra']);
+        expect(claudeFamily()).toHaveLength(4);
+        answers({ claude: said('{"from":"claude"}'), gpt: gateway });
+        expect(await generateJson({ contents: photo() }, 'quick')).toEqual({ from: 'gateway' });
+        expect(await generateJson({ contents: photo() }, 'quick', 'claude-sonnet-5-6')).toEqual({ from: 'claude' });
+        expect(asked.map(a => a.body.model)).toEqual(['gpt-6.3-astra', 'claude-sonnet-5-6']);
     });
     it('asks Anthropic itself, with the picture first and the fields in their order', async () => {
         answers({ claude: said('{"a":1}') });

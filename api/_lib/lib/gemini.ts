@@ -4,7 +4,7 @@ import { askClaude, claudeModels, isClaude } from './claude.js';
 
 /**
  * The one place the API talks to an LLM (Gemini first, OpenAI as the fallback provider; photos go to Claude
- * when there is a key for it, see claude.ts).
+ * once that is switched on, see claude.ts).
  *
  * Model ids are retired on a schedule (gemini-2.0-flash was shut down on 2026-06-01 and
  * silently stopped the hourly product review). So the id is configuration, not code:
@@ -86,7 +86,7 @@ const manyPhotosModels = (env: NodeJS.ProcessEnv = process.env): string[] => {
     const own = (env.OPENAI_VISION_MODEL ?? '').split(',').map(s => s.trim()).filter(Boolean);
     return [...new Set([...(own.length ? own : isGateway(env) ? GATEWAY_EYES : []), ...openAiModels(env)])];
 };
-/** Claude first when it has a key: its pictures do not go through the gateway. */
+/** Claude first once it is switched on (ANTHROPIC_MODEL): its pictures do not go through the gateway. */
 export const photoModels = (env: NodeJS.ProcessEnv = process.env): string[] => [...new Set([...claudeModels(env), ...manyPhotosModels(env)])];
 /** Trimmed: a key pasted with a trailing newline or quotes is a common cause of 401. */
 export const openAiKey = (): string | undefined => process.env.OPENAI_API_KEY?.trim().replace(/^['"]|['"]$/g, '') || undefined;
