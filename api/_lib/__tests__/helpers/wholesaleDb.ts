@@ -13,12 +13,14 @@ import { FakeQuery, db, type Row } from './fakeSupabase';
  *   afterAll(closeWholesale);
  */
 const TABLE = 'wholesale_products';
-let worker: Worker | null = null, ready: Promise<void> | null = null, turn = 0;
+let worker: Worker | null = null, ready: Promise<void> | null = null, turn = 0, closed = false;
 const waiting = new Map<number, { ok: (rows: Row[]) => void; no: (err: { code?: string; message: string }) => void }>();
 const send = (sql: string, params?: unknown[]) => new Promise<Row[]>((ok, no) => { const id = ++turn; waiting.set(id, { ok, no }); worker!.postMessage({ id, sql, params }); });
 
 const migration = (name: string) => readFileSync(join(__dirname, '../../../../database/migrations', name), 'utf8');
 const start = () => ready ??= (async () => {
+    // What still runs behind the last test must not open it again: nobody would close it, and the test run would never end.
+    if (closed) return new Promise<void>(() => undefined);
     worker = new Worker(join(__dirname, 'pgWorker.mjs'));
     await new Promise<void>((ok, no) => {
         worker!.on('error', no);
@@ -38,7 +40,7 @@ const start = () => ready ??= (async () => {
     await send('create table public.products (id uuid primary key default gen_random_uuid(), seller_id uuid, title text, title_es text, title_en text, title_zh text, description text, price numeric, images jsonb, category text, status text, deleted_at timestamptz, country varchar, latitude numeric, longitude numeric, delivery_type text, is_promoted boolean, listed_at timestamptz, created_at timestamptz default now())');
     await send(migration('2026-12-25_events_and_ranking.sql'));
 })();
-export const closeWholesale = async () => { await worker?.terminate(); worker = null; ready = null; copied = ''; };
+export const closeWholesale = async () => { closed = true; await worker?.terminate(); worker = null; ready = null; copied = ''; };
 /** Straight to the database, for what only it can say; it stays there until the test changes its array. */
 export const sql = async (text: string, params: unknown[] = []): Promise<Row[]> => { await copyIn(); return send(text, params); };
 
