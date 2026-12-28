@@ -36,6 +36,24 @@ const draftOf = (p: Promo): Draft => ({ id: p.id, name: p.name, shop: p.shop, ur
 const number = (s: string) => (s.trim() === '' ? undefined : Number(s.replace(/[^\d.]/g, '') || 'x'));
 const inputOf = (d: Draft) => ({ ...d, price: number(d.price), was: number(d.was) ?? null, ends: d.ends || null, seen: d.seen || null, goods: d.goods.split(/[\s,，]+/).filter(Boolean) });
 
+const MANY = 10;
+/** One list of the desk, ten lines at a time. */
+const Lines: React.FC<{ title: string; promos: Promo[]; empty?: string; row: (p: Promo) => React.ReactNode }> = ({ title, promos, empty, row }) => {
+    const [asked, setAsked] = useState(1), pages = Math.max(1, Math.ceil(promos.length / MANY)), page = Math.min(asked, pages);
+    return (
+        <section className={card}>
+            <h2 className="text-base font-bold">{title} <span data-no-translate>{promos.length}</span></h2>
+            {promos.length === 0 ? <p className="mt-3 text-[15px] text-gray-600">{empty}</p> : <ul className="mt-1 divide-y divide-gray-200">{promos.slice((page - 1) * MANY, page * MANY).map(row)}</ul>}
+            {pages > 1 && (
+                <div className="mt-2 flex items-center justify-between gap-3 border-t border-gray-200 pt-4">
+                    <span className="text-sm text-gray-600">第 {page} 页，共 {pages} 页</span>
+                    <span className="flex gap-2"><Button size="sm" variant="secondary" disabled={page === 1} onClick={() => setAsked(page - 1)}>上一页</Button><Button size="sm" variant="secondary" disabled={page === pages} onClick={() => setAsked(page + 1)}>下一页</Button></span>
+                </div>
+            )}
+        </section>
+    );
+};
+
 /** 促销页: promotions of other shops, one line each; written down one by one or several at once. */
 export const Promos: React.FC = () => {
     const lang = getAdminLang(), [desk, setDesk] = useState<PromoDesk | null>(null), [failed, setFailed] = useState(''), [busy, setBusy] = useState(false);
@@ -101,14 +119,11 @@ export const Promos: React.FC = () => {
                 <div className="flex items-center gap-1"><h1 className="text-2xl font-bold text-gray-900">促销页</h1><a href="/promo" target="_blank" rel="noopener noreferrer" aria-label={lang === 'es' ? 'Abrir' : '打开网页'} className="grid h-11 w-11 place-items-center rounded-full hover:bg-gray-100"><ExternalLink size={18} /></a></div>
                 <div className="flex gap-2"><Button variant="secondary" icon={<ClipboardPaste size={18} />} onClick={() => setPasting('')}>一次贴多条</Button><Button icon={<Plus size={18} />} onClick={() => setDraft(EMPTY)}>加一条</Button></div>
             </div>
-            <p className="mt-2 max-w-2xl text-[15px] leading-[22px] text-gray-600">别家商店的促销，一条一行，客人点了直接去那家店。快结束的排在前面，页面下面是我们的同类批发商品。</p>
+            <p className="mt-2 max-w-2xl text-[15px] leading-[22px] text-gray-600">别家商店的促销，网页上每页五条，客人点了直接去那家店。快结束的排在前面，下面是我们的同类批发商品。</p>
             {failed ? <section className={card} role="alert"><p className="text-[15px]">{failed}</p></section> : !desk ? <div className="mt-4 h-64 animate-pulse rounded-3xl bg-white" role="status" aria-label="加载中" /> : (
                 <>
-                    <section className={card}>
-                        <h2 className="text-base font-bold">正在显示 <span data-no-translate>{desk.live.length}</span></h2>
-                        {desk.live.length === 0 ? <p className="mt-3 text-[15px] text-gray-600">现在一条也没有，页面是空的。</p> : <ul className="mt-1 divide-y divide-gray-200">{desk.live.map(p => row(p, false))}</ul>}
-                    </section>
-                    {desk.over.length > 0 && <section className={card}><h2 className="text-base font-bold">已结束 <span data-no-translate>{desk.over.length}</span></h2><ul className="mt-1 divide-y divide-gray-200">{desk.over.slice(0, 60).map(p => row(p, true))}</ul></section>}
+                    <Lines title="正在显示" promos={desk.live} empty="现在一条也没有，页面是空的。" row={p => row(p, false)} />
+                    {desk.over.length > 0 && <Lines title="已结束" promos={desk.over} row={p => row(p, true)} />}
                 </>
             )}
             <Sheet open={!!draft} onClose={() => setDraft(null)} variant="bottom" size="lg" title={draft?.id ? '修改促销' : '加一条促销'} closeLabel="关闭">

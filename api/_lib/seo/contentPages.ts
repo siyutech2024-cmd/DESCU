@@ -5,7 +5,7 @@ import { amount, minimum, unitPrice, type WholesaleProduct } from '../domain/who
 import type { AgentListing } from '../domain/agentListing.js';
 import { UI, escapeHtml, formatPrice, shell, truncate } from './html.js';
 import { breadcrumbSchema, faqSchema, organizationSchema } from './schema.js';
-import { BASE_URL, GUIDES_PATH, GUIDES_TEXT, PROMO_PATH, PROMO_TEXT, WANTED_PATH, WANTED_TEXT, WHOLESALE_PATH, wholesaleCategoryPath, wholesalePath, type SeoLang } from './site.js';
+import { BASE_URL, GUIDES_PATH, GUIDES_TEXT, PROMO_PATH, PROMO_TEXT, WANTED_PATH, WANTED_TEXT, WHOLESALE_PATH, promoPath, wholesaleCategoryPath, wholesalePath, type SeoLang } from './site.js';
 import { slugTitle, unitOf } from './wholesaleText.js';
 
 /** Guides, wanted pages and themes for search engines, assistants and link previews. They exist in Spanish, the language of the market. */
@@ -113,16 +113,19 @@ export function wantedPage(pages: PageCard[], { wanted, asking }: { wanted: Want
 const dayText = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const promoTime = (p: PromoCard, today: string, over: boolean) => { const t = timeOf(p, today); return t.is === 'seen' ? `Precio visto el ${dayText(t.day)}` : over ? `Terminó el ${dayText(t.day)}` : `Termina el ${dayText(t.day)}`; };
 const promoPrice = (n: number) => (n === 0 ? 'Gratis' : formatPrice(n));
-/** /promo: promotions of other shops, each with the way to the shop, and our own goods of the kind. */
-export function promoPage({ promos, over, goods, today }: PromoView): string {
+/** /promo: promotions of other shops, five a page, each with the way to the shop, and our own goods of the kind. */
+export function promoPage({ promos, over, goods, today, page, pages }: PromoView): string {
+    const path = promoPath(page), nth = page > 1 ? ` (página ${page})` : '';
+    const link = (n: number, label: string) => `<li><a href="${BASE_URL}${promoPath(n)}"${n === page ? ' aria-current="page"' : ''}>${label}</a></li>`;
     const crumbs = [{ name: UI.es.home, path: '/' }, { name: PROMO_TEXT.heading, path: PROMO_PATH }];
     const own = (p: PromoCard) => (p.own ? `<p class="m"><a href="${escapeHtml(BASE_URL + p.own.path)}">Parecidos al mayoreo desde ${formatPrice(p.own.from)}</a></p>` : '');
     const line = (p: PromoCard) => `<li class="card" id="${p.id}">${p.image ? `<a href="${escapeHtml(p.url)}" rel="nofollow noopener"><img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" width="400" height="400" style="object-fit:contain" /></a>` : ''}<div class="b"><h2 class="t"><a href="${escapeHtml(p.url)}" rel="nofollow noopener">${escapeHtml(p.name)}</a></h2><p class="p">${promoPrice(p.price)}${p.was !== null && p.off !== null ? ` <s class="m">${formatPrice(p.was)}</s>` : ''}</p><p class="m">${escapeHtml(p.shop)} · ${promoTime(p, today, false)}</p>${own(p)}</div></li>`;
-    const schema = { '@context': 'https://schema.org', '@graph': [organizationSchema(), { '@type': 'CollectionPage', '@id': `${BASE_URL}${PROMO_PATH}`, url: `${BASE_URL}${PROMO_PATH}`, name: PROMO_TEXT.heading, description: PROMO_TEXT.desc, inLanguage: 'es-MX', dateModified: promos.reduce((day, p) => (p.seen > day ? p.seen : day), '') || undefined }, breadcrumbSchema(crumbs)] };
-    const body = `<h1>${PROMO_TEXT.heading}</h1><p>${PROMO_TEXT.desc}</p>
+    const schema = { '@context': 'https://schema.org', '@graph': [organizationSchema(), { '@type': 'CollectionPage', '@id': `${BASE_URL}${path}`, url: `${BASE_URL}${path}`, name: `${PROMO_TEXT.heading}${nth}`, description: PROMO_TEXT.desc, inLanguage: 'es-MX', dateModified: promos.reduce((day, p) => (p.seen > day ? p.seen : day), '') || undefined }, breadcrumbSchema(crumbs)] };
+    const body = `<h1>${PROMO_TEXT.heading}${nth}</h1><p>${PROMO_TEXT.desc}</p>
         ${promos.length > 0 ? grid(promos.map(line)) : '<p>Ahora no hay ninguna.</p>'}
+        ${pages > 1 ? `<nav aria-label="Páginas"><ul class="chips">${page > 1 ? link(page - 1, 'Anterior') : ''}${Array.from({ length: pages }, (_, i) => link(i + 1, String(i + 1))).join('')}${page < pages ? link(page + 1, 'Siguiente') : ''}</ul></nav>` : ''}
         ${goods.length > 0 ? `<h2>${PROMO_TEXT.own}</h2>${grid(goods.map(goodsCard))}<p><a href="${BASE_URL}${WHOLESALE_PATH}">Ver todo el mayoreo</a></p>` : ''}
         ${over.length > 0 ? `<h2>${PROMO_TEXT.before}</h2><ul>${over.map(p => `<li>${escapeHtml(p.name)}, ${escapeHtml(p.shop)}. ${promoTime(p, today, true)}.${p.own ? ` <a href="${escapeHtml(BASE_URL + p.own.path)}">Parecidos al mayoreo</a>` : ''}</li>`).join('')}</ul>` : ''}
         <p class="muted">${PROMO_TEXT.note}</p>`;
-    return shell({ lang: 'es', path: PROMO_PATH, title: PROMO_TEXT.title, description: PROMO_TEXT.desc, schema, body, breadcrumbs: crumbs, alone: true, robots: promos.length === 0 ? 'noindex, follow' : undefined });
+    return shell({ lang: 'es', path, title: PROMO_TEXT.title.replace(' | DESCU', `${nth} | DESCU`), description: PROMO_TEXT.desc, schema, body, breadcrumbs: crumbs, alone: true, robots: promos.length === 0 ? 'noindex, follow' : undefined });
 }

@@ -28,6 +28,7 @@ export const GUIDES_PATH = '/guias';
 export const WANTED_PATH = '/busco';
 /** Promotions of other shops (domain/promo.ts). No menu leads there: people come from search engines and shared links. */
 export const PROMO_PATH = '/promo';
+export const promoPath = (page = 1) => (page > 1 ? `${PROMO_PATH}?p=${page}` : PROMO_PATH);
 export const WHOLESALE_WHATSAPP = '525545854886';
 export const CONTACT_EMAIL = 'ventas@descu.ai';
 /** Every wholesale product has its own page. */

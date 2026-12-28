@@ -13,7 +13,7 @@ plain-text catalogue and the feeds as soon as it is on sale. The SPA mirrors the
 | `/mayoreo?lista=…`, `/mayoreo?tienda=…&monto=…` | the same | Link previews for WhatsApp and Facebook; never indexed. |
 | `/guias`, `/guias/{slug}`, `/mayoreo/t/{slug}` | `api/_lib/seo/contentPages.ts` | Guides and wholesale selections written in the back office. Only in Spanish: no other language is offered. |
 | `/busco`, `/busco/{slug}` | the same | What people want to buy second-hand, with the requests of others (`Demand` in structured data) and what is on sale. |
-| `/promo` | `promoPage` in `api/_lib/seo/contentPages.ts` | Promotions of other shops, each with the way to the shop. Only in Spanish; `noindex` and not in the sitemap while there is none. No menu leads there. |
+| `/promo`, `/promo?p=2` | `promoPage` in `api/_lib/seo/contentPages.ts` | Promotions of other shops, five a page, each with the way to the shop. Every page is its own canonical and links to the others; one past the last is a 404. Only in Spanish; `noindex` and not in the sitemap while there is none. No menu leads there. |
 | `/envios-y-devoluciones`, `/contacto`, `/terminos`, `/privacy-policy`, `/eliminar-cuenta` | built files (`scripts/readablePages.ts`) | The texts of `src/content`, written into the page itself for readers without JavaScript. Google's shop checks look for shipping, returns and contact; the numbers come from the same constants as the orders. |
 | `/portada/{kind}/{slug}.jpg` | `api/_lib/services/coverService.ts` | The large picture of such a page, 1280 × 720, put together from the photos of its goods. Google Discover wants 1,200 pixels. |
 | The same addresses for people | SPA (`src/app/MarketplaceApp.tsx`, `src/hooks/useSEO.tsx`) | `?lang=` is honoured by `LanguageProvider`. |
@@ -71,6 +71,7 @@ refuses one without Latin letters. Coordinates leave the server rounded to about
 Promotions of other shops (`/promo`, `promoService.ts`) are one list in `system_settings` (`promos`), written in 后台 促销页 one by one
 or several at once. One line each: name, price, shop, last day, the shop's own link and picture, and codes of our own goods of the kind,
 which fill the two rows below. What ends first stands first; without a last day a line is shown for a week after the price was seen.
+Five stand on a page (`PER_PAGE`), with the goods of these five below; the last five that have ended stand on the last page.
 The same link written down again changes the line instead of doubling it. Links and pictures of sites that collect the offers of others
 are refused, and what only counts visits is cut off the links. The words are ours, never copied; nothing says that our goods are of the same brand.
 

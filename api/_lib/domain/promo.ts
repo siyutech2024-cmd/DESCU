@@ -27,7 +27,10 @@ export interface PromoCard extends Pick<Promo, 'id' | 'name' | 'shop' | 'url' | 
     /** The way to our goods of the kind, and what the cheapest costs per piece. */
     own: { from: number; path: string } | null;
 }
-export interface PromoView { today: string; promos: PromoCard[]; over: PromoCard[]; goods: WholesaleProduct[] }
+/** Five a page, so that it stays short however many there are. */
+export const PER_PAGE = 5;
+/** One page of it. What has ended stands on the last one; the goods belong to the promotions of this page. */
+export interface PromoView { today: string; page: number; pages: number; promos: PromoCard[]; over: PromoCard[]; goods: WholesaleProduct[] }
 
 /** Without a last day a price is believed for a week after somebody saw it. */
 export const BELIEVED_DAYS = 7;

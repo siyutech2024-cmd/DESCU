@@ -78,11 +78,24 @@ describe('the page', () => {
             promo({ name: 'Terminó ayer', url: 'https://t.mx/4', ends: '2026-12-27' }), promo({ name: 'Vista hace mucho', url: 'https://t.mx/5', seen: '2026-12-20' }), promo({ name: 'Agotada', url: 'https://t.mx/6', ends: '2027-02-01', over: true }),
             promo({ name: 'Vista ayer', url: 'https://t.mx/7', seen: '2026-12-27' }), promo({ name: 'Terminó en noviembre', url: 'https://t.mx/8', ends: '2026-11-20' }),
         ], TODAY);
-        const v = await promoView(TODAY);
+        const v = await promoView(1, TODAY);
+        expect(v).toMatchObject({ page: 1, pages: 1 });
         expect(names(v.promos)).toEqual(['Termina hoy', 'Termina en enero', 'Sin fecha', 'Vista ayer']);
         expect(names(v.over)).toEqual(['Agotada', 'Terminó ayer', 'Vista hace mucho']);
         expect(v.promos[0]).toMatchObject({ off: 55, price: 799, was: 1759, own: null });
         expect(v.promos[0]).not.toHaveProperty('goods');
+    });
+    it('turns the page after five, with the goods of its own promotions; what has ended stands on the last one', async () => {
+        const goods = ['M-0005', 'M-0002', 'M-0001', 'M-0011'];
+        await savePromos([
+            ...Array.from({ length: 12 }, (_, i) => promo({ name: `Promo ${i + 1}`, url: `https://t.mx/${i + 1}`, goods: [goods[Math.floor(i / 5)]] })),
+            ...Array.from({ length: 7 }, (_, i) => promo({ name: `Antes ${i + 1}`, url: `https://t.mx/antes-${i + 1}`, ends: addDays(TODAY, -i - 1) })),
+        ], TODAY);
+        const [first, second, third, beyond, before] = await Promise.all([1, 2, 3, 9, 0].map(p => promoView(p, TODAY)));
+        expect([first, second, third].map(v => [v.page, v.pages, v.promos.length, v.over.length, v.goods.map(g => g.code)])).toEqual([[1, 3, 5, 0, ['M-0005']], [2, 3, 5, 0, ['M-0002']], [3, 3, 2, 5, ['M-0001']]]);
+        expect(names([...first.promos, ...second.promos, ...third.promos])).toEqual(Array.from({ length: 12 }, (_, i) => `Promo ${i + 1}`));
+        expect([beyond.page, before.page]).toEqual([3, 1]);
+        expect(await Promise.all([{ p: '2' }, { p: 'x' }, {}].map(async query => (await run(readPromo, { query })).body.page))).toEqual([2, 1, 1]);
     });
     it('says until when', () => {
         expect(['2026-12-28', '2026-12-29', '2026-12-31', null].map(ends => timeOf({ ends, seen: TODAY }, TODAY).is)).toEqual(['today', 'tomorrow', 'until', 'seen']);
@@ -92,7 +105,7 @@ describe('the page', () => {
     });
     it('puts our own goods below, one of each promotion in turn, without what has sold out', async () => {
         await savePromos([promo({ url: 'https://t.mx/1', ends: '2026-12-30', goods: ['M-0005', 'M-0006', 'M-0011'], q: 'termo' }), promo({ url: 'https://t.mx/2', ends: '2026-12-31', goods: ['M-0002'] }), promo({ url: 'https://t.mx/3', q: 'libreta' })], TODAY);
-        const v = await promoView(TODAY);
+        const v = await promoView(1, TODAY);
         expect(v.goods.map(g => g.code).slice(0, 4)).toEqual(['M-0005', 'M-0002', 'M-0001', 'M-0011']);
         expect(v.promos.map(p => p.own)).toEqual([{ from: 44, path: '/mayoreo?q=termo' }, { from: 62, path: '/mayoreo/M-0002' }, { from: 18, path: '/mayoreo?q=libreta' }]);
     });
@@ -106,6 +119,15 @@ describe('the page', () => {
         expect(html).not.toContain('noindex');
         for (const part of ['Licuadora &lt;b&gt;Ninja', '<a href="https://www.homedepot.com.mx/p/ninja-226665" rel="nofollow noopener">', '$799 MXN', '<s class="m">$1,759 MXN</s>', 'Home Depot · Termina el', 'Gratis', 'Precio visto el', 'https://descu.ai/mayoreo/M-0005', 'Parecidos al mayoreo desde $95 MXN']) expect(html).toContain(part);
         expect((await ask(sitemap, { part: 'paginas' })).body).toContain(`<loc>https://descu.ai/promo</loc><lastmod>${dayInMexico()}</lastmod></url>`);
+        expect(html).not.toContain('aria-label="Páginas"');
+    });
+    it('gives every page its own address for search engines', async () => {
+        await savePromos(Array.from({ length: 11 }, (_, i) => promo({ name: `Promo ${i + 1}`, url: `https://t.mx/${i + 1}` })));
+        const [first, second] = await Promise.all([{}, { p: '2' }].map(async q => (await ask(prerender, { path: '/promo', ...q })).body as string));
+        for (const part of ['<link rel="canonical" href="https://descu.ai/promo" />', '<li><a href="https://descu.ai/promo" aria-current="page">1</a></li>', '<a href="https://descu.ai/promo?p=2">Siguiente</a>', 'Promo 5<']) expect(first).toContain(part);
+        expect(first).not.toContain('Promo 6<');
+        for (const part of ['<link rel="canonical" href="https://descu.ai/promo?p=2" />', 'hasta cuándo (página 2) | DESCU</title>', '<h1>Promociones en tiendas de México (página 2)</h1>', '<a href="https://descu.ai/promo">Anterior</a>', '<a href="https://descu.ai/promo?p=3">3</a>', 'Promo 6<']) expect(second).toContain(part);
+        expect((await ask(prerender, { path: '/promo', p: '4' })).status).toBe(404);
     });
 });
 

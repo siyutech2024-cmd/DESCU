@@ -37,7 +37,7 @@ import { wholesaleCategoryPage, wholesaleHomePage, wholesaleListPage, wholesaleP
  *   /mayoreo/t/{slug}          a theme: chosen wholesale goods with a text (services/pageService.ts)
  *   /guias, /guias/{slug}      guides written in the back office (Article + FAQ)
  *   /busco, /busco/{slug}      what people want to buy second-hand (Demand + what is on sale)
- *   /promo                     promotions of other shops and our own goods of the kind
+ *   /promo?p=2                 promotions of other shops, five a page, and our own goods of the kind
  *   /buy/{category}/in/{city}  programmatic landing page (CollectionPage + ItemList)
  *   /product/{id}              product page (Product/Offer + FAQ + related items)
  *
@@ -433,8 +433,10 @@ export default async function handler(req: any, res: any) {
             return res.status(200).send(pathParam === GUIDES_PATH ? guidesPage(pages.filter(p => p.kind !== 'busco')) : wantedPage(pages.filter(p => p.kind === 'busco'), await wantedNow(undefined, 40)));
         }
         if (pathParam === PROMO_PATH) {
+            const asked = Math.floor(Number(req.query?.p)) || 1, view = await promoView(asked);
+            if (view.page !== asked) return res.status(404).send(notFoundPage('es'));
             res.setHeader('Cache-Control', CACHE_SHORT);
-            return res.status(200).send(promoPage(await promoView()));
+            return res.status(200).send(promoPage(view));
         }
         const writtenMatch = pathParam.match(/^\/(guias|busco|mayoreo\/t)\/([a-z0-9-]{1,80})$/);
         if (writtenMatch) {

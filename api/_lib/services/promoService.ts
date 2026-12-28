@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { supabase } from '../db/supabase.js';
 import { slugOf } from '../domain/pageText.js';
-import { dayInMexico, inOrder, offOf, stillKept, stillShown, type Promo, type PromoCard, type PromoView } from '../domain/promo.js';
+import { PER_PAGE, dayInMexico, inOrder, offOf, stillKept, stillShown, type Promo, type PromoCard, type PromoView } from '../domain/promo.js';
 import { presentable } from '../domain/wholesaleChecks.js';
 import { minimum, unitPrice, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { PromoInput } from '../schemas/promo.js';
@@ -64,7 +64,7 @@ const known = (): Promise<Promo[]> => {
 /** Since when the page says what it says; null while there is nothing to read. */
 export const promosSince = async (today = dayInMexico()): Promise<string | null> => inOrder(await known(), today).live.reduce<string | null>((day, p) => (day === null || p.seen > day ? p.seen : day), null);
 
-const MOST = 60, ENDED = 10, OWN = 8, ASKED = 6;
+const ENDED = 5, OWN = 8, ASKED = 6;
 /** Something that cannot be read leaves a gap, never a broken page. */
 const quietly = async <T, N>(work: Promise<T>, nothing: N): Promise<T | N> => { try { return await work; } catch (err) { console.error('[promo]', (err as Error).message); return nothing; } };
 const byWords = async (q: string): Promise<WholesaleProduct[]> => ((await orNothing(lookAt({ q }), null))?.cards ?? []).map(c => c[0]).filter(p => p.in_stock && !!p.images?.[0] && presentable(p)).slice(0, OWN);
@@ -75,9 +75,10 @@ const inTurn = (lists: WholesaleProduct[][]): WholesaleProduct[] => {
     return [...goods.values()];
 };
 
-/** The page as it is today: what can still be had, what has just ended, and our own goods of the kind. */
-export const promoView = async (today = dayInMexico()): Promise<PromoView> => {
-    const { live, over } = inOrder(await known(), today), shown = live.slice(0, MOST), ended = over.filter(p => stillShown(p, today)).slice(0, ENDED), all = [...shown, ...ended];
+/** One page as it is today: what can still be had, on the last page what has just ended, and our own goods of the kind. Beyond the last page stands the last one. */
+export const promoView = async (asked = 1, today = dayInMexico()): Promise<PromoView> => {
+    const { live, over } = inOrder(await known(), today), pages = Math.max(1, Math.ceil(live.length / PER_PAGE)), page = Math.min(Math.max(1, asked), pages);
+    const shown = live.slice((page - 1) * PER_PAGE, page * PER_PAGE), ended = page === pages ? over.filter(p => stillShown(p, today)).slice(0, ENDED) : [], all = [...shown, ...ended];
     const codes = [...new Set(all.flatMap(p => p.goods))], there = new Map((codes.length > 0 ? await quietly(goodsBy(codes), []) : []).filter(p => p.in_stock && p.images?.[0]).map(p => [p.code, p]));
     const chosen = all.map(p => p.goods.flatMap(code => there.get(code) ?? []));
     // Where nobody chose goods, or they have sold out: what our own search finds.
@@ -86,5 +87,5 @@ export const promoView = async (today = dayInMexico()): Promise<PromoView> => {
         id: p.id, name: p.name, shop: p.shop, url: p.url, image: p.image, price: p.price, was: p.was, ends: p.ends, seen: p.seen, off: offOf(p),
         own: chosen[i].length > 0 ? { from: Math.min(...chosen[i].map(g => unitPrice(g, minimum(g)))), path: p.q ? `${WHOLESALE_PATH}?q=${encodeURIComponent(p.q)}` : wholesalePath(chosen[i][0].code) } : null,
     }));
-    return { today, promos: cards.slice(0, shown.length), over: cards.slice(shown.length), goods: inTurn(chosen.slice(0, shown.length)) };
+    return { today, page, pages, promos: cards.slice(0, shown.length), over: cards.slice(shown.length), goods: inTurn(chosen.slice(0, shown.length)) };
 };

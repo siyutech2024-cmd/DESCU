@@ -1,18 +1,19 @@
 import type { Request } from 'express';
 import { z } from 'zod';
 import { dayInMexico, inOrder } from '../domain/promo.js';
-import { asyncHandler, notFound, parseBody, parseParams } from '../lib/http.js';
+import { asyncHandler, notFound, parseBody, parseParams, parseQuery } from '../lib/http.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { PromosInput } from '../schemas/promo.js';
 import { PROMO_PATH } from '../seo/site.js';
 import { announceSoon } from '../services/indexing.js';
 import { dropPromo, promoView, readPromos, savePromos } from '../services/promoService.js';
 
-/** GET /api/promo — promotions of other shops, and our own goods of the kind. */
-export const readPromo = asyncHandler<Request>(async (_req, res) => {
+const Asked = z.object({ p: z.coerce.number().int().min(1).catch(1) });
+/** GET /api/promo?p=2 — promotions of other shops, five a page, and our own goods of the kind. */
+export const readPromo = asyncHandler<Request>(async (req, res) => {
     // Whoever writes one down looks at the page right after.
     res.set('Cache-Control', 'public, max-age=0, s-maxage=10, stale-while-revalidate=20');
-    res.json(await promoView());
+    res.json(await promoView(parseQuery(Asked, req.query).p));
 });
 
 // ---------- the desk ----------
