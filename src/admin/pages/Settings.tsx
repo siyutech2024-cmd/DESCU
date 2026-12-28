@@ -9,7 +9,7 @@ import { NoticeStatusCard } from '../components/NoticeStatusCard';
 import { ShippingPricesCard, isShippingPrice } from '../components/ShippingPricesCard';
 
 /** Changed in a card above or on the page it is about (the daily draft: 文章和页面), or kept by the system for itself. */
-const hasOwnPlace = (key: string) => isShippingPrice(key) || ['email_login', 'wholesale_pages_told'].includes(key) || key.startsWith('daily_draft');
+const hasOwnPlace = (key: string) => isShippingPrice(key) || ['email_login', 'wholesale_pages_told', 'promos'].includes(key) || key.startsWith('daily_draft');
 
 export const Settings: React.FC = () => {
     const [settings, setSettings] = useState<SystemSetting[]>([]);

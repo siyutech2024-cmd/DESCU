@@ -4,9 +4,10 @@ import { requireAuth } from '../middleware/userAuth.js';
 import {
     adminChinesePage, adminCreatePage, adminDeletePage, adminDraftPage, adminHotWords, adminListPages, adminPreviewPage, adminUpdatePage, cover, listPages, listWanted, readPage,
 } from '../controllers/pageController.js';
+import { adminDropPromo, adminListPromos, adminSavePromos, readPromo } from '../controllers/promoController.js';
 import { adminChangeRequest, adminListRequests, closeRequest, myRequests, postRequest } from '../controllers/requestController.js';
 
-/** Guides, wanted pages and themes, and the requests people post on them. */
+/** Guides, wanted pages and themes, the requests people post on them, and the promotions of other shops. */
 export const pagesRouter = Router();
 const r = pagesRouter;
 
@@ -27,3 +28,7 @@ r.delete('/api/admin/pages/:id', requireAdmin, adminDeletePage);
 r.get('/api/admin/hot-words', requireAdmin, adminHotWords);
 r.get('/api/admin/busco', requireAdmin, adminListRequests);
 r.patch('/api/admin/busco/:id', requireAdmin, adminChangeRequest);
+r.get('/api/promo', readPromo);
+r.get('/api/admin/promo', requireAdmin, adminListPromos);
+r.post('/api/admin/promo', requireAdmin, adminSavePromos);
+r.delete('/api/admin/promo/:id', requireAdmin, adminDropPromo);

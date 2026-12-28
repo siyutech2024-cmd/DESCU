@@ -51,6 +51,7 @@ const HowItWorksPage = React.lazy(() => import('@/pages/HowItWorksPage').then(m 
 const WantedPage = React.lazy(() => import('@/pages/WantedPage').then(m => ({ default: m.WantedPage })));
 const GuidePage = React.lazy(() => import('@/pages/GuidePage').then(m => ({ default: m.GuidePage })));
 const GuidesPage = React.lazy(() => import('@/pages/GuidePage').then(m => ({ default: m.GuidesPage })));
+const PromoPage = React.lazy(() => import('@/pages/PromoPage').then(m => ({ default: m.PromoPage })));
 const TextPage = React.lazy(() => import('@/pages/TextPage').then(m => ({ default: m.TextPage })));
 const DeleteAccountPage = React.lazy(() => import('@/pages/DeleteAccountPage').then(m => ({ default: m.DeleteAccountPage })));
 
@@ -257,6 +258,7 @@ export const MarketplaceApp: React.FC = () => {
                         <Route path="/mayoreo/:code" element={<WholesaleProductPage />} />
                         <Route path="/guias" element={<GuidesPage />} />
                         <Route path="/guias/:slug" element={<GuidePage kind="guia" />} />
+                        <Route path="/promo" element={<PromoPage />} />
                         <Route path="/busco" element={wantedElement} />
                         <Route path="/busco/:slug" element={wantedElement} />
                         <Route path="/privacy-policy" element={<TextPage page="privacy" />} />

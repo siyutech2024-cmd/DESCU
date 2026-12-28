@@ -5,18 +5,19 @@ import { isSlug } from './_lib/domain/wholesaleShelf.js';
 import { directory, glanceAt, goodsBy, lookAt, orNothing, propose, type HeldCategory } from './_lib/services/wholesaleCatalogue.js';
 import type { PageCard } from './_lib/domain/pages.js';
 import { livePages, pageView, pagesAbout, wantedNow } from './_lib/services/pageService.js';
+import { promoView } from './_lib/services/promoService.js';
 import { CANONICAL_CATEGORIES, categoryVariants, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
 import { conditionOf } from './_lib/domain/condition.js';
 import { headWord } from './_lib/domain/headWord.js';
 import { ALL_MEXICO_SLUG, SEO_CITIES, findCity, productInCity, type SeoCity } from './_lib/seo/cities.js';
 import {
-    BASE_URL, GUIDES_PATH, HOW_IT_WORKS_PATH, OG_IMAGE, SITE_TEXT, WANTED_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categoryFromSlug, categoryLabel, categorySlug,
+    BASE_URL, GUIDES_PATH, HOW_IT_WORKS_PATH, OG_IMAGE, PROMO_PATH, SITE_TEXT, WANTED_PATH, WHOLESALE_PARTNERS_PATH, WHOLESALE_PATH, categoryFromSlug, categoryLabel, categorySlug,
     howItWorksContent, htmlLangFor, landingPath, parseSeoLang, shippingText, type SeoLang,
 } from './_lib/seo/site.js';
 import { UI, escapeHtml, formatPrice, shell, withLang } from './_lib/seo/html.js';
 import { listingCity, listingFaq, listingHead, listingSchema, listingWord, type ListingFacts } from './_lib/seo/listingText.js';
 import { breadcrumbSchema, faqSchema, organizationSchema, websiteSchema } from './_lib/seo/schema.js';
-import { contentPage, guidesPage, pageLinks, wantedPage } from './_lib/seo/contentPages.js';
+import { contentPage, guidesPage, pageLinks, promoPage, wantedPage } from './_lib/seo/contentPages.js';
 import { VERIFICATION_KEY, verificationTags } from './_lib/seo/verification.js';
 import { loadShippingPrices } from './_lib/services/shippingPriceService.js';
 import { listingPicturePath } from './_lib/domain/pictureNames.js';
@@ -36,6 +37,7 @@ import { wholesaleCategoryPage, wholesaleHomePage, wholesaleListPage, wholesaleP
  *   /mayoreo/t/{slug}          a theme: chosen wholesale goods with a text (services/pageService.ts)
  *   /guias, /guias/{slug}      guides written in the back office (Article + FAQ)
  *   /busco, /busco/{slug}      what people want to buy second-hand (Demand + what is on sale)
+ *   /promo                     promotions of other shops and our own goods of the kind
  *   /buy/{category}/in/{city}  programmatic landing page (CollectionPage + ItemList)
  *   /product/{id}              product page (Product/Offer + FAQ + related items)
  *
@@ -429,6 +431,10 @@ export default async function handler(req: any, res: any) {
             res.setHeader('Cache-Control', CACHE_SHORT);
             const pages = await livePages();
             return res.status(200).send(pathParam === GUIDES_PATH ? guidesPage(pages.filter(p => p.kind !== 'busco')) : wantedPage(pages.filter(p => p.kind === 'busco'), await wantedNow(undefined, 40)));
+        }
+        if (pathParam === PROMO_PATH) {
+            res.setHeader('Cache-Control', CACHE_SHORT);
+            return res.status(200).send(promoPage(await promoView()));
         }
         const writtenMatch = pathParam.match(/^\/(guias|busco|mayoreo\/t)\/([a-z0-9-]{1,80})$/);
         if (writtenMatch) {

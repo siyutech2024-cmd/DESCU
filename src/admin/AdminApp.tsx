@@ -22,6 +22,7 @@ import { Numbers } from './pages/Numbers';
 import { ContentPages } from './pages/ContentPages';
 import { BuyRequests } from './pages/BuyRequests';
 import { HotWords } from './pages/HotWords';
+import { Promos } from './pages/Promos';
 import { UserReports } from './pages/UserReports';
 import { useAdminLanguage } from './i18n';
 
@@ -42,6 +43,7 @@ export const AdminApp: React.FC = () => {
                     <Route path="pages" element={<ContentPages />} />
                     <Route path="busco" element={<BuyRequests />} />
                     <Route path="hot-words" element={<HotWords />} />
+                    <Route path="promo" element={<Promos />} />
                     <Route path="reports" element={<Reports />} />
                     <Route path="settings" element={<Settings />} />
                     <Route path="reviews" element={<ProductReview />} />

@@ -3,6 +3,7 @@
 import { apiFetch, ApiError, type ApiRequestOptions } from '@/lib/api/client';
 import * as AdminTypes from '../types/admin';
 import type { PageView } from '../../../api/_lib/domain/pages';
+import type { PromoInput } from '../../../api/_lib/schemas/promo';
 
 /** Error thrown by every `adminApi` call that fails (non-2xx, `{ error }` body, or network failure). */
 export class AdminApiError extends Error {
@@ -465,6 +466,9 @@ export const adminApi = {
     chinesePage: async (page: AdminTypes.SitePageInput) => apiRequest<PageView>('/api/admin/pages/chinese', { method: 'POST', body: JSON.stringify(page) }),
     draftPage: async (kind: AdminTypes.SitePage['kind'], subject: string) => apiRequest<{ draft: Partial<AdminTypes.SitePageInput> }>('/api/admin/pages/draft', { method: 'POST', body: JSON.stringify({ kind, subject }) }),
     getHotWords: async () => apiRequest<AdminTypes.HotWords>('/api/admin/hot-words'),
+    getPromos: async () => apiRequest<AdminTypes.PromoDesk>('/api/admin/promo'),
+    savePromos: async (promos: PromoInput[]) => apiRequest<AdminTypes.PromoDesk & { added: number; changed: number }>('/api/admin/promo', { method: 'POST', body: JSON.stringify({ promos }) }),
+    deletePromo: async (id: string) => apiRequest<{ success: boolean }>(`/api/admin/promo/${id}`, { method: 'DELETE' }),
     getBuyRequests: async () => apiRequest<{ ready: boolean; requests: AdminTypes.BuyRequest[] }>('/api/admin/busco'),
     changeBuyRequest: async (id: string, change: { status?: AdminTypes.BuyRequest['status']; told?: true }) => apiRequest<{ success: boolean }>(`/api/admin/busco/${id}`, { method: 'PATCH', body: JSON.stringify(change) }),
 

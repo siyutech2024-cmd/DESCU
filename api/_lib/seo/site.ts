@@ -26,6 +26,8 @@ export const WHOLESALE_PARTNERS_PATH = '/mayoreo/socios';
 /** Guides, and what people want to buy (domain/pages.ts knows the address of each page). */
 export const GUIDES_PATH = '/guias';
 export const WANTED_PATH = '/busco';
+/** Promotions of other shops (domain/promo.ts). No menu leads there: people come from search engines and shared links. */
+export const PROMO_PATH = '/promo';
 export const WHOLESALE_WHATSAPP = '525545854886';
 export const CONTACT_EMAIL = 'ventas@descu.ai';
 /** Every wholesale product has its own page. */
@@ -134,6 +136,11 @@ export const SITE_TEXT: Record<SeoLang, {
 /** What the lists of guides and of wanted things say about themselves, to people and to crawlers. */
 export const GUIDES_TEXT = { title: 'Guías para vender, surtir tu tienda y comprar usado | DESCU', heading: 'Guías', desc: 'Qué vender en cada temporada, cómo surtir una tienda con poco dinero y qué revisar antes de comprar algo usado. Con productos y precios de hoy.' };
 export const WANTED_TEXT = { title: 'Se busca: qué quieren comprar usado en México | DESCU', heading: 'Se busca', desc: 'Di qué quieres comprar usado y cuánto puedes pagar. Te avisamos cuando alguien lo publique, y si tú lo tienes, ya sabes quién lo busca.' };
+export const PROMO_TEXT = {
+    title: 'Promociones en tiendas de México: precio y hasta cuándo | DESCU', heading: 'Promociones en tiendas de México',
+    desc: 'Lo que está en promoción en tiendas de México, con el precio, hasta cuándo dura y el enlace a la tienda.',
+    own: 'Parecidos, al mayoreo en DESCU', before: 'Anteriores', note: 'Cada tienda vende y entrega lo suyo; DESCU no tiene relación con ellas. Los precios pueden cambiar.',
+};
 
 export interface QA { q: string; a: string }
 export interface Step { name: string; text: string }

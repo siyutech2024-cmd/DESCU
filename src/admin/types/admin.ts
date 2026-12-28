@@ -1,3 +1,4 @@
+import type { Promo } from '../../../api/_lib/domain/promo';
 import type { PriceTier, ShopType } from '../../../api/_lib/domain/shops';
 import type { Stock, StockItem } from '../../../api/_lib/domain/wholesaleStock';
 import type { Issue, OrderLine, OrderStatus, Parcel, Payment } from '../../../api/_lib/domain/wholesaleOrders';
@@ -287,6 +288,8 @@ export interface BuyRequest {
     id: string; page: string | null; q: string; max_price: number | null; city: string | null; contact: string | null; contact_kind: 'whatsapp' | 'email' | null; shown: boolean; status: 'open' | 'closed' | 'hidden'; source: string | null; lang: 'es' | 'en' | 'zh' | null; created_at: string; expires_at: string;
     member: boolean; finds: { id: string; title: string; price: number; currency: string; image: string | null; told: boolean }[];
 }
+/** GET /api/admin/promo: promotions of other shops, what still runs and what has ended. */
+export interface PromoDesk { today: string; live: Promo[]; over: Promo[] }
 export interface HotWords { ready: boolean; google: { word: string; traffic: number | null; news: string | null; since: string; goods: number; listings: number }[]; missing: { q: string; side: string; searches: number; empty: number }[] }
 
 export type WholesaleSuggestion = Pick<WholesaleInput, 'title_es' | 'title_zh' | 'description_es' | 'grp' | 'shops'>;
