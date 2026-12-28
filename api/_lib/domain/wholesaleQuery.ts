@@ -116,6 +116,8 @@ traits.forEach((t, id) => {
     for (const n of t.zh) if (n.length > 1) bookZh.push({ zh: n, entry: { kind: 'trait', id } });
 });
 bookZh.sort((a, b) => b.zh.length - a.zh.length);
+/** 女鞋, 男袜, 童靴: one sign in front of the thing says for whom. */
+const WHOM_ZH = new Map(([['女', '女士'], ['男', '男士'], ['童', '儿童']] as const).map(([sign, name]) => [sign as string, bookZh.find(b => b.zh === name)!.entry]));
 const LONGEST = Math.max(...[...book.keys(), ...bookOfTraits.keys()].map(k => k.split(' ').length));
 /** Every word of the book, to put a misspelt one right. */
 const FULL = new Map<string, string>();
@@ -141,11 +143,18 @@ export const FOR_PEOPLE: Wish = { w: 2, soft: true, ways: [{ q: 1, find: [], grp
 /** Said another way, it is nearly the same: what is for children comes before what is for women when it is for a baby. */
 const NEARLY: Record<string, string[]> = { bebe: ['nino', 'infantil'], nina: ['infantil', 'nino', 'escolar'], nino: ['escolar'] };
 const ANIMALS: Record<string, string[]> = { perro: ['gato', 'gata', 'gatito', 'arenero', 'rascador', ...OTHER_PETS], gato: ['perro', 'perrito', 'cachorro', ...OTHER_PETS], mascota: [] };
+/**
+ * Said is said: "para mujer" is for women wherever it stands, and a Chinese name in which the sign is not found speaks not against it (女运动鞋
+ * is kept as 女运, 运动 and 动鞋). For colours it does: a "vela en forma de rosa" is no pink one.
+ */
+const forSure = ({ start: _start, after: _after, zh, zhEnd, ...way }: Way): Way[] => [way, ...(zh ? [{ q: way.q, find: [], zh, zhEnd, ...(way.not ? { not: way.not } : {}) }] : [])];
+/** For whom or what for something is. */
+const FOR_WHOM = new Set(['nina', 'nino', 'bebe', 'mujer', 'hombre', 'adulto', 'cabello', 'cocina', 'auto', 'iphone', 'celular', 'cumpleanos', 'fiesta']);
 const traitWays = (id: number): Way[] => {
     const { es, zh, not } = traits[id], others = ANIMALS[es[0]];
     // Wherever the name says it: one pattern is enough.
     const said = (names: string[], more: Parameters<typeof wayOf>[2]) => { const { start: _start, after: _after, ...way } = wayOf(names, [], more); return way; };
-    if (!others) return [wayOf(es, zh, { not }), ...(NEARLY[es[0]] ? [said(NEARLY[es[0]], { q: 0.5 })] : [])];
+    if (!others) { const way = wayOf(es, zh, { not }); return [...(FOR_WHOM.has(es[0]) ? forSure(way) : [way]), ...(NEARLY[es[0]] ? [said(NEARLY[es[0]], { q: 0.5 })] : [])]; }
     return [wayOf(es, zh), said(['mascota'], { q: 0.8, grp: PETS, all: true, not: others })];
 };
 /** The animal that is said, as a word of its own or as the day "perro": nothing else in the book is one. */
@@ -238,7 +247,11 @@ export const meantBy = (q: string | undefined, right: Record<string, string> = {
         };
         take();
         zh = zh.replace(CHATTER_ZH, m => ' '.repeat(m.length));
-        for (const m of zh.matchAll(HAN)) if (m[0].length > 1 || whole.trim().length === 1) zhParts.push({ at: m.index, run: m[0] });
+        for (const m of zh.matchAll(HAN)) {
+            const whom = WHOM_ZH.get(m[0][0]), thing = m[0].length === 2 ? bookZh.find(b => b.zh === m[0][1]) : undefined;
+            if (whom && (thing || m[0].length === 1)) zhParts.push({ at: m.index, entry: whom }, ...(thing ? [{ at: m.index + 1, entry: thing.entry }] : []));
+            else if (m[0].length > 1 || whole.trim().length === 1) zhParts.push({ at: m.index, run: m[0] });
+        }
         zhParts.sort((a, b) => a.at - b.at);
     }
 
@@ -283,10 +296,10 @@ export const meantBy = (q: string | undefined, right: Record<string, string> = {
     const rest = ` ${[...parts, ...zhParts].flatMap((p, i) => (i === h ? [] : [...namesOf(p.entry), ...('word' in p && p.word ? [p.word] : [])])).join(' ')} `;
     const head: Part = { ...all[h], ways: all[h].ways.map(({ not, ...way }) => (not && !new RegExp(not).test(rest) ? { ...way, not } : way)) };
     const wishes = all.filter((_, i) => i !== h).map((p): Wish => ({ w: p.kind === 'trait' || p.pet !== undefined ? 2 : p.kind === 'shop' || p.soft ? 1 : 3, ...(p.soft ? { soft: true } : {}), // "de maquillaje" is what is called so, not every lipstick.
-        ways: p.pet !== undefined ? traitWays(p.pet) : p.kind === 'occasion' ? p.ways.slice(0, 1).map(way => ({ ...way, q: 1 })) : p.kind === 'shop' ? p.ways : p.ways.map(({ all: _all, ...way }) => way),
+        ways: p.pet !== undefined ? traitWays(p.pet) : p.kind === 'occasion' ? p.ways.slice(0, 1).flatMap(way => forSure({ ...way, q: 1 })) : p.kind === 'shop' ? p.ways : p.ways.map(({ all: _all, ...way }) => way),
     })).filter(w => w.ways.some(x => x.name || x.zh || x.all)).slice(0, 6);
     // Of what sells for a woman or a dog, first what says that it is for one.
-    if (head.like) { const [es, zh] = head.like.split(';'); wishes.push({ w: 1.5, soft: true, ways: [wayOf(list(es), list(zh))] }); }
+    if (head.like) { const [es, zh] = head.like.split(';'); wishes.push({ w: 1.5, soft: true, ways: forSure(wayOf(list(es), list(zh))) }); }
     if (letter) { const name = ` (?:letra|inicial) ${letter} `; wishes.unshift({ w: 4, ways: [{ q: 1, name, find: [[name]] }] }); }
     const broad = head.kind === 'occasion' || head.kind === 'shop' || head.ways.some(w => w.all);
     const people = !broad && [...parts, ...zhParts].every(p => petOf(p.entry) === undefined) && !head.ways.some(w => w.grp?.some(g => PETS.includes(g)));

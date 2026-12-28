@@ -63,6 +63,14 @@ describe('what somebody means', () => {
         expect(names(wish('regalo para mi novio'), 'cartera para hombre')).toBe(true);
         expect(meantBy('peluche para regalo')!.wishes).toMatchObject([{ soft: true }]);
     });
+    test('for whom something is or for what day, the Spanish name says for sure; of a colour the Chinese one is a witness', () => {
+        for (const q of ['tenis para mujer', 'reloj para hombre', 'soporte para auto', 'tijeras para cocina', 'globo para bautizo', '女鞋', '男袜']) expect([q, 'after' in wish(q), 'zh' in wish(q), !!meantBy(q)!.wishes[0].ways[1].zh]).toEqual([q, false, false, true]);
+        expect([!!wish('vela rosa').after, !!wish('vela rosa').zh]).toEqual([true, true]);
+        // One sign in front says for whom, unless it is part of another word.
+        expect(['女鞋', '男鞋', '童鞋', '女运动鞋', '女表'].map(q => names(meantBy(q)!.head[0], q === '女表' ? 'reloj' : q === '女运动鞋' ? 'tenis' : 'zapatos'))).toEqual([true, true, true, true, true]);
+        for (const q of ['女王', '美女', '童话书']) expect([q, meantBy(q)!.wishes]).toEqual([q, []]);
+        expect(['鞋', 'shoes', 'zapatos'].map(q => names(meantBy(q)!.head[0], 'zapatos'))).toEqual([true, true, true]);
+    });
     test('a comb is none for pets, a painting no chequered bag: unless somebody says so', () => {
         const refused = (q: string, name: string) => meantBy(q)!.head.some(w => !!w.not && new RegExp(w.not).test(` ${name} `));
         expect([refused('peine', 'peine para mascota'), refused('plato', 'plato para perro'), refused('cuadro', 'mochila a cuadros'), refused('cuadro', 'cuadro decorativo'), refused('cuadros decorativos', 'set de cuadros')]).toEqual([true, true, true, false, false]);
@@ -79,8 +87,8 @@ describe('what somebody means', () => {
         expect(names(wish('mochila a cuadros'), 'mochila a cuadros')).toBe(true);
         for (const [q, people] of [['babero', true], ['corbata negra', true], ['babero perro', undefined], ['correa', undefined], ['mascotas', undefined], ['regalo para mujer', undefined]] as const) expect([q, meantBy(q)!.people]).toEqual([q, people]);
         expect(FOR_PEOPLE.ways[0].grp).toEqual(expect.arrayContaining(['bebes', 'prendas'])); expect(FOR_PEOPLE.ways[0].grp).not.toContain('aseo-de-mascotas');
-        expect(meantBy('calcetines bebé')!.wishes[0].ways.map(w => names(w, 'calcetines para ninos'))).toEqual([false, true]);
-        expect(meantBy('mochila niña')!.wishes[0].ways.map(w => names(w, 'mochila escolar'))).toEqual([false, true]);
+        const said = (q: string, name: string) => meantBy(q)!.wishes[0].ways.filter(w => names(w, name)).map(w => w.q);
+        expect([said('calcetines bebé', 'calcetines para bebe'), said('calcetines bebé', 'calcetines para ninos'), said('mochila niña', 'mochila escolar')]).toEqual([[1], [0.5], [0.5]]);
     });
     test('what is called after what it is for is a thing of its own', () => {
         for (const [q, name] of [['toallas desmaquillantes', 'toallitas desmaquillantes 30 pzas'], ['cable auxiliar', 'cable de audio color negro'], ['lentes para nadar', 'goggles de natacion'], ['guantes de cocina', 'guante para horno de algodon'], ['caja para herramientas', 'caja de herramientas 19'], ['crema de manos', 'crema para manos 30 ml'], ['salero', 'especiero giratorio'], ['dominó', 'domino de 42 fichas'], ['poop bag', 'bolsas para desechos de mascota']]) expect([q, meantBy(q)!.head.some(w => names(w, name))]).toEqual([q, true]);

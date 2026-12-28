@@ -106,6 +106,20 @@ describe('the shelf', () => {
         expect((await codes({ q: 'collar inicial' }))[0]).toEqual(['M-0001']);
         expect(await lookAt({ q: 'collar con inicial' })).toMatchObject({ near: false, exact: 1 });
     });
+    it('for whom a thing is, its name says for sure: sneakers for women are no slippers, however the Chinese name is cut', async () => {
+        seed(() => [
+            ...Array.from({ length: 24 }, (_, i) => make(`Pantuflas para mujer modelo ${i + 1}`, 9, { title_zh: '女士拖鞋' })),
+            make('Tenis para mujer color negro', 9, { title_zh: '女运动鞋 黑色' }), make('Tenis casuales para mujer color dorado', 9, { title_zh: '女板鞋 金色' }),
+            make('Botas para mujer color negro', 9, { title_zh: '女靴 黑色' }), make('Zapatos para niños', 9, { title_zh: '童鞋' }), make('Calcetines para niños', 9, { title_zh: '童袜' }),
+        ]);
+        const found = async (q: string) => { const s = await lookAt({ q }); return [q, s.exact, s.cards.slice(0, s.exact).flat().map(p => p.code).sort()]; };
+        for (const q of ['tenis para mujer', 'tenis de dama', 'sneakers for women', '女运动鞋']) expect(await found(q)).toEqual([q, 2, ['M-0025', 'M-0026']]);
+        for (const [q, code] of [['botas para mujer', 'M-0027'], ['zapatos para niño', 'M-0028'], ['童鞋', 'M-0028'], ['calcetines para niño', 'M-0029'], ['童袜', 'M-0029']]) expect(await found(q)).toEqual([q, 1, [code]]);
+        expect(await lookAt({ q: '女鞋' })).toMatchObject({ exact: 26, designs: 26 });
+        // Of a colour the Chinese name is still a witness: this rose is a shape.
+        seed(() => [make('Vela en forma de rosa', 9, { title_zh: '玫瑰蜡烛' }), make('Vela color rosa', 9, { title_zh: '蜡烛 粉色' })]);
+        expect(await found('vela rosa')).toEqual(['vela rosa', 1, ['M-0002']]);
+    });
     it('a short word counts as a word of its own', async () => {
         seed(() => [make('Cable micro USB'), make('Cable USB tipo C'), make('Diadema de moño'), make('Vela día de muertos')]);
         expect(await codes({ q: 'cable usb c' })).toEqual([['M-0002']]);
