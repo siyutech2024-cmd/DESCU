@@ -74,7 +74,7 @@ describe('what somebody means', () => {
     test('a comb is none for pets, a painting no chequered bag: unless somebody says so', () => {
         const refused = (q: string, name: string) => meantBy(q)!.head.some(w => !!w.not && new RegExp(w.not).test(` ${name} `));
         expect([refused('peine', 'peine para mascota'), refused('plato', 'plato para perro'), refused('cuadro', 'mochila a cuadros'), refused('cuadro', 'cuadro decorativo'), refused('cuadros decorativos', 'set de cuadros')]).toEqual([true, true, true, false, false]);
-        for (const [q, name] of [['reloj para hombre', 'bolsa de regalo chica para caballero reloj'], ['sudadera', 'sueter para mascota 6xl'], ['tenis', 'pelota de tenis'], ['vestido para niña', 'arnes para mascota princesa']]) expect([q, refused(q, name)]).toEqual([q, true]);
+        for (const [q, name] of [['reloj para hombre', 'bolsa de regalo chica para caballero reloj'], ['sudadera', 'sueter para mascota 6xl'], ['tenis', 'pelota de tenis'], ['vestido para niña', 'arnes para mascota princesa'], ['vestido para niña', 'arnes con correa para gato mono princesa']]) expect([q, refused(q, name)]).toEqual([q, true]);
         for (const [q, name] of [['sudadera para perro', 'sudadera para perro'], ['vestido para mascota', 'vestido para mascota'], ['reloj', 'reloj de bolsillo']]) expect([q, refused(q, name)]).toEqual([q, false]);
         for (const q of ['peine para mascota', 'peine quitanudos mascota', 'peine perro', 'peine para gato', 'dog comb', 'comb for dogs']) expect([q, refused(q, 'peine para mascota')]).toEqual([q, false]);
     });
