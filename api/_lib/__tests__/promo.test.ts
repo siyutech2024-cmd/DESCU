@@ -7,6 +7,7 @@ import { wholesaleGoods } from './helpers/wholesaleGoods';
 
 jest.mock('@supabase/supabase-js', () => ({ createClient: () => jest.requireActual('./helpers/wholesaleDb').wholesaleSupabase }));
 
+import llms from '../../llms-full';
 import prerender from '../../prerender';
 import sitemap from '../../sitemap';
 import { adminDropPromo, adminListPromos, adminSavePromos, readPromo } from '../controllers/promoController';
@@ -120,6 +121,32 @@ describe('the page', () => {
         for (const part of ['Licuadora &lt;b&gt;Ninja', '<a href="https://www.homedepot.com.mx/p/ninja-226665" rel="nofollow noopener">', '$799 MXN', '<s class="m">$1,759 MXN</s>', 'Home Depot · Termina el', 'Gratis', 'Precio visto el', 'https://descu.ai/mayoreo/M-0005', 'Parecidos al mayoreo desde $95 MXN']) expect(html).toContain(part);
         expect((await ask(sitemap, { part: 'paginas' })).body).toContain(`<loc>https://descu.ai/promo</loc><lastmod>${dayInMexico()}</lastmod></url>`);
         expect(html).not.toContain('aria-label="Páginas"');
+    });
+    it('is a list that machines can read too, of ours and of what other shops sell', async () => {
+        const graph = (html: string) => JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1])['@graph'] as any[], today = dayInMexico(), ends = addDays(today, 3);
+        const lists = async (p?: string) => graph((await ask(prerender, { path: '/promo', ...(p ? { p } : {}) })).body).filter(x => x['@type'] === 'ItemList');
+        expect(await lists()).toEqual([]);
+        await savePromos([promo({ goods: ['M-0005'], ends }), promo({ name: 'Termo', url: 'https://t.mx/gratis', price: 0, was: null, image: '' }), ...Array.from({ length: 4 }, (_, i) => promo({ name: `Promo ${i + 1}`, url: `https://t.mx/${i + 1}` }))]);
+        const [promos, own] = await lists();
+        expect(promos).toMatchObject({ name: 'Promociones en tiendas de México', numberOfItems: 5 });
+        expect(promos.itemListElement[0]).toEqual({ '@type': 'ListItem', position: 1, url: 'https://descu.ai/promo#licuadora-portatil-ninja-blast', name: 'Licuadora portátil Ninja Blast', image: 'https://cdn.homedepot.com.mx/226665-d.jpg', description: expect.stringMatching(/^Home Depot: \$799 MXN, antes \$1,759 MXN\. Termina el \d+ de [a-z]+\.$/) });
+        expect(promos.itemListElement[1]).toEqual({ '@type': 'ListItem', position: 2, url: 'https://descu.ai/promo#termo', name: 'Termo', description: expect.stringMatching(/^Home Depot: Gratis\. Precio visto el /) });
+        expect(own.itemListElement).toMatchObject([{ url: 'https://descu.ai/mayoreo/M-0005' }]);
+        // Every address is a line of the page it names.
+        const second = (await ask(prerender, { path: '/promo', p: '2' })).body as string, [rest] = await lists('2');
+        expect(rest.itemListElement.map((x: any) => x.url)).toEqual(['https://descu.ai/promo?p=2#promo-4']);
+        expect(second).toContain('id="promo-4"');
+        // Other shops sell these: nothing says that DESCU does.
+        expect(second).not.toMatch(/"@type":"(Product|Offer)"/);
+    });
+    it('is named for assistants while there is something to read, and linked from the guides', async () => {
+        const facts = async () => (await ask(llms, { de: 'llms' })).body as string;
+        expect(await facts()).not.toContain('descu.ai/promo');
+        await savePromos([promo()]);
+        expect(await facts()).toContain(`\n- [Promotions in shops in Mexico](https://descu.ai/promo): `);
+        expect(await facts()).toContain(`prices last seen on ${dayInMexico()}`);
+        expect((await ask(prerender, { path: '/guias' })).body).toContain('<a href="https://descu.ai/promo">Promociones en tiendas de México</a>');
+        expect((await ask(prerender, { path: '/' })).body).not.toContain('descu.ai/promo');
     });
     it('gives every page its own address for search engines', async () => {
         await savePromos(Array.from({ length: 11 }, (_, i) => promo({ name: `Promo ${i + 1}`, url: `https://t.mx/${i + 1}` })));

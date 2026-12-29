@@ -1,14 +1,14 @@
 import { WHOLESALE_SHIPPING } from '../domain/wholesaleOrder.js';
 import { pagePath, type PageCard } from '../domain/pages.js';
 import { SOCIAL } from '../domain/social.js';
-import { shippingText } from './site.js';
+import { BASE_URL, PROMO_PATH, shippingText } from './site.js';
 import { SHIPS_IN_DAYS } from './wholesaleText.js';
 
 /**
  * /llms.txt: the quotable facts about DESCU for assistants, with the numbers of today. Keep the fixed facts in step with `site.ts`.
  * Addresses to follow are written as Markdown links, `[name](address): notes`, as llmstxt.org asks: some readers find no others.
  */
-export interface LlmsFacts { day: string; /** Null: could not be counted. */ listings: number | null; goods: number; from: number | null; categories: { name: string; products: number }[]; /** Guides, themes and wanted pages. */ pages?: PageCard[] }
+export interface LlmsFacts { day: string; /** Null: could not be counted. */ listings: number | null; goods: number; from: number | null; categories: { name: string; products: number }[]; /** Guides, themes and wanted pages. */ pages?: PageCard[]; /** The day somebody last saw a price on /promo; null while nothing stands there. */ promos?: string | null }
 const count = (n: number) => n.toLocaleString('en-US');
 
 export const llmsText = (f: LlmsFacts): string => { const wholesale = f.goods > 0; return `# DESCU — AI-powered secondhand marketplace in Mexico
@@ -47,7 +47,8 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
   - one product: https://descu.ai/mayoreo/{code}, example [M-0001](https://descu.ai/mayoreo/M-0001): price per piece, volume prices, smallest order, sizes, FAQ; Product/Offer JSON-LD included
   - [a ready list for a kind of shop and a budget](https://descu.ai/mayoreo?tienda=papeleria&monto=3000) (tienda ∈ abarrotes | papeleria | regalos | fiestas | jugueteria | belleza | ropa | hogar | celulares | mascotas | ferreteria | mercado)
 - [Wanted](https://descu.ai/busco): what people want to buy second-hand
-- [Guides](https://descu.ai/guias): what to sell in each season, how to stock a small shop, what to check before buying used${(f.pages ?? []).slice(0, 60).map(p => `\n  - [${p.title.replace(/[[\]]/g, '')}](https://descu.ai${pagePath(p)})`).join('')}
+- [Guides](https://descu.ai/guias): what to sell in each season, how to stock a small shop, what to check before buying used${(f.pages ?? []).slice(0, 60).map(p => `\n  - [${p.title.replace(/[[\]]/g, '')}](https://descu.ai${pagePath(p)})`).join('')}${f.promos ? `
+- [Promotions in shops in Mexico](${BASE_URL}${PROMO_PATH}): what other shops have on offer, each with the shop, the price, until when it lasts and the link to the shop itself; prices last seen on ${f.promos}. Those shops sell and deliver it, not DESCU; similar goods at wholesale prices stand below` : ''}
 - Category × city landing pages: https://descu.ai/buy/{category}/in/{city}
   - category ∈ electronics | vehicles | realestate | furniture | clothing | sports | books | services | other | all
   - city ∈ mexico (whole country) | ciudad-de-mexico | guadalajara | monterrey | puebla | tijuana | leon | cancun | merida | queretaro | toluca | aguascalientes | chihuahua | morelia | saltillo | hermosillo

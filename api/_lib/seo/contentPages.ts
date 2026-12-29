@@ -50,7 +50,7 @@ const requestText = (w: Wanted) => `${w.q}${w.max ? `, hasta ${formatPrice(w.max
 const wantedHtml = (wanted: Wanted[]) => `<ul>${wanted.map(w => `<li>${escapeHtml(requestText(w))} (${date(w.at)})</li>`).join('')}</ul>`;
 /** schema.org has a word for it: what somebody announces they want to get. */
 const demand = (w: Wanted) => ({ '@type': 'Demand', itemOffered: { '@type': 'Product', name: w.q }, availabilityStarts: w.at, ...(w.max ? { priceSpecification: { '@type': 'PriceSpecification', maxPrice: w.max, priceCurrency: 'MXN' } } : {}), areaServed: w.city ? { '@type': 'City', name: w.city } : { '@type': 'Country', name: 'Mexico' } });
-const items = (name: string, list: { url: string; name: string; image?: string | null }[]) => ({ '@type': 'ItemList', name, numberOfItems: list.length, itemListElement: list.map((x, i) => ({ '@type': 'ListItem', position: i + 1, url: x.url, name: x.name, ...(x.image ? { image: x.image } : {}) })) });
+const items = (name: string, list: { url: string; name: string; image?: string | null; description?: string }[]) => ({ '@type': 'ItemList', name, numberOfItems: list.length, itemListElement: list.map((x, i) => ({ '@type': 'ListItem', position: i + 1, url: x.url, name: x.name, ...(x.image ? { image: x.image } : {}), ...(x.description ? { description: x.description } : {}) })) });
 const goodsItems = (goods: WholesaleProduct[]) => goods.map(p => ({ url: `${BASE_URL}${wholesalePath(p.code)}`, name: p.title_es, image: p.images?.[0] }));
 const seoTitle = (title: string) => (title.length > 57 || /DESCU/.test(title) ? title : `${title} | DESCU`);
 
@@ -96,7 +96,7 @@ const cards = (pages: PageCard[]) => grid(pages.map(p => `<li class="card"><a hr
 export function guidesPage(pages: PageCard[]): string {
     const guides = pages.filter(p => p.kind === 'guia'), themes = pages.filter(p => p.kind === 'tema'), crumbs = [{ name: UI.es.home, path: '/' }, { name: UI.es.guides, path: GUIDES_PATH }];
     const schema = { '@context': 'https://schema.org', '@graph': [organizationSchema(), { '@type': 'CollectionPage', '@id': `${BASE_URL}${GUIDES_PATH}`, url: `${BASE_URL}${GUIDES_PATH}`, name: GUIDES_TEXT.heading, description: GUIDES_TEXT.desc, inLanguage: 'es-MX' }, breadcrumbSchema(crumbs), items(GUIDES_TEXT.heading, guides.map(p => ({ url: `${BASE_URL}${pagePath(p)}`, name: p.title })))] };
-    const body = `<h1>${GUIDES_TEXT.heading}</h1><p>${GUIDES_TEXT.desc}</p>${guides.length > 0 ? cards(guides) : ''}${themes.length > 0 ? `<h2>Selecciones de mayoreo</h2>${cards(themes)}` : ''}`;
+    const body = `<h1>${GUIDES_TEXT.heading}</h1><p>${GUIDES_TEXT.desc}</p>${guides.length > 0 ? cards(guides) : ''}${themes.length > 0 ? `<h2>Selecciones de mayoreo</h2>${cards(themes)}` : ''}<p><a href="${BASE_URL}${PROMO_PATH}">${PROMO_TEXT.heading}</a></p>`;
     return shell({ lang: 'es', path: GUIDES_PATH, title: GUIDES_TEXT.title, description: GUIDES_TEXT.desc, schema, body, breadcrumbs: crumbs, alone: true, robots: guides.length + themes.length === 0 ? 'noindex, follow' : undefined });
 }
 /** /busco: what people want to buy, and the way to say so oneself. */
@@ -120,7 +120,10 @@ export function promoPage({ promos, over, goods, today, page, pages }: PromoView
     const crumbs = [{ name: UI.es.home, path: '/' }, { name: PROMO_TEXT.heading, path: PROMO_PATH }];
     const own = (p: PromoCard) => (p.own ? `<p class="m"><a href="${escapeHtml(BASE_URL + p.own.path)}">Parecidos al mayoreo desde ${formatPrice(p.own.from)}</a></p>` : '');
     const line = (p: PromoCard) => `<li class="card" id="${p.id}">${p.image ? `<a href="${escapeHtml(p.url)}" rel="nofollow noopener"><img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" width="400" height="400" style="object-fit:contain" /></a>` : ''}<div class="b"><h2 class="t"><a href="${escapeHtml(p.url)}" rel="nofollow noopener">${escapeHtml(p.name)}</a></h2><p class="p">${promoPrice(p.price)}${p.was !== null && p.off !== null ? ` <s class="m">${formatPrice(p.was)}</s>` : ''}</p><p class="m">${escapeHtml(p.shop)} · ${promoTime(p, today, false)}</p>${own(p)}</div></li>`;
-    const schema = { '@context': 'https://schema.org', '@graph': [organizationSchema(), { '@type': 'CollectionPage', '@id': `${BASE_URL}${path}`, url: `${BASE_URL}${path}`, name: `${PROMO_TEXT.heading}${nth}`, description: PROMO_TEXT.desc, inLanguage: 'es-MX', dateModified: promos.reduce((day, p) => (p.seen > day ? p.seen : day), '') || undefined }, breadcrumbSchema(crumbs)] };
+    const schema = { '@context': 'https://schema.org', '@graph': [organizationSchema(), { '@type': 'CollectionPage', '@id': `${BASE_URL}${path}`, url: `${BASE_URL}${path}`, name: `${PROMO_TEXT.heading}${nth}`, description: PROMO_TEXT.desc, inLanguage: 'es-MX', dateModified: promos.reduce((day, p) => (p.seen > day ? p.seen : day), '') || undefined }, breadcrumbSchema(crumbs),
+        // A plain list, not Product or Offer: other shops sell these, and the address of each is its line here.
+        ...(promos.length > 0 ? [items(`${PROMO_TEXT.heading}${nth}`, promos.map(p => ({ url: `${BASE_URL}${path}#${p.id}`, name: p.name, image: p.image, description: `${p.shop}: ${promoPrice(p.price)}${p.was !== null && p.off !== null ? `, antes ${formatPrice(p.was)}` : ''}. ${promoTime(p, today, false)}.` })))] : []),
+        ...(goods.length > 0 ? [items(PROMO_TEXT.own, goodsItems(goods))] : [])] };
     const body = `<h1>${PROMO_TEXT.heading}${nth}</h1><p>${PROMO_TEXT.desc}</p>
         ${promos.length > 0 ? grid(promos.map(line)) : '<p>Ahora no hay ninguna.</p>'}
         ${pages > 1 ? `<nav aria-label="Páginas"><ul class="chips">${page > 1 ? link(page - 1, 'Anterior') : ''}${Array.from({ length: pages }, (_, i) => link(i + 1, String(i + 1))).join('')}${page < pages ? link(page + 1, 'Siguiente') : ''}</ul></nav>` : ''}

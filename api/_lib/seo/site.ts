@@ -26,7 +26,7 @@ export const WHOLESALE_PARTNERS_PATH = '/mayoreo/socios';
 /** Guides, and what people want to buy (domain/pages.ts knows the address of each page). */
 export const GUIDES_PATH = '/guias';
 export const WANTED_PATH = '/busco';
-/** Promotions of other shops (domain/promo.ts). No menu leads there: people come from search engines and shared links. */
+/** Promotions of other shops (domain/promo.ts). No menu leads there: people come from search engines, shared links and the foot of the guides. */
 export const PROMO_PATH = '/promo';
 export const promoPath = (page = 1) => (page > 1 ? `${PROMO_PATH}?p=${page}` : PROMO_PATH);
 export const WHOLESALE_WHATSAPP = '525545854886';

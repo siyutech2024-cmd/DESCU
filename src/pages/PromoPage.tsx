@@ -57,7 +57,7 @@ const Row: React.FC<{ promo: PromoCard; today: string; leave: () => void }> = ({
     );
 };
 
-/** /promo?p=2: promotions of other shops, five a page, what ends first on top, and two rows of our own goods of the kind. No menu leads here. */
+/** /promo?p=2: promotions of other shops, five a page, what ends first on top, and two rows of our own goods of the kind. No menu leads here; the list of guides does, at its foot. */
 export const PromoPage: React.FC = () => {
     const c = useCopy(), time = useTime(), { t, language } = useLanguage(), goBack = useBackNavigation('/');
     const [params] = useSearchParams(), asked = Math.max(1, Math.floor(Number(params.get('p'))) || 1);

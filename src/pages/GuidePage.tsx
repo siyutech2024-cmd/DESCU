@@ -14,7 +14,7 @@ import { Cover, Goods, PageCards } from '@/features/pages/Cards';
 import { PageBody } from '@/features/pages/PageBody';
 import { usePage, usePages, type PageKind } from '@/features/pages/usePages';
 import { coverPath, pagePath } from '../../api/_lib/domain/pages';
-import { GUIDES_TEXT } from '../../api/_lib/seo/site';
+import { GUIDES_TEXT, PROMO_PATH, PROMO_TEXT } from '../../api/_lib/seo/site';
 import { breadcrumbSchema, faqSchema } from '../../api/_lib/seo/schema';
 import { slugTitle } from '../../api/_lib/seo/wholesaleText';
 
@@ -31,7 +31,8 @@ export const GuidesPage: React.FC = () => {
             {isLoading ? <div className="mt-7 grid animate-pulse gap-5 sm:grid-cols-2 md:grid-cols-3" role="status" aria-label={t('common.loading')}>{[0, 1, 2].map(i => <div key={i} className="aspect-video rounded-3xl bg-gray-100" />)}</div>
                 : isError ? <EmptyState title={c('No pude cargar las guías.', "I couldn't load the guides.", '没加载出来。')} action={<Button onClick={() => refetch()}>{c('Reintentar', 'Retry', '重试')}</Button>} />
                     : guides.length + themes.length === 0 ? <EmptyState title={c('Todavía no hay guías.', 'No guides yet.', '还没有内容。')} action={<Link to="/mayoreo" className={buttonClass()}>{c('Ver el mayoreo', 'See wholesale', '看批发')}</Link>} />
-                        : <div className="mt-7"><PageCards pages={guides} />{themes.length > 0 && <section className={guides.length > 0 ? 'mt-12' : ''}><h2 className="mb-4 text-xl font-bold tracking-[-0.01em]">{c('Selecciones de mayoreo', 'Wholesale selections', '批发选品')}</h2><PageCards pages={themes} /></section>}</div>}
+                        : <div className="mt-7"><PageCards pages={guides} />{themes.length > 0 && <section className={guides.length > 0 ? 'mt-12' : ''}><h2 className="mb-4 text-xl font-bold tracking-[-0.01em]">{c('Selecciones de mayoreo', 'Wholesale selections', '批发选品')}</h2><PageCards pages={themes} /></section>}
+                            <Link to={PROMO_PATH} className="mt-8 inline-flex min-h-11 items-center rounded-lg text-[17px] font-semibold text-brand-700 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-200">{c(PROMO_TEXT.heading, 'Promotions in Mexican shops', '墨西哥商店的促销')}</Link></div>}
             <SiteFooter className="mt-14" />
         </main>
     );
