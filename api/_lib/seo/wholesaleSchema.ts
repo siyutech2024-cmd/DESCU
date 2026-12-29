@@ -1,6 +1,6 @@
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { colourOf, designOf, materialOf, measuresOf } from '../domain/wholesaleKinds.js';
-import { lineTotal, minimum, shippingOf, stepOf, type WholesaleProduct } from '../domain/wholesaleOrder.js';
+import { WHOLESALE_SHIPPING, lineTotal, minimum, stepOf, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { SHIPS_IN_DAYS } from '../domain/wholesaleOrders.js';
 import { commonOf, optionsOf } from '../domain/wholesaleShelf.js';
 import { returnPolicy, shippingDetails } from './schema.js';
@@ -89,7 +89,7 @@ export const productSchema = (p: WholesaleProduct, sizes: WholesaleProduct[], la
             availability: p.in_stock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
             itemCondition: 'https://schema.org/NewCondition', businessFunction: 'http://purl.org/goodrelations/v1#Sell',
             seller: { '@type': 'Organization', '@id': `${BASE_URL}/#organization`, name: 'DESCU' }, areaServed: { '@type': 'Country', name: 'Mexico' },
-            shippingDetails: shippingDetails(shippingOf(p), SHIPS_IN_DAYS), hasMerchantReturnPolicy: returnPolicy,
+            shippingDetails: shippingDetails(WHOLESALE_SHIPPING.parcelMxn, SHIPS_IN_DAYS), hasMerchantReturnPolicy: returnPolicy,
         },
     };
 };

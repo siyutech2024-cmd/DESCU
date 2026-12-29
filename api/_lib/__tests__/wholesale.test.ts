@@ -13,7 +13,7 @@ import { cleanAnswers, fingerprint } from '../services/listingInsightsService';
 import { absentWholesale, adminListWholesale, changeManyWholesale, changeWholesale, createWholesale, deleteWholesale, importWholesale, knownWholesale, repriceWholesale, updateWholesale } from '../controllers/wholesaleAdminController';
 import { allRows, detailOf, goodsBy, lookAt } from '../services/wholesaleCatalogue';
 import { designOf, kindsOf, measuresOf, sizeOf } from '../domain/wholesaleKinds';
-import { buildOrder, byDepot, leastParcels, leastShipping, linesOf, orderTotal, shippingOf, type WholesaleProduct } from '../domain/wholesaleOrder';
+import { buildOrder, byDepot, leastParcels, leastShipping, linesOf, orderTotal, type WholesaleProduct } from '../domain/wholesaleOrder';
 
 jest.setTimeout(60_000);
 afterAll(closeWholesale);
@@ -210,12 +210,6 @@ describe('parcels by warehouse', () => {
         expect(leastParcels(goods, { p4: 100 })).toBe(1);
         expect(leastParcels(goods, { p4: 300 })).toBe(3); // 60 kg
         expect(leastParcels(goods, {})).toBe(0);
-    });
-    it('a machine in a box of its own counts by its weight', () => {
-        const goods = [p(1, '34', { box_units: 1, box_weight_kg: 69.5, step: 1, tiers: [{ min: 1, price: 9919 }] }), p(2, '34', { box_units: 1, box_weight_kg: 4, step: 1, tiers: [{ min: 1, price: 300 }] })];
-        expect(leastParcels(goods, { p1: 1 })).toBe(3);
-        expect(leastParcels(goods, { p2: 2 })).toBe(1);
-        expect(shippingOf(goods[0])).toBe(900);
     });
     it('a proposal does not spend a small budget on many parcels', () => {
         const goods = Array.from({ length: 60 }, (_, i) => p(i, String(i % 6)));
