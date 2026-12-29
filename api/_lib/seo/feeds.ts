@@ -7,7 +7,7 @@ import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { CARRIER_DAYS, shippingFeeFor } from '../domain/shippingPrices.js';
 import { colourOf, materialOf, measuresOf } from '../domain/wholesaleKinds.js';
 import { branded, forbidden } from '../domain/wholesaleChecks.js';
-import { WHOLESALE_SHIPPING, lineTotal, minimum, type WholesaleProduct } from '../domain/wholesaleOrder.js';
+import { lineTotal, minimum, shippingOf, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { SHIPS_IN_DAYS } from '../domain/wholesaleOrders.js';
 import { byDesign, optionsOf } from '../domain/wholesaleShelf.js';
 import type { Piece } from '../services/wholesaleCatalogue.js';
@@ -57,7 +57,7 @@ export const wholesaleItems = (pieces: Piece[]): FeedItem[] =>
                 category: ['Mayoreo', ...(category ? [category.name.es] : []), ...(group && group.id !== category?.id ? [group.name.es] : [])], label: p.group ?? p.category,
                 ...(p.first !== null ? { sizes: { group: `M-${String(p.first).padStart(4, '0')}-G`, size: size ?? (all.length > 1 ? options[i] : p.code) } } : {}),
                 color: colourOf(goods) ?? undefined, material: materialOf(goods) ?? undefined,
-                shipping: WHOLESALE_SHIPPING.parcelMxn, leavesIn: SHIPS_IN_DAYS,
+                shipping: shippingOf(goods), leavesIn: SHIPS_IN_DAYS,
             };
         });
     });

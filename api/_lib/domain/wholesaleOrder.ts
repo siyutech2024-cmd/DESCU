@@ -109,8 +109,8 @@ export const byDepot = (products: WholesaleProduct[]): { depot: string; products
     return [...all].map(([depot, list]) => ({ depot, products: list }));
 };
 
-/** How much of a supplier's box this many units fill. A box smaller than the smallest order is a slip in the data: then nobody knows. */
-const boxes = (p: WholesaleProduct, pieces: number): number => (p.box_units && p.box_units > 1 && p.box_units >= minimum(p) ? pieces / p.box_units : 0);
+/** How much of a supplier's box this many units fill. A box smaller than the smallest order is a slip in the data, and so is a box of one, unless it says what it weighs: a machine comes in a box of its own. */
+const boxes = (p: WholesaleProduct, pieces: number): number => (p.box_units && (p.box_units > 1 || p.box_weight_kg) && p.box_units >= minimum(p) ? pieces / p.box_units : 0);
 /** Parcels for the goods of one warehouse, at least: by weight where it is known, and by how many of the supplier's boxes they fill. */
 export const parcelsFor = (products: WholesaleProduct[], order: Order): number => {
     const kg = products.reduce((w, p) => w + (p.box_weight_kg ? boxes(p, order[p.id]) * p.box_weight_kg : 0), 0);
@@ -122,6 +122,8 @@ export const parcelsFor = (products: WholesaleProduct[], order: Order): number =
 export const leastParcels = (products: WholesaleProduct[], order: Order): number =>
     byDepot(linesOf(products, order)).reduce((sum, d) => sum + parcelsFor(d.products, order), 0);
 export const leastShipping = (products: WholesaleProduct[], order: Order): number => leastParcels(products, order) * WHOLESALE_SHIPPING.parcelMxn;
+/** Shipping of the smallest order of one product, as search engines and shop windows ask for it. */
+export const shippingOf = (p: WholesaleProduct): number => parcelsFor([p], { [p.id]: minimum(p) }) * WHOLESALE_SHIPPING.parcelMxn;
 
 /** A small order does not pay for many parcels: one warehouse for every so many pesos. */
 const PESOS_PER_DEPOT = 5000;
