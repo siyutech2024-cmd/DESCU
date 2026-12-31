@@ -90,6 +90,11 @@ export const WholesaleChats: React.FC = () => {
         const was = d?.chats.find(x => x.id === c.id);
         return d && was ? { ...d, chats: d.chats.map(x => (x.id === c.id ? c : x)), waiting: d.waiting + (c.waiting_since ? 1 : 0) - (was.waiting_since ? 1 : 0) } : d;
     }), []);
+    const drop = (gone: string) => {
+        setDesk(d => d && { ...d, chats: d.chats.filter(c => c.id !== gone), waiting: d.waiting - (d.chats.some(c => c.id === gone && c.waiting_since) ? 1 : 0) });
+        setOlder(o => o.filter(c => c.id !== gone));
+        back();
+    };
     const moreOf = async () => {
         const all = [...(desk?.chats ?? []), ...older].filter(c => !c.waiting_since), last = all[all.length - 1];
         if (!last) return;
@@ -138,7 +143,7 @@ export const WholesaleChats: React.FC = () => {
                         )}
             </section>
             <div className={`min-w-0 flex-1 ${id ? '' : 'hidden lg:block'}`}>
-                {id ? <ChatDeskThread key={id} id={id} onChat={put} onBack={back} onDeleted={gone => { setDesk(d => d && { ...d, chats: d.chats.filter(c => c.id !== gone) }); setOlder(o => o.filter(c => c.id !== gone)); back(); }} />
+                {id ? <ChatDeskThread key={id} id={id} onChat={put} onBack={back} onDeleted={drop} />
                     : <div className="grid h-full place-items-center bg-gray-50 p-6 text-center text-[15px] text-gray-500">点左边的客人，在这里回复</div>}
             </div>
         </div>
