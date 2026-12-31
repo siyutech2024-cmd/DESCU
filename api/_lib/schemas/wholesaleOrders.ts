@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { phoneOf } from '../domain/contact.js';
 import { SHOP_TYPES } from '../domain/shops.js';
 import { ISSUE_KINDS, ORDER_NUMBER, ORDER_STATUSES, PARTNER_CODE, PAYMENT_METHODS, SOLUTIONS } from '../domain/wholesaleOrders.js';
 
@@ -14,6 +15,8 @@ export const PlaceOrderSchema = z.object({
     shop: z.enum(SHOP_TYPES).nullish().transform(s => s ?? null),
     city: text(60).default(''),
     language: z.enum(['es', 'en', 'zh']).default('es'),
+    /** The customer's WhatsApp, to answer also when the message never arrives. What is no telephone is simply not kept. */
+    phone: z.string().max(40).nullish().catch(null).transform(s => (s ? phoneOf(s) : null)),
     /** The post or site that brought the customer: "facebook / grupo / papelerias-cdmx". */
     from: text(140).nullish().transform(s => s || null),
     /** The list this one takes the place of, sent before from the same phone. */

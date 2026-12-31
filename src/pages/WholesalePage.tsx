@@ -20,6 +20,8 @@ import { MAX_LIST, WHATSAPP, listPath, orderMessage, readList, whatsappLink, who
 import { nameOf } from '@/features/mayoreo/catalogue';
 import { CatalogueView } from '@/features/mayoreo/CatalogueView';
 import { ListView } from '@/features/mayoreo/ListView';
+import { PhoneSheet } from '@/features/mayoreo/PhoneSheet';
+import { keepPhone, phoneShown, readPhone, savedPhone } from '@/features/mayoreo/phone';
 import { ProductSheet } from '@/features/mayoreo/ProductSheet';
 import { Questions } from '@/features/mayoreo/Questions';
 import { PageLinks } from '@/features/pages/PageLinks';
@@ -48,7 +50,7 @@ const PARAM: Record<Exclude<keyof Looking, 'slug' | 'cheap'>, string> = { kind: 
  *   /mayoreo             the catalogue: say what shop and how much and get a list, or go by category
  *   /mayoreo/c/{slug}    one category or group
  *   /mayoreo?lista=…     the list, to check and to send by WhatsApp; a link with it opens the same list on any phone
- * What goes out by WhatsApp is also recorded for the sales team, under the same number.
+ * What goes out by WhatsApp is also recorded for the sales team, under the same number, with the customer's own WhatsApp number.
  */
 export const WholesalePage: React.FC<{ /** The visitor's town, when the app knows it. */ town?: string }> = ({ town = '' }) => {
     const c = useCopy();
@@ -157,8 +159,14 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
 
     // ---------- Sending it ----------
 
+    // The customer's own number, asked before the first list goes out: many open WhatsApp and never press send.
+    const [kept, setKept] = useState(savedPhone);
+    const [asking, setAsking] = useState(false);
+    const [typed, setTyped] = useState('');
+    const askPhone = () => { track('mayoreo_phone_asked'); setTyped(kept && phoneShown(kept)); setAsking(true); };
+    const phone = asking ? readPhone(typed) : kept;
     // The number travels in the message and names the same list in the back office. A changed list gets another one.
-    const number = useMemo(() => numberFor(list.list), [list.list]);
+    const number = useMemo(() => numberFor(list.list, phone), [list.list, phone]);
     const [sent, setSent] = useState<{ number: string; list: string } | null>(lastSent);
     useEffect(recordAgain, []);
     /** What the share sheet is about: the list, one product or a category. */
@@ -172,8 +180,16 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
         track('generate_lead', { method: 'whatsapp', currency: 'MXN', value: total, products: lines.length });
         sentList('mayoreo', lines.map(p => p.code), total, lines.reduce((n, p) => n + order[p.id], 0));
         if (lines.length === 0) return;
-        sendOrder({ number, list: list.list, shop, city, language });
+        sendOrder({ number, list: list.list, shop, city, phone, language });
         setSent({ number, list: list.list });
+    };
+    const sendWithPhone = () => {
+        track('mayoreo_phone_left');
+        keepPhone(phone);
+        setKept(phone);
+        send();
+        // Once the browser has followed the link.
+        setTimeout(() => setAsking(false), 0);
     };
 
     // A link of the first version to one product.
@@ -209,7 +225,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
         },
     };
     const steps = [
-        c('Mandas tu lista por WhatsApp.', 'Send your list on WhatsApp.', '用 WhatsApp 把清单发过来。'),
+        c('Dejas tu número y mandas tu lista por WhatsApp.', 'Leave your number and send your list on WhatsApp.', '留下号码，用 WhatsApp 把清单发过来。'),
         c('Te confirmamos existencia, envío y total.', 'We confirm stock, shipping and total.', '我们确认库存、运费和总价。'),
         c('Acordamos el pago ahí mismo y sale por paquetería en 3 días o menos.', 'We agree on payment there and ship it within 3 days.', '在聊天里商定付款，3 天内快递发出。'),
         c('Si falta algo o llega dañado, mándanos fotos y lo resolvemos.', 'If something is missing or damaged, send photos and we sort it out.', '少货或破损，拍照发过来，我们负责解决。'),
@@ -265,7 +281,7 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
                         />
                     </div>
                     {view === 'list' ? (
-                        <ListView list={list} money={money} waiting={proposing || wished || list.reading} sent={sent?.list === list.list ? sent.number : null} onOpen={openProduct} onBrowse={() => show('catalogue')} onDepot={depot => { leave(); navigate(`/mayoreo?${PARAM.depot}=${depot || '-'}`); }} onShare={shareList} onClear={list.clear} onPropose={() => { propose().catch(failedToPropose); }} />
+                        <ListView list={list} money={money} waiting={proposing || wished || list.reading} sent={sent?.list === list.list ? sent.number : null} onOpen={openProduct} onBrowse={() => show('catalogue')} onDepot={depot => { leave(); navigate(`/mayoreo?${PARAM.depot}=${depot || '-'}`); }} onShare={shareList} onClear={list.clear} onPropose={() => { propose().catch(failedToPropose); }} phone={kept} onPhone={askPhone} />
                     ) : shelf.isError ? (
                         <div className="mt-6 max-w-3xl rounded-3xl bg-gray-100 p-5">
                             <p className="text-[15px] leading-[22px]">{place || !isSettled(shelf.error) ? c('No pude cargar el catálogo. Puedes pedir directo por WhatsApp.', "I couldn't load the catalogue. You can order directly on WhatsApp.", '商品目录没加载出来，可以直接用 WhatsApp 下单。') : c('Esta parte del catálogo ya no existe.', 'This part of the catalogue no longer exists.', '目录里没有这一类了。')}</p>
@@ -304,14 +320,19 @@ export const WholesalePage: React.FC<{ /** The visitor's town, when the app know
                             <span className="block text-xl font-bold leading-6">{money(total)}</span>
                         </button>
                     )}
-                    <a href={whatsappLink(message)} target="_blank" rel="noopener noreferrer" onClick={send} className={buttonClass('whatsapp', 'lg', 'min-w-0 flex-1 md:flex-none')}>
-                        <span className="truncate">{lines.length > 0 ? c('Pedir por WhatsApp', 'Order on WhatsApp', '用 WhatsApp 下单') : c('Escríbenos por WhatsApp', 'Write to us on WhatsApp', '用 WhatsApp 联系')}</span>
-                    </a>
+                    {lines.length > 0 && !kept ? (
+                        <button type="button" onClick={askPhone} className={buttonClass('whatsapp', 'lg', 'min-w-0 flex-1 md:flex-none')}><span className="truncate">{c('Pedir por WhatsApp', 'Order on WhatsApp', '用 WhatsApp 下单')}</span></button>
+                    ) : (
+                        <a href={whatsappLink(message)} target="_blank" rel="noopener noreferrer" onClick={send} className={buttonClass('whatsapp', 'lg', 'min-w-0 flex-1 md:flex-none')}>
+                            <span className="truncate">{lines.length > 0 ? c('Pedir por WhatsApp', 'Order on WhatsApp', '用 WhatsApp 下单') : c('Escríbenos por WhatsApp', 'Write to us on WhatsApp', '用 WhatsApp 联系')}</span>
+                        </a>
+                    )}
                 </div>
             </div>
 
             <ProductSheet code={here.open ?? null} list={list} money={money} onProduct={swapProduct} onPieces={setPieces} onShare={share} onClose={closeProduct} />
             <ShareSheet open={!!sharing} onClose={() => setSharing(null)} path={sharing?.path ?? ''} text={sharing?.text ?? ''} />
+            <PhoneSheet open={asking} onClose={() => setAsking(false)} typed={typed} onType={setTyped} ready={!!phone} href={whatsappLink(message)} onSend={sendWithPhone} />
         </main>
     );
 };

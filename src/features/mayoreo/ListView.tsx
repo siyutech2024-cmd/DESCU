@@ -5,6 +5,7 @@ import { useLanguage } from '@/i18n';
 import { AgentLine, Button } from '@/components/ui/primitives';
 import { WHOLESALE_SHIPPING, byDepot, leastParcels, lineTotal, nextTier, unitPrice, type WholesaleProduct } from './order';
 import { nameOf } from './catalogue';
+import { phoneShown } from './phone';
 import { usePacking, usePer } from './ProductFacts';
 import { ProductPicture } from './ProductPicture';
 import { shopName } from './shops';
@@ -24,7 +25,9 @@ export const ListView: React.FC<{
     /** The number this very list went out under. */
     sent: string | null;
     onOpen: (p: WholesaleProduct) => void; onBrowse: () => void; onDepot: (depot: string) => void; onShare: () => void; onClear: () => void; onPropose: () => void;
-}> = ({ list, money, waiting, sent, onOpen, onBrowse, onDepot, onShare, onClear, onPropose }) => {
+    /** Where the customer is answered, once it was asked. */
+    phone: string; onPhone: () => void;
+}> = ({ list, money, waiting, sent, onOpen, onBrowse, onDepot, onShare, onClear, onPropose, phone, onPhone }) => {
     const c = useCopy();
     const { language } = useLanguage();
     const packing = usePacking(), per = usePer();
@@ -125,6 +128,7 @@ export const ListView: React.FC<{
                         {c(`Cada paquete cuesta ${money(WHOLESALE_SHIPPING.parcelMxn)} y lleva hasta ${WHOLESALE_SHIPPING.parcelKg} kg en ${WHOLESALE_SHIPPING.parcelCm} cm; cada bodega manda el suyo. Pagas el envío real y te lo confirmamos antes.`, `Each parcel costs ${money(WHOLESALE_SHIPPING.parcelMxn)} and takes up to ${WHOLESALE_SHIPPING.parcelKg} kg in ${WHOLESALE_SHIPPING.parcelCm} cm; each warehouse sends its own. You pay the real shipping cost, confirmed first.`, `每个包裹 ${money(WHOLESALE_SHIPPING.parcelMxn)}，最重 ${WHOLESALE_SHIPPING.parcelKg} 公斤、${WHOLESALE_SHIPPING.parcelCm} 厘米，不同仓库分开发。按实际运费付款，付款前会告诉你。`)}
                         {list.total < SMALL_ORDER && c(' En un pedido chico el envío pesa mucho: conviene juntar más.', ' On a small order shipping weighs a lot: it pays to add more.', '订单小的话运费占比高，多凑一些更划算。')}
                     </p>
+                    {phone && <p className="mt-2 flex flex-wrap items-center gap-x-3 text-[15px] leading-[22px]"><span>{c('Te contestamos en el WhatsApp ', 'We answer you on WhatsApp ', '用这个 WhatsApp 联系你：')}<span className="font-semibold">{phoneShown(phone)}</span></span><button type="button" className={link} onClick={onPhone}>{c('Cambiar', 'Change', '换一个')}</button></p>}
                 </>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">

@@ -15,7 +15,7 @@ const SAME = 7 * DAY;
 /** A changed list within this time corrects the last one; later it is another order. */
 const CORRECTS = DAY;
 
-interface Sent { number: string; list: string; shop: string | null; city: string; language: Language; replaces: string | null; at: number; recorded: boolean }
+interface Sent { number: string; list: string; shop: string | null; city: string; /** Digits, with the country. Not there in lists sent before it was asked. */ phone?: string; language: Language; replaces: string | null; at: number; recorded: boolean }
 
 export const lastSent = (): Sent | null => {
     try {
@@ -27,18 +27,18 @@ export const lastSent = (): Sent | null => {
 };
 const remember = (sent: Sent) => { try { localStorage.setItem(KEY, JSON.stringify(sent)); } catch { /* it still goes out by WhatsApp */ } };
 
-/** The number for a list: the same one while the list stays the same. */
-export const numberFor = (list: string): string => {
+/** The number for a list: the same one while the list and the telephone stay the same. */
+export const numberFor = (list: string, phone = ''): string => {
     const last = lastSent();
-    return last?.list === list ? last.number : newOrderNumber();
+    return last?.list === list && (last.phone ?? '') === phone ? last.number : newOrderNumber();
 };
 
 const record = async (sent: Sent) => {
     try {
-        const { number, list, shop, city, language, replaces } = sent;
+        const { number, list, shop, city, phone, language, replaces } = sent;
         const res = await fetch(`${API_BASE_URL}/api/mayoreo/orders`, {
             method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ number, list, shop, city, language, replaces, from: cameFrom(), partner: broughtBy() }),
+            body: JSON.stringify({ number, list, shop, city, phone, language, replaces, from: cameFrom(), partner: broughtBy() }),
         });
         // Refused for good (nothing on sale any more) is settled as well; only a failure is worth another try.
         if ((res.ok || res.status === 400) && lastSent()?.number === number) remember({ ...sent, recorded: true });
@@ -46,7 +46,7 @@ const record = async (sent: Sent) => {
 };
 
 /** Call when WhatsApp is opened with the list. */
-export const sendOrder = (order: { number: string; list: string; shop: string | null; city: string; language: Language }) => {
+export const sendOrder = (order: { number: string; list: string; shop: string | null; city: string; phone?: string; language: Language }) => {
     const last = lastSent();
     if (last?.number === order.number && last.recorded) return;
     const corrected = last && last.number !== order.number && Date.now() - last.at < CORRECTS ? last.number : null;

@@ -6,7 +6,7 @@ export const PRIVACY: Record<Language, TextPage> = {
     es: {
         title: 'Aviso de privacidad',
         desc: 'Qué datos guarda DESCU, para qué los usa, con quién los comparte y cómo verlos, corregirlos o borrarlos.',
-        lastUpdated: 'Última actualización: 25 de diciembre de 2026',
+        lastUpdated: 'Última actualización: 30 de diciembre de 2026',
         back: 'Volver',
         sections: [
             {
@@ -22,7 +22,7 @@ Recopilamos los siguientes tipos de información:
 • **Problemas con un pedido**: si reportas un problema guardamos lo que escribes y tus fotos. Para resolverlo, nuestro equipo puede leer el chat de ese trato.
 • **Avisos**: si los activas, guardamos la dirección que tu navegador o tu teléfono nos da para recibirlos; los entrega el servicio de tu navegador o teléfono (Google, Apple, Mozilla o Microsoft). También te escribimos por correo sobre pagos, pedidos y mensajes que no has leído. Los apagas en tu perfil o con el enlace al final de cada correo. El registro de lo que enviamos se borra a los 60 días.
 • **Búsquedas publicadas**: si publicas lo que quieres comprar, otras personas ven el artículo, tu presupuesto, tu ciudad y la fecha, nunca tu nombre ni tu contacto. Si no tienes cuenta, el WhatsApp o correo que dejas sirve solo para avisarte; lo borramos a más tardar 30 días después de que la búsqueda termina o la quitas.
-• **Pedidos de mayoreo**: cuando pides por WhatsApp guardamos la lista, el tipo de tienda y la ciudad que elegiste, para preparar tu pedido, y de qué publicación, sitio o distribuidor llegaste. Lo que escribes en WhatsApp llega a nuestro equipo de ventas; tu nombre, teléfono y dirección de entrega los anotamos en tu pedido para enviarlo y atenderte después.
+• **Pedidos de mayoreo**: cuando pides por WhatsApp guardamos la lista, el tipo de tienda, la ciudad que elegiste y el número de WhatsApp que nos dejas, para preparar tu pedido y contestarte aunque tu mensaje no nos llegue, y de qué publicación, sitio o distribuidor llegaste. Lo que escribes en WhatsApp llega a nuestro equipo de ventas; tu nombre, teléfono y dirección de entrega los anotamos en tu pedido para enviarlo y atenderte después.
 • **Distribuidores de mayoreo**: si te registras como distribuidor guardamos tu nombre, WhatsApp, ciudad y las comisiones de tus pedidos, para pagarte. Ves el valor de cada pedido, no los datos del cliente. Se borra junto con tu cuenta.
 • **Compras y ventas**: guardamos tus pedidos y, si hay envío, el nombre, teléfono y dirección de entrega; los ve quien te vende, para mandarte el paquete. Los pagos con tarjeta los procesa Stripe: nosotros no vemos ni guardamos el número de tu tarjeta.
 • **Datos bancarios**: si vendes y cobras en línea, guardamos la cuenta donde quieres recibir tu dinero.
@@ -94,7 +94,7 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
     en: {
         title: 'Privacy Policy',
         desc: 'What data DESCU keeps, what it is used for, who it is shared with, and how to see, correct or delete it.',
-        lastUpdated: 'Last Updated: December 25, 2026',
+        lastUpdated: 'Last Updated: December 30, 2026',
         back: 'Back',
         sections: [
             {
@@ -110,7 +110,7 @@ We collect the following types of information:
 • **Problems with an order**: If you report a problem, we store what you write and your photos. To settle it, our team can read the chat of that deal.
 • **Notices**: If you turn them on, we store the address your browser or phone gives us to receive them; they are delivered by the service of your browser or phone (Google, Apple, Mozilla or Microsoft). We also write to you by e-mail about payments, orders and messages you have not read. Turn them off in your profile or with the link at the end of each e-mail. The record of what we sent is deleted after 60 days.
 • **Posted requests**: when you post what you want to buy, others see the item, your budget, your city and the date, never your name or contact. Without an account, the WhatsApp number or e-mail you leave is used only to tell you; we delete it no later than 30 days after the request ends or you take it down.
-• **Wholesale orders**: when you order on WhatsApp we keep the list, the kind of shop and the city you chose, to prepare your order, and which post, site or distributor brought you. What you write on WhatsApp reaches our sales team; we note your name, phone and delivery address with your order, to ship it and to help you afterwards.
+• **Wholesale orders**: when you order on WhatsApp we keep the list, the kind of shop, the city you chose and the WhatsApp number you leave, to prepare your order and to answer you even if your message does not reach us, and which post, site or distributor brought you. What you write on WhatsApp reaches our sales team; we note your name, phone and delivery address with your order, to ship it and to help you afterwards.
 • **Wholesale distributors**: when you register as a distributor we keep your name, WhatsApp number, city and the commissions of your orders, to pay you. You see the amount of each order, not who the customer is. It is deleted together with your account.
 • **Purchases and Sales**: We store your orders and, for shipped items, the name, phone number and delivery address; the seller sees them, to send you the parcel. Card payments are processed by Stripe: we never see or store your card number.
 • **Bank Details**: If you sell and get paid online, we store the account where you want to receive your money.
@@ -182,7 +182,7 @@ You can control cookie usage through your browser settings.`
     zh: {
         title: '隐私政策',
         desc: 'DESCU 保存哪些资料、用来做什么、和谁共享，以及怎么查看、更正或删除。',
-        lastUpdated: '最后更新：2026年12月25日',
+        lastUpdated: '最后更新：2026年12月30日',
         back: '返回',
         sections: [
             {
@@ -198,7 +198,7 @@ You can control cookie usage through your browser settings.`
 • **订单问题**：您反映问题时，我们会保存您写的内容和照片。为了核实，我们的团队可以查看这笔交易的聊天记录。
 • **通知**：您开启通知后，我们会保存浏览器或手机提供的接收地址，由浏览器或手机厂商的服务（Google、Apple、Mozilla 或 Microsoft）送达。付款、订单和未读消息，我们也会发邮件告诉您。您可以在个人主页里关闭，或点每封邮件末尾的链接。发送记录在 60 天后删除。
 • **公开的求购**：您发布想买的东西时，别人能看到物品、预算、城市和日期，看不到您的姓名和联系方式。没有账号时，您留下的 WhatsApp 或邮箱只用来通知您，求购结束或撤下后最多 30 天删除。
-• **批发订单**：您用 WhatsApp 下单时，我们会保存清单、店铺类型和您选择的城市，用来备货，以及您是从哪条推广、哪个网站或哪位分销商来的。您在 WhatsApp 里写的内容由我们的销售人员接收；您的姓名、电话和收货地址会记在订单里，用来发货和售后。
+• **批发订单**：您用 WhatsApp 下单时，我们会保存清单、店铺类型、您选择的城市和您留下的 WhatsApp 号码，用来备货，没收到您的消息时也能联系您；还有您是从哪条推广、哪个网站或哪位分销商来的。您在 WhatsApp 里写的内容由我们的销售人员接收；您的姓名、电话和收货地址会记在订单里，用来发货和售后。
 • **批发分销商**：您登记成为分销商时，我们会保存姓名、WhatsApp 号码、城市和订单佣金，用来给您结算。您能看到每个订单的金额，看不到客户资料。这些信息随账号一起删除。
 • **买卖订单**：我们保存您的订单；需要邮寄时，还包括收件人姓名、电话和地址，卖家会看到这些信息，用来寄件。银行卡付款由 Stripe 处理，我们看不到也不保存您的卡号。
 • **银行资料**：如果您在线收款，我们保存您用来收款的账户。

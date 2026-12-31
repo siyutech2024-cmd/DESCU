@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { supabase } from '../db/supabase.js';
 import { HttpError, asyncHandler, badRequest, conflict, notFound, parseBody, parseParams, parseQuery } from '../lib/http.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
+import { phoneShown } from '../domain/contact.js';
 import { orderFromList, readList, unitPrice, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { goodsTotal, orderLines, type Behind, type OrderLine, type OrderStatus } from '../domain/wholesaleOrders.js';
 import { PlaceOrderSchema, UpdateOrderSchema } from '../schemas/wholesaleOrders.js';
@@ -39,6 +40,7 @@ const place = async (input: z.infer<typeof PlaceOrderSchema>): Promise<Record<st
     const { data, error } = await supabase.from(TABLE).insert({
         number: input.number, shop: input.shop, city: input.city, language: input.language, items: lines, total: goodsTotal(lines),
         status: 'new', history: [{ status: 'new', at: now, ...(input.from ? { from: input.from } : {}) }], ...(brought ? { partner: brought } : {}),
+        ...(input.phone ? { customer: phoneShown(input.phone) } : {}),
     }).select().single();
     if (error?.code === '23505') return null;
     if (isNotInstalled(error)) throw notReady();

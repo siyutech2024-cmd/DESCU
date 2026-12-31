@@ -50,6 +50,14 @@ describe('a customer sends a list', () => {
         });
         expect(JSON.stringify(byNumber('1222-7K3Q'))).not.toMatch(/interno|floor/);
     });
+    it('keeps the number to answer the customer on; what is no telephone costs nobody the order', async () => {
+        await place({ phone: '+52 1 222 123 4567' });
+        expect(byNumber('1222-7K3Q').customer).toBe('222 123 4567');
+        for (const [i, phone] of [undefined, null, '', 'mañana', 55, '5'.repeat(41)].entries()) {
+            expect((await place({ number: `1222-AAA${'BCDEFG'[i]}`, phone })).status).toBe(201);
+            expect(byNumber(`1222-AAA${'BCDEFG'[i]}`).customer ?? '').toBe('');
+        }
+    });
     it('leaves out what is sold out, hidden or unknown', async () => {
         await place({ list: 'M-0001.12_M-0003.12_M-0004.12_M-0099.12' });
         expect(byNumber('1222-7K3Q').items.map((l: OrderLine) => l.code)).toEqual(['M-0001']);
