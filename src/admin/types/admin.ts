@@ -2,6 +2,7 @@ import type { Promo } from '../../../api/_lib/domain/promo';
 import type { PriceTier, ShopType } from '../../../api/_lib/domain/shops';
 import type { Stock, StockItem } from '../../../api/_lib/domain/wholesaleStock';
 import type { Issue, OrderLine, OrderStatus, Parcel, Payment } from '../../../api/_lib/domain/wholesaleOrders';
+import type { ChatOrder, DeskChat, DeskMessage } from '../../../api/_lib/domain/wholesaleChat';
 // 管理员后台类型定义
 
 export interface AdminUser {
@@ -273,6 +274,10 @@ export interface WholesaleOrderChange {
     status?: Exclude<OrderStatus, 'replaced'>; shipping?: number | null; customer?: string; address?: string; tracking?: string; note?: string; missing?: string[]; adjust?: number; invoice?: boolean; partner?: string | null;
     lines?: { code: string; pieces: number; unit_price?: number; missing?: boolean }[]; parcels?: Parcel[]; payments?: Payment[]; issues?: Issue[]; bought?: Record<string, string>;
 }
+/** GET /api/admin/mayoreo/chats: who waits for an answer first. */
+export interface ChatDesk { ready: boolean; chats: DeskChat[]; orders: ChatOrder[]; more: boolean; waiting: number; /** This person is told when a customer writes. */ watching: boolean; /** This server can write e-mails. */ mail: boolean }
+export interface ChatOpened { chat: DeskChat; messages: DeskMessage[]; orders: WholesaleOrder[]; /** Opens the conversation on any phone, after `?chat=`. */ link: string }
+export interface ChatChange { name?: string; contact?: string; city?: string; note?: string; status?: 'open' | 'closed'; waiting?: false }
 export interface WholesalePartner {
     id: string; code: string; name: string; phone: string; city: string; about: string; status: 'active' | 'paused'; rate: number; note: string; created_at: string;
     orders: { id: string; number: string; at: string; status: OrderStatus; stage: 'open' | 'earned' | 'paid' | 'lost'; goods: number; commission: number }[];

@@ -262,6 +262,7 @@
         { "path": "/api/cron/announce", "schedule": "50 * * * *" },
         { "path": "/api/cron/rank", "schedule": "20 * * * *" },
         { "path": "/api/cron/notices", "schedule": "*/10 * * * *" },
+        { "path": "/api/cron/mayoreo-chats", "schedule": "*/5 * * * *" },
         { "path": "/api/cron/hot-words", "schedule": "5 */4 * * *" },
         { "path": "/api/cron/daily-draft", "schedule": "40 11 * * *" },
         { "path": "/api/cron/auto-review", "schedule": "0 * * * *" },

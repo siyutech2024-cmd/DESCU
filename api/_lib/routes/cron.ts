@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireCronSecret, runAnnounce, runAutoReview, runDailyDraft, runExpireOrders, runHotWords, runNotices, runRank } from '../controllers/cronController.js';
+import { runWaitingChats } from '../controllers/wholesaleChatController.js';
 
 /**
  * Cron routes — triggered by an external scheduler holding CRON_SECRET
@@ -23,3 +24,5 @@ router.post('/api/cron/rank', requireCronSecret, runRank);
 router.get('/api/cron/rank', requireCronSecret, runRank);
 router.post('/api/cron/notices', requireCronSecret, runNotices);
 router.get('/api/cron/notices', requireCronSecret, runNotices);
+router.post('/api/cron/mayoreo-chats', requireCronSecret, runWaitingChats);
+router.get('/api/cron/mayoreo-chats', requireCronSecret, runWaitingChats);

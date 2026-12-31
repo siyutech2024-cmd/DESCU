@@ -46,6 +46,7 @@ const UserProfilePage = React.lazy(() => import('@/pages/UserProfilePage').then(
 const NotificationsPage = React.lazy(() => import('@/pages/NotificationsPage').then(m => ({ default: m.NotificationsPage })));
 const WholesalePage = React.lazy(() => import('@/pages/WholesalePage').then(m => ({ default: m.WholesalePage })));
 const WholesaleProductPage = React.lazy(() => import('@/pages/WholesaleProductPage').then(m => ({ default: m.WholesaleProductPage })));
+const WholesaleChat = React.lazy(() => import('@/features/mayoreo/chat/WholesaleChat').then(m => ({ default: m.WholesaleChat })));
 const WholesalePartnersPage = React.lazy(() => import('@/pages/WholesalePartnersPage').then(m => ({ default: m.WholesalePartnersPage })));
 const HowItWorksPage = React.lazy(() => import('@/pages/HowItWorksPage').then(m => ({ default: m.HowItWorksPage })));
 const WantedPage = React.lazy(() => import('@/pages/WantedPage').then(m => ({ default: m.WantedPage })));
@@ -293,6 +294,8 @@ export const MarketplaceApp: React.FC = () => {
                 notices={notices}
             />
             <LocationSheet open={where} onClose={() => setWhere(false)} place={geo.place} choose={p => { geo.setPlace(p); if (p && city) navigate('/'); }} onCountry={() => { if (city) navigate('/'); }} />
+
+            {/^\/(mayoreo|promo)(\/|$)/.test(pathname) && <React.Suspense fallback={null}><WholesaleChat town={town} /></React.Suspense>}
 
             <React.Suspense fallback={null}>
                 {selling && !isInitialising && (!user || readyFor === user.id) && (

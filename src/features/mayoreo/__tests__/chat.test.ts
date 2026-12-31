@@ -1,0 +1,81 @@
+const box = (kept = new Map<string, string>()) => ({ kept, getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } });
+const lasting = box(), visit = box();
+let address = '';
+Object.assign(globalThis, {
+    localStorage: lasting, sessionStorage: visit,
+    window: { get location() { return new URL(address); }, history: { state: null, replaceState: (_s: unknown, _t: string, to: string) => { address = new URL(to, address).href; } } },
+});
+
+jest.mock('@/services/apiConfig', () => ({ API_BASE_URL: '' }));
+jest.mock('@/services/supabase', () => ({ supabase: {} }));
+
+import { saysNothing } from '../../../../api/_lib/domain/wholesaleChat';
+import { READY_ANSWERS, invitation, productAnswer } from '../chat/readyAnswers';
+
+const LINK = '4jrvNUwCSvyY9GjFmNLXqQ.g34.mZqmrTSgNvxRG9b8mXPc';
+/** A page that has just opened. */
+const page = () => { jest.resetModules(); return require('../chat/chatLink') as typeof import('../chat/chatLink'); };
+beforeEach(() => { lasting.kept.clear(); visit.kept.clear(); });
+
+describe('a link of the team', () => {
+    it('leaves the address at once, and waits until the conversation is open', () => {
+        address = `https://descu.ai/mayoreo?lang=es&chat=${LINK}#x`;
+        const first = page();
+        first.takeChatLink();
+        expect(address).toBe('https://descu.ai/mayoreo?lang=es&chat=1#x');
+        expect(first.chatLink()).toBe(LINK);
+        // No signal, and the page is opened again.
+        const second = page();
+        second.takeChatLink();
+        expect(second.chatLink()).toBe(LINK);
+        second.chatLinkUsed();
+        expect(second.chatLink()).toBeNull();
+        expect(page().chatLink()).toBeNull();
+    });
+    it.each(['', '?chat=1', '?chat=abc.def.ghi', '?chat=', '?lista=M-0001.12'])('nothing else is taken for one: %s', search => {
+        address = `https://descu.ai/mayoreo${search}`;
+        const here = page();
+        here.takeChatLink();
+        expect(address).toBe(`https://descu.ai/mayoreo${search}`);
+        expect(here.chatLink()).toBeNull();
+    });
+    it('is in the words that invite a customer back', () => {
+        expect(invitation('es', LINK, '1230-CJ9M')).toBe(`Hola, soy de DESCU Mayoreo. Ya vi tu pedido 1230-CJ9M. Aquí te contesto: https://descu.ai/mayoreo?chat=${LINK}`);
+        expect(invitation('zh', LINK, null)).toContain(`https://descu.ai/mayoreo?chat=${LINK}`);
+    });
+});
+
+describe('the key of a conversation', () => {
+    const store = () => { jest.resetModules(); return require('../chat/chatStore') as typeof import('../chat/chatStore'); };
+    it('is kept by the browser, and nonsense is no key', () => {
+        const key = 'k'.repeat(43);
+        store().keep({ key });
+        expect(store().now().key).toBe(key);
+        for (const bad of ['{', 'null', '"x"', '{"key":5}', '{"key":"short"}']) { lasting.kept.set('descu.mayoreo.chat.v1', bad); expect(store().now().key).toBeUndefined(); }
+    });
+    it('a browser that keeps nothing has it as long as the page is open', () => {
+        const once = store(), key = 'k'.repeat(43), set = lasting.setItem;
+        lasting.setItem = () => { throw new Error('full'); };
+        once.keep({ key });
+        lasting.setItem = set;
+        expect(once.now().key).toBe(key);
+        expect(store().now().key).toBeUndefined();
+    });
+    it('two answers about the same conversation become one, in order', () => {
+        const m = (id: number, text: string) => ({ id, text, side: 'team' as const, at: '', photo: null, about: null, order: null });
+        expect(store().joined([m(1, 'a'), m(3, 'c')], [m(2, 'b'), m(3, 'C')]).map(x => x.text)).toEqual(['a', 'b', 'C']);
+    });
+});
+
+describe('answers that stand ready', () => {
+    it('say something in each language, and the Chinese stands for what goes out', () => {
+        for (const a of READY_ANSWERS) for (const lang of ['es', 'en', 'zh'] as const) expect(saysNothing(a[lang])).toBe(false);
+        expect(new Set(READY_ANSWERS.map(a => a.id)).size).toBe(READY_ANSWERS.length);
+        expect(READY_ANSWERS.every(a => /[一-鿿]/.test(a.zh) && !/[一-鿿]/.test(a.es + a.en))).toBe(true);
+    });
+    it('a product goes out with its price of today and its page', () => {
+        const goods = { code: 'M-0002', title_es: 'Repisa grande', title_zh: '大置物架', tiers: [{ min: 2, price: 364 }] };
+        expect(productAnswer(goods, 'es')).toEqual({ zh: '大置物架: $364 一件, 2 件起', said: 'Repisa grande: $364 c/u, desde 2\nhttps://descu.ai/mayoreo/M-0002' });
+        expect(productAnswer({ ...goods, pack: 4, tiers: [{ min: 24, price: 12.5 }] }, 'en').said).toBe('Repisa grande: $12.50 per pack of 4, from 24\nhttps://descu.ai/mayoreo/M-0002');
+    });
+});

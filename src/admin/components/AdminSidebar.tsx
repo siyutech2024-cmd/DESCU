@@ -17,6 +17,7 @@ import {
     BadgeCheck,
     Boxes,
     ClipboardList,
+    Headphones,
     Flag,
     Megaphone,
     Handshake,
@@ -36,6 +37,9 @@ interface AdminSidebarProps {
     onLogout: () => void;
 }
 
+/** The desk of wholesale says how many customers wait whenever that changes. */
+export const WAITING_CHATS = 'descu:waiting-chats';
+
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     isCollapsed,
     onToggleCollapse,
@@ -46,6 +50,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     const [pendingVerifications, setPendingVerifications] = useState<number>(0);
     const [openReports, setOpenReports] = useState<number>(0);
     const [newWholesale, setNewWholesale] = useState<number>(0);
+    /** Wholesale customers who wait for an answer. */
+    const [waitingChats, setWaitingChats] = useState<number>(0);
+    useEffect(() => {
+        const hear = (e: Event) => setWaitingChats((e as CustomEvent<number>).detail);
+        window.addEventListener(WAITING_CHATS, hear);
+        return () => window.removeEventListener(WAITING_CHATS, hear);
+    }, []);
     /** Deals that wait for a person. */
     const [deals, setDeals] = useState({ disputes: 0, payouts: 0, refunds: 0 });
 
@@ -92,6 +103,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             } catch { /* shown on its own page */ }
         };
 
+        const fetchWaitingChats = async () => {
+            try {
+                const res = await adminApi.countWaitingChats();
+                setWaitingChats(res.data?.count ?? 0);
+            } catch { /* shown on its own page */ }
+        };
+
         const fetchDeals = async () => {
             try {
                 const { data } = await adminApi.getAttention();
@@ -99,7 +117,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             } catch { /* shown on their own pages */ }
         };
 
-        const refresh = () => { fetchPendingCount(); fetchPendingVerifications(); fetchOpenReports(); fetchNewWholesale(); fetchDeals(); };
+        const refresh = () => { fetchPendingCount(); fetchPendingVerifications(); fetchOpenReports(); fetchNewWholesale(); fetchWaitingChats(); fetchDeals(); };
         refresh();
         const interval = setInterval(refresh, 60000); // 每分钟刷新
         return () => clearInterval(interval);
@@ -165,6 +183,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         {
             section: '批发',
             items: [
+                {
+                    path: 'mayoreo-chats',
+                    icon: Headphones,
+                    label: '批发客服',
+                    color: 'text-pink-600',
+                    badge: waitingChats > 0 ? String(waitingChats) : undefined
+                },
                 {
                     path: 'mayoreo-orders',
                     icon: ClipboardList,

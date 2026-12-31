@@ -4,6 +4,7 @@ import App from './App';
 import { noteSource } from './lib/cameFrom';
 import { startCounting } from './lib/events';
 import { notePartner } from './features/mayoreo/partner';
+import { takeChatLink } from './features/mayoreo/chat/chatLink';
 import './index.css';
 
 /** 30 秒内最多刷新一次；断网时不刷新，否则页面会变成浏览器的报错页。 */
@@ -37,6 +38,7 @@ window.addEventListener('unhandledrejection', (e) => {
 
 noteSource();
 notePartner();
+takeChatLink();
 if (!window.location.pathname.startsWith('/admin')) startCounting();
 
 const rootElement = document.getElementById('root');

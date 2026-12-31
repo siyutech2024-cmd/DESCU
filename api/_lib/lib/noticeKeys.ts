@@ -28,3 +28,10 @@ export const isStopKey = (userId: string, key: string): boolean => {
     const right = Buffer.from(stopKey(userId)), said = Buffer.from(key);
     return !!secret() && right.length === said.length && timingSafeEqual(right, said);
 };
+
+/** Signs something this server gave out itself, so that it knows it again: `what` says what for. */
+export const signatureOf = (what: string, text: string): string => createHmac('sha256', derive(what)).update(text).digest('base64url').slice(0, 20);
+export const isSignature = (what: string, text: string, key: string): boolean => {
+    const right = Buffer.from(signatureOf(what, text)), said = Buffer.from(key);
+    return !!secret() && right.length === said.length && timingSafeEqual(right, said);
+};

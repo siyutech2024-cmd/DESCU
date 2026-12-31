@@ -50,6 +50,7 @@ Vercel Cron 自动调用（`vercel.json` 的 `crons`），带 `CRON_SECRET`。
 | --- | --- | --- |
 | 每小时 30 分 | `/api/cron/expire-orders` | 到期的订单和出价收尾、提醒、重试退款、核对付款、清理过期记录 |
 | 每 10 分钟 | `/api/cron/notices` | 给有未读消息的人发邮件 |
+| 每 5 分钟 | `/api/cron/mayoreo-chats` | 批发客人等了四分钟还没人回，给打开了提醒的人发邮件 |
 
 ## 商品分享图
 

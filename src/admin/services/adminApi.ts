@@ -4,6 +4,7 @@ import { apiFetch, ApiError, type ApiRequestOptions } from '@/lib/api/client';
 import * as AdminTypes from '../types/admin';
 import type { PageView } from '../../../api/_lib/domain/pages';
 import type { PromoInput } from '../../../api/_lib/schemas/promo';
+import type { ChatLang, DeskChat, DeskMessage } from '../../../api/_lib/domain/wholesaleChat';
 
 /** Error thrown by every `adminApi` call that fails (non-2xx, `{ error }` body, or network failure). */
 export class AdminApiError extends Error {
@@ -458,6 +459,22 @@ export const adminApi = {
     deleteWholesaleOrder: async (id: string) => {
         return apiRequest<{ success: boolean }>(`/api/admin/mayoreo/orders/${id}`, { method: 'DELETE' });
     },
+
+    getWholesaleChats: async (ask: { show?: 'open' | 'closed'; before?: string; q?: string } = {}) => {
+        const by = new URLSearchParams(Object.entries(ask).filter((x): x is [string, string] => !!x[1]));
+        return apiRequest<AdminTypes.ChatDesk>(`/api/admin/mayoreo/chats?${by}`);
+    },
+    countWaitingChats: async () => apiRequest<{ count: number }>('/api/admin/mayoreo/chats?count=waiting'),
+    getWholesaleChat: async (id: string, after = 0) => apiRequest<AdminTypes.ChatOpened>(`/api/admin/mayoreo/chats/${id}?after=${after}`),
+    /** The conversation about an order; begun now when the customer has none. */
+    openWholesaleChat: async (order: string) => apiRequest<{ id: string }>('/api/admin/mayoreo/chats', { method: 'POST', body: JSON.stringify({ order }) }),
+    answerWholesaleChat: async (id: string, said: { mark: string; text: string; zh?: string | null; photo?: string; about?: string | null }) =>
+        apiRequest<{ message: DeskMessage; chat: DeskChat }>(`/api/admin/mayoreo/chats/${id}/messages`, { method: 'POST', body: JSON.stringify(said) }),
+    changeWholesaleChat: async (id: string, change: AdminTypes.ChatChange) => apiRequest<DeskChat>(`/api/admin/mayoreo/chats/${id}`, { method: 'PATCH', body: JSON.stringify(change) }),
+    deleteWholesaleChat: async (id: string) => apiRequest<{ success: boolean }>(`/api/admin/mayoreo/chats/${id}`, { method: 'DELETE' }),
+    /** `message`: what a customer wrote; its translation is kept. */
+    translateChat: async (text: string, to: ChatLang, message?: number) => apiRequest<{ text: string; sure: boolean }>('/api/admin/mayoreo/chats/translate', { method: 'POST', body: JSON.stringify({ text, to, message }) }),
+    watchWholesaleChats: async (on: boolean, language: 'es' | 'zh') => apiRequest<{ watching: boolean }>('/api/admin/mayoreo/chats/watch', { method: 'PUT', body: JSON.stringify({ on, language }) }),
 
     getPages: async () => apiRequest<{ ready: boolean; pages: AdminTypes.SitePage[] }>('/api/admin/pages'),
     savePage: async (page: AdminTypes.SitePageInput, id?: string) => apiRequest<{ page: AdminTypes.SitePage }>(`/api/admin/pages${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(page) }),

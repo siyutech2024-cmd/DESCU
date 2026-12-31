@@ -13,6 +13,7 @@
 
 | 脚本 | 新增内容 |
 | --- | --- |
+| `2026-12-30_wholesale_chats.sql` | 批发客服：表 `wholesale_chats`、`wholesale_messages`、`wholesale_watchers`，私有文件夹 `mayoreo-chat`。原有的表和数据没有改动 |
 | `2026-12-26_pages_and_requests.sql` | 表 `site_pages`（文章、求购页、批发选品）、`buy_requests`（求购）、`buy_request_finds`（求购对上的商品）、`hot_words`（墨西哥热搜）；函数 `says_any`、`match_buy_requests`。原有的表和数据没有改动 |
 | `2026-12-25_deals_end.sql` | 每一单都有结局：`orders` 加 10 列和 3 个索引；`price_negotiations.expired_at`；`disputes.photos`，`disputes.created_by` 可以为空（系统自己提交的）；`products.parcel`、`products.no_shipping_at`；表 `chat_marks`、`notice_settings`、`push_devices`、`notice_log`、`message_flags`；函数 `chat_overview`；三行运费设置。旧订单、旧对话、旧出价一个字没有改写，也不会被自动处理。规则见 `docs/ops/deals-and-notices.md` |
 | `2026-12-24_wholesale_count_later.sql` | 每个小类有多少款，改成网页先答完、再由服务器去数（函数 `wholesale_catch_up`），顾客和导入都不用等它；`wholesale_state` 加一列 `took`（上次数了多久）；触发器 `wholesale_touched` 不再被数数本身触发。在 `wholesale_scale.sql` 之后执行，商品一个字没有改写 |
@@ -117,6 +118,12 @@
 **`wholesale_orders`** 批发订单（**12-22 新增**）：客户点“用 WhatsApp 下单”时自动记一条，订单号和他发来的消息里的一样。id uuid、number text 唯一（如 `1222-7K3Q`：墨西哥日期加四位字符，由客户手机生成）、status text（new 新订单、confirmed 等付款、paid 待发货、shipped 已发货、done 完成、cancelled 取消、replaced 客户改单）、shop text、city text、language text、items jsonb（编号、名称、件数、单价、小计、仓库号；缺货的带 `missing`）、total numeric（下单时的商品总价，服务器按当天价格计算）、shipping numeric（人工填的运费）、customer text、tracking text、note text、replaced_by text、history jsonb（每次状态变化；第一条的 `from` 是客户从哪条推广或哪个网站来的）、created_at、updated_at。只有服务端和后台能读写
 
 12-24 加的列：address（收货地址）、adjust（优惠或另加）、invoice（要发票，另加 16% IVA）、parcels jsonb（每个仓库几个包裹、快递公司、单号）、payments jsonb（每笔收款，不存账号）、issues jsonb（售后：少货、破损、发错，补发、退款或抵扣）、bought jsonb（哪个仓库的货买好了）、paid_at、shipped_at、done_at、partner（分销商编号）、payout（在哪次结算里付过佣金）
+
+**`wholesale_chats`** 批发客服的对话（**12-30 新增**）：一个客人一条，不需要账号。secrets text[]（客人浏览器里那把钥匙的 SHA-256，最多六个浏览器）、order_number（最近一单）、name、contact、contact_kind（whatsapp / email）、city、shop、note（只有后台看得到）、language、source、push jsonb（客人浏览器的通知地址）、status（open / closed）、waiting_since（客人等回复的开始时间）、told_at（上次为这件事发邮件的时间）、last_text、last_zh、last_side、last_order、last_at、read_to（客人看到第几条）、seen_at（客人最近一次在网站上）、created_at。
+
+**`wholesale_messages`** 对话里的每一条（**12-30 新增**）：id bigint、chat_id（对话删掉时一起删）、side（customer / team）、text、zh（中文）、photo（私有文件夹 `mayoreo-chat` 里的文件名）、about（客人正在看的商品编号）、order_number、mark（同一条重复发送只记一次）、author、created_at。
+
+**`wholesale_watchers`** 谁要收到客服提醒（**12-30 新增**）：user_id、language（es / zh）、created_at。三张表都只有服务端能读写。
 
 **`wholesale_partners`** 分销商（**12-24 新增**）：id uuid、code text 唯一（五位，写在链接 `descu.ai/mayoreo?socio=K7Q2M` 里）、user_id uuid 唯一、name、phone、city、about text、status text（active、paused）、rate numeric（默认 0.02）、note text、created_at、updated_at
 
@@ -249,6 +256,7 @@ pending_payment → paid 或 escrow_held → meetup_arranged 或 shipped → com
 | 每小时 00 分 | `/api/cron/auto-review` | AI 审核新商品 |
 | 每小时 15 分 | `/api/cron/saved-searches` | 到货和降价提醒，求购比对，并发到浏览器、手机和邮箱 |
 | 每 10 分钟 | `/api/cron/notices` | 给有未读消息的人发邮件 |
+| 每 5 分钟 | `/api/cron/mayoreo-chats` | 批发客人等了四分钟还没人回，给打开了提醒的人发邮件 |
 | 每 4 小时 05 分 | `/api/cron/hot-words` | 读一次谷歌的墨西哥热搜 |
 | 每天 11:40（UTC） | `/api/cron/daily-draft` | 写一篇草稿，等人看过再发布 |
 | 每小时 30 分 | `/api/cron/expire-orders` | 到期的订单和出价收尾、提醒、重试退款、核对付款 |

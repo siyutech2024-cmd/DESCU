@@ -231,6 +231,7 @@ export const WholesaleOrderDetail: React.FC<{
                         {o.status !== 'shipped' && <CopyButton text={buyingList(o, products)}>复制采购单</CopyButton>}
                         <CopyButton text={reply}>复制给客户的回复</CopyButton>
                         {phone && <a href={`https://wa.me/${phone}?text=${encodeURIComponent(reply)}`} target="_blank" rel="noreferrer" className={buttonClass('whatsapp', 'md')}>打开对话回复</a>}
+                        <Link to={`/admin/mayoreo-chats?order=${o.number}`} className={buttonClass('secondary', 'md')}>在网站上回复他</Link>
                     </div>
                     <details className="mt-2 text-[15px]"><summary className="min-h-11 cursor-pointer content-center font-semibold text-brand-700">看看回复写了什么</summary><p data-no-translate className="whitespace-pre-wrap rounded-2xl bg-gray-100 px-4 py-3 leading-[22px]">{reply}</p></details>
                     <div className="mt-2 flex gap-2.5">

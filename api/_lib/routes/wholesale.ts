@@ -9,6 +9,9 @@ import {
     adminDeleteWholesaleOrder, adminListWholesaleOrders, adminPlaceWholesaleOrder, adminUpdateWholesaleOrder, placeWholesaleOrder,
 } from '../controllers/wholesaleOrderController.js';
 import { adminChangePartner, adminListPartners, adminPayPartner, joinPartners, myPartnership } from '../controllers/wholesalePartnerController.js';
+import {
+    adminAnswerChat, adminChangeChat, adminDeleteChat, adminListChats, adminOpenChat, adminReadChat, adminTranslate, adminWatchChats, lookIntoChat, reachMe, sayInChat,
+} from '../controllers/wholesaleChatController.js';
 
 /** Wholesale (Mayoreo): public catalogue, admin upkeep, and a record of the lists that go out by WhatsApp, where orders are closed. */
 export const wholesaleRouter = Router();
@@ -41,3 +44,16 @@ r.delete('/api/admin/mayoreo/orders/:id', requireAdmin, adminDeleteWholesaleOrde
 r.get('/api/admin/mayoreo/partners', requireAdmin, adminListPartners);
 r.patch('/api/admin/mayoreo/partners/:id', requireAdmin, adminChangePartner);
 r.post('/api/admin/mayoreo/partners/:id/payout', requireAdmin, adminPayPartner);
+
+// Customer service on the site: customers write from the pages of Mayoreo, the team answers in the back office.
+r.post('/api/mayoreo/chat', lookIntoChat);
+r.post('/api/mayoreo/chat/messages', sayInChat);
+r.post('/api/mayoreo/chat/reach', reachMe);
+r.get('/api/admin/mayoreo/chats', requireAdmin, adminListChats);
+r.post('/api/admin/mayoreo/chats', requireAdmin, adminOpenChat);
+r.post('/api/admin/mayoreo/chats/translate', requireAdmin, adminTranslate);
+r.put('/api/admin/mayoreo/chats/watch', requireAdmin, adminWatchChats);
+r.get('/api/admin/mayoreo/chats/:id', requireAdmin, adminReadChat);
+r.patch('/api/admin/mayoreo/chats/:id', requireAdmin, adminChangeChat);
+r.delete('/api/admin/mayoreo/chats/:id', requireAdmin, adminDeleteChat);
+r.post('/api/admin/mayoreo/chats/:id/messages', requireAdmin, adminAnswerChat);
