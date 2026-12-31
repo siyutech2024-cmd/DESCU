@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { ArrowLeft, ImagePlus, Languages, Send, UserRound, X } from 'lucide-react';
 import { Button, IconButton, buttonClass } from '@/components/ui/primitives';
@@ -6,6 +6,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { SmallPicture } from '@/features/mayoreo/ProductPicture';
 import { customerReply, orderSum } from '@/features/mayoreo/reply';
 import { newMark, smallPhoto } from '@/features/mayoreo/chat/chatStore';
+import { useFollow } from '@/lib/useFollow';
 import { useKeyboard } from '@/lib/useKeyboard';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { timeAgo } from '@/lib/timeAgo';
@@ -117,7 +118,7 @@ export const ChatDeskThread: React.FC<{ id: string; onChat: (c: DeskChat) => voi
     const lang = getAdminLang(), wide = useMediaQuery('(min-width: 1280px)'), covered = useKeyboard();
     const [opened, setOpened] = useState<ChatOpened | null>(null), [failed, setFailed] = useState(false), [facts, setFacts] = useState(false);
     const [products, setProducts] = useState<Map<string, WholesaleProduct>>(new Map());
-    const now = useRef<ChatOpened | null>(null), tell = useRef(onChat), end = useRef<HTMLDivElement>(null);
+    const now = useRef<ChatOpened | null>(null), tell = useRef(onChat), scroller = useRef<HTMLDivElement>(null), all = useRef<HTMLDivElement>(null);
     now.current = opened;
     tell.current = onChat;
 
@@ -161,8 +162,7 @@ export const ChatDeskThread: React.FC<{ id: string; onChat: (c: DeskChat) => voi
         adminApi.getWholesaleByCode(codes.split(',')).then(({ data }) => setProducts(p => new Map([...p, ...(data?.products ?? []).map(x => [x.code, x] as const)])), () => undefined);
     }, [codes]);
 
-    const many = messages?.length ?? 0, first = useRef(true);
-    useLayoutEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: first.current ? 'instant' as ScrollBehavior : 'smooth' }); if (many > 0) first.current = false; }, [many, covered]);
+    useFollow(scroller, all, messages?.length ?? 0);
 
     if (!opened) return <div className="grid h-full place-items-center p-6 text-center">{failed ? <div><p className="text-[15px]">这个对话打不开，可能已经删掉了。</p><Button variant="secondary" className="mt-3" onClick={onBack}>返回</Button></div> : <p role="status" className="text-[15px] text-gray-500">加载中...</p>}</div>;
     const { chat, orders, link } = opened, at = whereabouts(chat);
@@ -194,7 +194,7 @@ export const ChatDeskThread: React.FC<{ id: string; onChat: (c: DeskChat) => voi
                     <Button variant="ghost" size="sm" className="!px-2.5" onClick={() => void change({ status: chat.status === 'open' ? 'closed' : 'open' })}>{chat.status === 'open' ? '结束' : '重新打开'}</Button>
                     {!wide && <IconButton onClick={() => setFacts(true)} aria-label="客人资料"><UserRound size={20} /></IconButton>}
                 </header>
-                <div className="modern-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-gray-50 px-3 py-4 md:px-5">
+                <div ref={scroller} className="modern-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain bg-gray-50"><div ref={all} className="space-y-3 px-3 py-4 md:px-5">
                     {opened.messages.map((m, i) => {
                         const ours = m.side === 'team', before = opened.messages[i - 1];
                         return (
@@ -223,8 +223,7 @@ export const ChatDeskThread: React.FC<{ id: string; onChat: (c: DeskChat) => voi
                             <ContactWays chat={chat} link={link} />
                         </div>
                     )}
-                    <div ref={end} className="h-px" />
-                </div>
+                </div></div>
                 <Composer key={id} chat={chat} order={current} onSend={send} />
             </div>
             {wide && <aside aria-label="客人资料" className="modern-scrollbar w-[320px] flex-shrink-0 overflow-y-auto border-l border-gray-200 bg-white p-5">{about}</aside>}

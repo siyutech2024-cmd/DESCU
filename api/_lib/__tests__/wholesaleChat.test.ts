@@ -6,7 +6,7 @@ let real: ReturnType<typeof pgSupabase>;
 jest.mock('../db/supabase', () => ({ get supabase() { return real; } }));
 const pushed: any[] = [], delivered: any[] = [];
 let pushAnswer = 201;
-jest.mock('web-push', () => ({ __esModule: true, default: { sendNotification: async (to: any, body: string) => { pushed.push({ to: to.endpoint, ...JSON.parse(body) }); if (pushAnswer >= 300) throw Object.assign(new Error('gone'), { statusCode: pushAnswer }); } } }), { virtual: true });
+jest.mock('web-push', () => ({ __esModule: true, sendNotification: async (to: any, body: string) => { pushed.push({ to: to.endpoint, ...JSON.parse(body) }); if (pushAnswer >= 300) throw Object.assign(new Error('gone'), { statusCode: pushAnswer }); } }), { virtual: true });
 let mails = true;
 jest.mock('../services/noticeDelivery', () => ({ canMail: () => true, deliver: async (list: any[]) => { delivered.push(...list); const n = list.filter(d => d.mail).length; return { pushed: list.length - n, mailed: mails ? n : 0, failed: [], full: !mails }; } }));
 let translate: (contents: string) => { text?: unknown } = () => ({ text: '你好' });

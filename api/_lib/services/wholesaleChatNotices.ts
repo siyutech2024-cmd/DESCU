@@ -2,6 +2,7 @@ import { supabase } from '../db/supabase.js';
 import { isHere, nameOf } from '../domain/wholesaleChat.js';
 import { later } from '../lib/later.js';
 import { pushKeys } from '../lib/noticeKeys.js';
+import { webPush } from '../lib/webPush.js';
 import { canMail, deliver, type Saying } from './noticeDelivery.js';
 import { chatById, orThrow, waitingChats, type ChatRow, type PushAddress } from './wholesaleChats.js';
 
@@ -63,7 +64,7 @@ const ANSWER = '/mayoreo?chat=1';
 const push = async (to: PushAddress, text: string, chatId: string): Promise<'ok' | 'gone' | 'failed'> => {
     const keys = pushKeys();
     if (!keys) return 'failed';
-    const { default: webpush } = await import('web-push');
+    const webpush = await webPush();
     try {
         await webpush.sendNotification({ endpoint: to.address, keys: to.keys }, JSON.stringify({ title: 'DESCU Mayoreo', body: cut(text, 220), url: ANSWER, tag: `mayoreo:${chatId}` }), {
             vapidDetails: { subject: SITE, ...keys }, TTL: 3 * 86_400, urgency: 'high', timeout: 10_000,

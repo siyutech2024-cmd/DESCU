@@ -5,7 +5,8 @@ import { db, postgres, resetDb } from './helpers/fakeSupabase';
 jest.mock('../db/supabase', () => ({ supabase: require('./helpers/fakeSupabase').fakeSupabase }));
 const pushed: any[] = [];
 let answer = 201;
-jest.mock('web-push', () => ({ __esModule: true, default: { sendNotification: async (to: any, body: string, how: any) => { pushed.push({ to: to.endpoint, ...JSON.parse(body), how }); if (answer >= 300) throw Object.assign(new Error('gone'), { statusCode: answer }); } } }), { virtual: true });
+// Shaped like the library: named exports, no default one.
+jest.mock('web-push', () => ({ __esModule: true, sendNotification: async (to: any, body: string, how: any) => { pushed.push({ to: to.endpoint, ...JSON.parse(body), how }); if (answer >= 300) throw Object.assign(new Error('gone'), { statusCode: answer }); } }), { virtual: true });
 
 import { deliver, type Delivery } from '../services/noticeDelivery';
 import { createNotifications } from '../services/notificationService';

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUp, BellRing, CheckCheck, ChevronRight, ImagePlus, Loader2, RotateCcw, X } from 'lucide-react';
 import { useCopy } from '@/i18n/useCopy';
@@ -9,6 +9,7 @@ import { ImagesMessage } from '@/features/chat/components/ImagesMessage';
 import { pushState } from '@/features/notifications/push';
 import { sentList } from '@/lib/events';
 import { track } from '@/lib/track';
+import { useFollow } from '@/lib/useFollow';
 import { nameOf } from '../catalogue';
 import { findGoods, goodsOf, useGoods } from '../goods';
 import { WHATSAPP, whatsappLink, wholesalePath } from '../order';
@@ -125,23 +126,6 @@ const Reach: React.FC<{ chat: WholesaleChatState; able: boolean; setAble: (able:
 };
 
 const day = (iso: string) => new Date(iso).toDateString();
-
-/** Keeps the last word in sight: when something is said, and while photos and cards above it grow. Whoever has scrolled up to read stays there. */
-const useFollow = (scroller: React.RefObject<HTMLDivElement>, all: React.RefObject<HTMLDivElement>, many: number) => {
-    const follows = useRef(true);
-    const down = useCallback(() => { const s = scroller.current; if (s) s.scrollTop = s.scrollHeight; }, [scroller]);
-    useLayoutEffect(() => { follows.current = true; down(); }, [many, down]);
-    useEffect(() => {
-        const s = scroller.current;
-        if (!s || !all.current || typeof ResizeObserver === 'undefined') return;
-        const moved = () => { follows.current = s.scrollHeight - s.scrollTop - s.clientHeight < 60; };
-        const grown = new ResizeObserver(() => { if (follows.current) down(); });
-        grown.observe(all.current);
-        grown.observe(s);
-        s.addEventListener('scroll', moved, { passive: true });
-        return () => { grown.disconnect(); s.removeEventListener('scroll', moved); };
-    }, [scroller, all, down]);
-};
 
 /** The conversation from its first word to the field below. `about`: the product in sight. */
 export const ChatPanel: React.FC<{ chat: WholesaleChatState; about: string | null; /** Pixels the keyboard covers. */ covered: number; onLeave: () => void }> = ({ chat, about, covered, onLeave }) => {

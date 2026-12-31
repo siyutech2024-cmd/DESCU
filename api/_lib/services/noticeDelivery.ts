@@ -3,6 +3,7 @@ import { supabase } from '../db/supabase.js';
 import { mailHtml, mailText, subjectOf, type Mail } from '../domain/noticeMail.js';
 import { isEventLang, type EventLang } from '../domain/orderEvents.js';
 import { pushKeys, stopKey } from '../lib/noticeKeys.js';
+import { webPush } from '../lib/webPush.js';
 
 /**
  * Takes a notice to where the person is: their browsers, their phone and their e-mail, as each of them wants it.
@@ -93,7 +94,7 @@ type Sent = 'ok' | 'gone' | 'failed';
 const toBrowser = async (d: Device, p: Payload): Promise<Sent> => {
     const keys = pushKeys();
     if (!keys || !d.keys?.p256dh || !d.keys.auth) return 'gone';
-    const { default: webpush } = await import('web-push');
+    const webpush = await webPush();
     try {
         await webpush.sendNotification({ endpoint: d.address, keys: { p256dh: d.keys.p256dh, auth: d.keys.auth } }, JSON.stringify(p), {
             vapidDetails: { subject: SITE, ...keys }, TTL: 3 * 86_400, urgency: 'high', timeout: 10_000,
