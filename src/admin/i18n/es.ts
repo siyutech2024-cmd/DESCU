@@ -595,6 +595,7 @@ export const ADMIN_ES: ReadonlyArray<readonly [string, string]> = [
     ["空着就是今天", "Vacío: hoy"],
     ["客人还没看到", "Sin ver"],
     ["客人在等回复", "Espera respuesta"],
+    ["网页已经自动回了他", "La página ya le contestó"],
     ["提醒没有打开", "No se activaron los avisos"],
     ["发邮件提醒我", "Avisarme por correo"],
     ["这里没有对话", "No hay conversaciones aquí"],

@@ -5,6 +5,7 @@ import { Button, IconButton, buttonClass } from '@/components/ui/primitives';
 import { Sheet } from '@/components/ui/Sheet';
 import { SmallPicture } from '@/features/mayoreo/ProductPicture';
 import { customerReply, orderSum } from '@/features/mayoreo/reply';
+import { answerAtOnce } from '@/features/mayoreo/chat/atOnce';
 import { newMark, smallPhoto } from '@/features/mayoreo/chat/chatStore';
 import { useFollow } from '@/lib/useFollow';
 import { useKeyboard } from '@/lib/useKeyboard';
@@ -196,7 +197,7 @@ export const ChatDeskThread: React.FC<{ id: string; onChat: (c: DeskChat) => voi
                 </header>
                 <div ref={scroller} className="modern-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain bg-gray-50"><div ref={all} className="space-y-3 px-3 py-4 md:px-5">
                     {opened.messages.map((m, i) => {
-                        const ours = m.side === 'team', before = opened.messages[i - 1];
+                        const ours = m.side === 'team', before = opened.messages[i - 1], told = answerAtOnce(m, m.about ? products.get(m.about) : null, lang);
                         return (
                             <React.Fragment key={m.id}>
                                 {(!before || day(before.at) !== day(m.at)) && <p data-no-translate className="py-1 text-center text-[13px] text-gray-500">{new Date(m.at).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })}</p>}
@@ -212,6 +213,7 @@ export const ChatDeskThread: React.FC<{ id: string; onChat: (c: DeskChat) => voi
                                         </div>
                                     )}
                                     <span className="px-1 text-xs text-gray-500"><span data-no-translate>{new Date(m.at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</span>{m.id === lastOurs && <span>{chat.read_to >= m.id ? ' · 客人看到了' : ' · 客人还没看到'}</span>}</span>
+                                    {told && <p data-no-translate className="max-w-[86%] px-1 text-[13px] leading-[19px] text-gray-500 md:max-w-[75%]">{lang === 'es' ? 'La página ya le contestó: ' : '网页已经自动回了他：'}{told}</p>}
                                 </div>
                             </React.Fragment>
                         );

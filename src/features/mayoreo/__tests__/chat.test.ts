@@ -10,6 +10,7 @@ jest.mock('@/services/apiConfig', () => ({ API_BASE_URL: '' }));
 jest.mock('@/services/supabase', () => ({ supabase: {} }));
 
 import { saysNothing } from '../../../../api/_lib/domain/wholesaleChat';
+import { QUESTIONS, answerAtOnce } from '../chat/atOnce';
 import { READY_ANSWERS, invitation, productAnswer } from '../chat/readyAnswers';
 
 const LINK = '4jrvNUwCSvyY9GjFmNLXqQ.g34.mZqmrTSgNvxRG9b8mXPc';
@@ -77,5 +78,34 @@ describe('answers that stand ready', () => {
         const goods = { code: 'M-0002', title_es: 'Repisa grande', title_zh: '大置物架', tiers: [{ min: 2, price: 364 }] };
         expect(productAnswer(goods, 'es')).toEqual({ zh: '大置物架: $364 一件, 2 件起', said: 'Repisa grande: $364 c/u, desde 2\nhttps://descu.ai/mayoreo/M-0002' });
         expect(productAnswer({ ...goods, pack: 4, tiers: [{ min: 24, price: 12.5 }] }, 'en').said).toBe('Repisa grande: $12.50 per pack of 4, from 24\nhttps://descu.ai/mayoreo/M-0002');
+    });
+});
+
+describe('what the page says at once', () => {
+    const at = '2027-01-02T20:17:00Z', about = 'M-33542', goods = { tiers: [{ min: 12, price: 17 }], pack: null, in_stock: true };
+    const asks = (text: string, more = {}) => ({ side: 'customer' as const, text, about, at, ...more });
+    it('the price and the least of the product, in the language of the question', () => {
+        expect(answerAtOnce(asks('¿Hay existencia de M-33542?'), goods)).toBe('Aparece disponible: $17 c/u, desde 12 piezas. Lo confirmamos con la bodega antes de que pagues. ¿Cuántas piezas quieres y a qué código postal va?');
+        expect(answerAtOnce(asks('Is M-33542 in stock?'), goods)).toContain('$17 each, from 12 pieces');
+        expect(answerAtOnce(asks('M-33542 有现货吗？'), goods)).toContain('一件 17 比索，12 件起');
+        expect(answerAtOnce(asks('¿Hay existencia de M-33542?'), goods, 'zh')).toContain('一件 17 比索，12 件起');
+    });
+    it('a set is counted in packs', () => {
+        expect(answerAtOnce(asks('¿Hay existencia de M-33542?'), { ...goods, pack: 5, tiers: [{ min: 1, price: 54.5 }] })).toContain('$54.50 por paquete de 5, desde 1 paquete. Lo confirmamos con la bodega antes de que pagues. ¿Cuántos paquetes quieres');
+    });
+    it('never says that something is there when it is not, or when the page does not know', () => {
+        expect(answerAtOnce(asks('¿Hay existencia de M-33542?'), { ...goods, in_stock: false })).toContain('agotado');
+        expect(answerAtOnce(asks('¿Hay existencia de M-33542?'), null)).toBeNull();
+        expect(answerAtOnce(asks('¿Hay existencia de M-33542?'), undefined)).toBeNull();
+        expect(answerAtOnce(asks('¿Hay existencia de M-33542?', { about: 'M-0001' }), goods)).toBeNull();
+    });
+    it('shipping is what the site charges, and a wish needs no product', () => {
+        expect(answerAtOnce(asks(QUESTIONS.shipping('').es, { about: null }), null)).toContain('Cada paquete cuesta $300 y lleva hasta 25 kg');
+        expect(answerAtOnce(asks(QUESTIONS.find('').es), goods)).toContain('código postal');
+    });
+    it('leaves everything else to the team: own words, orders, its own answers, conversations from before', () => {
+        for (const text of ['¿Hay existencia?', '¿Cuánto cuesta el envío a Mérida?', QUESTIONS.order('').es, '']) expect(answerAtOnce(asks(text), goods)).toBeNull();
+        expect(answerAtOnce(asks('¿Hay existencia de M-33542?', { side: 'team' }), goods)).toBeNull();
+        expect(answerAtOnce(asks('¿Hay existencia de M-33542?', { at: '2027-01-01T20:17:00Z' }), goods)).toBeNull();
     });
 });
