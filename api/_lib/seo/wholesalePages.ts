@@ -169,6 +169,13 @@ export function wholesaleProductPage({ product: p, sizes, similar: related, page
     return shell({ lang, path, title: text.title, description: truncate(text.desc, 300), ogType: 'product', ogImage: images[0], schema, body, breadcrumbs: crumbs, extraHead, alone: true, robots: lang === 'es' ? undefined : 'noindex, follow' });
 }
 
+/** How a list travels: an assistant that reads it can only add up the shipping when it knows the warehouses. Empty: of some goods nobody wrote theirs down. */
+const parcelsOf = (products: WholesaleProduct[], lang: SeoLang): string => {
+    const houses = [...new Set(products.map(p => p.depot ?? ''))], price = formatPrice(WHOLESALE_SHIPPING.parcelMxn), kg = WHOLESALE_SHIPPING.parcelKg;
+    if (houses.includes('')) return '';
+    if (houses.length === 1) return lang === 'zh' ? `都从 ${houses[0]} 号仓发出：每个包裹 ${price}，最重 ${kg} 公斤。` : lang === 'en' ? `Everything ships from warehouse ${houses[0]}: ${price} per parcel of up to ${kg} kg.` : `Todo sale de la bodega ${houses[0]}: ${price} por paquete de hasta ${kg} kg.`;
+    return lang === 'zh' ? `从 ${houses.length} 个仓发出，每个仓至少一个包裹，每个 ${price}。` : lang === 'en' ? `It ships from ${houses.length} warehouses, at least one parcel from each, ${price} per parcel.` : `Sale de ${houses.length} bodegas: al menos un paquete de cada una, ${price} por paquete.`;
+};
 /**
  * What WhatsApp shows under a list link: how many products, the total, the lines and the first photo. Not indexed.
  * `wish`: a link that asks for a proposal, ?tienda=papeleria&monto=3000, shows what it would be today.
@@ -179,12 +186,12 @@ export function wholesaleListPage(products: WholesaleProduct[], order: Order, la
     const what = !shops ? ui.list : lang === 'zh' ? `${shops}进货清单` : lang === 'en' ? `Stock for ${shops}` : `Surtido para ${shops}`;
     const title = `${what}: ${products.length} ${products.length === 1 ? ui.product : ui.products}, ${total}`;
     const description = truncate(`${products.map(p => `${order[p.id]} × ${nameIn(p, lang)}`).join(', ')}. ${ui.listNote}`, 200);
-    const lines = products.map(p => `<li>${order[p.id]} × ${escapeHtml(nameIn(p, lang))} (${escapeHtml(p.code)}): ${formatPrice(unitPrice(p, order[p.id]))} ${per(p, lang)} = ${formatPrice(lineTotal(p, order[p.id]))}</li>`);
+    const lines = products.map(p => `<li>${order[p.id]} × <a href="${withLang(wholesalePath(p.code), lang)}">${escapeHtml(nameIn(p, lang))}</a> (${escapeHtml(p.code)}): ${formatPrice(unitPrice(p, order[p.id]))} ${per(p, lang)} = ${formatPrice(lineTotal(p, order[p.id]))}</li>`);
     const crumbs = [...crumbsTo(undefined, lang), { name: ui.list, path: WHOLESALE_PATH }];
     const body = `
         <h1>${escapeHtml(title)}</h1>
         <ul>${lines.join('')}</ul>
-        <p>${escapeHtml(ui.listNote)}</p>
+        <p>${escapeHtml([ui.listNote, parcelsOf(products, lang)].filter(Boolean).join(' '))}</p>
         <p><a href="${escapeHtml(link)}">${ui.openList}</a></p>`;
     const schema = { '@context': 'https://schema.org', '@graph': [organizationSchema(), breadcrumbSchema(crumbs)] };
     return shell({

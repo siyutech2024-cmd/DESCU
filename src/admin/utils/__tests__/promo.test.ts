@@ -33,4 +33,6 @@ test('an order says in words where the customer came from', () => {
     for (const c of CHANNELS) expect(sourceName(`${c.source} / ${c.medium} / x`, 'es')).not.toContain(' / ');
     expect(sourceName('facebook / grupo / papelerias-cdmx', 'zh')).toBe('Facebook 小组 · papelerias-cdmx');
     expect(sourceName('google.com', 'es')).toBe('google.com');
+    expect(sourceName('chatgpt.com', 'zh')).toBe('ChatGPT');
+    expect(sourceName('chatgpt.com / catalogo / peluches', 'zh')).toBe('ChatGPT 商品 · peluches');
 });

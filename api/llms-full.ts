@@ -10,6 +10,7 @@ import { byDesign, optionsOf } from './_lib/domain/wholesaleShelf.js';
 import { sendText, streamText } from './_lib/lib/bigAnswer.js';
 import { truncate } from './_lib/seo/html.js';
 import { llmsText } from './_lib/seo/llms.js';
+import { noteRead } from './_lib/services/chatgptService.js';
 import { livePages } from './_lib/services/pageService.js';
 import { promosSince } from './_lib/services/promoService.js';
 import { BASE_URL, WHOLESALE_PATH, categoryLabel, shippingText, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
@@ -158,6 +159,7 @@ const facts = async (): Promise<string> => {
 };
 
 export default async function handler(req: any, res: any) {
+    noteRead(req, req.query?.de === undefined ? '/llms-full.txt' : req.query.de === 'llms' ? '/llms.txt' : `/llms-${String(req.query.de)}.txt`);
     try {
         await loadShippingPrices();
         if (req.query?.de === 'llms') { res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400'); return sendText(res, 'text/plain; charset=utf-8', await facts()); }

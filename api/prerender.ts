@@ -4,6 +4,7 @@ import { SHOP_TYPES } from './_lib/domain/shops.js';
 import { isSlug } from './_lib/domain/wholesaleShelf.js';
 import { directory, glanceAt, goodsBy, lookAt, orNothing, propose, type HeldCategory } from './_lib/services/wholesaleCatalogue.js';
 import type { PageCard } from './_lib/domain/pages.js';
+import { noteRead } from './_lib/services/chatgptService.js';
 import { livePages, pageView, pagesAbout, wantedNow } from './_lib/services/pageService.js';
 import { promoView } from './_lib/services/promoService.js';
 import { CANONICAL_CATEGORIES, categoryVariants, normalizeCategory, type CanonicalCategory } from './_lib/domain/categories.js';
@@ -364,6 +365,7 @@ export default async function handler(req: any, res: any) {
     const pathParam = rawPath.replace(/\/+$/, '') || '/';
     const lang = parseSeoLang(req.query?.lang);
     res.setHeader('Content-Type', HTML);
+    noteRead(req, SHOP_TYPES.some(s => s === req.query?.tienda) ? `${pathParam}?tienda=${req.query.tienda}` : pathParam);
 
     try {
         if (!supabaseUrl || !supabaseKey) throw new Error('Supabase not configured');

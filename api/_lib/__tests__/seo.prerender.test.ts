@@ -254,6 +254,15 @@ describe('wholesale page', () => {
             expect(body).toContain('<link rel="canonical" href="https://descu.ai/mayoreo" />');
             expect(body).not.toMatch(/floor_price|note_zh|proveedor/);
         });
+        it('leads to every product and says how it travels, for assistants that explain it to somebody', async () => {
+            const list = async () => (await run('/mayoreo', undefined, { lista: 'M-0003.100_M-0001.30' })).body as string;
+            expect(await list()).toContain('<li>100 × <a href="https://descu.ai/mayoreo/M-0003">Cable USB tipo C de 1 m</a> (M-0003): ');
+            expect(await list()).toContain('<p>El envío se cotiza aparte.</p>'); // nobody wrote down where they are
+            db.wholesale_products = db.wholesale_products.map(p => ({ ...p, depot: '31' }));
+            expect(await list()).toContain('<p>El envío se cotiza aparte. Todo sale de la bodega 31: $300 MXN por paquete de hasta 25 kg.</p>');
+            db.wholesale_products = db.wholesale_products.map(p => (p.code === 'M-0001' ? { ...p, depot: '9' } : p));
+            expect(await list()).toContain('Sale de 2 bodegas: al menos un paquete de cada una, $300 MXN por paquete.</p>');
+        });
         it('speaks the language of the link and says "producto" for one', async () => {
             expect(meta((await run('/mayoreo', undefined, { lista: 'M-0003.100' })).body, 'og:title')).toBe('Lista de mayoreo: 1 producto, $1,100 MXN | DESCU');
             expect(meta((await run('/mayoreo', 'zh', { lista: 'M-0003.100' })).body, 'og:title')).toBe('批发清单: 1 种商品, $1,100 MXN | DESCU');

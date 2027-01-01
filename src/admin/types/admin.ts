@@ -317,6 +317,14 @@ export interface Numbers {
     devices: { device: string; lang: string; visitors: number; leaders: number }[];
     speed: { median: number | null; slow: number | null } | null;
 }
+/** GET /api/admin/numbers/chatgpt */
+export interface ChatGPTNumbers {
+    ready: boolean;
+    totals: Record<'visitors' | 'lookers' | 'adders' | 'leaders' | 'orders' | 'value' | 'paid' | 'opened' | 'read', number>;
+    days: { day: string; visitors: number; opened: number; read: number }[];
+    landings: { name: string; times: number }[]; opened: { name: string; times: number }[]; read: { name: string; times: number }[];
+    items: { item: string; title: string; title_zh: string | null; picture: string | null; looked: number; listed: number; asked: number }[];
+}
 
 /** One of the two people of a deal, as the back office sees them. */
 export interface DealPerson { id: string; name: string | null; email: string | null; avatar_url: string | null; created_at: string }

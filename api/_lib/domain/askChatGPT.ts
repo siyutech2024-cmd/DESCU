@@ -4,6 +4,8 @@ import { WHOLESALE_SHIPPING } from './wholesaleOrder.js';
 
 /** DESCU's own chat in ChatGPT, made in its Business Hub ("Share"). Whoever opens it needs an account there. */
 export const CHATGPT_CHAT = 'https://chatgpt.com/b/descu-ai';
+/** Where the owner sees what only ChatGPT knows: how often DESCU was named there, pressed and talked to. */
+export const CHATGPT_DESK = 'https://chatgpt.com/business-hub/bizprof_a8f73d4e59ac81a18d6aedc58bf2601e/insights';
 
 const A_SHOP: Record<ShopType, string> = {
     abarrotes: 'una tienda de abarrotes', papeleria: 'una papelería', regalos: 'una tienda de regalos', fiestas: 'una tienda de artículos para fiestas', jugueteria: 'una juguetería', belleza: 'una estética',

@@ -5,6 +5,7 @@ import { asyncHandler, parseQuery } from '../lib/http.js';
 import { callerAddress, withinLimit } from '../lib/limits.js';
 import type { AdminRequest } from '../middleware/adminAuth.js';
 import { BatchSchema, SIDES } from '../schemas/events.js';
+import { chatgptReport } from '../services/chatgptService.js';
 
 /** What visitors do, for the order of the goods and the numbers of the back office. No address, name or account is kept. */
 
@@ -39,4 +40,10 @@ export const eventNumbers = asyncHandler<AdminRequest>(async (req, res) => {
         throw error;
     }
     res.json({ ready: true, ...(data as object) });
+});
+
+/** GET /api/admin/numbers/chatgpt?days=7: who came from ChatGPT, and what ChatGPT did before. */
+export const chatgptNumbers = asyncHandler<AdminRequest>(async (req, res) => {
+    const { days } = parseQuery(z.object({ days: z.coerce.number().int().min(1).max(90).default(7) }), req.query), report = await chatgptReport(days);
+    res.json(report ? { ready: true, ...report } : { ready: false });
 });

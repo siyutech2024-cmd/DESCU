@@ -505,6 +505,9 @@ export const adminApi = {
     getNumbers: async (days: number, side: AdminTypes.NumbersSide) => {
         return apiRequest<AdminTypes.Numbers>(`/api/admin/numbers?days=${days}&side=${side}`);
     },
+    getChatGPTNumbers: async (days: number) => {
+        return apiRequest<AdminTypes.ChatGPTNumbers>(`/api/admin/numbers/chatgpt?days=${days}`);
+    },
 
     // ==================== 支付状态 ====================
 

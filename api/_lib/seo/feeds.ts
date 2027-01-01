@@ -140,7 +140,7 @@ const TO_KNOW = 'La existencia y el envío se confirman por WhatsApp antes de pa
 const fromWhere = (i: FeedItem) => (i.depot ? ` Sale de la bodega ${i.depot}; lo de una misma bodega viaja junto.` : '');
 /** ChatGPT shopping, for what DESCU sells itself: developers.openai.com/commerce/specs/file-upload/products */
 export const toJsonLines = (items: FeedItem[]): string => items.map(i => JSON.stringify({
-    item_id: i.id, title: i.title, description: `${truncate(i.description, 4800)}${fromWhere(i)} ${TO_KNOW}`, url: `${BASE_URL}${i.path}`, brand: 'DESCU', seller_name: 'DESCU', seller_url: `${BASE_URL}/`,
+    item_id: i.id, title: i.title, description: `${truncate(i.description, 4800)}${fromWhere(i)} ${TO_KNOW}`, url: `${BASE_URL}${i.path}?${new URLSearchParams({ utm_source: 'chatgpt.com', utm_medium: 'catalogo', utm_campaign: i.label })}`, brand: 'DESCU', seller_name: 'DESCU', seller_url: `${BASE_URL}/`,
     image_url: i.images[0], ...(i.images.length > 1 ? { additional_image_urls: i.images.slice(1, MOST_IMAGES + 1) } : {}),
     price: mxn(i.price), availability: i.in_stock ? 'in_stock' : 'out_of_stock', condition: i.condition, product_category: i.category.join(' > '),
     ...(i.sizes ? { group_id: i.sizes.group, listing_has_variations: true, variant_dict: { Tamaño: i.sizes.size }, size: i.sizes.size } : {}),

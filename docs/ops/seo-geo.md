@@ -102,6 +102,8 @@ Names say nothing about pictures: on 2027-01-01 the pictures of the first 200 of
 - `https://chatgpt.com/b/descu-ai` is DESCU's own chat, made under "Share" in the Business Hub. It asks for a ChatGPT account.
 - `/chatgpt` leads there. `/chatgpt/{shop}` (the shop types of `domain/shops.ts`: `papeleria`, `abarrotes`, …) opens ChatGPT with the question already written and works without an account; the question names `/mayoreo?tienda={shop}&monto=2700`, where the order comes from one warehouse. Both are in `domain/askChatGPT.ts`; the words can change without printing an address again.
 - Articles about goods to sell end with a line that leads to the address of their kind of shop.
+- The list page for crawlers (`/mayoreo?tienda=…`, `?lista=…`) links every product and names the warehouse, because ChatGPT reads it out.
+- 后台 数据分析 → ChatGPT (`services/chatgptService.ts`): who came from there, and before that how often a short address was taken and how often ChatGPT read a page for somebody (user agent `ChatGPT-User`; what Vercel answers from its cache does not pass, so there are more). These are rows of `site_events` with side `gpt` and no visitor. The plugin counts nothing: it promises to store nothing. How often DESCU was named or talked to, only the Business Hub knows.
 
 ## Telling search engines
 

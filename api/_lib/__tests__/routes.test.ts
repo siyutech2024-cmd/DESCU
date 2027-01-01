@@ -34,7 +34,7 @@ const EXPECTED_ROUTES = [
     'GET /api/promo', 'GET /api/admin/promo', 'POST /api/admin/promo', 'DELETE /api/admin/promo/:id',
     'GET /api/admin/hot-words', 'GET /api/admin/busco', 'PATCH /api/admin/busco/:id', 'GET /api/cron/hot-words', 'POST /api/cron/hot-words', 'GET /api/cron/daily-draft', 'POST /api/cron/daily-draft', 'GET /api/login-ways',
     'POST /api/search-intent','GET /api/saved-searches','POST /api/saved-searches','PATCH /api/saved-searches/:id','DELETE /api/saved-searches/:id','GET /api/cron/saved-searches',
-    'GET /', 'GET /api/health', 'POST /api/e', 'GET /api/admin/numbers', 'POST /api/cron/rank', 'GET /api/cron/rank',
+    'GET /', 'GET /api/health', 'POST /api/e', 'GET /api/admin/numbers', 'GET /api/admin/numbers/chatgpt', 'POST /api/cron/rank', 'GET /api/cron/rank',
     // AI help around a listing + wholesale catalogue
     'POST /api/price-check', 'GET /api/assistants', 'GET /api/products/:id/insights', 'POST /api/products/:id/ask', 'POST /api/products/:id/view',
     'GET /api/products/:id/assistant', 'PUT /api/products/:id/assistant',

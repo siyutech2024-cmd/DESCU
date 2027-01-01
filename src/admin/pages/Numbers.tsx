@@ -4,35 +4,15 @@ import { adminApi, getAdminErrorMessage } from '../services/adminApi';
 import { getAdminLang } from '../i18n';
 import type { Numbers as Data, NumbersSide } from '../types/admin';
 import { Button, Segmented } from '@/components/ui/primitives';
+import { ChatGPTNumbers } from '../components/ChatGPTNumbers';
+import { Table, Tile, count, share, type Column } from '../components/NumberTable';
 import { SmallPicture } from '@/features/mayoreo/ProductPicture';
 import { sourceName } from '@/features/mayoreo/platforms';
 import { categoryById, groupById } from '../../../api/_lib/domain/wholesaleGroups';
 import { categoryLabel } from '../../../api/_lib/seo/site';
 
 const card = 'mt-4 rounded-3xl bg-white p-4 md:p-5';
-const count = (n: number | null | undefined) => Number(n ?? 0).toLocaleString('en-US');
-/** "3.2%"; a dash where there is nothing to compare with. */
-const share = (part: number, of: number) => (of > 0 ? `${(part / of * 100).toFixed(part / of < 0.1 ? 1 : 0)}%` : '–');
-
-interface Column<T> { name: string; of: (row: T) => React.ReactNode; wide?: boolean; raw?: boolean }
-/** The first twenty, then all of them. */
-function Table<T>({ rows, columns, nothing }: { rows: T[]; columns: Column<T>[]; nothing: string }) {
-    const [all, setAll] = useState(false);
-    if (rows.length === 0) return <p className="mt-4 text-[15px] text-gray-600">{nothing}</p>;
-    return (
-        <>
-            <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[540px] text-left text-sm">
-                    <thead><tr className="border-b border-gray-200 text-[13px] text-gray-600">{columns.map(c => <th key={c.name} scope="col" className={`px-2 py-2 font-semibold first:pl-0 last:pr-0 ${c.wide ? '' : 'text-right'}`}>{c.name}</th>)}</tr></thead>
-                    <tbody>{rows.slice(0, all ? undefined : 20).map((r, i) => <tr key={i} className="border-b border-gray-100 last:border-0">{columns.map(c => <td key={c.name} data-no-translate={c.raw || undefined} className={`px-2 py-2.5 first:pl-0 last:pr-0 ${c.wide ? 'max-w-[320px] break-words font-semibold' : 'whitespace-nowrap text-right'}`}>{c.of(r)}</td>)}</tr>)}</tbody>
-                </table>
-            </div>
-            {rows.length > 20 && !all && <Button size="sm" variant="secondary" className="mt-3" onClick={() => setAll(true)}>{`看全部 ${rows.length} 条`}</Button>}
-        </>
-    );
-}
-
-type Tab = 'searches' | 'empty' | 'ignored' | 'best' | 'weak' | 'groups' | 'places' | 'sources' | 'cities' | 'devices' | 'pages' | 'taps';
+type Tab = 'searches' | 'empty' | 'ignored' | 'best' | 'weak' | 'groups' | 'places' | 'sources' | 'chatgpt' | 'cities' | 'devices' | 'pages' | 'taps';
 const TABS: { id: Tab; name: string; hint: string }[] = [
     { id: 'searches', name: '热搜词', hint: '客户搜得最多的词，和搜完之后做了什么。' },
     { id: 'empty', name: '搜不到的词', hint: '没有结果，或者只有相近的。可以照着进货。' },
@@ -42,19 +22,12 @@ const TABS: { id: Tab; name: string; hint: string }[] = [
     { id: 'groups', name: '分类', hint: '每个分类从看到到成交。' },
     { id: 'places', name: '排位', hint: '排在第几位的商品被看到和点开多少次。' },
     { id: 'sources', name: '来源', hint: '访客从哪里来，哪里来的会下单。' },
+    { id: 'chatgpt', name: 'ChatGPT', hint: 'ChatGPT 带来的客人，和它替客人做了什么。批发和二手都算。' },
     { id: 'cities', name: '城市', hint: '按网络位置估计，不一定准。' },
     { id: 'devices', name: '设备和语言', hint: '用什么打开，看哪种语言。' },
     { id: 'pages', name: '页面', hint: '每页被打开多少次，停留多久，看到多深。' },
     { id: 'taps', name: '按钮', hint: '每个按钮和链接被按了多少次。' },
 ];
-
-const Tile: React.FC<{ name: string; value: string; hint?: string }> = ({ name, value, hint }) => (
-    <div className="rounded-2xl bg-gray-50 p-3.5">
-        <p className="text-[13px] font-medium text-gray-600">{name}</p>
-        <p data-no-translate className="mt-0.5 text-2xl font-bold tracking-[-0.01em]">{value}</p>
-        {hint && <p className="mt-0.5 text-[13px] text-gray-500">{hint}</p>}
-    </div>
-);
 
 /** 数据分析: what people look for, see, press and order, from src/lib/events.ts by way of events_report(). */
 export const Numbers: React.FC = () => {
@@ -98,6 +71,7 @@ export const Numbers: React.FC = () => {
             case 'groups': return <Table rows={d.groups} columns={[{ name: '分类', of: g => placeName(g.grp), wide: true, raw: true }, { name: '看到', of: g => count(g.seen) }, { name: '点开', of: g => count(g.clicks) }, { name: '点击率', of: g => share(g.clicks, g.seen) }, { name: list, of: g => count(g.adds) }, { name: sent, of: g => count(g.leads) }, { name: '成交', of: g => count(g.sales) }]} nothing={nothing} />;
             case 'places': return <Table rows={d.places} columns={[{ name: '第几位', of: p => (p.pos >= 9 ? '55+' : `${p.pos * 6 + 1}–${p.pos * 6 + 6}`), wide: true, raw: true }, { name: '看到', of: p => count(p.seen) }, { name: '点开', of: p => count(p.clicks) }, { name: '点击率', of: p => share(p.clicks, p.seen) }]} nothing={nothing} />;
             case 'sources': return <Table rows={d.sources} columns={[{ name: '来源', of: s => (s.source ? <span data-no-translate>{sourceName(s.source, lang)}</span> : '直接打开，或没有记录'), wide: true }, { name: '访客', of: s => count(s.visitors) }, { name: list, of: s => count(s.adders) }, { name: sent, of: s => count(s.leaders) }, { name: '转化率', of: s => share(s.leaders, s.visitors) }]} nothing={nothing} />;
+            case 'chatgpt': return <ChatGPTNumbers days={Number(days)} />;
             case 'cities': return <Table rows={d.cities} columns={[{ name: '城市', of: c => [c.city, c.region, c.country].filter(Boolean).join(', ') || '–', wide: true, raw: true }, { name: '访客', of: c => count(c.visitors) }, { name: sent, of: c => count(c.leaders) }]} nothing={nothing} />;
             case 'devices': return <Table rows={d.devices} columns={[{ name: '设备', of: x => ({ phone: '手机', tablet: '平板', computer: '电脑', app: '安卓应用' }[x.device] ?? '–'), wide: true }, { name: '网页语言', of: x => ({ es: '西班牙语', en: '英语', zh: '中文' }[x.lang] ?? '–') }, { name: '访客', of: x => count(x.visitors) }, { name: sent, of: x => count(x.leaders) }]} nothing={nothing} />;
             case 'pages': return <Table rows={d.pages} columns={[{ name: '页面', of: p => p.path || '–', wide: true, raw: true }, { name: '打开', of: p => count(p.pages) }, { name: '访客', of: p => count(p.visitors) }, { name: '平均停留', of: p => (p.seconds === null ? '–' : `${count(p.seconds)} s`) }, { name: '看到多深', of: p => (p.depth === null ? '–' : `${count(p.depth)}%`) }]} nothing={nothing} />;

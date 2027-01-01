@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/userAuth.js';
 import {
     adminChinesePage, adminCreatePage, adminDeletePage, adminDraftPage, adminHotWords, adminListPages, adminPreviewPage, adminUpdatePage, cover, listPages, listWanted, readPage,
 } from '../controllers/pageController.js';
+import { noteOpened } from '../services/chatgptService.js';
 import { adminDropPromo, adminListPromos, adminSavePromos, readPromo } from '../controllers/promoController.js';
 import { adminChangeRequest, adminListRequests, closeRequest, myRequests, postRequest } from '../controllers/requestController.js';
 
@@ -13,7 +14,7 @@ export const pagesRouter = Router();
 const r = pagesRouter;
 
 /** Short addresses to say, print and send; where they lead can change without printing anything again. */
-const toChatGPT: RequestHandler = (req, res) => { res.set({ 'Cache-Control': 'public, max-age=300', 'X-Robots-Tag': 'noindex' }); res.redirect(302, chatgptLink(req.params.shop)); };
+const toChatGPT: RequestHandler = (req, res) => { noteOpened(req); res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }); res.redirect(302, chatgptLink(req.params.shop)); };
 
 r.get('/api/pages', listPages);
 r.get('/api/pages/:kind/:slug', readPage);

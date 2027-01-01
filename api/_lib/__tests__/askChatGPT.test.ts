@@ -3,6 +3,9 @@ process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'test-key';
 
 import type { AddressInfo } from 'node:net';
 import type express from 'express';
+// What it notes about these visits is tested in chatgptNumbers.test.ts.
+jest.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: () => ({ insert: async () => ({ error: null }) }) }) }));
+
 import { createApp } from '../app';
 import { CHATGPT_CHAT, chatgptLink } from '../domain/askChatGPT';
 import { SHOP_TYPES } from '../domain/shops';
