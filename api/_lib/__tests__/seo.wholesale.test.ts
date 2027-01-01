@@ -15,8 +15,9 @@ import llms from '../../llms-full';
 import prerender from '../../prerender';
 import rss from '../../rss';
 import sitemap from '../../sitemap';
-import { ALL_CATEGORIES } from '../domain/wholesaleGroups';
+import { ALL_CATEGORIES, groupById } from '../domain/wholesaleGroups';
 import { sendText } from '../lib/bigAnswer';
+import { CHATGPT_GROUPS } from '../seo/feeds';
 import { escapeXml } from '../seo/html';
 import { SEO_LANGS } from '../seo/site';
 import { readVerification, verificationTags } from '../seo/verification';
@@ -260,6 +261,25 @@ describe('feeds for other platforms', () => {
             expect(i.group_id).not.toBe(i.item_id);
         }
         expect(items.find((i: any) => i.item_id === 'M-0102')).toMatchObject({ group_id: 'M-0101-G', listing_has_variations: true, variant_dict: { Tamaño: '30 × 42 × 12 cm' } });
+    });
+    it('OpenAI, to begin with: some of the harmless groups, one piece for a design, as a file that is compressed itself', async () => {
+        db.wholesale_products.push(bag(4, 'Mario · 18 × 23 × 10 cm', 9), bag(5, 'Cara · 18 × 23 × 10 cm', 900), bag(6, 'Agotada · 18 × 23 × 10 cm', 9, { in_stock: false }));
+        const lines = ({ body }: { body: Buffer }) => gunzipSync(body).toString().trim().split('\n').map(l => JSON.parse(l));
+        const some = await ask(feed, { file: 'openai-mayoreo-seleccion.jsonl.gz' }), items = lines(some);
+        expect(some.headers).toMatchObject({ 'content-type': 'application/gzip', 'x-robots-tag': 'noindex' });
+        // Said to be compressed it would be unpacked on the way, and the platform would not find the .gz it asked for.
+        expect(some.headers['content-encoding']).toBeUndefined();
+        const bags = items.filter(i => i.product_category.endsWith('Bolsas de regalo'));
+        expect(bags.map(i => i.item_id)).toEqual(['M-0101']);
+        expect(bags[0]).toMatchObject({ price: '108.00 MXN', availability: 'in_stock', target_countries: ['MX'], store_country: 'MX' });
+        expect(bags[0].group_id).toBeUndefined();
+        expect(bags[0].description).toMatch(/confirman por WhatsApp antes de pagar\. Se envía solo dentro de México\.$/);
+        const kinds = CHATGPT_GROUPS.map(g => groupById(g));
+        expect(kinds.every(Boolean)).toBe(true);
+        for (const i of items) expect(kinds.some(g => i.product_category.endsWith(g!.name.es))).toBe(true);
+        const all = lines(await ask(feed, { file: 'openai-mayoreo.jsonl.gz' }));
+        expect(all.map(i => i.item_id)).toEqual(expect.arrayContaining([...items.map(i => i.item_id), 'M-0102']));
+        expect(all.length).toBeGreaterThan(items.length);
     });
     it('second-hand: only what every platform allows, and for Google only what can be paid on the page and sent', async () => {
         db.products.push(listing('p-2', { title_es: 'Navaja de bolsillo', title: 'Navaja' }), listing('p-3', { title_es: 'Mochila', currency: 'USD' }), listing('p-4', { images: [] }), listing('p-5', { category: 'Vehicles' }), listing('p-6', { description: 'Escríbeme al https://x.mx' }), listing('p-7', { title_es: 'Extractor de leche eléctrico', title: 'Breast pump' }),

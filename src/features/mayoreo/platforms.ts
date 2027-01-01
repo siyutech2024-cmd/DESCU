@@ -25,8 +25,8 @@ export const FEEDS: readonly { name: string; path: string; how: Words }[] = [
         zh: '给 Google 商家中心用。我们在 WhatsApp 上收款，网站没有付款页，Google 有可能不通过。',
         es: 'Para Google Merchant Center. Cobramos por WhatsApp y el sitio no tiene página de pago, así que Google puede rechazarlo.',
     } },
-    { name: 'ChatGPT', path: '/feeds/openai-mayoreo.jsonl', how: {
-        zh: '给 ChatGPT 购物用。目前只面向美国用户，还要先向 OpenAI 申请。',
-        es: 'Para las compras en ChatGPT. Por ahora solo para usuarios de Estados Unidos y con solicitud previa a OpenAI.',
+    { name: 'ChatGPT', path: '/feeds/openai-mayoreo-seleccion.jsonl.gz', how: {
+        zh: '给 ChatGPT 购物用，先放约 6,000 款。在 ChatGPT 的 Business Hub“产品”里选“使用托管网址”，粘贴这个地址。要放全部商品，把地址换成 /feeds/openai-mayoreo.jsonl.gz。',
+        es: 'Para las compras en ChatGPT, con unos 6,000 productos para empezar. En el Business Hub de ChatGPT, en “Productos”, elige “Usar una URL alojada” y pega esta dirección. Con todo el catálogo: /feeds/openai-mayoreo.jsonl.gz.',
     } },
 ];

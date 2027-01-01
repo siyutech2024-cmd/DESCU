@@ -6,7 +6,7 @@ import { fold, isEverydayGood } from '../domain/pluginGoods.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { CARRIER_DAYS, shippingFeeFor } from '../domain/shippingPrices.js';
 import { colourOf, materialOf, measuresOf } from '../domain/wholesaleKinds.js';
-import { branded, forbidden } from '../domain/wholesaleChecks.js';
+import { branded, forbidden, presentable } from '../domain/wholesaleChecks.js';
 import { WHOLESALE_SHIPPING, lineTotal, minimum, type WholesaleProduct } from '../domain/wholesaleOrder.js';
 import { SHIPS_IN_DAYS } from '../domain/wholesaleOrders.js';
 import { byDesign, optionsOf } from '../domain/wholesaleShelf.js';
@@ -108,9 +108,31 @@ export const rssItems = (items: FeedItem[], source: string): string => items.map
     ].join('')}</item>\n`).join('');
 export const toRss = (items: FeedItem[], { title, source }: { title: string; source: string }): string => rssHead(title) + rssItems(items, source) + RSS_FOOT;
 
+/**
+ * What ChatGPT gets to begin with: some of everything small shops buy to sell again. Left out are kinds of goods with rules of their own
+ * (food, cosmetics, perfume, what goes into a socket, for babies, knives, lighters) and those whose pictures often show a brand or
+ * a character that the name keeps quiet about (figures, key rings, watches, glasses, caps, handbags).
+ */
+export const CHATGPT_GROUPS = [
+    'bolsas-de-regalo', 'cajas-de-regalo', 'bolsitas', 'tarjetas', 'papel-y-monos', 'globos', 'velas-de-pastel', 'platos-y-vasos-de-fiesta', 'decoracion-de-fiesta',
+    'cuadernos', 'manualidades', 'plumas-y-colores', 'utiles', 'antiestres', 'peluches', 'didacticos', 'munecas', 'aire-libre', 'carritos',
+    'para-el-cabello', 'aretes', 'collares-y-pulseras', 'unas', 'brochas-y-espejos', 'vasos-y-termos', 'organizadores', 'platos-y-vajilla', 'decoracion', 'limpieza', 'bano',
+    'calcetines', 'paraguas', 'toallas', 'cojines', 'manteles-y-tapetes', 'correas-y-collares', 'platos-para-mascotas', 'camas-y-ropa-para-mascotas', 'juguetes-para-mascotas',
+] as const;
+/** Of each group; with what is left out afterwards, some six thousand products in all. */
+export const CHATGPT_EACH = 200;
+/** More names of characters, teams and singers than the shop itself has to hold back. A few harmless things go with them: here nobody misses them. */
+const SOMEBODYS = new RegExp('\\b(?:mario|luigi|yoshi|kirby|pac ?-?man|bubble bobble|angry birds|garfield|scooby|looney|bugs bunny|piolin|tweety|tom y jerry|popeye|betty boop|elmo|plaza sesamo|thomas|pj ?masks|encanto|moana|lilo|shrek|nemo|dumbo|bambi|pinocho|bolt|zootopia|totoro|gudetama|pusheen|molang|pochacco|keroppi|merlina|chucky|huggy|blackpink|bts|messi|ronaldo|fifa|mundial|world cup|nba|nfl|mlb|real madrid|barcelona|chivas|pumas)\\b'
+    + '|马力欧|愤怒的小鸟|加菲|汤姆猫|猫和老鼠|大力水手|芝麻街|托马斯|疯狂动物城|小飞象|斑比|匹诺曹|世界杯|梅西|罗纳尔多|湖人|曼联|皇马|巴萨');
+/** The smallest order a first customer may think about, in pesos. */
+const MOST_TO_BEGIN = 3000;
+export const fitForChatGPT = (p: Piece): boolean => { const names = `${p.title_es} ${p.title_zh ?? ''}`; return presentable(p) && !SOMEBODYS.test(fold(names)) && lineTotal(p as unknown as WholesaleProduct, minimum(p as unknown as WholesaleProduct)) <= MOST_TO_BEGIN; };
+
+/** Who reads this in ChatGPT has not seen the page, where it stands next to every price. */
+const TO_KNOW = 'La existencia y el envío se confirman por WhatsApp antes de pagar. Se envía solo dentro de México.';
 /** ChatGPT shopping, for what DESCU sells itself: developers.openai.com/commerce/specs/file-upload/products */
 export const toJsonLines = (items: FeedItem[]): string => items.map(i => JSON.stringify({
-    item_id: i.id, title: i.title, description: truncate(i.description, 5000), url: `${BASE_URL}${i.path}`, brand: 'DESCU', seller_name: 'DESCU', seller_url: `${BASE_URL}/`,
+    item_id: i.id, title: i.title, description: `${truncate(i.description, 4800)} ${TO_KNOW}`, url: `${BASE_URL}${i.path}`, brand: 'DESCU', seller_name: 'DESCU', seller_url: `${BASE_URL}/`,
     image_url: i.images[0], ...(i.images.length > 1 ? { additional_image_urls: i.images.slice(1, MOST_IMAGES + 1) } : {}),
     price: mxn(i.price), availability: i.in_stock ? 'in_stock' : 'out_of_stock', condition: i.condition, product_category: i.category.join(' > '),
     ...(i.sizes ? { group_id: i.sizes.group, listing_has_variations: true, variant_dict: { Tamaño: i.sizes.size }, size: i.sizes.size } : {}),

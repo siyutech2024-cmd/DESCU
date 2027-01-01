@@ -89,9 +89,11 @@ under "En venta ahora", when its title names the thing itself (`isThing`): a lap
 | `/robots.txt` | `public/` | A fixed file. |
 | `/llms-full.txt`, `/llms-mayoreo.txt`, `/llms-mayoreo-{slug}.txt` | `api/llms-full.ts` | Plain-text catalogue: second-hand, wholesale categories, every product of one category. |
 | `/rss.xml`, `/rss-mayoreo.xml`, `/rss-mayoreo-{slug}.xml`, `/rss-guias.xml` | `api/rss.ts` | What is new. Pinterest makes a pin of every entry. |
-| `/feeds/google-mayoreo.xml`, `/feeds/meta-mayoreo.xml`, `/feeds/openai-mayoreo.jsonl`, `/feeds/{google,meta}-mayoreo-{slug}.xml`, `/feeds/google-usado.xml`, `/feeds/meta-usado.xml` | `api/feed.ts`, `api/_lib/seo/feeds.ts` | Product feeds. The price is the smallest order; the link says where it was put. `google-usado.xml` holds only what can be paid online and sent: Google shows nothing else. |
+| `/feeds/google-mayoreo.xml`, `/feeds/meta-mayoreo.xml`, `/feeds/openai-mayoreo.jsonl`, `/feeds/openai-mayoreo.jsonl.gz`, `/feeds/openai-mayoreo-seleccion.jsonl.gz`, `/feeds/{google,meta}-mayoreo-{slug}.xml`, `/feeds/google-usado.xml`, `/feeds/meta-usado.xml` | `api/feed.ts`, `api/_lib/seo/feeds.ts` | Product feeds. The price is the smallest order; the link says where it was put. `google-usado.xml` holds only what can be paid online and sent: Google shows nothing else. |
 
 One answer of a Vercel function may have 4.5 MB: bigger feeds go out compressed (`lib/bigAnswer.ts`).
+
+ChatGPT's Business Hub ("Products", "Use a hosted URL") takes `.jsonl.gz`, `.csv` or `.parquet`, not a plain `.jsonl`. It starts with `openai-mayoreo-seleccion.jsonl.gz`: up to 200 products of each group in `CHATGPT_GROUPS` (`seo/feeds.ts`), the same ones every day. For the whole catalogue give it `openai-mayoreo.jsonl.gz`.
 
 ## Telling search engines
 

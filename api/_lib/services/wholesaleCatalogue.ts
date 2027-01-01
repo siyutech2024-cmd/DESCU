@@ -272,6 +272,20 @@ export async function* everythingAtOnce(ahead = 5): AsyncGenerator<Piece[]> {
         if (some.length > 0) yield some;
     }
 }
+const PIECE = 'code, code_no, title_es, title_zh, description_es, images, tiers, step, pack, in_stock, shelf_cat, shelf_grp, updated_at, plugin_ok';
+type PieceRow = Omit<Piece, 'no' | 'changed' | 'plugin' | 'first' | 'category' | 'group'> & { code_no: number; shelf_cat: string; shelf_grp: string; updated_at: string; plugin_ok: boolean };
+/**
+ * Some of every one of these groups, in stock and one piece for a design. Their ids are random and never change, so in their order it is
+ * a fair sample of the whole group and the same one tomorrow; only what sells out makes room for others.
+ */
+export async function* someOf(groups: readonly string[], each: number): AsyncGenerator<Piece[]> {
+    const read = async (grp: string): Promise<Piece[]> => {
+        const { data, error } = await supabase.from('wholesale_products').select(PIECE).eq('status', 'active').eq('lead', true).eq('in_stock', true).eq('plugin_ok', true).eq('shelf_grp', grp).gt('price', 0).order('id').limit(each);
+        if (error) throw error;
+        return ((data ?? []) as unknown as PieceRow[]).map(({ code_no, shelf_cat, shelf_grp, updated_at, plugin_ok, ...p }) => ({ ...p, no: code_no, category: shelf_cat, group: shelf_grp, changed: updated_at, plugin: plugin_ok, first: null }));
+    };
+    for (let i = 0; i < groups.length; i += 5) for (const some of await Promise.all(groups.slice(i, i + 5).map(read))) if (some.length > 0) yield some;
+}
 /** What a card of another product needs. */
 const CARD = 'code, title_es, title_zh, images, tiers, step, pack, in_stock, design_key', BESIDE = 3000;
 type Beside = Pick<WholesaleProduct, 'code' | 'title_es' | 'title_zh' | 'images' | 'tiers' | 'step' | 'pack' | 'in_stock'> & { design_key: string | null };
