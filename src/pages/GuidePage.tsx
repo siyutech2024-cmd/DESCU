@@ -13,8 +13,9 @@ import { wholesaleCategoryPath } from '@/features/mayoreo/order';
 import { Cover, Goods, PageCards } from '@/features/pages/Cards';
 import { PageBody } from '@/features/pages/PageBody';
 import { usePage, usePages, type PageKind } from '@/features/pages/usePages';
+import { askPath } from '../../api/_lib/domain/askChatGPT';
 import { coverPath, pagePath } from '../../api/_lib/domain/pages';
-import { GUIDES_TEXT, PROMO_PATH, PROMO_TEXT } from '../../api/_lib/seo/site';
+import { ASK_CHATGPT, GUIDES_TEXT, PROMO_PATH, PROMO_TEXT } from '../../api/_lib/seo/site';
 import { breadcrumbSchema, faqSchema } from '../../api/_lib/seo/schema';
 import { slugTitle } from '../../api/_lib/seo/wholesaleText';
 
@@ -58,6 +59,7 @@ export const GuidePage: React.FC<{ kind: Extract<PageKind, 'guia' | 'tema'> }> =
                     <PageBody body={page.body} parts={page.parts} surface={kind} />
                     {page.goods.length > 0 && <section className="mt-8"><Goods goods={page.goods} surface="tema" /></section>}
                     {page.category && !page.parts.some(p => p?.is === 'goods' && p.slug === page.category) && <Link to={wholesaleCategoryPath(page.category)} className={buttonClass('secondary', 'md', 'mt-8')}><span className="truncate">{c(`Ver todo: ${slugTitle(page.category, 'es')}`, `See all: ${slugTitle(page.category, 'en')}`, `看全部：${slugTitle(page.category, 'zh')}`)}</span></Link>}
+                    {askPath(page) && <p className="mt-8 max-w-3xl text-[17px] leading-[26px]">{c(ASK_CHATGPT.before, 'Still not sure what to order?', '还不知道进什么货？')} <a href={askPath(page)!} target="_blank" rel="nofollow noopener noreferrer" className="font-semibold text-brand-700 underline underline-offset-2">{c(ASK_CHATGPT.link, 'Ask ChatGPT', '问问 ChatGPT')}</a>{c(ASK_CHATGPT.after, ' and it puts an order together, with prices and shipping.', '，它会配好一份带价格和运费的订单。')}</p>}
                     {page.faq.length > 0 && <Questions faq={page.faq} />}
                 </article>
             )}

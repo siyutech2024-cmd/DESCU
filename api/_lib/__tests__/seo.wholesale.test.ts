@@ -17,6 +17,7 @@ import rss from '../../rss';
 import sitemap from '../../sitemap';
 import { ALL_CATEGORIES, groupById } from '../domain/wholesaleGroups';
 import { sendText } from '../lib/bigAnswer';
+import { LEFT_OUT, PLUSH_SEEN } from '../seo/chatgptGoods';
 import { CHATGPT_GROUPS } from '../seo/feeds';
 import { escapeXml } from '../seo/html';
 import { SEO_LANGS } from '../seo/site';
@@ -130,6 +131,9 @@ describe('a wholesale product', () => {
         expect(body).toContain('href="https://descu.ai/mayoreo?lista=M-0001.24"');
         expect(body).toContain('href="https://descu.ai/mayoreo/c/cuadernos"');
         expect(body).not.toMatch(INTERNAL);
+        expect(body).not.toContain('Sale de');
+        db.wholesale_products.push(bag(9, 'x', 9, { depot: '31' }));
+        expect((await page('/mayoreo/M-0109')).body).toContain('<dt>Sale de</dt><dd>Bodega 31</dd>');
         const chinese = (await page('/mayoreo/m-0001', { lang: 'zh' })).body;
         expect(chinese).toContain('起订');
         expect(node(chinese, 'Product').category).toBe('Cuadernos y libretas'); // Google refuses one without Latin letters
@@ -274,6 +278,14 @@ describe('feeds for other platforms', () => {
         expect(bags[0]).toMatchObject({ price: '108.00 MXN', availability: 'in_stock', target_countries: ['MX'], store_country: 'MX' });
         expect(bags[0].group_id).toBeUndefined();
         expect(bags[0].description).toMatch(/confirman por WhatsApp antes de pagar\. Se envía solo dentro de México\.$/);
+        // A picture with a character, and a plush toy nobody has looked at: the number decides, whatever the name says.
+        const [left] = LEFT_OUT, [plush] = PLUSH_SEEN, dolls = { category: 'juguetes', title_zh: '毛绒玩具' };
+        db.wholesale_products.push(bag(7, 'Lisa · 18 × 23 × 10 cm', 9, { code: `M-${String(left).padStart(4, '0')}` }), bag(8, '', 9, { title_es: 'Peluche oso', code: `M-${plush}`, depot: '31', ...dolls }), bag(9, '', 9, { title_es: 'Peluche conejo', code: `M-${plush + 1}`, ...dolls }));
+        const now = lines(await ask(feed, { file: 'openai-mayoreo-seleccion.jsonl.gz' })), seen = now.map(i => i.item_id);
+        expect(seen).toContain(`M-${plush}`);
+        expect(now.find(i => i.item_id === `M-${plush}`).description).toContain(' Sale de la bodega 31; lo de una misma bodega viaja junto. La existencia');
+        expect(seen).not.toContain(`M-${plush + 1}`);
+        expect(seen).not.toContain(`M-${String(left).padStart(4, '0')}`);
         const kinds = CHATGPT_GROUPS.map(g => groupById(g));
         expect(kinds.every(Boolean)).toBe(true);
         for (const i of items) expect(kinds.some(g => i.product_category.endsWith(g!.name.es))).toBe(true);

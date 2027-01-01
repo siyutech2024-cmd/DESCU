@@ -93,7 +93,15 @@ under "En venta ahora", when its title names the thing itself (`isThing`): a lap
 
 One answer of a Vercel function may have 4.5 MB: bigger feeds go out compressed (`lib/bigAnswer.ts`).
 
-ChatGPT's Business Hub ("Products", "Use a hosted URL") takes `.jsonl.gz`, `.csv` or `.parquet`, not a plain `.jsonl`. It starts with `openai-mayoreo-seleccion.jsonl.gz`: up to 200 products of each group in `CHATGPT_GROUPS` (`seo/feeds.ts`), the same ones every day. For the whole catalogue give it `openai-mayoreo.jsonl.gz`.
+ChatGPT's Business Hub ("Products", "Use a hosted URL") takes `.jsonl.gz`, `.csv` or `.parquet`, not a plain `.jsonl`. It starts with `openai-mayoreo-seleccion.jsonl.gz`: up to 160 products of each group in `CHATGPT_GROUPS` (`seo/feeds.ts`), the same ones every day. For the whole catalogue give it `openai-mayoreo.jsonl.gz`.
+
+Names say nothing about pictures: on 2027-01-01 the pictures of the first 200 of every group were looked at, and `seo/chatgptGoods.ts` holds what has to stay away (somebody's character, team or brand) and the plush toys that are nobody's. To add a group or raise the number, look at its pictures first and add what you find.
+
+## The way into ChatGPT
+
+- `https://chatgpt.com/b/descu-ai` is DESCU's own chat, made under "Share" in the Business Hub. It asks for a ChatGPT account.
+- `/chatgpt` leads there. `/chatgpt/{shop}` (the shop types of `domain/shops.ts`: `papeleria`, `abarrotes`, …) opens ChatGPT with the question already written and works without an account; the question names `/mayoreo?tienda={shop}&monto=2700`, where the order comes from one warehouse. Both are in `domain/askChatGPT.ts`; the words can change without printing an address again.
+- Articles about goods to sell end with a line that leads to the address of their kind of shop.
 
 ## Telling search engines
 

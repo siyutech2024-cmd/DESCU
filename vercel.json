@@ -44,6 +44,14 @@
             "destination": "/api/index"
         },
         {
+            "source": "/chatgpt",
+            "destination": "/api/index"
+        },
+        {
+            "source": "/chatgpt/:shop",
+            "destination": "/api/index"
+        },
+        {
             "source": "/feeds/:file",
             "destination": "/api/feed?file=:file"
         },

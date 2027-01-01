@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
+import { chatgptLink } from '../domain/askChatGPT.js';
 import { requireAdmin } from '../middleware/adminAuth.js';
 import { requireAuth } from '../middleware/userAuth.js';
 import {
@@ -11,9 +12,14 @@ import { adminChangeRequest, adminListRequests, closeRequest, myRequests, postRe
 export const pagesRouter = Router();
 const r = pagesRouter;
 
+/** Short addresses to say, print and send; where they lead can change without printing anything again. */
+const toChatGPT: RequestHandler = (req, res) => { res.set({ 'Cache-Control': 'public, max-age=300', 'X-Robots-Tag': 'noindex' }); res.redirect(302, chatgptLink(req.params.shop)); };
+
 r.get('/api/pages', listPages);
 r.get('/api/pages/:kind/:slug', readPage);
 r.get('/portada/:kind/:file', cover);
+r.get('/chatgpt', toChatGPT);
+r.get('/chatgpt/:shop', toChatGPT);
 r.get('/api/busco', listWanted);
 r.post('/api/busco', postRequest);
 r.get('/api/busco/mine', requireAuth, myRequests);

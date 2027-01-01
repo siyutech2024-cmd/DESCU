@@ -18,10 +18,10 @@ import { categoryText, factsOf, homeText, partnersText, productText, shopsText, 
  */
 
 const nameIn = (p: WholesaleProduct, lang: SeoLang) => (lang === 'zh' && p.title_zh) || p.title_es;
-const WORDS: Record<SeoLang, Record<'page' | 'previous' | 'next' | 'all' | 'model' | 'models' | 'sizes' | 'size' | 'newest' | 'others' | 'photo' | 'tagline', string>> = {
-    es: { page: 'Página', previous: 'Anterior', next: 'Siguiente', all: 'Ver todo', model: 'modelo', models: 'modelos', sizes: 'Tamaños', size: 'Medidas', newest: 'Lo más nuevo', others: 'Otras categorías de mayoreo', photo: 'al mayoreo', tagline: 'Mayoreo para tiendas en México' },
-    en: { page: 'Page', previous: 'Previous', next: 'Next', all: 'See all', model: 'style', models: 'styles', sizes: 'Sizes', size: 'Size', newest: 'New in', others: 'Other wholesale categories', photo: 'wholesale', tagline: 'Wholesale for shops in Mexico' },
-    zh: { page: '第', previous: '上一页', next: '下一页', all: '查看全部', model: '款', models: '款', sizes: '尺寸', size: '尺寸', newest: '最新上架', others: '其他批发分类', photo: '批发', tagline: '墨西哥小店批发进货' },
+const WORDS: Record<SeoLang, Record<'page' | 'previous' | 'next' | 'all' | 'model' | 'models' | 'sizes' | 'size' | 'newest' | 'others' | 'photo' | 'tagline' | 'from' | 'depot', string>> = {
+    es: { page: 'Página', previous: 'Anterior', next: 'Siguiente', all: 'Ver todo', model: 'modelo', models: 'modelos', sizes: 'Tamaños', size: 'Medidas', newest: 'Lo más nuevo', others: 'Otras categorías de mayoreo', photo: 'al mayoreo', tagline: 'Mayoreo para tiendas en México', from: 'Sale de', depot: 'Bodega' },
+    en: { page: 'Page', previous: 'Previous', next: 'Next', all: 'See all', model: 'style', models: 'styles', sizes: 'Sizes', size: 'Size', newest: 'New in', others: 'Other wholesale categories', photo: 'wholesale', tagline: 'Wholesale for shops in Mexico', from: 'Ships from', depot: 'Warehouse' },
+    zh: { page: '第', previous: '上一页', next: '下一页', all: '查看全部', model: '款', models: '款', sizes: '尺寸', size: '尺寸', newest: '最新上架', others: '其他批发分类', photo: '批发', tagline: '墨西哥小店批发进货', from: '发货仓', depot: '仓库' },
 };
 const count = (n: number, lang: SeoLang) => `${amount(n)} ${n === 1 ? WORDS[lang].model : WORDS[lang].models}`;
 const shell = (p: Omit<Page, 'tagline'>) => page({ ...p, tagline: WORDS[p.lang].tagline });
@@ -140,6 +140,8 @@ export function wholesaleProductPage({ product: p, sizes, similar: related, page
         ...(size ? [[w.size, size] as [string, string]] : []),
         ...(p.box_units ? [[ui.box, `${p.box_units} ${u.many(p.box_units)}`] as [string, string]] : []),
         [ui.shippingName, `${formatPrice(WHOLESALE_SHIPPING.parcelMxn)} (≤ ${WHOLESALE_SHIPPING.parcelKg} kg, ${WHOLESALE_SHIPPING.parcelCm} cm)`],
+        // An assistant that puts an order together needs it: goods of one warehouse travel together.
+        ...(p.depot ? [[w.from, `${w.depot} ${p.depot}`] as [string, string]] : []),
         [ui.codeName, p.code],
     ];
     const body = `

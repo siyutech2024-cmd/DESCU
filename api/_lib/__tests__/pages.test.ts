@@ -152,9 +152,13 @@ describe('pages from the back office', () => {
         expect(html).toMatch(/og:image" content="https:\/\/descu\.ai\/portada\/guia\/que-vender-en-febrero\.jpg\?v=\d{8}"/);
         expect(html).toContain('te quedan $408 MXN');
         expect(html).not.toContain('{{');
+        // Whoever still hesitates is led to ChatGPT with the question of such a shop; who looks for something used is not.
+        expect(html).toContain('<a href="https://descu.ai/chatgpt/papeleria" rel="nofollow noopener">Pregúntale a ChatGPT</a> y te arma un pedido con precios y envío.');
+        expect((await ask(prerender, { path: '/busco/iphone-13-usado' })).body).not.toContain('/chatgpt');
         expect(graph(html).map(x => x['@type'])).toEqual(expect.arrayContaining(['Article', 'BreadcrumbList', 'ItemList', 'FAQPage']));
         const theme = (await ask(prerender, { path: '/mayoreo/t/papeleria-barata' })).body;
         expect(graph(theme).find(x => x['@type'] === 'ItemList').itemListElement.map((x: any) => x.url)).toEqual(['https://descu.ai/mayoreo/M-0007', 'https://descu.ai/mayoreo/M-0001']);
+        expect(theme).toContain('<a href="https://descu.ai/chatgpt" rel="nofollow noopener">');
         expect((await ask(prerender, { path: '/guias' })).body).toContain('https://descu.ai/guias/que-vender-en-febrero');
         const map = (await ask(sitemap, { part: 'paginas' })).body;
         for (const at of ['/guias', '/guias/que-vender-en-febrero', '/busco', '/busco/iphone-13-usado', '/mayoreo/t/papeleria-barata']) expect(map).toContain(`<loc>https://descu.ai${at}</loc>`);

@@ -1,3 +1,4 @@
+import { askPath } from '../domain/askChatGPT.js';
 import { readText, type Block, type Inline } from '../domain/pageText.js';
 import { coverPath, pagePath, stockPath, type PageCard, type PageView, type Part, type Wanted } from '../domain/pages.js';
 import { timeOf, type PromoCard, type PromoView } from '../domain/promo.js';
@@ -5,7 +6,7 @@ import { amount, minimum, unitPrice, type WholesaleProduct } from '../domain/who
 import type { AgentListing } from '../domain/agentListing.js';
 import { UI, escapeHtml, formatPrice, shell, truncate } from './html.js';
 import { breadcrumbSchema, faqSchema, organizationSchema } from './schema.js';
-import { BASE_URL, GUIDES_PATH, GUIDES_TEXT, PROMO_PATH, PROMO_TEXT, WANTED_PATH, WANTED_TEXT, WHOLESALE_PATH, promoPath, wholesaleCategoryPath, wholesalePath, type SeoLang } from './site.js';
+import { ASK_CHATGPT, BASE_URL, GUIDES_PATH, GUIDES_TEXT, PROMO_PATH, PROMO_TEXT, WANTED_PATH, WANTED_TEXT, WHOLESALE_PATH, promoPath, wholesaleCategoryPath, wholesalePath, type SeoLang } from './site.js';
 import { slugTitle, unitOf } from './wholesaleText.js';
 
 /** Guides, wanted pages and themes for search engines, assistants and link previews. They exist in Spanish, the language of the market. */
@@ -56,7 +57,7 @@ const seoTitle = (title: string) => (title.length > 57 || /DESCU/.test(title) ? 
 
 /** One page of any kind. */
 export function contentPage(v: PageView): string {
-    const path = pagePath(v), url = `${BASE_URL}${path}`, cover = `${BASE_URL}${coverPath(v)}`;
+    const path = pagePath(v), url = `${BASE_URL}${path}`, cover = `${BASE_URL}${coverPath(v)}`, ask = askPath(v);
     const crumbs = [{ name: UI.es.home, path: '/' }, v.kind === 'guia' ? { name: UI.es.guides, path: GUIDES_PATH } : v.kind === 'busco' ? { name: UI.es.wanted, path: WANTED_PATH } : { name: UI.es.wholesale, path: WHOLESALE_PATH }, { name: v.title, path }];
     const shown = [...v.goods, ...v.parts.flatMap(p => (p?.is === 'goods' ? p.goods : []))], unique = [...new Map(shown.map(p => [p.code, p])).values()];
     const pictures = { '@type': 'ImageObject', url: cover, width: 1280, height: 720 };
@@ -83,6 +84,7 @@ export function contentPage(v: PageView): string {
             ${bodyHtml(v.body, v.parts)}
             ${wanting}
             ${v.goods.length > 0 ? `<h2>Productos</h2>${grid(v.goods.map(goodsCard))}` : ''}
+            ${v.kind !== 'busco' && ask ? `<p>${ASK_CHATGPT.before} <a href="${BASE_URL}${ask}" rel="nofollow noopener">${ASK_CHATGPT.link}</a>${ASK_CHATGPT.after}</p>` : ''}
             ${faqHtml(v.faq)}
         </article>
         ${v.category ? `<p><a href="${BASE_URL}${wholesaleCategoryPath(v.category)}">Todo: ${escapeHtml(slugTitle(v.category, 'es'))}</a></p>` : ''}

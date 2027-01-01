@@ -29,7 +29,7 @@ const collectRoutes = (app: any): Route[] => {
 
 const EXPECTED_ROUTES = [
     // Guides, wanted pages, themes and buy requests
-    'GET /api/pages', 'GET /api/pages/:kind/:slug', 'GET /portada/:kind/:file', 'GET /api/busco', 'POST /api/busco', 'GET /api/busco/mine', 'POST /api/busco/:id/close',
+    'GET /api/pages', 'GET /api/pages/:kind/:slug', 'GET /portada/:kind/:file', 'GET /chatgpt', 'GET /chatgpt/:shop', 'GET /api/busco', 'POST /api/busco', 'GET /api/busco/mine', 'POST /api/busco/:id/close',
     'GET /api/admin/pages', 'POST /api/admin/pages', 'POST /api/admin/pages/preview', 'POST /api/admin/pages/draft', 'POST /api/admin/pages/chinese', 'PUT /api/admin/pages/:id', 'DELETE /api/admin/pages/:id',
     'GET /api/promo', 'GET /api/admin/promo', 'POST /api/admin/promo', 'DELETE /api/admin/promo/:id',
     'GET /api/admin/hot-words', 'GET /api/admin/busco', 'PATCH /api/admin/busco/:id', 'GET /api/cron/hot-words', 'POST /api/cron/hot-words', 'GET /api/cron/daily-draft', 'POST /api/cron/daily-draft', 'GET /api/login-ways',

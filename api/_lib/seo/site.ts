@@ -136,6 +136,8 @@ export const SITE_TEXT: Record<SeoLang, {
 
 /** What the lists of guides and of wanted things say about themselves, to people and to crawlers. */
 export const GUIDES_TEXT = { title: 'Guías para vender, surtir tu tienda y comprar usado | DESCU', heading: 'Guías', desc: 'Qué vender en cada temporada, cómo surtir una tienda con poco dinero y qué revisar antes de comprar algo usado. Con productos y precios de hoy.' };
+/** At the end of every article about goods to sell, for whoever still hesitates (domain/askChatGPT.ts). */
+export const ASK_CHATGPT = { before: '¿Todavía no sabes qué pedir?', link: 'Pregúntale a ChatGPT', after: ' y te arma un pedido con precios y envío.' };
 export const WANTED_TEXT = { title: 'Se busca: qué quieren comprar usado en México | DESCU', heading: 'Se busca', desc: 'Di qué quieres comprar usado y cuánto puedes pagar. Te avisamos cuando alguien lo publique, y si tú lo tienes, ya sabes quién lo busca.' };
 export const PROMO_TEXT = {
     title: 'Promociones en tiendas de México: precio y hasta cuándo | DESCU', heading: 'Promociones en tiendas de México',
