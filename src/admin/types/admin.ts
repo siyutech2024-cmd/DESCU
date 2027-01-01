@@ -322,6 +322,8 @@ export interface ChatGPTNumbers {
     ready: boolean;
     totals: Record<'visitors' | 'lookers' | 'adders' | 'leaders' | 'orders' | 'value' | 'paid' | 'opened' | 'read', number>;
     days: { day: string; visitors: number; opened: number; read: number }[];
+    /** An answer, the goods connected there, an advertisement: `from` is source and medium. */
+    ways: { from: string; visitors: number; adders: number; leaders: number; orders: number }[];
     landings: { name: string; times: number }[]; opened: { name: string; times: number }[]; read: { name: string; times: number }[];
     items: { item: string; title: string; title_zh: string | null; picture: string | null; looked: number; listed: number; asked: number }[];
 }

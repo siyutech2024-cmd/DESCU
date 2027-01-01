@@ -35,4 +35,5 @@ test('an order says in words where the customer came from', () => {
     expect(sourceName('google.com', 'es')).toBe('google.com');
     expect(sourceName('chatgpt.com', 'zh')).toBe('ChatGPT');
     expect(sourceName('chatgpt.com / catalogo / peluches', 'zh')).toBe('ChatGPT 商品 · peluches');
+    expect(sourceName('chatgpt.com / anuncio', 'zh')).toBe('ChatGPT 广告');
 });

@@ -5,6 +5,7 @@ import type { ChatGPTNumbers as Data } from '../types/admin';
 import { Table, Tile, count, share, type Column } from './NumberTable';
 import { Button, buttonClass } from '@/components/ui/primitives';
 import { SmallPicture } from '@/features/mayoreo/ProductPicture';
+import { sourceName } from '@/features/mayoreo/platforms';
 import { CHATGPT_DESK } from '../../../api/_lib/domain/askChatGPT';
 
 const Part: React.FC<{ name: string; children: React.ReactNode }> = ({ name, children }) => <section className="mt-7"><h3 className="text-base font-bold">{name}</h3>{children}</section>;
@@ -30,6 +31,11 @@ export const ChatGPTNumbers: React.FC<{ days: number }> = ({ days }) => {
     if (!data.ready) return <p className="mt-4 text-[15px]">数据表还没有装好。</p>;
     const t = data.totals;
     type I = Data['items'][number];
+    type W = Data['ways'][number];
+    const ways: Column<W>[] = [
+        { name: '来路', wide: true, of: w => (w.from.includes(' / ') ? <span data-no-translate>{sourceName(w.from, lang)}</span> : '回答里的链接') },
+        { name: '访客', of: w => count(w.visitors) }, { name: '加入清单', of: w => count(w.adders) }, { name: 'WhatsApp', of: w => count(w.leaders) }, { name: '订单', of: w => count(w.orders) },
+    ];
     const items: Column<I>[] = [
         { name: '商品', wide: true, raw: true, of: i => <span className="flex items-center gap-2.5">{i.picture && <span className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-xl bg-gray-100"><SmallPicture src={i.picture} className="h-full w-full object-cover" /></span>}<a className="min-w-0 hover:underline" href={/^[A-Z]/.test(i.item) ? `/mayoreo/${i.item}` : `/product/${i.item}`} target="_blank" rel="noopener noreferrer">{(lang === 'zh' && i.title_zh) || i.title}</a></span> },
         { name: '点开', of: i => count(i.looked) }, { name: '加入清单', of: i => count(i.listed) }, { name: 'WhatsApp', of: i => count(i.asked) },
@@ -47,6 +53,7 @@ export const ChatGPTNumbers: React.FC<{ days: number }> = ({ days }) => {
             </div>
             <p className="mt-3 text-[13px] leading-[19px] text-gray-500">看网页的次数只会少记：半小时内重复看同一页，只算一次。客人在 ChatGPT 里聊了几次、提到我们几次，只有它的商家后台有。</p>
             <a href={CHATGPT_DESK} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary', 'sm', 'mt-3')}>打开商家后台</a>
+            {data.ways.length > 0 && <Part name="怎么来的"><Table slim rows={data.ways} columns={ways} nothing="" /></Part>}
             {data.days.length > 1 && <Part name="每天"><Table slim rows={[...data.days].reverse()} nothing="还没有数据。" columns={[{ name: '日期', wide: true, raw: true, of: d => d.day.slice(5) }, { name: '访客', of: d => count(d.visitors) }, { name: '短地址', of: d => count(d.opened) }, { name: '看网页', of: d => count(d.read) }]} /></Part>}
             <Part name="从哪一页进来"><Often rows={data.landings} what="页面" times="次数" nothing="还没人点进来。" open /></Part>
             {data.items.length > 0 && <Part name="看了什么商品"><Table slim rows={data.items} columns={items} nothing="" /></Part>}

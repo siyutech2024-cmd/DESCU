@@ -3,7 +3,7 @@ type Words = Record<'es' | 'zh', string>;
 
 const PLACES: Record<string, Words> = {
     'facebook / grupo': { es: 'Grupo de Facebook', zh: 'Facebook 小组' }, 'facebook / pagina': { es: 'Página de Facebook', zh: 'Facebook 主页' }, 'facebook / catalogo': { es: 'Catálogo de Facebook', zh: 'Facebook 目录' },
-    'whatsapp / mensaje': { es: 'WhatsApp', zh: 'WhatsApp' }, 'instagram / perfil': { es: 'Instagram', zh: 'Instagram' }, 'tiktok / perfil': { es: 'TikTok', zh: 'TikTok' }, 'google / catalogo': { es: 'Google', zh: 'Google 商品' }, 'chatgpt.com / catalogo': { es: 'Productos en ChatGPT', zh: 'ChatGPT 商品' },
+    'whatsapp / mensaje': { es: 'WhatsApp', zh: 'WhatsApp' }, 'instagram / perfil': { es: 'Instagram', zh: 'Instagram' }, 'tiktok / perfil': { es: 'TikTok', zh: 'TikTok' }, 'google / catalogo': { es: 'Google', zh: 'Google 商品' }, 'chatgpt.com / catalogo': { es: 'Productos en ChatGPT', zh: 'ChatGPT 商品' }, 'chatgpt.com / anuncio': { es: 'Anuncio en ChatGPT', zh: 'ChatGPT 广告' },
 };
 /** Assistants put their own name on the links they give. */
 const ASSISTANTS: Record<string, string> = { 'chatgpt.com': 'ChatGPT', 'chat.openai.com': 'ChatGPT', 'perplexity': 'Perplexity', 'perplexity.ai': 'Perplexity', 'gemini.google.com': 'Gemini', 'copilot.microsoft.com': 'Copilot', 'claude.ai': 'Claude' };

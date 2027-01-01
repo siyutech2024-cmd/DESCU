@@ -37,14 +37,14 @@ export const noteRead = (req: Asked, path: string): void => { if (/\bChatGPT-Use
 
 const ZONE = 'America/Mexico_City';
 const dayOf = (at: string | Date) => new Date(at).toLocaleDateString('en-CA', { timeZone: ZONE });
-interface Row { at: string; name: string; visitor: string | null; visit: string | null; path: string | null; items: string[] | null }
+interface Row { at: string; name: string; visitor: string | null; visit: string | null; path: string | null; items: string[] | null; source: string | null }
 const LOOKED = new Set(['click', 'view']), LISTED = new Set(['add', 'favorite']), ASKED = new Set(['lead', 'chat', 'checkout']);
 const most = <T extends object>(by: Map<string, T>, size: (t: T) => number, many = 30): (T & { id: string })[] => [...by].map(([id, t]) => ({ ...t, id })).sort((a, b) => size(b) - size(a) || a.id.localeCompare(b.id)).slice(0, many);
 const times = (rows: Row[], of: (r: Row) => string) => { const by = new Map<string, { times: number }>(); for (const r of rows) { const k = of(r), x = by.get(k); if (x) x.times += 1; else by.set(k, { times: 1 }); } return most(by, x => x.times).map(({ id, times: n }) => ({ name: id, times: n })); };
 
 const readRows = async (narrow: 'people' | 'signs', since: string): Promise<Row[]> => {
     const { rows, error } = await allRows<Row>((from, to) => {
-        const q = supabase.from(TABLE).select('at, name, visitor, visit, path, items').gte('at', since);
+        const q = supabase.from(TABLE).select('at, name, visitor, visit, path, items, source').gte('at', since);
         return (narrow === 'people' ? q.ilike('source', '%chatgpt%') : q.eq('side', SIDE)).order('id').range(from, to);
     });
     if (error) throw error;
@@ -59,9 +59,16 @@ export const chatgptReport = async (days: number) => {
     // Few orders, and where somebody came from stands in their history.
     const { rows: orders, error } = await allRows<{ status: string; total: number | null; history: { from?: string }[] | null }>((from, to) => supabase.from('wholesale_orders').select('status, total, history').gte('created_at', since).neq('status', 'replaced').order('id').range(from, to));
     if (error) console.error('[chatgpt] orders:', error.message);
-    const theirs = orders.filter(o => /chatgpt/i.test(String(o.history?.[0]?.from ?? ''))), paid = theirs.filter(o => ['paid', 'shipped', 'done'].includes(o.status));
+    const cameFrom = (o: (typeof orders)[number]) => String(o.history?.[0]?.from ?? '');
+    const theirs = orders.filter(o => /chatgpt/i.test(cameFrom(o))), paid = theirs.filter(o => ['paid', 'shipped', 'done'].includes(o.status));
 
-    const who = (names?: Set<string>) => new Set(people.filter(r => r.visitor && (!names || names.has(r.name))).map(r => r.visitor)).size;
+    const who = (names?: Set<string>, rows = people) => new Set(rows.filter(r => r.visitor && (!names || names.has(r.name))).map(r => r.visitor)).size;
+    // An answer, the goods connected there or an advertisement: source and medium say which; the campaign stays out.
+    const way = (from: string | null) => String(from ?? '').split(' / ').slice(0, 2).join(' / ');
+    const ways = [...new Set([...people.map(r => r.source), ...theirs.map(cameFrom)].map(way))].map(from => {
+        const rows = people.filter(r => way(r.source) === from);
+        return { from, visitors: who(undefined, rows), adders: who(LISTED, rows), leaders: who(ASKED, rows), orders: theirs.filter(o => way(cameFrom(o)) === from).length };
+    }).sort((a, b) => b.visitors - a.visitors || b.orders - a.orders);
     const first = new Map<string, Row>();
     for (const r of [...people].sort((a, b) => a.at.localeCompare(b.at))) if (r.name === 'page' && r.visit && !first.has(r.visit)) first.set(r.visit, r);
     const items = new Map<string, { looked: Set<string>; listed: Set<string>; asked: Set<string> }>();
@@ -78,7 +85,7 @@ export const chatgptReport = async (days: number) => {
     return {
         totals: { visitors: who(), lookers: who(LOOKED), adders: who(LISTED), leaders: who(ASKED), orders: theirs.length, value: theirs.reduce((n, o) => n + Number(o.total ?? 0), 0), paid: paid.length, opened: opened.length, read: read.length },
         days: all.map(day => ({ day, visitors: visitors.get(day)?.size ?? 0, opened: byDay.opened.get(day) ?? 0, read: byDay.read.get(day) ?? 0 })),
-        landings: times([...first.values()], r => r.path ?? '/'),
+        ways, landings: times([...first.values()], r => r.path ?? '/'),
         items: best.map(({ id, looked, listed, asked }) => ({ item: id, title: goods.get(id)?.title_es ?? id, title_zh: goods.get(id)?.title_zh ?? null, picture: goods.get(id)?.images?.[0] ?? null, looked: looked.size, listed: listed.size, asked: asked.size })),
         opened: times(opened, r => r.path ?? '/chatgpt'), read: times(read, r => r.path ?? '/'),
     };

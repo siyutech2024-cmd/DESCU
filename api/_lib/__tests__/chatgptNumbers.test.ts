@@ -62,15 +62,22 @@ it('the report: who came, by which page, what they looked at and ordered, day by
     const event = (name: string, visitor: string, minutes: number, more: object = {}) => ({ id: db.site_events.length + 1, name, side: 'mayoreo', visitor, visit: `visit-${visitor}`, at: at(minutes), path: '/mayoreo/M-0001', items: null, source: from, extra: null, ...more });
     db.site_events.push(event('page', 'a', 9));
     db.site_events.push(event('view', 'a', 8, { items: ['M-0001'] }), event('page', 'a', 7, { path: '/mayoreo' }), event('add', 'a', 6, { items: ['M-0001'] }), event('lead', 'a', 5, { items: ['M-0001', 'M-0002'] }));
-    db.site_events.push(event('page', 'b', 4, { source: 'chatgpt.com / catalogo / cuadernos' }), event('click', 'b', 3, { items: ['M-0002'] }), event('page', 'c', 3, { source: 'google.com' }), event('page', 'd', 60 * 24 * 40));
+    db.site_events.push(event('page', 'b', 4, { source: 'chatgpt.com / catalogo / cuadernos' }), event('click', 'b', 3, { source: 'chatgpt.com / catalogo / cuadernos', items: ['M-0002'] }), event('page', 'c', 3, { source: 'google.com' }), event('page', 'd', 60 * 24 * 40));
     db.site_events.push({ id: 90, name: 'open', side: 'gpt', visitor: null, at: at(2), path: '/chatgpt/papeleria', extra: {} }, { id: 91, name: 'read', side: 'gpt', visitor: null, at: at(2), path: '/mayoreo', extra: {} }, { id: 92, name: 'read', side: 'gpt', visitor: null, at: at(1), path: '/mayoreo', extra: {} });
+    // Two advertisements, one way.
+    db.site_events.push(event('page', 'e', 2, { source: 'chatgpt.com / anuncio / 777 / 1', path: '/mayoreo' }), event('lead', 'e', 1, { source: 'chatgpt.com / anuncio / 777 / 2' }));
     const order = (n: number, status: string, came: string | undefined) => ({ id: `o-${n}`, number: `0101-AAA${n}`, status, total: 100 * n, created_at: at(2), history: [{ status: 'new', at: at(2), ...(came ? { from: came } : {}) }] });
     db.wholesale_orders.push(order(1, 'paid', from), order(2, 'new', `${from} / catalogo / cuadernos`), order(3, 'paid', 'facebook / grupo'), order(4, 'replaced', from), order(5, 'new', undefined));
     const r = (await chatgptReport(7))!;
-    expect(r.totals).toEqual({ visitors: 2, lookers: 2, adders: 1, leaders: 1, orders: 2, value: 300, paid: 1, opened: 1, read: 2 });
+    expect(r.totals).toEqual({ visitors: 3, lookers: 2, adders: 1, leaders: 2, orders: 2, value: 300, paid: 1, opened: 1, read: 2 });
+    expect(r.ways).toEqual([
+        { from: 'chatgpt.com', visitors: 1, adders: 1, leaders: 1, orders: 1 },
+        { from: 'chatgpt.com / catalogo', visitors: 1, adders: 0, leaders: 0, orders: 1 },
+        { from: 'chatgpt.com / anuncio', visitors: 1, adders: 0, leaders: 1, orders: 0 },
+    ]);
     expect(r.days).toHaveLength(7);
     expect(r.days.reduce((n, d) => n + d.read, 0)).toBe(2);
-    expect(r.landings).toEqual([{ name: '/mayoreo/M-0001', times: 2 }]);
+    expect(r.landings).toEqual([{ name: '/mayoreo/M-0001', times: 2 }, { name: '/mayoreo', times: 1 }]);
     expect(r.items).toMatchObject([{ item: 'M-0001', title: 'Libreta pasta dura A5', looked: 1, listed: 1, asked: 1 }, { item: 'M-0002', looked: 1, listed: 0, asked: 1 }]);
     expect(r.opened).toEqual([{ name: '/chatgpt/papeleria', times: 1 }]);
     expect(r.read).toEqual([{ name: '/mayoreo', times: 2 }]);
