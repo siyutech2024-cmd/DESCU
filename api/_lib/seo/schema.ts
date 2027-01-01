@@ -33,6 +33,7 @@ export const organizationSchema = () => ({
     alternateName: ['DESCU México', 'DESCU Mayoreo', 'descu.ai'],
     legalName: COMPANY.legalName,
     taxID: COMPANY.rfc,
+    address: { '@type': 'PostalAddress', streetAddress: COMPANY.street, addressLocality: COMPANY.borough, addressRegion: COMPANY.city, postalCode: COMPANY.zip, addressCountry: 'MX' },
     url: `${BASE_URL}/`,
     foundingDate: '2024',
     email: CONTACT_EMAIL,

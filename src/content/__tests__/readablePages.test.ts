@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { READABLE_PAGES, readablePage } from '../../../scripts/readablePages';
-import { COMPANY } from '../../../api/_lib/domain/company';
+import { COMPANY, COMPANY_ADDRESS } from '../../../api/_lib/domain/company';
 import { ACCOUNT_DELETION } from '../accountDeletion';
 import { CONTACT } from '../contact';
 import { PRIVACY } from '../privacyPolicy';
@@ -43,9 +43,10 @@ describe('the pages Google looks for, without JavaScript', () => {
     });
 
     it('names the company behind DESCU, and promises no invoice', () => {
-        for (const path of ['/contacto', '/terminos', '/privacy-policy']) for (const words of [COMPANY.legalName, COMPANY.rfc]) expect(written[path]).toContain(words);
+        for (const path of ['/contacto', '/terminos', '/privacy-policy']) for (const words of [COMPANY.legalName, COMPANY.rfc, COMPANY_ADDRESS]) expect(written[path]).toContain(words);
         expect(shell).toContain(`"legalName": "${COMPANY.legalName}"`);
         expect(shell).toContain(`"taxID": "${COMPANY.rfc}"`);
+        for (const part of [COMPANY.street, COMPANY.borough, COMPANY.zip]) expect(shell).toContain(`"${part}"`);
         for (const html of Object.values(written)) expect(html).not.toMatch(/16 ?% (de )?IVA/);
     });
 

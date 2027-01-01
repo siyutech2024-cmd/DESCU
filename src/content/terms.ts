@@ -1,5 +1,5 @@
 import type { Language } from '@/types';
-import { COMPANY } from '../../api/_lib/domain/company';
+import { COMPANY, COMPANY_ADDRESS } from '../../api/_lib/domain/company';
 import { WAITS } from '../../api/_lib/domain/deadlines';
 import { PLATFORM_FEE_RATE, SELLER_FEE_FIXED_MXN, SELLER_FEE_RATE } from '../../api/_lib/domain/orders';
 import type { TextPage } from './textPage';
@@ -22,7 +22,7 @@ export const TERMS: Record<Language, TextPage> = {
 • **Segunda mano**: las personas publican lo que venden y otras lo compran. El trato es entre quien vende y quien compra. DESCU pone el anuncio y el chat y, si pagan en línea, guarda el dinero hasta la entrega.
 • **Mayoreo**: productos nuevos que vende DESCU por cantidad en [descu.ai/mayoreo](/mayoreo).
 
-DESCU es operado por ${COMPANY.legalName} · RFC ${COMPANY.rfc}.
+DESCU es operado por ${COMPANY.legalName} · RFC ${COMPANY.rfc}, con domicilio fiscal en ${COMPANY_ADDRESS}.
 
 Al usar DESCU aceptas estos términos y el [aviso de privacidad](/privacy-policy).`,
             },
@@ -84,7 +84,7 @@ Nada de esto limita los derechos que te da la Ley Federal de Protección al Cons
 • **Second-hand**: people list what they sell and others buy it. The deal is between the seller and the buyer. DESCU provides the listing and the chat and, for online payments, holds the money until delivery.
 • **Wholesale**: new goods that DESCU sells in quantity at [descu.ai/mayoreo](/mayoreo).
 
-DESCU is operated by ${COMPANY.legalName} · RFC (tax ID) ${COMPANY.rfc}.
+DESCU is operated by ${COMPANY.legalName} · RFC (tax ID) ${COMPANY.rfc}, with its registered address at ${COMPANY_ADDRESS}.
 
 By using DESCU you accept these terms and the [privacy policy](/privacy-policy).`,
             },
@@ -146,7 +146,7 @@ None of this limits the rights Mexico's consumer protection law (Ley Federal de 
 • **二手**：大家发布自己要卖的东西，由别人来买。交易双方是卖家和买家。DESCU 提供商品页面和聊天；在线付款的，钱由平台保管到交货。
 • **批发**：DESCU 在 [descu.ai/mayoreo](/mayoreo) 按量出售的全新商品。
 
-DESCU 由 ${COMPANY.legalName} 运营 · 税号（RFC）${COMPANY.rfc}。
+DESCU 由 ${COMPANY.legalName} 运营 · 税号（RFC）${COMPANY.rfc}，注册地址：${COMPANY_ADDRESS}。
 
 使用 DESCU 即表示同意这些条款和[隐私政策](/privacy-policy)。`,
             },

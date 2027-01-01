@@ -106,7 +106,7 @@ export const SITE_TEXT: Record<SeoLang, {
         homeTitle: 'DESCU - Compra y Vende Segunda Mano con IA | México',
         homeDesc: 'Marketplace de segunda mano con inteligencia artificial en México. Electrónica, autos, muebles, ropa y más cerca de ti. Publica con una foto y vende con pago seguro.',
         wholesale: {
-            points: ['Para abarrotes, papelerías, tiendas de regalos y de fiestas, jugueterías, estéticas, locales de celulares, tiendas de mascotas, de ropa y de hogar, ferreterías y puestos de mercado.', 'Precio por volumen: cada producto muestra su mínimo y baja de precio al comprar más piezas.', 'Existencia, envío y pago se confirman por WhatsApp antes de enviar.', 'No necesitas cuenta para pedir.'],
+            points: ['Para abarrotes, papelerías, tiendas de regalos y de fiestas, jugueterías, estéticas, locales de celulares, tiendas de mascotas, de ropa y de hogar, ferreterías y puestos de mercado.', 'Precio claro: cada producto muestra su precio por pieza y desde cuántas piezas se vende.', 'Existencia, envío y pago se confirman por WhatsApp antes de enviar.', 'No necesitas cuenta para pedir.'],
             cta: 'Pedir por WhatsApp',
         },
     },
@@ -117,7 +117,7 @@ export const SITE_TEXT: Record<SeoLang, {
         homeTitle: 'DESCU - Buy & Sell Secondhand with AI | Mexico',
         homeDesc: "Mexico's AI-powered secondhand marketplace. Electronics, cars, furniture, clothing and more near you. List with a photo and sell with secure payments.",
         wholesale: {
-            points: ['For corner shops, stationery, gift, party, toy, beauty, phone, pet, clothes, home goods and hardware shops, and market stalls.', 'Volume prices: every product shows its minimum and gets cheaper with more pieces.', 'Stock, shipping and payment are confirmed on WhatsApp before anything ships.', 'You need no account to order.'],
+            points: ['For corner shops, stationery, gift, party, toy, beauty, phone, pet, clothes, home goods and hardware shops, and market stalls.', 'Clear prices: every product shows its price per piece and from how many pieces it is sold.', 'Stock, shipping and payment are confirmed on WhatsApp before anything ships.', 'You need no account to order.'],
             cta: 'Order on WhatsApp',
         },
     },
@@ -128,7 +128,7 @@ export const SITE_TEXT: Record<SeoLang, {
         homeTitle: 'DESCU - AI 二手交易平台 | 墨西哥',
         homeDesc: '墨西哥的 AI 二手交易平台。电子产品、汽车、家具、服饰等，就在你身边。拍照发布，安全收款。',
         wholesale: {
-            points: ['适合杂货店、文具店、礼品店、派对用品店、玩具店、美容店、手机店、宠物店、服装店、家居店、五金店和市场摊位。', '阶梯价：每件商品标明起订量，买得越多单价越低。', '库存、运费和付款方式都先在 WhatsApp 上确认，再发货。', '下单不需要注册账号。'],
+            points: ['适合杂货店、文具店、礼品店、派对用品店、玩具店、美容店、手机店、宠物店、服装店、家居店、五金店和市场摊位。', '价格清楚：每件商品都标明单价和起订量。', '库存、运费和付款方式都先在 WhatsApp 上确认，再发货。', '下单不需要注册账号。'],
             cta: '用 WhatsApp 下单',
         },
     },

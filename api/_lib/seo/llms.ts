@@ -1,4 +1,4 @@
-import { COMPANY } from '../domain/company.js';
+import { COMPANY, COMPANY_ADDRESS } from '../domain/company.js';
 import { WHOLESALE_SHIPPING } from '../domain/wholesaleOrder.js';
 import { pagePath, type PageCard } from '../domain/pages.js';
 import { SOCIAL } from '../domain/social.js';
@@ -38,14 +38,14 @@ Last updated: ${f.day}. Numbers come from the live catalogue at every reading; t
 - Protection: money is released to the seller only after the buyer confirms receipt; either side can open a dispute before that and the DESCU team resolves it. Buyers can cancel an unpaid online order; either party can cancel an unfinished cash order.
 - Seller payout: by SPEI bank transfer to the seller's registered CLABE after the order is completed.
 - Categories: Electronics, Vehicles, Real Estate, Home & Furniture, Clothing & Fashion, Sports, Books, Services, Other.
-- Company: DESCU is operated by ${COMPANY.legalName}, a Mexican company founded in 2024, tax ID (RFC) ${COMPANY.rfc}. Social: ${Object.values(SOCIAL).join(' · ')}
+- Company: DESCU is operated by ${COMPANY.legalName}, a Mexican company founded in 2024, tax ID (RFC) ${COMPANY.rfc}, registered address ${COMPANY_ADDRESS}. Social: ${Object.values(SOCIAL).join(' · ')}
 
 ## Pages
 - [Home](https://descu.ai/): latest listings, categories, cities
 - [How it works](https://descu.ai/como-funciona): steps, fees, FAQ; en: ?lang=en, zh: ?lang=zh
 - [Wholesale for shops (Mayoreo)](https://descu.ai/mayoreo)
   - one category or group: https://descu.ai/mayoreo/c/{slug}, example [gift bags](https://descu.ai/mayoreo/c/bolsas-de-regalo)
-  - one product: https://descu.ai/mayoreo/{code}, example [M-0001](https://descu.ai/mayoreo/M-0001): price per piece, volume prices, smallest order, sizes, FAQ; Product/Offer JSON-LD included
+  - one product: https://descu.ai/mayoreo/{code}, example [M-0001](https://descu.ai/mayoreo/M-0001): price per piece, smallest order, sizes, FAQ; Product/Offer JSON-LD included
   - [a ready list for a kind of shop and a budget](https://descu.ai/mayoreo?tienda=papeleria&monto=3000) (tienda ∈ abarrotes | papeleria | regalos | fiestas | jugueteria | belleza | ropa | hogar | celulares | mascotas | ferreteria | mercado)
 - [Wanted](https://descu.ai/busco): what people want to buy second-hand
 - [Guides](https://descu.ai/guias): what to sell in each season, how to stock a small shop, what to check before buying used${(f.pages ?? []).slice(0, 60).map(p => `\n  - [${p.title.replace(/[[\]]/g, '')}](https://descu.ai${pagePath(p)})`).join('')}${f.promos ? `

@@ -1,4 +1,4 @@
-import { COMPANY } from '../../api/_lib/domain/company';
+import { COMPANY, COMPANY_ADDRESS } from '../../api/_lib/domain/company';
 import type { Language } from '@/types';
 import type { TextPage } from './textPage';
 
@@ -12,7 +12,7 @@ export const PRIVACY: Record<Language, TextPage> = {
         sections: [
             {
                 title: '1. Información que recopilamos',
-                content: `DESCU ("nosotros") es operado por ${COMPANY.legalName} (RFC ${COMPANY.rfc}), responsable de tus datos personales, y respeta tu privacidad. Este aviso explica cómo recopilamos, usamos y protegemos tu información personal.
+                content: `DESCU ("nosotros") es operado por ${COMPANY.legalName} (RFC ${COMPANY.rfc}), con domicilio en ${COMPANY_ADDRESS}, responsable de tus datos personales, y respeta tu privacidad. Este aviso explica cómo recopilamos, usamos y protegemos tu información personal.
 
 Recopilamos los siguientes tipos de información:
 • **Información de la cuenta**: cuando te registras, recopilamos tu nombre, correo electrónico y datos de perfil.
@@ -101,7 +101,7 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
         sections: [
             {
                 title: '1. Information We Collect',
-                content: `DESCU ("we", "us", or "our") is operated by ${COMPANY.legalName} (RFC ${COMPANY.rfc}), which is responsible for your personal data, and respects your privacy. This Privacy Policy explains how we collect, use, and protect your personal information.
+                content: `DESCU ("we", "us", or "our") is operated by ${COMPANY.legalName} (RFC ${COMPANY.rfc}), at ${COMPANY_ADDRESS}, which is responsible for your personal data, and respects your privacy. This Privacy Policy explains how we collect, use, and protect your personal information.
 
 We collect the following types of information:
 • **Account Information**: When you register, we collect your name, email address, and profile information.
@@ -190,7 +190,7 @@ You can control cookie usage through your browser settings.`
         sections: [
             {
                 title: '1. 信息收集',
-                content: `DESCU（"我们"）由 ${COMPANY.legalName}（税号 RFC ${COMPANY.rfc}）运营，该公司对您的个人信息负责。我们尊重您的隐私。本隐私政策说明我们如何收集、使用和保护您的个人信息。
+                content: `DESCU（"我们"）由 ${COMPANY.legalName}（税号 RFC ${COMPANY.rfc}，地址 ${COMPANY_ADDRESS}）运营，该公司对您的个人信息负责。我们尊重您的隐私。本隐私政策说明我们如何收集、使用和保护您的个人信息。
 
 我们收集以下类型的信息：
 • **账户信息**：当您注册时，我们收集您的姓名、电子邮件地址和个人资料信息。

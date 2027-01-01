@@ -34,7 +34,7 @@ const MOST = 1500;
 
 const today = () => new Date().toISOString().slice(0, 10);
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
-const about = `> DESCU sells these itself, new, in quantity, to small shops in Mexico. Prices are per piece in Mexican pesos (MXN) at the smallest order; bigger quantities can be cheaper, as the page of each product says.
+const about = `> DESCU sells these itself, new, in quantity, to small shops in Mexico. Prices are per piece in Mexican pesos (MXN), and every product says from how many pieces it is sold.
 > To order: choose at ${BASE_URL}${WHOLESALE_PATH}, send the list on WhatsApp (+52 55 4585 4886). Stock, designs, shipping and total are confirmed there before anybody pays. No account needed.
 > Shipping is extra: ${pesos(WHOLESALE_SHIPPING.parcelMxn)} per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg and ${WHOLESALE_SHIPPING.parcelCm.replace(/\u00a0/g, ' ')} cm, at least one parcel per warehouse; the customer pays the real cost.
 > Orders leave within ${SHIPS_IN_DAYS} days of payment. Anything missing or lost on the way is sent again or refunded; damage is settled with the customer on WhatsApp. Whoever needs an invoice (factura) asks about it on WhatsApp before paying.`;
