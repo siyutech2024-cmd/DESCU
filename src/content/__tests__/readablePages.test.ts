@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { READABLE_PAGES, readablePage } from '../../../scripts/readablePages';
+import { COMPANY } from '../../../api/_lib/domain/company';
 import { ACCOUNT_DELETION } from '../accountDeletion';
 import { CONTACT } from '../contact';
 import { PRIVACY } from '../privacyPolicy';
@@ -39,6 +40,13 @@ describe('the pages Google looks for, without JavaScript', () => {
             expect(written[path]).toContain(`<link rel="canonical" href="https://descu.ai${path}" />`);
             expect(written[path]).not.toMatch(/\*\*|\]\(|undefined|NaN/);
         }
+    });
+
+    it('names the company behind DESCU, and promises no invoice', () => {
+        for (const path of ['/contacto', '/terminos', '/privacy-policy']) for (const words of [COMPANY.legalName, COMPANY.rfc]) expect(written[path]).toContain(words);
+        expect(shell).toContain(`"legalName": "${COMPANY.legalName}"`);
+        expect(shell).toContain(`"taxID": "${COMPANY.rfc}"`);
+        for (const html of Object.values(written)) expect(html).not.toMatch(/16 ?% (de )?IVA/);
     });
 
     it('says the same in every language, and links only to pages there are', () => {

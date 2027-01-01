@@ -101,17 +101,17 @@ const SERVICE: Record<SeoLang, QA[]> = {
     es: [
         { q: '¿Cuándo sale mi pedido?', a: `A más tardar ${SHIPS_IN_DAYS} días después de tu pago. Te mandamos por WhatsApp la guía de cada paquete.` },
         { q: '¿Y si falta algo o llega dañado?', a: 'Mándanos fotos por WhatsApp en cuanto lo recibas. Lo que falte o se pierda en el camino está garantizado: te lo reponemos o te devolvemos lo que pagaste por ello. Si algo llegó dañado, lo resolvemos contigo en el mismo chat.' },
-        { q: '¿Dan factura?', a: 'Sí. Pídela por WhatsApp antes de pagar; se suma el 16% de IVA.' },
+        { q: '¿Dan factura?', a: 'Pregúntalo por WhatsApp antes de pagar.' },
     ],
     en: [
         { q: 'When does my order leave?', a: `Within ${SHIPS_IN_DAYS} days of your payment. You get the tracking number of every parcel on WhatsApp.` },
         { q: 'What if something is missing or arrives damaged?', a: 'Send photos on WhatsApp as soon as you receive it. Whatever is missing or lost on the way is covered: we send it again or refund what you paid for it. If something arrived damaged, we sort it out with you in the same chat.' },
-        { q: 'Can I get an invoice (factura)?', a: 'Yes. Ask for it on WhatsApp before you pay; 16% IVA (sales tax) is added.' },
+        { q: 'Can I get an invoice (factura)?', a: 'Ask about it on WhatsApp before you pay.' },
     ],
     zh: [
         { q: '付款后多久发货？', a: `付款后 ${SHIPS_IN_DAYS} 天内发出，每个包裹的单号都会用 WhatsApp 发给你。` },
         { q: '少货或破损怎么办？', a: '收到货后马上拍照，用 WhatsApp 联系客服。少发的、寄丢的都有保障：补发，或退还这部分货款。有破损的，客服在同一个对话里和你商量解决。' },
-        { q: '能开发票吗？', a: '可以。付款前在 WhatsApp 说一声，另加 16% IVA。' },
+        { q: '能开发票吗？', a: '请在付款前先用 WhatsApp 问。' },
     ],
 };
 export const serviceFaq = (lang: SeoLang): QA[] => SERVICE[lang];

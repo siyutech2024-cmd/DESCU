@@ -1,3 +1,4 @@
+import { COMPANY } from '../domain/company.js';
 import { CARRIER_DAYS } from '../domain/shippingPrices.js';
 import { GOOGLE_PLAY, SOCIAL } from '../domain/social.js';
 import { BASE_URL, CONTACT_EMAIL, CONTACT_PATH, RETURNS_PATH, SITE_TEXT, WHOLESALE_WHATSAPP, htmlLangFor, type QA, type SeoLang } from './site.js';
@@ -30,6 +31,8 @@ export const organizationSchema = () => ({
     '@id': `${BASE_URL}/#organization`,
     name: 'DESCU',
     alternateName: ['DESCU México', 'DESCU Mayoreo', 'descu.ai'],
+    legalName: COMPANY.legalName,
+    taxID: COMPANY.rfc,
     url: `${BASE_URL}/`,
     foundingDate: '2024',
     email: CONTACT_EMAIL,

@@ -13,7 +13,7 @@ import { llmsText } from './_lib/seo/llms.js';
 import { livePages } from './_lib/services/pageService.js';
 import { promosSince } from './_lib/services/promoService.js';
 import { BASE_URL, WHOLESALE_PATH, categoryLabel, shippingText, wholesaleCategoryPath, wholesalePath } from './_lib/seo/site.js';
-import { IVA, SHIPS_IN_DAYS, pesos, slugTitle, unitOf } from './_lib/seo/wholesaleText.js';
+import { SHIPS_IN_DAYS, pesos, slugTitle, unitOf } from './_lib/seo/wholesaleText.js';
 import { loadShippingPrices } from './_lib/services/shippingPriceService.js';
 import { allRows, directory, everything, type Held, type HeldCategory, type Piece } from './_lib/services/wholesaleCatalogue.js';
 
@@ -37,7 +37,7 @@ const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 const about = `> DESCU sells these itself, new, in quantity, to small shops in Mexico. Prices are per piece in Mexican pesos (MXN) at the smallest order; bigger quantities can be cheaper, as the page of each product says.
 > To order: choose at ${BASE_URL}${WHOLESALE_PATH}, send the list on WhatsApp (+52 55 4585 4886). Stock, designs, shipping and total are confirmed there before anybody pays. No account needed.
 > Shipping is extra: ${pesos(WHOLESALE_SHIPPING.parcelMxn)} per parcel of up to ${WHOLESALE_SHIPPING.parcelKg} kg and ${WHOLESALE_SHIPPING.parcelCm.replace(/\u00a0/g, ' ')} cm, at least one parcel per warehouse; the customer pays the real cost.
-> Orders leave within ${SHIPS_IN_DAYS} days of payment. Anything missing or lost on the way is sent again or refunded; damage is settled with the customer on WhatsApp. Invoices (factura) on request, plus ${IVA * 100}% IVA.`;
+> Orders leave within ${SHIPS_IN_DAYS} days of payment. Anything missing or lost on the way is sent again or refunded; damage is settled with the customer on WhatsApp. Whoever needs an invoice (factura) asks about it on WhatsApp before paying.`;
 
 const line = (h: Held) => {
     const en = slugTitle(h.id, 'en'), zh = slugTitle(h.id, 'zh');

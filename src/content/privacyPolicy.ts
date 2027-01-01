@@ -1,3 +1,4 @@
+import { COMPANY } from '../../api/_lib/domain/company';
 import type { Language } from '@/types';
 import type { TextPage } from './textPage';
 
@@ -6,12 +7,12 @@ export const PRIVACY: Record<Language, TextPage> = {
     es: {
         title: 'Aviso de privacidad',
         desc: 'Qué datos guarda DESCU, para qué los usa, con quién los comparte y cómo verlos, corregirlos o borrarlos.',
-        lastUpdated: 'Última actualización: 30 de diciembre de 2026',
+        lastUpdated: 'Última actualización: 1 de enero de 2027',
         back: 'Volver',
         sections: [
             {
                 title: '1. Información que recopilamos',
-                content: `DESCU ("nosotros") respeta tu privacidad. Este aviso explica cómo recopilamos, usamos y protegemos tu información personal.
+                content: `DESCU ("nosotros") es operado por ${COMPANY.legalName} (RFC ${COMPANY.rfc}), responsable de tus datos personales, y respeta tu privacidad. Este aviso explica cómo recopilamos, usamos y protegemos tu información personal.
 
 Recopilamos los siguientes tipos de información:
 • **Información de la cuenta**: cuando te registras, recopilamos tu nombre, correo electrónico y datos de perfil.
@@ -95,12 +96,12 @@ Puedes controlar las cookies desde los ajustes de tu navegador.`
     en: {
         title: 'Privacy Policy',
         desc: 'What data DESCU keeps, what it is used for, who it is shared with, and how to see, correct or delete it.',
-        lastUpdated: 'Last Updated: December 30, 2026',
+        lastUpdated: 'Last Updated: January 1, 2027',
         back: 'Back',
         sections: [
             {
                 title: '1. Information We Collect',
-                content: `DESCU ("we", "us", or "our") respects your privacy. This Privacy Policy explains how we collect, use, and protect your personal information.
+                content: `DESCU ("we", "us", or "our") is operated by ${COMPANY.legalName} (RFC ${COMPANY.rfc}), which is responsible for your personal data, and respects your privacy. This Privacy Policy explains how we collect, use, and protect your personal information.
 
 We collect the following types of information:
 • **Account Information**: When you register, we collect your name, email address, and profile information.
@@ -184,12 +185,12 @@ You can control cookie usage through your browser settings.`
     zh: {
         title: '隐私政策',
         desc: 'DESCU 保存哪些资料、用来做什么、和谁共享，以及怎么查看、更正或删除。',
-        lastUpdated: '最后更新：2026年12月30日',
+        lastUpdated: '最后更新：2027年1月1日',
         back: '返回',
         sections: [
             {
                 title: '1. 信息收集',
-                content: `DESCU（"我们"）尊重您的隐私。本隐私政策说明我们如何收集、使用和保护您的个人信息。
+                content: `DESCU（"我们"）由 ${COMPANY.legalName}（税号 RFC ${COMPANY.rfc}）运营，该公司对您的个人信息负责。我们尊重您的隐私。本隐私政策说明我们如何收集、使用和保护您的个人信息。
 
 我们收集以下类型的信息：
 • **账户信息**：当您注册时，我们收集您的姓名、电子邮件地址和个人资料信息。

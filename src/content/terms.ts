@@ -1,11 +1,11 @@
 import type { Language } from '@/types';
+import { COMPANY } from '../../api/_lib/domain/company';
 import { WAITS } from '../../api/_lib/domain/deadlines';
 import { PLATFORM_FEE_RATE, SELLER_FEE_FIXED_MXN, SELLER_FEE_RATE } from '../../api/_lib/domain/orders';
-import { IVA } from '../../api/_lib/domain/wholesaleOrders';
 import type { TextPage } from './textPage';
 
 const percent = (rate: number) => `${Math.round(rate * 100)}%`;
-const buyerFee = percent(PLATFORM_FEE_RATE), sellerFee = percent(SELLER_FEE_RATE), fixed = SELLER_FEE_FIXED_MXN, iva = percent(IVA);
+const buyerFee = percent(PLATFORM_FEE_RATE), sellerFee = percent(SELLER_FEE_RATE), fixed = SELLER_FEE_FIXED_MXN;
 const pay = Math.round(WAITS.pay / 3_600_000), arrive = Math.round(WAITS.receive / 86_400_000);
 
 /** /terminos: the rules the site already works by, in one place. When a rule changes in the code, change it here and raise the date. */
@@ -13,7 +13,7 @@ export const TERMS: Record<Language, TextPage> = {
     es: {
         title: 'Términos y condiciones',
         desc: 'Las reglas de DESCU para comprar y vender de segunda mano y para pedir al mayoreo: pagos, comisiones, entregas y lo que no se puede vender.',
-        lastUpdated: 'Última actualización: 25 de diciembre de 2026',
+        lastUpdated: 'Última actualización: 1 de enero de 2027',
         back: 'Volver',
         sections: [
             {
@@ -21,6 +21,8 @@ export const TERMS: Record<Language, TextPage> = {
                 content: `DESCU (descu.ai y su app para Android) tiene dos partes:
 • **Segunda mano**: las personas publican lo que venden y otras lo compran. El trato es entre quien vende y quien compra. DESCU pone el anuncio y el chat y, si pagan en línea, guarda el dinero hasta la entrega.
 • **Mayoreo**: productos nuevos que vende DESCU por cantidad en [descu.ai/mayoreo](/mayoreo).
+
+DESCU es operado por ${COMPANY.legalName} · RFC ${COMPANY.rfc}.
 
 Al usar DESCU aceptas estos términos y el [aviso de privacidad](/privacy-policy).`,
             },
@@ -47,7 +49,7 @@ Al usar DESCU aceptas estos términos y el [aviso de privacidad](/privacy-policy
                 title: '5. Pedir al mayoreo',
                 content: `• Cada producto muestra su mínimo de piezas y sus precios en pesos mexicanos.
 • Mandar tu lista por WhatsApp no te obliga a comprar. Ahí te confirmamos existencia, envío y total, y pagas solo si estás de acuerdo. Hasta ese momento los precios y las existencias pueden cambiar.
-• Si necesitas factura, pídela antes de pagar; se suma el ${iva} de IVA.
+• Si necesitas factura, pregunta por WhatsApp antes de pagar.
 • Quien gana comisión por recomendar productos sigue también las reglas de [distribuidores](/mayoreo/socios).`,
             },
             {
@@ -73,7 +75,7 @@ Nada de esto limita los derechos que te da la Ley Federal de Protección al Cons
     en: {
         title: 'Terms and conditions',
         desc: 'The rules of DESCU for buying and selling second-hand and for ordering wholesale: payments, fees, delivery and what may not be sold.',
-        lastUpdated: 'Last updated: December 25, 2026',
+        lastUpdated: 'Last updated: January 1, 2027',
         back: 'Back',
         sections: [
             {
@@ -81,6 +83,8 @@ Nada de esto limita los derechos que te da la Ley Federal de Protección al Cons
                 content: `DESCU (descu.ai and its Android app) has two parts:
 • **Second-hand**: people list what they sell and others buy it. The deal is between the seller and the buyer. DESCU provides the listing and the chat and, for online payments, holds the money until delivery.
 • **Wholesale**: new goods that DESCU sells in quantity at [descu.ai/mayoreo](/mayoreo).
+
+DESCU is operated by ${COMPANY.legalName} · RFC (tax ID) ${COMPANY.rfc}.
 
 By using DESCU you accept these terms and the [privacy policy](/privacy-policy).`,
             },
@@ -107,7 +111,7 @@ By using DESCU you accept these terms and the [privacy policy](/privacy-policy).
                 title: '5. Ordering wholesale',
                 content: `• Every product shows its minimum quantity and its prices in Mexican pesos.
 • Sending your list on WhatsApp does not oblige you to buy. We confirm stock, shipping and total there, and you pay only if you agree. Until then prices and stock can change.
-• If you need an invoice (factura), ask for it before you pay; ${iva} IVA (sales tax) is added.
+• If you need an invoice (factura), ask about it on WhatsApp before you pay.
 • Whoever earns a commission by recommending products also follows the rules for [partners](/mayoreo/socios).`,
             },
             {
@@ -133,7 +137,7 @@ None of this limits the rights Mexico's consumer protection law (Ley Federal de 
     zh: {
         title: '服务条款',
         desc: 'DESCU 二手买卖和批发下单的规则：付款、手续费、配送，以及哪些东西不能卖。',
-        lastUpdated: '最后更新：2026 年 12 月 25 日',
+        lastUpdated: '最后更新：2027 年 1 月 1 日',
         back: '返回',
         sections: [
             {
@@ -141,6 +145,8 @@ None of this limits the rights Mexico's consumer protection law (Ley Federal de 
                 content: `DESCU（descu.ai 和 Android 应用）分两部分：
 • **二手**：大家发布自己要卖的东西，由别人来买。交易双方是卖家和买家。DESCU 提供商品页面和聊天；在线付款的，钱由平台保管到交货。
 • **批发**：DESCU 在 [descu.ai/mayoreo](/mayoreo) 按量出售的全新商品。
+
+DESCU 由 ${COMPANY.legalName} 运营 · 税号（RFC）${COMPANY.rfc}。
 
 使用 DESCU 即表示同意这些条款和[隐私政策](/privacy-policy)。`,
             },
@@ -167,7 +173,7 @@ None of this limits the rights Mexico's consumer protection law (Ley Federal de 
                 title: '5. 批发下单',
                 content: `• 每件商品都标明最小起订量，价格以墨西哥比索计。
 • 用 WhatsApp 发清单不等于必须购买。我们会在那里确认库存、运费和总价，你同意了再付款。在此之前价格和库存可能变动。
-• 需要发票的，付款前说一声，另加 ${iva} IVA。
+• 需要发票的，请在付款前先用 WhatsApp 问。
 • 推荐商品拿佣金的人，还要遵守[分销商规则](/mayoreo/socios)。`,
             },
             {
