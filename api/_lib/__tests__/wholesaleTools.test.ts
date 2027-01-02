@@ -2,14 +2,18 @@ process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://test.supabase.co
 process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'test-key';
 
 import { db, resetDb } from './helpers/fakeSupabase';
-import { closeWholesale } from './helpers/wholesaleDb';
+import { closeWholesale, script, sql } from './helpers/wholesaleDb';
 import { wholesaleGoods } from './helpers/wholesaleGoods';
 
 jest.mock('../db/supabase', () => ({ supabase: jest.requireActual('./helpers/wholesaleDb').wholesaleSupabase }));
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fitForAssistants } from '../domain/assistantGoods';
 import { buildOrder, orderFromList, readList } from '../domain/wholesaleOrder';
 import { handleMcpMessage } from '../routes/agents';
 import { assortmentOutput, compareOutput, listOutput, searchOutput } from '../services/wholesaleTools';
+import { lookAt } from '../services/wholesaleCatalogue';
 
 jest.setTimeout(60_000);
 afterAll(closeWholesale);
@@ -113,6 +117,15 @@ describe('search_wholesale', () => {
         expect(all.total_matches).toBe(10);
         expect(all.results.find(p => p.code === 'M-0002')?.description).toBeNull();
     });
+    test('leaves out other people\'s brands and characters, here and by code; the page keeps them', async () => {
+        Object.assign(db.wholesale_products[0], { title_es: 'Libreta Hello Kitty' });
+        Object.assign(db.wholesale_products[2], { title_zh: '加菲猫数据线' });
+        expect((await find({ limit: 10 })).total_matches).toBe(9);
+        expect((await find({ q: 'hello kitty' })).results.map(p => p.code)).not.toContain('M-0001');
+        const r = compareOutput.parse((await call('compare_wholesale', { codes: ['M-0001', 'M-0004', 'M-0005'] })).structuredContent);
+        expect(r.not_found).toEqual(['M-0001']);
+        expect((await lookAt({ q: 'hello kitty' })).cards.flat().map(p => p.code)).toContain('M-0001');
+    });
     test.each([{ q: 'x' }, { q: 'llama al 5512345678' }, { quantity: 0 }, { category: 'armas' }, { shop: 'x' }, { limit: 50 }])('refuses %j', async args => {
         expect((await call('search_wholesale', args)).isError).toBe(true);
     });
@@ -204,5 +217,26 @@ describe('price_wholesale_list', () => {
     });
     test.each([{ items: [] }, { items: [{ code: 'M-0003' }] }, { items: [{ code: 'x', quantity: 1 }] }, { items: [{ code: 'M-9999', quantity: 5 }] }, { items: [{ code: 'M-0003', quantity: 0 }] }, { items: Array.from({ length: 41 }, (_, i) => ({ code: `M-${i + 1}`, quantity: 1 })) }, { items: [{ code: 'M-0003', quantity: 40 }], phone: '5512345678' }])('refuses %j', async args => {
         expect((await call('price_wholesale_list', args)).isError).toBe(true);
+    });
+});
+
+describe('assistantGoods', () => {
+    const OUT = ['Perfume dior', 'Peluche Garfield 27 cm', 'Vaso 20 oz|新款黑色YETI杯子', 'Perfume Azzaro 100 ml', 'Cartas|世界杯足球球星卡牌', 'Peluche Kuromi', 'Muñeco|1:1高仿', 'Dildo 25 cm', 'Globo metálico Intensamente', 'Peluche Capitán América', 'Reloj Casio'];
+    const IN = ['Ciruela pasa|溜溜梅西梅 60g', 'Lámpara solar|仿真太阳能监控灯', 'Conector F para televisión', 'Bolsa de regalo 18 × 23 × 10 cm', 'Mochila escolar', 'Funda para iPhone 15', 'Peluche capibara', 'Cuchillo de cocina', 'Perfume árabe Lattafa Yara'];
+    const named = (n: string) => ({ title_es: n.split('|')[0], title_zh: n.split('|')[1] ?? '' });
+    test('the name decides, or the number of a picture somebody looked at', () => {
+        expect(OUT.filter(n => fitForAssistants(named(n)))).toEqual([]);
+        expect(IN.filter(n => !fitForAssistants(named(n)))).toEqual([]);
+        expect([fitForAssistants({ code: 'M-0136', title_es: 'Bolsa de regalo' }), fitForAssistants({ code: 'M-0137', title_es: 'Bolsa de regalo' })]).toEqual([false, true]);
+    });
+    test('the migration says the same of what is there already, and changes nothing else', async () => {
+        const all = [...OUT, ...IN], [model] = db.wholesale_products;
+        db.wholesale_products = [...all.map((n, i) => ({ ...model, id: `dddddddd-0000-4000-8000-0000000000${String(i).padStart(2, '0')}`, code: `M-9${String(i).padStart(3, '0')}`, ...named(n) })), { ...model, id: 'dddddddd-0000-4000-8000-000000000099', code: 'M-0136', title_es: 'Bolsa de regalo', title_zh: '' }];
+        await sql('update wholesale_products set plugin_ok = true');
+        const rest = 'select to_jsonb(w) - \'plugin_ok\' as w from wholesale_products w order by id', before = await sql(rest);
+        await script(readFileSync(join(__dirname, '../../../database/migrations/2027-01-02_assistant_goods.sql'), 'utf8'));
+        const kept = (await sql('select title_es from wholesale_products where plugin_ok order by id')).map(r => r.title_es);
+        expect(kept).toEqual(IN.map(n => named(n).title_es));
+        expect(await sql(rest)).toEqual(before);
     });
 });

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
 import { supabase } from '../db/supabase.js';
+import { RULE } from '../domain/assistantGoods.js';
 import { ALL_CATEGORIES, categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { indexOf, soughtBy } from '../domain/wholesaleIndex.js';
 import { KINDS, SIZES } from '../domain/wholesaleKinds.js';
@@ -169,7 +170,7 @@ export const lookAt = async (ask: Ask = {}, only: Only = {}, renew = false): Pro
     }
     const asked = {
         ...p, motifs: [...BY_MOTIF], ...(ask.kind ? { kind: ask.kind } : {}), ...(ask.size ? { size: ask.size } : {}),
-        ...(only.plugin ? { plugin: true, strict: true } : {}), ...(only.stock ? { stock: true } : {}), ...(only.max === undefined ? {} : { max: only.max, quantity: only.quantity ?? 0 }),
+        ...(only.plugin ? { plugin: true, strict: true, rule: RULE } : {}), ...(only.stock ? { stock: true } : {}), ...(only.max === undefined ? {} : { max: only.max, quantity: only.quantity ?? 0 }),
         ...(only.shop ? { shop: only.shop, shop_cats: ALL_CATEGORIES.filter(c => c.shops.length === 0 || c.shops.some(s => s === only.shop)).map(c => c.id) } : {}),
     };
     const byWords = sought && !sought.codes;
@@ -276,11 +277,12 @@ const PIECE = 'code, code_no, title_es, title_zh, description_es, images, tiers,
 type PieceRow = Omit<Piece, 'no' | 'changed' | 'plugin' | 'first' | 'category' | 'group' | 'depot'> & { code_no: number; shelf_cat: string; shelf_grp: string; house: string | null; updated_at: string; plugin_ok: boolean };
 /**
  * Some of every one of these groups, in stock and one piece for a design. Their ids are random and never change, so in their order it is
- * a fair sample of the whole group and the same one tomorrow; only what sells out makes room for others.
+ * a fair sample of the whole group and the same one tomorrow; only what sells out makes room for others. What may not be shown there
+ * (feeds.ts) keeps its place in the sample: leaving it out here would let in goods whose pictures nobody has looked at.
  */
 export async function* someOf(groups: readonly string[], each: number): AsyncGenerator<Piece[]> {
     const read = async (grp: string): Promise<Piece[]> => {
-        const { data, error } = await supabase.from('wholesale_products').select(PIECE).eq('status', 'active').eq('lead', true).eq('in_stock', true).eq('plugin_ok', true).eq('shelf_grp', grp).gt('price', 0).order('id').limit(each);
+        const { data, error } = await supabase.from('wholesale_products').select(PIECE).eq('status', 'active').eq('lead', true).eq('in_stock', true).eq('shelf_grp', grp).gt('price', 0).order('id').limit(each);
         if (error) throw error;
         return ((data ?? []) as unknown as PieceRow[]).map(({ code_no, shelf_cat, shelf_grp, house, updated_at, plugin_ok, ...p }) => ({ ...p, no: code_no, category: shelf_cat, group: shelf_grp, depot: house, changed: updated_at, plugin: plugin_ok, first: null }));
     };

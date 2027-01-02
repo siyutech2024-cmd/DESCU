@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { BASE_URL, WHOLESALE_PATH, wholesalePath } from '../seo/site.js';
 import { failure, readOnlyTool, success, type ReadOnlyTool, type ToolResult } from '../domain/mcpTool.js';
-import { hasContact, isBarred } from '../domain/pluginGoods.js';
+import { fitForAssistants } from '../domain/assistantGoods.js';
+import { hasContact } from '../domain/pluginGoods.js';
 import { SHOP_TYPES } from '../domain/shops.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { measuresOf } from '../domain/wholesaleKinds.js';
@@ -182,7 +183,7 @@ const listUrl = (products: WholesaleProduct[], order: Order, shop?: string) =>
     `${BASE_URL}${WHOLESALE_PATH}?${shop ? `tienda=${shop}&` : ''}lista=${listOf(products, order)}`;
 
 /** What OpenAI lets a plugin show: the same rule the database keeps next to each product for searches (wholesaleIndex.ts). */
-const allowed = (p: WholesaleProduct): boolean => p.tiers?.length > 0 && !hasContact(p.title_es) && !isBarred(`${p.title_es} ${p.description_es ?? ''}`);
+const allowed = (p: WholesaleProduct): boolean => p.tiers?.length > 0 && fitForAssistants(p);
 const by = async (codes: string[]) => (await goodsBy(codes)).filter(allowed);
 
 /** What tools/list adds: nothing while there is nothing on sale. A product that runs out does not take them away. */
@@ -204,7 +205,8 @@ const search = async (a: z.infer<typeof searchInput>): Promise<z.infer<typeof se
     const ways = (first.category ? first.groups : first.categories) ?? [];
     return {
         currency: 'MXN', requested_quantity: a.quantity ?? null, total_matches: first.designs, exact: !first.near, page: a.page, pages: Math.ceil(first.designs / a.limit),
-        results: shown.cards.map(([p, ...others]) => {
+        // What was added a minute ago and nobody has judged yet is judged here.
+        results: shown.cards.map(card => card.filter(allowed)).filter(card => card.length > 0).map(([p, ...others]) => {
             const names = optionsOf([p, ...others]);
             return { ...show(p, a.quantity), other_sizes: others.map((o, i) => ({ code: o.code, size: measuresOf(o.title_es) ?? names[i + 1], min_quantity: minimum(o), unit_price: unitPrice(o, minimum(o)) })) };
         }),
@@ -225,7 +227,7 @@ const compare = async (codes: string[], quantity?: number) => {
 const assortment = async (shop: string, budget: number) => {
     const { products: pool, order, suited } = await assortmentOf(shop, budget), products = pool.filter(p => !order[p.id] || allowed(p));
     const chosen = linesOf(products, order), total = orderTotal(products, order);
-    const cheapest = chosen.length > 0 ? [] : (await lookAt({ cheap: true }, { plugin: true, stock: true, shop, per: 50 })).cards.flat();
+    const cheapest = chosen.length > 0 ? [] : (await lookAt({ cheap: true }, { plugin: true, stock: true, shop, per: 50 })).cards.flat().filter(allowed);
     const first = [...cheapest].sort((a, b) => lineTotal(a, minimum(a)) - lineTotal(b, minimum(b)))[0];
     return {
         currency: 'MXN' as const, shop_type: shop, matched_shop: suited, budget,

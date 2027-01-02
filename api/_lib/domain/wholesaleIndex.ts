@@ -1,4 +1,4 @@
-import { hasContact, isBarred } from './pluginGoods.js';
+import { fitForAssistants } from './assistantGoods.js';
 import { ALL_CATEGORIES, groupOf } from './wholesaleGroups.js';
 import { designOf, kindsOf, sizeOf } from './wholesaleKinds.js';
 
@@ -17,6 +17,7 @@ const latin = (folded: string): string[] => folded.replace(HAN, ' ').split(/[^\p
 const pairs = (run: string): string[] => [...Array.from({ length: Math.max(0, run.length - 1) }, (_, i) => run.slice(i, i + 2)), run.slice(-1)];
 
 export interface Named {
+    code?: string | null;
     title_es: string; title_zh?: string | null; description_es?: string | null; grp?: string | null; category?: string | null;
     /** Where the supplier's file has it. */
     filed?: string | null;
@@ -32,7 +33,7 @@ export const indexOf = (p: Named): Indexed => {
     return {
         shelf_cat: group.category, shelf_grp: group.id, design: p.family || designOf(p.title_es), kinds: kindsOf(p.title_es), size_id: sizeOf(p.title_es),
         heading: ` ${es.join(' ')} | ${zh.replace(/\s+/g, '')} `, words: ` ${[...words].filter(Boolean).join(' ')} `,
-        plugin_ok: !hasContact(p.title_es) && !isBarred(`${p.title_es} ${p.description_es ?? ''}`),
+        plugin_ok: fitForAssistants(p),
     };
 };
 

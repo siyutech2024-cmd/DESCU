@@ -2,7 +2,7 @@ import { normalizeCategory } from '../domain/categories.js';
 import { conditionOf } from '../domain/condition.js';
 import { WAITS } from '../domain/deadlines.js';
 import { PLATFORM_FEE_RATE } from '../domain/orders.js';
-import { fold, isEverydayGood } from '../domain/pluginGoods.js';
+import { fold, hasContact, isBarred, isEverydayGood } from '../domain/pluginGoods.js';
 import { categoryById, groupById } from '../domain/wholesaleGroups.js';
 import { CARRIER_DAYS, shippingFeeFor } from '../domain/shippingPrices.js';
 import { colourOf, materialOf, measuresOf } from '../domain/wholesaleKinds.js';
@@ -42,9 +42,10 @@ export interface FeedItem {
 
 /**
  * What these platforms refuse, and what they count against the whole account: goods that need a licence, and other people's brands
- * and characters. Such goods are on DESCU all the same; only these feeds leave them out.
+ * and characters. Such goods are on DESCU all the same; only these feeds leave them out. Worked out here and not from `plugin`: what the
+ * assistants may show is a narrower choice (assistantGoods.ts).
  */
-const refused = (p: Piece): boolean => { const names = `${p.title_es} ${p.title_zh ?? ''}`; return !p.plugin || !!forbidden(names) || !!branded(names); };
+const refused = (p: Piece): boolean => { const names = `${p.title_es} ${p.title_zh ?? ''}`; return hasContact(p.title_es) || isBarred(`${p.title_es} ${p.description_es ?? ''}`) || !!forbidden(names) || !!branded(names); };
 
 /** A piece of the catalogue, as it comes from the database. */
 export const wholesaleItems = (pieces: Piece[]): FeedItem[] =>
