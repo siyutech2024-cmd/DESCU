@@ -9,12 +9,12 @@ import type { ChatLang } from '../../../../api/_lib/domain/wholesaleChat';
  * Answers the team gives all day, in the three languages, so that nobody has to wait for a translation. They promise only what the
  * site promises; numbers come from where the orders take them.
  */
-const { parcelMxn, parcelKg } = WHOLESALE_SHIPPING, { from, to } = CARRIER_DAYS;
+const { leastMxn, parcelMxn, parcelKg } = WHOLESALE_SHIPPING, { from, to } = CARRIER_DAYS;
 export const READY_ANSWERS: readonly ({ id: string } & Record<ChatLang, string>)[] = [
     { id: 'hola', zh: '你好！我是 DESCU 批发的。想给店里进什么货？', es: '¡Hola! Soy de DESCU Mayoreo. ¿Qué buscas para tu tienda?', en: 'Hi! I am from DESCU Mayoreo. What are you looking for?' },
     { id: 'reviso', zh: '我正在查货和运费，马上告诉你。', es: 'Estoy revisando que haya todo y cuánto sale el envío. Te digo en un momento.', en: 'I am checking the stock and the shipping. I will tell you in a moment.' },
     { id: 'ciudad', zh: '货寄到哪个城市？邮编是多少？', es: '¿A qué ciudad te lo mandamos y cuál es tu código postal?', en: 'Which city does it go to, and what is your postcode?' },
-    { id: 'envio', zh: `运费每个包裹 ${parcelMxn} 比索，最重 ${parcelKg} 公斤。付款前我把总价确认给你。`, es: `El envío cuesta $${parcelMxn} por paquete de hasta ${parcelKg} kg. Te confirmo el total antes de que pagues.`, en: `Shipping is $${parcelMxn} per parcel of up to ${parcelKg} kg. I will confirm the total before you pay.` },
+    { id: 'envio', zh: `运费每个包裹 ${leastMxn} 到 ${parcelMxn} 比索，最重 ${parcelKg} 公斤，按实际费用付。付款前我把总价确认给你。`, es: `El envío cuesta entre $${leastMxn} y $${parcelMxn} por paquete de hasta ${parcelKg} kg, y pagas el costo real. Te confirmo el total antes de que pagues.`, en: `Shipping is $${leastMxn} to $${parcelMxn} per parcel of up to ${parcelKg} kg, and you pay what it really costs. I will confirm the total before you pay.` },
     { id: 'tarda', zh: `付款后 ${SHIPS_IN_DAYS} 天内发出，路上一般 ${from} 到 ${to} 个工作日。`, es: `Sale en ${SHIPS_IN_DAYS} días o menos después de tu pago, y tarda por lo general de ${from} a ${to} días hábiles en llegar.`, en: `It leaves within ${SHIPS_IN_DAYS} days of your payment and usually takes ${from} to ${to} business days.` },
     { id: 'datos', zh: '发货需要收件人姓名、电话和带邮编的完整地址。', es: 'Para mandártelo necesito nombre, teléfono y dirección completa con código postal.', en: 'To ship it I need name, phone and the full address with postcode.' },
     { id: 'pago', zh: '可以转账付款，要我把账号发给你吗？', es: 'Puedes pagar por transferencia. ¿Te paso los datos?', en: 'You can pay by bank transfer. Shall I send you the details?' },

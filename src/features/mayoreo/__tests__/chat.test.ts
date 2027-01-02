@@ -100,7 +100,7 @@ describe('what the page says at once', () => {
         expect(answerAtOnce(asks('¿Hay existencia de M-33542?', { about: 'M-0001' }), goods)).toBeNull();
     });
     it('shipping is what the site charges, and a wish needs no product', () => {
-        expect(answerAtOnce(asks(QUESTIONS.shipping('').es, { about: null }), null)).toContain('Cada paquete cuesta $300 y lleva hasta 25 kg');
+        expect(answerAtOnce(asks(QUESTIONS.shipping('').es, { about: null }), null)).toBe('El envío cuesta entre $220 y $300 por paquete de hasta 25 kg, a todo México, y pagas el costo real. Para descuentos y promociones, escríbenos por WhatsApp: 55 4585 4886. ¿Qué quieres pedir y cuál es tu código postal?');
         expect(answerAtOnce(asks(QUESTIONS.find('').es), goods)).toContain('código postal');
     });
     it('leaves everything else to the team: own words, orders, its own answers, conversations from before', () => {
@@ -118,9 +118,9 @@ describe('the same in the words of the customer', () => {
     const said = (...messages: ReturnType<typeof m>[]) => { const all = answersAtOnce(messages, code => shelf[code]); return messages.map(x => all.get(x.id) ?? null); };
 
     it('the price of a whole box and the way there, as somebody asked on 2027-01-01', () => {
-        expect(said(m('Hola, precio de la caja? Envío a Tultitlan Estado de México'))[0]?.replace(/\s/g, ' ')).toBe('El producto cuesta $211 c/u, desde 1 pieza. La caja trae 50 piezas y sale en $10,550. El envío cuesta $300 por paquete de hasta 25 kg (40 × 40 × 60 cm), a todo México; pagas el envío real. Antes de que pagues te confirmamos existencia y total. ¿Cuántas piezas quieres y cuál es tu código postal?');
+        expect(said(m('Hola, precio de la caja? Envío a Tultitlan Estado de México'))[0]?.replace(/\s/g, ' ')).toBe('El producto cuesta $211 c/u, desde 1 pieza. La caja trae 50 piezas y sale en $10,550. El envío cuesta entre $220 y $300 por paquete de hasta 25 kg, a todo México, y pagas el costo real. Para descuentos y promociones, escríbenos por WhatsApp: 55 4585 4886. Antes de que pagues te confirmamos existencia y total. ¿Cuántas piezas quieres y cuál es tu código postal?');
     });
-    it.each([['Precio?', 'El producto cuesta $211 c/u'], ['¿cuanto cuesta?', 'El producto cuesta'], ['a como sale', 'El producto cuesta'], ['¿Está disponible?', 'Aparece disponible: $211'], ['¿Hacen envíos a Mérida?', 'El envío cuesta $300'],
+    it.each([['Precio?', 'El producto cuesta $211 c/u'], ['¿cuanto cuesta?', 'El producto cuesta'], ['a como sale', 'El producto cuesta'], ['¿Está disponible?', 'Aparece disponible: $211'], ['¿Hacen envíos a Mérida?', 'El envío cuesta entre $220 y $300'],
         ['How much is it?', 'The product is $211 each'], ['多少钱', '一件 211 比索'], ['Hola', '¡Hola! El producto cuesta $211'], ['Buenas tardes!', '¡Hola! El producto']])('%s', (text, start) => { expect(said(m(text))[0]).toContain(start); });
     it('a gift box is not a box of them, and what is gone is said', () => {
         expect(said(m('¿Precio de la caja?', { about: 'M-0001' }))[0]).toMatch(/^El producto cuesta \$9 c\/u, desde 12 piezas\. Antes/);
@@ -129,19 +129,44 @@ describe('the same in the words of the customer', () => {
     it('without a product it asks which one', () => {
         expect(said(m('Hola', { about: null }))[0]).toContain('¿Qué producto buscas');
         expect(said(m('precio de los termos', { about: null }))[0]).toContain('Mándanos una foto');
-        expect(said(m('¿Envían a Oaxaca?', { about: null }))[0]).toContain('Cada paquete cuesta $300');
+        expect(said(m('¿Envían a Oaxaca?', { about: null }))[0]).toContain('entre $220 y $300 por paquete');
+        expect(said(m('¿Tienen promociones?', { about: null }))[0]).toBe('Para descuentos y promociones, escríbenos por WhatsApp: 55 4585 4886.');
+    });
+    it('sends to WhatsApp for discounts and offers', () => {
+        expect(said(m('¿Me das descuento?'))[0]).toBe('Para descuentos y promociones, escríbenos por WhatsApp: 55 4585 4886.');
+        expect(said(m('能便宜点吗'))[0]).toBe('折扣和优惠可以在 WhatsApp 上问：55 4585 4886。');
+        const box = said(m('¿Me das descuento por caja?'))[0];
+        expect(box).toContain('La caja trae 50 piezas'); expect(box).toContain('Para descuentos y promociones');
+        const [a, b, c] = said(m('¿Hay descuento?'), m('¿cuánto sale el envío?'), m('¿y descuento por 20?'));
+        expect(a).toContain('WhatsApp'); expect(b).toContain('entre $220 y $300'); expect(b).not.toContain('WhatsApp'); expect(c).toBeNull();
+        expect(said(m('¿Me das descuento?', { about: 'M-0002' }))[0]).toContain('agotado');
+    });
+    it('still knows the product in the next message, and names it', () => {
+        const none = { about: null };
+        const [a, b, c] = said(m('¿Hacen envíos?'), m('¿y cuánto cuesta?', none), m('¿y la caja?', none));
+        expect(a).toMatch(/^El envío cuesta/); expect(b).toMatch(/^Tapete olfativo para mascota: cuesta \$211 c\/u, desde 1 pieza\./); expect(c).toMatch(/^La caja trae 50 piezas/);
+        expect(said(m('¿Hacen envíos?'), m('¿sigue disponible?', none))[1]).toMatch(/^Tapete olfativo para mascota: aparece disponible, \$211/);
+        expect(said(m('Do you ship to Oaxaca?'), m('and the price?', none))[1]).toMatch(/^Tapete olfativo para mascota: \$211 each/);
+        expect(said(m('Gracias', { about: 'M-9999' }), m('precio?', none))[1]).toBeNull();
+    });
+    it('another product has its own price; what the team needs is asked once', () => {
+        const [a, b] = said(m('precio?'), m('¿y este cuánto cuesta?', { about: 'M-0001' }));
+        expect(a).toContain('Antes de que pagues te confirmamos existencia y total'); expect(b).toBe('El producto cuesta $9 c/u, desde 12 piezas.');
+        expect(said(m('¿Hay descuento?'), m('precio?'))[1]).toContain('Antes de que pagues');
+        expect(said(m(QUESTIONS.find('').es), m('precio?'))[1]).toMatch(/^El producto cuesta \$211.*Antes de que pagues/);
     });
     it('says nothing twice', () => {
         const [a, b, c, d] = said(m('Hola'), m('precio?'), m('y por caja?'), m('¿y el envío?'));
         expect(a).toContain('$211'); expect(b).toBeNull();
-        expect(c).toMatch(/^La caja trae 50 piezas/); expect(d).toMatch(/^El envío cuesta/);
+        expect(c).toMatch(/^La caja trae 50 piezas/); expect(d).toMatch(/^El envío cuesta entre/);
         const ready = said(m(QUESTIONS.stock('M-44222').es), m('¿Está disponible?'), m('hola?'));
         expect(ready[0]).toContain('Aparece disponible'); expect(ready.slice(1)).toEqual([null, null]);
     });
     it('leaves to the team: money, orders, complaints, colours, and everything once a person answers', () => {
-        for (const text of ['Ya hice el pago, ¿cuánto tarda el envío?', '¿Cuánto cuesta con factura?', '¿Me das descuento por caja?', '¿Está disponible en color rojo?', 'Gracias', 'Quiero 20']) expect(said(m(text))[0]).toBeNull();
+        for (const text of ['Ya hice el pago, ¿cuánto tarda el envío?', '¿Cuánto cuesta con factura?', '¿Está disponible en color rojo?', 'Gracias', 'Quiero 20']) expect(said(m(text))[0]).toBeNull();
         expect(said(m('precio?', { side: 'team' }), m('¿y el envío?'))).toEqual([null, null]);
         expect(said(m('', { order: '0101-WD2D' }), m('¿Cuánto cuesta el envío?'))).toEqual([null, null]);
+        expect(said(m('', { photo: 'https://descu.ai/x.webp' }), m('¿Cuánto cuesta este?'))).toEqual([null, null]);
     });
     it('waits for the product, and keeps quiet about conversations from before', () => {
         expect(said(m('precio?', { about: 'M-9999' }))[0]).toBeNull();

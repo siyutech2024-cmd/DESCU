@@ -96,8 +96,8 @@ export const listOf = (products: WholesaleProduct[], order: Order): string =>
 export const orderTotal = (products: WholesaleProduct[], order: Order): number =>
     Math.round(products.reduce((sum, p) => sum + (order[p.id] ? lineTotal(p, order[p.id]) : 0), 0) * 100) / 100;
 
-/** One parcel: what it costs and what fits in it. The customer pays what shipping really costs; it is confirmed first. */
-export const WHOLESALE_SHIPPING = { parcelMxn: 300, parcelKg: 25, parcelCm: '40\u00a0×\u00a040\u00a0×\u00a060' } as const;
+/** One parcel: what it costs and what fits in it. The customer pays what shipping really costs; it is confirmed first. Totals are reckoned with the most it costs. */
+export const WHOLESALE_SHIPPING = { leastMxn: 220, parcelMxn: 300, parcelKg: 25, parcelCm: '40\u00a0×\u00a040\u00a0×\u00a060' } as const;
 
 /** The goods of an order by warehouse, in the order they were added. Goods of two warehouses never share a parcel. */
 export const byDepot = (products: WholesaleProduct[]): { depot: string; products: WholesaleProduct[] }[] => {

@@ -19,7 +19,7 @@ import { SmallPicture } from '../ProductPicture';
 import { lastSent, numberFor, sendOrder } from '../sentOrder';
 import { useWholesaleList } from '../useWholesaleList';
 import { MAX_TEXT, type ChatMessage, type ChatOrder } from '../../../../api/_lib/domain/wholesaleChat';
-import { QUESTIONS, answersAtOnce } from './atOnce';
+import { CALL, QUESTIONS, answersAtOnce } from './atOnce';
 import { keep, now } from './chatStore';
 import type { Pending, WholesaleChatState } from './useWholesaleChat';
 
@@ -38,6 +38,12 @@ const Words: React.FC<{ text: string; onLeave: () => void }> = ({ text, onLeave 
         at = m.index! + m[0].length;
     }
     return <>{parts}{text.slice(at)}</>;
+};
+/** What the page itself answers; our number in it opens WhatsApp. */
+const Facts: React.FC<{ text: string; about: string | null }> = ({ text, about }) => {
+    const c = useCopy(), at = text.indexOf(CALL), of = about ? ` ${about}` : '';
+    if (at < 0) return <>{text}</>;
+    return <>{text.slice(0, at)}<a href={whatsappLink(c(`Hola, DESCU Mayoreo. Quiero saber de los descuentos y el envío${of && ` de${of}`}.`, `Hi, DESCU Mayoreo. I want to know about discounts and shipping${of && ` for${of}`}.`, `你好，DESCU 批发。我想问问${of && `${of} 的`}优惠和运费。`))} target="_blank" rel="noopener noreferrer" className={`${link} whitespace-nowrap`}>{CALL}</a>{text.slice(at + CALL.length)}</>;
 };
 /** Products somebody wrote the address of. */
 const linkedGoods = (text: string): string[] => [...text.matchAll(LINK)].flatMap(m => PRODUCT.exec(OURS.exec(m[0])?.[1] ?? '')?.[1].toUpperCase() ?? []).slice(0, 4);
@@ -196,7 +202,7 @@ export const ChatPanel: React.FC<{ chat: WholesaleChatState; about: string | nul
                     </>
                 )}
                 {messages.map((m, i) => {
-                    const own = m.side === 'customer', facts = atOnce.get(m.id);
+                    const own = m.side === 'customer', facts = atOnce.get(m.id), of = messages.slice(0, i + 1).reverse().find(x => x.about)?.about ?? null;
                     return (
                         <React.Fragment key={m.id}>
                             {(i === 0 || day(messages[i - 1].at) !== day(m.at)) && <p className="py-1 text-center text-[13px] text-gray-500 first-letter:uppercase">{new Date(m.at).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })}</p>}
@@ -207,7 +213,7 @@ export const ChatPanel: React.FC<{ chat: WholesaleChatState; about: string | nul
                                 {m.text && <p className={bubble(own)}><Words text={m.text} onLeave={onLeave} /></p>}
                                 {ends(i) && <span className="flex items-center gap-1 px-1 text-xs text-gray-500">{!own && 'DESCU · '}{time(m.at)}{own && <CheckCheck size={14} className="text-gray-400" aria-label={c('Enviado', 'Sent', '已发送')} />}</span>}
                             </div>
-                            {facts && <div className="flex flex-col items-start gap-1.5"><p className={bubble(false)}>{facts}</p><span className="px-1 text-xs text-gray-500">{c('Respuesta automática', 'Automatic answer', '自动回复')}</span></div>}
+                            {facts && <div className="flex flex-col items-start gap-1.5"><p className={bubble(false)}><Facts text={facts} about={of} /></p><span className="px-1 text-xs text-gray-500">{c('Respuesta automática', 'Automatic answer', '自动回复')}</span></div>}
                         </React.Fragment>
                     );
                 })}
