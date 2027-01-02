@@ -19,7 +19,7 @@ import { SmallPicture } from '../ProductPicture';
 import { lastSent, numberFor, sendOrder } from '../sentOrder';
 import { useWholesaleList } from '../useWholesaleList';
 import { MAX_TEXT, type ChatMessage, type ChatOrder } from '../../../../api/_lib/domain/wholesaleChat';
-import { QUESTIONS, answerAtOnce } from './atOnce';
+import { QUESTIONS, answersAtOnce } from './atOnce';
 import { keep, now } from './chatStore';
 import type { Pending, WholesaleChatState } from './useWholesaleChat';
 
@@ -177,8 +177,8 @@ export const ChatPanel: React.FC<{ chat: WholesaleChatState; about: string | nul
         ...(about ? [QUESTIONS.stock(about)] : []), QUESTIONS.shipping(''), QUESTIONS.find(''), ...(orders.length > 0 || sent ? [QUESTIONS.order('')] : []),
     ].map(q => c(q.es, q.en, q.zh));
     useGoods();
-    /** What the page itself says to one of these. */
-    const atOnce = (m: ChatMessage) => answerAtOnce(m, m.about ? goodsOf(m.about) : null);
+    /** What the page itself says to one of these, or to the same in own words. */
+    const atOnce = answersAtOnce(messages, goodsOf);
     const last = messages[messages.length - 1];
     const time = (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     const bubble = (own: boolean) => `max-w-[84%] whitespace-pre-wrap break-words rounded-[20px] px-4 py-2.5 text-left text-[15px] leading-[21px] ${own ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-900'}`;
@@ -196,7 +196,7 @@ export const ChatPanel: React.FC<{ chat: WholesaleChatState; about: string | nul
                     </>
                 )}
                 {messages.map((m, i) => {
-                    const own = m.side === 'customer', facts = atOnce(m);
+                    const own = m.side === 'customer', facts = atOnce.get(m.id);
                     return (
                         <React.Fragment key={m.id}>
                             {(i === 0 || day(messages[i - 1].at) !== day(m.at)) && <p className="py-1 text-center text-[13px] text-gray-500 first-letter:uppercase">{new Date(m.at).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })}</p>}
@@ -222,7 +222,7 @@ export const ChatPanel: React.FC<{ chat: WholesaleChatState; about: string | nul
                     </div>
                 ))}
                 {ordering && !messages.some(m => m.order === ordering) && <div className="flex flex-col items-end"><Order number={ordering} /></div>}
-                {waitsFor && !answered && pending.length === 0 && !ordering && <AgentLine className="pt-1">{last && atOnce(last) ? c('Una persona de ventas también te contesta aquí. Si cierras la página, tu conversación no se pierde.', 'Somebody from sales answers you here too. If you close the page, your conversation is kept.', '销售也会在这里回复你。关掉页面，对话也不会丢。')
+                {waitsFor && !answered && pending.length === 0 && !ordering && <AgentLine className="pt-1">{last && atOnce.has(last.id) ? c('Una persona de ventas también te contesta aquí. Si cierras la página, tu conversación no se pierde.', 'Somebody from sales answers you here too. If you close the page, your conversation is kept.', '销售也会在这里回复你。关掉页面，对话也不会丢。')
                     : c('Recibido. Te contestamos aquí; si cierras la página, tu conversación no se pierde.', 'Received. We answer here; if you close the page, your conversation is kept.', '收到了，我们会在这里回复。关掉页面，对话也不会丢。')}</AgentLine>}
                 {mine && contact && !answered && pending.length === 0 && !ordering && <p className="px-1 text-[13px] text-gray-600">{c(`También te buscamos en ${/@/.test(contact) ? contact : phoneShown(contact)}.`, `We can also reach you at ${/@/.test(contact) ? contact : phoneShown(contact)}.`, `我们也可以用 ${/@/.test(contact) ? contact : phoneShown(contact)} 联系你。`)}</p>}
                 {asks && <Reach chat={chat} able={able} setAble={setAble} onDone={() => setAsked(true)} />}

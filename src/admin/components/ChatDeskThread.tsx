@@ -5,7 +5,7 @@ import { Button, IconButton, buttonClass } from '@/components/ui/primitives';
 import { Sheet } from '@/components/ui/Sheet';
 import { SmallPicture } from '@/features/mayoreo/ProductPicture';
 import { customerReply, orderSum } from '@/features/mayoreo/reply';
-import { answerAtOnce } from '@/features/mayoreo/chat/atOnce';
+import { answersAtOnce } from '@/features/mayoreo/chat/atOnce';
 import { newMark, smallPhoto } from '@/features/mayoreo/chat/chatStore';
 import { useFollow } from '@/lib/useFollow';
 import { useKeyboard } from '@/lib/useKeyboard';
@@ -177,7 +177,7 @@ export const ChatDeskThread: React.FC<{ id: string; onChat: (c: DeskChat) => voi
     };
     const current = orders.find(o => o.number === chat.order_number && !['cancelled', 'replaced'].includes(o.status)) ?? [...orders].reverse().find(o => !['cancelled', 'replaced'].includes(o.status));
     const day = (iso: string) => new Date(iso).toDateString(), locale = lang === 'es' ? 'es-MX' : 'zh-CN';
-    const lastOurs = [...opened.messages].reverse().find(m => m.side === 'team')?.id;
+    const lastOurs = [...opened.messages].reverse().find(m => m.side === 'team')?.id, atOnce = answersAtOnce(opened.messages, code => products.get(code), lang);
     /** An answer that nobody will see for now: the page is closed there, and nothing tells the customer. */
     const away = chat.status === 'open' && !at.here && (!chat.opened || (!chat.notices && !!lastOurs && chat.read_to < lastOurs));
     const about = <ChatDeskFacts key={id} chat={chat} orders={orders} link={link} onChanged={c => put({ chat: c })} onDeleted={onDeleted} />;
@@ -197,7 +197,7 @@ export const ChatDeskThread: React.FC<{ id: string; onChat: (c: DeskChat) => voi
                 </header>
                 <div ref={scroller} className="modern-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain bg-gray-50"><div ref={all} className="space-y-3 px-3 py-4 md:px-5">
                     {opened.messages.map((m, i) => {
-                        const ours = m.side === 'team', before = opened.messages[i - 1], told = answerAtOnce(m, m.about ? products.get(m.about) : null, lang);
+                        const ours = m.side === 'team', before = opened.messages[i - 1], told = atOnce.get(m.id);
                         return (
                             <React.Fragment key={m.id}>
                                 {(!before || day(before.at) !== day(m.at)) && <p data-no-translate className="py-1 text-center text-[13px] text-gray-500">{new Date(m.at).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })}</p>}
